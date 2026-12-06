@@ -4,7 +4,7 @@ import { ChildProfile, SubscriptionPlan } from '../types.ts';
 import { doc, setDoc, onSnapshot } from 'firebase/firestore';
 import { db, auth } from '../utils/firebase.ts';
 import confetti from 'canvas-confetti';
-import { openRazorpayCheckout } from '../utils/razorpay.ts';
+import { openRazorpayCheckout } from '../utils/razorpayCheckout.ts';
 import { dispatchEmailNotification } from '../utils/firebaseEmailAuth.ts';
 
 interface BillingPortalProps {
@@ -251,7 +251,7 @@ export default function BillingPortal({ userProfile, onUpdateUserProfile, onNavi
               userName: updatedProfile.parentName || 'Parent Member',
               itemTitle: `${plan.title} (${plan.period})`,
               amount: Number(plan.price),
-              paymentMethod: 'Razorpay Online Checkout',
+              paymentMethod: 'Google Pay API Checkout',
               transactionId: orderRef
             }
           }).catch(() => {});
@@ -260,13 +260,14 @@ export default function BillingPortal({ userProfile, onUpdateUserProfile, onNavi
         setCouponSuccessMsg(`🎉 Subscription Activated! Welcome to VIP Kids Connect Club (Ref: ${orderRef}). Active until ${expiryDate.toLocaleDateString('en-IN')}.`);
       };
 
-      // Process through Razorpay Standard Web Checkout
+      // Process via Live Bank-Verified Razorpay Checkout (Google Pay / UPI-First)
       const amountInPaise = Math.max(100, Math.round(Number(plan.price) * 100));
       const receiptId = `sub_rcpt_${Date.now().toString().slice(-8)}`;
 
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'vip',
         name: 'Vernunt VIP Club',
         description: `${plan.title} (${plan.period})`,
         receipt: receiptId,

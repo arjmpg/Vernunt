@@ -4,6 +4,9 @@ import App from './App.tsx';
 import ErrorBoundary from './components/ErrorBoundary.tsx';
 import './index.css';
 import { getGeneratedSitemapXml } from './utils/sitemapXml.ts';
+import { installAuthenticatedApiInterceptor } from './utils/adminAuthHeaders.ts';
+
+installAuthenticatedApiInterceptor();
 
 // Direct browser render for search crawlers and raw sitemap/robots views
 const pathname = typeof window !== 'undefined' ? window.location.pathname : '';

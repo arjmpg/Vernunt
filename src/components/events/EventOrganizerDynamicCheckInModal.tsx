@@ -686,16 +686,16 @@ export default function EventOrganizerDynamicCheckInModal({
                   </div>
                 </div>
 
-                {/* SIMULATE ATTENDEE SCANNING AT GATE */}
-                <div className="bg-white border-2 border-dashed border-rose-200 rounded-2xl p-4 space-y-3 shadow-xs">
+                {/* MANUAL GATE CHECK-IN */}
+                <div className="bg-white border border-rose-200 rounded-2xl p-4 space-y-3 shadow-xs">
                   <div className="flex items-center gap-2 text-rose-800">
                     <Sparkles className="w-4 h-4 text-rose-600 shrink-0" />
                     <h4 className="text-xs font-black uppercase tracking-wider font-serif">
-                      Simulate Gate Attendee Scan
+                      Manual Gate Check-In
                     </h4>
                   </div>
                   <p className="text-[11px] text-slate-500 leading-relaxed">
-                    Test the single-use dynamic QR flow instantly by simulating an arriving parent scanning the code at the gate terminal.
+                    Verify and check in an arriving registered parent directly at the gate terminal.
                   </p>
 
                   {pendingAttendees.length > 0 ? (
@@ -723,7 +723,7 @@ export default function EventOrganizerDynamicCheckInModal({
                         className="w-full py-2.5 px-4 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-700 hover:to-pink-700 text-white rounded-xl text-xs font-black shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         <UserCheck className="w-4 h-4" />
-                        <span>Simulate Attendee Scan at Gate</span>
+                        <span>Check In Attendee at Gate</span>
                       </button>
                     </div>
                   ) : (

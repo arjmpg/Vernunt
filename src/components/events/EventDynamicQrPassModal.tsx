@@ -99,7 +99,6 @@ export default function EventDynamicQrPassModal({
 
   // Offline Caching & Connectivity State
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
-  const [isSimulatedOffline, setIsSimulatedOffline] = useState<boolean>(false);
   const [offlineCachedPasses, setOfflineCachedPasses] = useState<CachedQrPass[]>(() => getOfflineCachedPasses());
   const [offlineSaveNotice, setOfflineSaveNotice] = useState<string | null>(null);
   const [offlineFilterQuery, setOfflineFilterQuery] = useState<string>('');
@@ -115,7 +114,7 @@ export default function EventDynamicQrPassModal({
     };
   }, []);
 
-  const isOfflineActive = !isOnline || isSimulatedOffline;
+  const isOfflineActive = !isOnline;
 
   // Camera Flash / Torch & Low-Light Scanner State
   const [isFlashOn, setIsFlashOn] = useState<boolean>(false);
@@ -1087,7 +1086,7 @@ export default function EventDynamicQrPassModal({
       }
     } catch (err: any) {
       console.warn('Camera access unavailable or restricted:', err);
-      setCameraError('Camera stream access restricted or not granted. Interactive manual code entry & simulated scanner active.');
+      setCameraError('Camera stream access restricted or not granted. Please enter the ticket code manually to verify entry.');
       setCameraActive(true);
     }
   };
@@ -1646,21 +1645,17 @@ export default function EventDynamicQrPassModal({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Offline Venue Test / Connection Status Pill */}
-            <button
-              id="btn-connection-offline-toggle"
-              type="button"
-              onClick={() => setIsSimulatedOffline(prev => !prev)}
-              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition cursor-pointer border ${
+            {/* Live Connection Status Indicator */}
+            <div
+              className={`text-[11px] font-bold px-2.5 py-1 rounded-lg flex items-center gap-1.5 border ${
                 isOfflineActive
-                  ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-xs ring-1 ring-amber-300'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-250 hover:bg-emerald-100'
+                  ? 'bg-amber-100 text-amber-900 border-amber-300 shadow-xs'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-250'
               }`}
-              title="Click to test venue offline access without network"
             >
               {isOfflineActive ? <WifiOff className="w-3.5 h-3.5 text-amber-700 animate-pulse" /> : <Wifi className="w-3.5 h-3.5 text-emerald-600" />}
-              <span>{isOfflineActive ? (isSimulatedOffline ? 'Simulated Offline' : 'Venue Offline') : 'Online (Synced)'}</span>
-            </button>
+              <span>{isOfflineActive ? 'Venue Offline' : 'Online (Synced)'}</span>
+            </div>
 
             {/* Quick Low-Light Flash Status on right */}
             <button
@@ -1686,7 +1681,7 @@ export default function EventDynamicQrPassModal({
             <div className="flex items-center gap-2">
               <WifiOff className="w-4 h-4 shrink-0 text-amber-200 animate-pulse" />
               <span>
-                <strong>Venue Offline Mode:</strong> {isSimulatedOffline ? 'Simulating Zero-Internet Venue' : 'No Active Internet Connection'}. Showing cached QR tickets directly from device storage.
+                <strong>Venue Offline Mode:</strong> No Active Internet Connection. Showing cached QR tickets directly from device storage.
               </span>
             </div>
             <div className="flex items-center gap-2">
@@ -1698,15 +1693,6 @@ export default function EventDynamicQrPassModal({
                 <HardDrive className="w-3 h-3" />
                 <span>Open Offline Wallet ({offlineCachedPasses.length})</span>
               </button>
-              {isSimulatedOffline && (
-                <button
-                  type="button"
-                  onClick={() => setIsSimulatedOffline(false)}
-                  className="bg-white text-slate-900 hover:bg-amber-50 px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer transition"
-                >
-                  Exit Offline Test
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -1950,30 +1936,8 @@ export default function EventDynamicQrPassModal({
                   </div>
                 </div>
 
-                {/* Action Buttons: Check In Simulation & Organizers Launch */}
+                {/* Action Buttons: Pass Wallet & Organizers Launch */}
                 <div className="space-y-2 pt-1">
-                  <button
-                    id="btn-toggle-organizer-checkin-state"
-                    onClick={() => handleToggleAttendeeCheckIn('att-1')}
-                    className={`w-full py-2.5 px-4 rounded-2xl text-xs font-black flex items-center justify-center gap-2 transition shadow-sm cursor-pointer ${
-                      isCheckedIn
-                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                        : 'bg-slate-900 hover:bg-slate-800 text-white'
-                    }`}
-                  >
-                    {isCheckedIn ? (
-                      <>
-                        <Check className="w-4 h-4" />
-                        <span>Attendee Verified & Checked In! (Click to Undo)</span>
-                      </>
-                    ) : (
-                      <>
-                        <ScanLine className="w-4 h-4 text-amber-400" />
-                        <span>Simulate Organizer Gate Scan</span>
-                      </>
-                    )}
-                  </button>
-
                   {/* Save to History Button */}
                   <button
                     id="btn-save-current-pass-to-history"
@@ -2094,21 +2058,8 @@ export default function EventDynamicQrPassModal({
                     </p>
                   </div>
 
-                  {/* Connectivity Status & Quick Offline Simulation */}
+                  {/* Save Current Pass to Offline Storage */}
                   <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIsSimulatedOffline(prev => !prev)}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer shadow-xs ${
-                        isOfflineActive
-                          ? 'bg-amber-400 text-slate-950 hover:bg-amber-300 ring-2 ring-amber-300/50'
-                          : 'bg-emerald-700 hover:bg-emerald-600 text-white'
-                      }`}
-                    >
-                      {isOfflineActive ? <WifiOff className="w-3.5 h-3.5" /> : <Wifi className="w-3.5 h-3.5" />}
-                      <span>{isOfflineActive ? 'Simulated Offline (Active)' : 'Test Venue Offline Mode'}</span>
-                    </button>
-
                     <button
                       type="button"
                       onClick={handleManualSaveToOfflineCache}
@@ -3310,10 +3261,10 @@ export default function EventDynamicQrPassModal({
                                 type="button"
                                 onClick={() => handleMarkPassAsUsed(pass.id)}
                                 className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 rounded-xl text-xs font-black flex items-center gap-1.5 transition cursor-pointer"
-                                title="Simulate gate check-in admission scan"
+                                title="Verify gate check-in admission"
                               >
                                 <ScanLine className="w-3.5 h-3.5 text-emerald-600" />
-                                <span>Simulate Gate Scan</span>
+                                <span>Mark Checked In</span>
                               </button>
                             )}
 

@@ -2,7 +2,7 @@
  * Vernunt Marketplace & Event AI Engine
  * ---------------------------------------------------------------------------
  * Features:
- *  1. Semantic & Typo-Tolerant Search + Gemini Visual Search Client
+ *  1. Semantic & Typo-Tolerant Search + Local Visual Catalog Search Client
  *  2. Lifecycle-Based Product & Complementary Cart Recommendations
  *  3. Dynamic Offers & Incentives (Parent-Account Only)
  *  4. Predictive Inventory Management & Demand Forecasting
@@ -388,11 +388,11 @@ export function semanticRankEvents<T extends CommunityEvent>(
 }
 
 // ============================================================================
-// 3. SERVER-SIDE GEMINI API HELPERS (SEMANTIC, VISUAL SEARCH, CATALOG GENAI)
+// 3. SERVER-SIDE LOCAL SEMANTIC, VISUAL MATCHING & CATALOG HELPERS
 // ============================================================================
 export interface GeminiSemanticResponse {
   success: boolean;
-  mode: 'gemini' | 'local-semantic';
+  mode: 'local-semantic';
   correctedQuery: string;
   interpretedIntent: string;
   matchedIds: string[];
@@ -510,7 +510,7 @@ export async function fetchAiCatalogAssist(params: {
   if (!res.ok || !json?.success) {
     throw new Error(json?.error || 'AI catalog assistant failed to generate suggestions.');
   }
-  return { mode: json.mode || 'gemini', data: json.data };
+  return { mode: json.mode || 'local-catalog-assist', data: json.data };
 }
 
 // ============================================================================

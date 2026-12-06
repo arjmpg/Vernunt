@@ -19,7 +19,8 @@ interface EventCarouselSectionProps {
   onShareEvent?: (event: CommunityEvent) => void;
   onShareQr?: (event: CommunityEvent) => void;
   myTickets?: any[];
-  defaultBadge?: 'PROMOTED' | 'FEATURED' | 'TOP RATED' | 'POPULAR';
+  defaultBadge?: string;
+  includePastEvents?: boolean;
 }
 
 export default function EventCarouselSection({
@@ -33,12 +34,13 @@ export default function EventCarouselSection({
   onShareEvent,
   onShareQr,
   myTickets = [],
-  defaultBadge
+  defaultBadge,
+  includePastEvents = false
 }: EventCarouselSectionProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const activeEvents = filterActiveEvents(events || []);
+  const displayedEvents = includePastEvents ? (events || []) : filterActiveEvents(events || []);
 
-  if (activeEvents.length === 0) return null;
+  if (displayedEvents.length === 0) return null;
 
   const scrollLeft = () => {
     if (scrollRef.current) {
@@ -75,7 +77,7 @@ export default function EventCarouselSection({
           <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-serif flex items-center gap-2">
             <span>{title}</span>
             <span className="text-xs font-sans font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">
-              {events.length}
+              {displayedEvents.length}
             </span>
           </h3>
           {subtitle && (
@@ -124,10 +126,11 @@ export default function EventCarouselSection({
         ref={scrollRef}
         className="flex gap-4 sm:gap-5 overflow-x-auto no-scrollbar scroll-smooth pb-3 pt-1 px-1 snap-x snap-mandatory"
       >
-        {activeEvents.map((evt) => {
+        {displayedEvents.map((evt) => {
           const userTicket = myTickets.find(t => t.itemId === evt.id);
           const isEventJoined = evt.joined || !!userTicket;
           const status = getEventStatus(evt);
+          const isPast = status === 'Past';
           const formattedDate = formatEventDate(evt.date);
           const isPromoted = evt.featured || evt.isSponsored || defaultBadge === 'PROMOTED';
           const subCategoryKey = getGatheringSubCategory(evt);
@@ -168,10 +171,14 @@ export default function EventCarouselSection({
                   </span>
 
                   <div className="flex items-center gap-1 ml-auto">
-                    {/* Joined / Ticket badge */}
+                    {/* Joined / Past / Promoted badge */}
                     {isEventJoined ? (
                       <span className="bg-emerald-600 text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md shadow-md">
-                        Booked ✓
+                        {isPast ? 'Attended ✓' : 'Booked ✓'}
+                      </span>
+                    ) : isPast ? (
+                      <span className="bg-slate-900/90 text-slate-100 text-[9px] font-black uppercase px-2 py-0.5 rounded-md tracking-wider shadow-md border border-white/20">
+                        Past Event
                       </span>
                     ) : isPromoted ? (
                       <span className="bg-rose-600 text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-sm tracking-wider shadow-md">
@@ -253,16 +260,20 @@ export default function EventCarouselSection({
 
                 {/* Fast Action */}
                 <div className="pt-1.5 flex items-center justify-between">
-                  {evt.externalRegistrationUrl ? (
+                  {isPast ? (
+                    <span className="text-[11px] font-black text-slate-600 group-hover:text-slate-900 group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
+                      View Details <ArrowRight className="w-3 h-3" />
+                    </span>
+                  ) : evt.externalRegistrationUrl ? (
                     <a
                       href={evt.externalRegistrationUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                       className="text-[11px] font-black text-emerald-600 hover:text-emerald-700 group-hover:translate-x-0.5 transition-transform flex items-center gap-1"
-                      title="Open Free Online Registration (New Tab)"
+                      title={evt.ticketPrice && evt.ticketPrice > 0 ? 'Book on Official Partner Website (New Tab)' : 'Open Free Registration (New Tab)'}
                     >
-                      <span>Free Register ↗</span>
+                      <span>{evt.ticketPrice && evt.ticketPrice > 0 ? 'Book Tickets ↗' : 'Free Register ↗'}</span>
                     </a>
                   ) : (
                     <span className="text-[11px] font-black text-rose-600 group-hover:translate-x-0.5 transition-transform flex items-center gap-1">
@@ -286,7 +297,7 @@ export default function EventCarouselSection({
                         <span>Share</span>
                       </button>
                     )}
-                    {onShareQr && (
+                    {!isPast && onShareQr && (
                       <button
                         type="button"
                         id={`btn-share-qr-${evt.id}`}
@@ -300,7 +311,11 @@ export default function EventCarouselSection({
                         <QrCode className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {status === 'Full' ? (
+                    {isPast ? (
+                      <span className="text-[10px] text-slate-400">
+                        {evt.attendeesCount || 0} attended
+                      </span>
+                    ) : status === 'Full' ? (
                       <span className="text-[10px] font-bold text-rose-600 bg-rose-50 px-1.5 py-0.2 rounded">
                         Housefull
                       </span>

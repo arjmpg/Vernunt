@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
-  BangalorePark, ParkVisitBroadcast, ParkVisitRsvp, ChildProfile, ParkCheckinRecord 
+  BangalorePark, ParkVisitBroadcast, ParkVisitRsvp, ChildProfile, ParkCheckinRecord, DaycarePlayhomeProfile 
 } from '../../types.ts';
 import { 
   BANGALORE_PARKS, BANGALORE_PARK_ZONES, PARK_FACILITY_OPTIONS, 
@@ -12,7 +12,8 @@ import {
   Sparkles, ExternalLink, Share2, Check, X, ShieldCheck, 
   ChevronRight, Heart, MessageSquare, AlertCircle, Info,
   Filter, Layers, ArrowUpDown, Trees, Footprints, Baby,
-  CheckCircle2, Crosshair, Radio, LocateFixed, LogOut, Compass
+  CheckCircle2, Crosshair, Radio, LocateFixed, LogOut, Compass,
+  School, Star
 } from 'lucide-react';
 import { db } from '../../utils/firebase.ts';
 import { 
@@ -27,6 +28,8 @@ interface BangaloreParksHubProps {
   userProfile: ChildProfile | null;
   userLat?: number;
   userLng?: number;
+  daycarePlayhomes?: DaycarePlayhomeProfile[];
+  onOpenCrechesTab?: () => void;
   onOpenChatWithParent?: (targetUserId: string, initialMessage?: string) => void;
   onRequireAuth?: () => void;
   initialSelectedParkId?: string;
@@ -36,6 +39,8 @@ export default function BangaloreParksHub({
   userProfile,
   userLat = 12.9716,
   userLng = 77.5946,
+  daycarePlayhomes = [],
+  onOpenCrechesTab,
   onOpenChatWithParent,
   onRequireAuth,
   initialSelectedParkId
@@ -65,9 +70,11 @@ export default function BangaloreParksHub({
   const [selectedZone, setSelectedZone] = useState<string>('All');
   const [selectedFacilities, setSelectedFacilities] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<'distance' | 'popular' | 'rating' | 'visits' | 'ai_match'>('distance');
-  const [activeTab, setActiveTab] = useState<'all_parks' | 'today_schedule' | 'my_broadcasts'>('all_parks');
+  const [activeTab, setActiveTab] = useState<'all_parks' | 'creches' | 'today_schedule' | 'my_broadcasts'>('all_parks');
   const [amenityFilter, setAmenityFilter] = useState<'all' | 'verified' | 'accessible' | 'cafeteria'>('all');
-  const [spaceCategoryFilter, setSpaceCategoryFilter] = useState<'all' | 'parks_playgrounds' | 'community_centers' | 'indoor_paid'>('all');
+  const [spaceCategoryFilter, setSpaceCategoryFilter] = useState<'all' | 'parks_playgrounds' | 'community_centers' | 'indoor_paid' | 'creches'>('all');
+  const [crecheSearchQuery, setCrecheSearchQuery] = useState('');
+  const [crecheFilter, setCrecheFilter] = useState<'all' | 'statutory' | 'accepting'>('all');
 
   // Geolocation state for parent device (refined on mount and on refresh)
   const [deviceLat, setDeviceLat] = useState<number>(userLat);
@@ -509,11 +516,44 @@ export default function BangaloreParksHub({
     });
   }, [allParks, spaceCategoryFilter, amenityFilter, selectedZone, selectedFacilities, searchQuery, sortBy, isAdmin, userProfile]);
 
+  // Nearby Crèches & Daycares sorted by real-time Haversine distance from user
+  const nearbyCreches = useMemo(() => {
+    const q = crecheSearchQuery.trim().toLowerCase();
+    return daycarePlayhomes
+      .map((item) => {
+        const computedDist =
+          item.location?.lat && item.location?.lng
+            ? Number(getHaversineDistance(deviceLat, deviceLng, item.location.lat, item.location.lng).toFixed(1))
+            : item.location?.distance ?? 2.0;
+        return {
+          ...item,
+          computedDistanceKm: computedDist,
+        };
+      })
+      .filter((item) => {
+        if (crecheFilter === 'statutory' && !item.statutoryPartnerBadge) return false;
+        if (crecheFilter === 'accepting' && !item.isAcceptingNow) return false;
+        if (!q) return true;
+        return (
+          item.title.toLowerCase().includes(q) ||
+          item.location.address.toLowerCase().includes(q) ||
+          (item.nearestTechParks || '').toLowerCase().includes(q) ||
+          item.bio.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => a.computedDistanceKm - b.computedDistanceKm);
+  }, [daycarePlayhomes, deviceLat, deviceLng, crecheSearchQuery, crecheFilter]);
+
   // Handler for space categories ensuring nearest sort priority is preserved
-  const handleSelectSpaceCategory = (category: 'all' | 'parks_playgrounds' | 'community_centers' | 'indoor_paid') => {
+  const handleSelectSpaceCategory = (category: 'all' | 'parks_playgrounds' | 'community_centers' | 'indoor_paid' | 'creches') => {
     setSpaceCategoryFilter(category);
-    // User requirement: For playtime park and play always sort nearest ones to user as first
-    setSortBy('distance');
+    if (category === 'creches') {
+      setActiveTab('creches');
+    } else {
+      setActiveTab('all_parks');
+      // User requirement: For playtime park and play always sort nearest ones to user as first
+      setSortBy('distance');
+    }
   };
 
   // Get visits for a specific park and filtered by selected date and time
@@ -882,7 +922,7 @@ export default function BangaloreParksHub({
           boundaryMeters,
           userCoords: { lat: deviceLat, lng: deviceLng }
         });
-        showToast(`📍 Geolocation Note: ${err.message}. You can retry or simulate check-in.`);
+        showToast(`📍 Geolocation Note: ${err.message}. Please enable location access and retry when at the park.`);
       },
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }
     );
@@ -1054,7 +1094,7 @@ export default function BangaloreParksHub({
         </div>
 
         {/* Medium-Size Round Category Buttons */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           {/* Sub-Category: All Spaces */}
           <button
             type="button"
@@ -1174,14 +1214,54 @@ export default function BangaloreParksHub({
               {categoryCounts.indoor_paid}
             </span>
           </button>
+
+          {/* Sub-Category 4: Crèches & Daycares (Nearby) */}
+          <button
+            type="button"
+            id="btn-parks-subcat-creches"
+            onClick={() => handleSelectSpaceCategory('creches')}
+            className={`py-3 px-4 rounded-full transition-all duration-200 flex items-center justify-between gap-3 text-left cursor-pointer border-2 ${
+              spaceCategoryFilter === 'creches' || activeTab === 'creches'
+                ? 'bg-blue-700 text-white border-blue-700 shadow-md ring-2 ring-blue-300/40'
+                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 shadow-2xs'
+            }`}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                spaceCategoryFilter === 'creches' || activeTab === 'creches'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-blue-100 text-blue-700'
+              }`}>
+                <School className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <span className="text-xs sm:text-sm font-black block truncate">Crèches &amp; Daycares</span>
+                <span className={`text-[10px] block truncate ${
+                  spaceCategoryFilter === 'creches' || activeTab === 'creches' ? 'text-blue-100' : 'text-slate-400'
+                }`}>
+                  Verified nearby centers
+                </span>
+              </div>
+            </div>
+            <span className={`px-2.5 py-1 rounded-full text-xs font-black shrink-0 ${
+              spaceCategoryFilter === 'creches' || activeTab === 'creches'
+                ? 'bg-white text-blue-800'
+                : 'bg-blue-50 text-blue-800'
+            }`}>
+              {daycarePlayhomes.length}
+            </span>
+          </button>
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
       <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-3 flex-wrap">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => setActiveTab('all_parks')}
+            onClick={() => {
+              setActiveTab('all_parks');
+              if (spaceCategoryFilter === 'creches') setSpaceCategoryFilter('all');
+            }}
             className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-2 ${
               activeTab === 'all_parks'
                 ? 'bg-emerald-700 text-white shadow-sm'
@@ -1190,6 +1270,21 @@ export default function BangaloreParksHub({
           >
             <Trees className="w-4 h-4" />
             <span>All Bangalore Parks ({filteredParks.length})</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('creches');
+              setSpaceCategoryFilter('creches');
+            }}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-2 ${
+              activeTab === 'creches'
+                ? 'bg-blue-700 text-white shadow-sm'
+                : 'bg-white text-slate-650 hover:bg-slate-100 border border-slate-200'
+            }`}
+          >
+            <School className="w-4 h-4" />
+            <span>Nearby Crèches ({daycarePlayhomes.length})</span>
           </button>
 
           <button
@@ -1781,6 +1876,185 @@ export default function BangaloreParksHub({
                   <span>Add Park (Admin)</span>
                 </button>
               )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Main Tab 1B: Nearby Crèches & Daycares Directory */}
+      {activeTab === 'creches' && (
+        <div className="space-y-5">
+          <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-slate-200/80 space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                  <School className="w-5 h-5 text-blue-700" />
+                  <span>Nearby Crèches &amp; Daycares</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Sorted closest to your current Bengaluru location · Verified crèches, Montessori playhomes &amp; statutory partner centers.
+                </p>
+              </div>
+              {onOpenCrechesTab && (
+                <button
+                  type="button"
+                  onClick={onOpenCrechesTab}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition shrink-0 cursor-pointer"
+                >
+                  <span>Full Crèche Booking &amp; Calendar</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={crecheSearchQuery}
+                  onChange={(e) => setCrecheSearchQuery(e.target.value)}
+                  placeholder="Search crèches by center name, locality (Bellandur, HSR, Whitefield), or tech park..."
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium text-slate-800 placeholder-slate-400 focus:bg-white focus:outline-none focus:border-blue-600"
+                />
+              </div>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {[
+                  { id: 'all', label: `All (${daycarePlayhomes.length})` },
+                  { id: 'accepting', label: 'Accepting Now' },
+                  { id: 'statutory', label: 'Statutory Partners' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCrecheFilter(opt.id as any)}
+                    className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      crecheFilter === opt.id
+                        ? 'bg-blue-700 text-white border-blue-700'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {nearbyCreches.length === 0 ? (
+            <div className="text-center py-14 bg-white rounded-3xl border border-slate-200 p-8 space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center mx-auto">
+                <School className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-bold text-slate-900">No matching crèches found</h3>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Try clearing your search query or switching back to All Crèches.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {nearbyCreches.map((creche) => (
+                <div
+                  key={creche.id}
+                  className="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col justify-between hover:border-blue-300 transition shadow-2xs"
+                >
+                  <div>
+                    <div className="relative h-40 bg-slate-100 overflow-hidden">
+                      <img
+                        src={creche.photos?.[0] || creche.avatarUrl}
+                        alt={creche.title}
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
+                        <span className="px-2.5 py-1 rounded-lg bg-slate-900/85 text-white text-[11px] font-mono font-bold">
+                          {creche.computedDistanceKm} km away
+                        </span>
+                      </div>
+                      <div className="absolute top-2.5 right-2.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white/95 text-slate-900 text-[11px] font-bold">
+                          <Star className="w-3 h-3 text-amber-500 fill-amber-500" />
+                          <span>{creche.rating.toFixed(1)}</span>
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-4 space-y-2.5">
+                      <div>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="font-bold text-sm text-slate-900 line-clamp-1">
+                            {creche.title}
+                          </h3>
+                          {creche.aadhaarVerified && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded shrink-0">
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>Verified</span>
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 line-clamp-1">
+                          <MapPin className="w-3 h-3 shrink-0 text-slate-400" />
+                          <span>{creche.location.address}</span>
+                        </p>
+                      </div>
+
+                      {creche.statutoryPartnerBadge && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                            <ShieldCheck className="w-3 h-3 text-blue-700" />
+                            <span>{creche.statutoryPartnerBadge}</span>
+                          </span>
+                          {creche.isWithin500mTechPark && (
+                            <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                              500m Tech Park Hub
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                        {creche.bio}
+                      </p>
+
+                      <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span>{creche.providerType}</span>
+                        <span>·</span>
+                        <span>Ages: {creche.acceptedAgeGroups?.join(', ') || '6m - 6 yrs'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="px-4 pb-4 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                    <div className="text-xs font-mono font-bold text-slate-900">
+                      {creche.hourlyRate === 0 ? 'Free Co-Op' : `₹${creche.hourlyRate}/hr`}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openDeviceNavigation(
+                            creche.location.lat,
+                            creche.location.lng,
+                            creche.title
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <Navigation className="w-3.5 h-3.5 text-blue-700" />
+                        <span>Directions</span>
+                      </button>
+                      {onOpenCrechesTab && (
+                        <button
+                          type="button"
+                          onClick={onOpenCrechesTab}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer"
+                        >
+                          <span>Book Care</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           )}
         </div>
@@ -2796,29 +3070,6 @@ export default function BangaloreParksHub({
                   <Crosshair className="w-4 h-4 text-emerald-400" />
                   <span>I Am At The Park (Retry GPS Verification)</span>
                 </button>
-
-                {/* 3. Testing / Simulation mode for preview */}
-                <div className="pt-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      executeCheckin(
-                        boundaryModalData.park,
-                        boundaryModalData.userCoords,
-                        45,
-                        boundaryModalData.boundaryMeters,
-                        true
-                      );
-                    }}
-                    className="w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Preview &amp; Testing Mode: Simulate Check-in</span>
-                  </button>
-                  <span className="text-[10px] text-slate-400 block text-center mt-1">
-                    Allows testing in browser emulator or low-GPS conditions
-                  </span>
-                </div>
               </div>
             </div>
           </div>
@@ -2838,7 +3089,7 @@ export default function BangaloreParksHub({
                 You&apos;re Checked In!
               </h3>
               <p className="text-xs text-emerald-200 font-medium">
-                {checkinSuccessData.isSimulated ? 'Simulated Preview Check-in Verified' : 'GPS Boundary Verified Successfully'}
+                GPS Boundary Verified Successfully
               </p>
               <button 
                 onClick={() => setCheckinSuccessData(null)}

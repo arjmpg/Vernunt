@@ -160,9 +160,9 @@ export default function CreateEventWizardModal({
         );
       }
       setAiAssistMessage(
-        mode === 'gemini'
-          ? 'AI generated promotional description, age bracket, discovery tags & timeline agenda.'
-          : 'Auto-generated promotional description, age bracket, tags & agenda.'
+        mode
+          ? 'Auto-generated promotional description, age bracket, discovery tags & agenda.'
+          : 'Auto-generated event description and tags.'
       );
     } catch (err: any) {
       setValidationError(err?.message || 'AI Assistant could not generate copy right now.');

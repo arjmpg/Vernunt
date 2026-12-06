@@ -47,35 +47,47 @@ function parseDateStringToDayKey(raw?: string): number | null {
 }
 
 /**
+ * Returns the event's effective YYYYMMDD integer (preferring endDate, then date, then startDate).
+ */
+export function getEventEffectiveDayKey(evt: CommunityEvent | null | undefined): number | null {
+  if (!evt) return null;
+  const endKey = parseDateStringToDayKey(evt.endDate);
+  if (endKey !== null) return endKey;
+
+  const dateKey = parseDateStringToDayKey(evt.date);
+  if (dateKey !== null) return dateKey;
+
+  const startKey = parseDateStringToDayKey(evt.startDate);
+  if (startKey !== null) return startKey;
+
+  return null;
+}
+
+/**
  * Returns true if the event's effective date (endDate, or date, or startDate)
  * is strictly before today's local calendar date.
  */
 export function isEventExpired(evt: CommunityEvent | null | undefined, now: Date = new Date()): boolean {
   if (!evt) return true;
   const todayKey = getTodayDayKey(now);
-
-  const endKey = parseDateStringToDayKey(evt.endDate);
-  if (endKey !== null) {
-    return endKey < todayKey;
-  }
-
-  const dateKey = parseDateStringToDayKey(evt.date);
-  if (dateKey !== null) {
-    return dateKey < todayKey;
-  }
-
-  const startKey = parseDateStringToDayKey(evt.startDate);
-  if (startKey !== null) {
-    return startKey < todayKey;
-  }
-
-  return false;
+  const effectiveKey = getEventEffectiveDayKey(evt);
+  return effectiveKey !== null ? effectiveKey < todayKey : false;
 }
 
 /**
- * Filters out all expired events so post-event-date listings are hidden completely.
+ * Filters out all expired events so upcoming/active carousels only show current events.
  */
 export function filterActiveEvents<T extends CommunityEvent>(events: T[], now: Date = new Date()): T[] {
   if (!Array.isArray(events)) return [];
   return events.filter((evt) => !isEventExpired(evt, now));
+}
+
+/**
+ * Returns all past/expired events sorted from most recently concluded to oldest.
+ */
+export function filterPastEvents<T extends CommunityEvent>(events: T[], now: Date = new Date()): T[] {
+  if (!Array.isArray(events)) return [];
+  return events
+    .filter((evt) => isEventExpired(evt, now))
+    .sort((a, b) => (getEventEffectiveDayKey(b) || 0) - (getEventEffectiveDayKey(a) || 0));
 }

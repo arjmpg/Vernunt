@@ -1,6 +1,7 @@
 import type { Express, Request, Response } from "express";
 import fs from "fs";
 import path from "path";
+import { requireAdmin } from "./securityShield.ts";
 
 export interface BackupStatusInfo {
   enabled: boolean;
@@ -270,8 +271,8 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
     }
   };
 
-  // 1. GET /api/backup/status - Returns status of automated nightly backups
-  app.get("/api/backup/status", (req: Request, res: Response) => {
+  // 1. GET /api/backup/status - Returns status of automated nightly backups (Admin Only)
+  app.get("/api/backup/status", requireAdmin(), (req: Request, res: Response) => {
     try {
       const latestPointerPath = path.join(backupDir, "latest_nightly_backup.json");
       let latestInfo: any = null;
@@ -307,8 +308,8 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
     }
   });
 
-  // 2. POST /api/backup/run-nightly - Trigger nightly backup immediately
-  app.post("/api/backup/run-nightly", async (req: Request, res: Response) => {
+  // 2. POST /api/backup/run-nightly - Trigger nightly backup immediately (Admin Only)
+  app.post("/api/backup/run-nightly", requireAdmin(), async (req: Request, res: Response) => {
     try {
       const result = await generateNightlyBackup("MANUAL_TRIGGER");
       if (!result.success) {
@@ -326,8 +327,8 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
     }
   });
 
-  // 3. GET /api/backup/download-latest - Direct download of latest full backup JSON
-  app.get("/api/backup/download-latest", (req: Request, res: Response) => {
+  // 3. GET /api/backup/download-latest - Direct download of latest full backup JSON (Admin Only)
+  app.get("/api/backup/download-latest", requireAdmin(), (req: Request, res: Response) => {
     try {
       const latestPointerPath = path.join(backupDir, "latest_nightly_backup.json");
       if (!fs.existsSync(latestPointerPath)) {
@@ -335,13 +336,13 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
       }
 
       const pointer = JSON.parse(fs.readFileSync(latestPointerPath, "utf-8"));
-      const filePath = path.join(backupDir, pointer.fileName);
-
-      if (!fs.existsSync(filePath)) {
+      const safeFileName = path.basename(String(pointer.fileName || ""));
+      const filePath = path.resolve(backupDir, safeFileName);
+      if (!filePath.startsWith(path.resolve(backupDir) + path.sep) || !fs.existsSync(filePath)) {
         return res.status(404).json({ success: false, error: "Backup file not found on disk." });
       }
 
-      res.setHeader("Content-Disposition", `attachment; filename="${pointer.fileName}"`);
+      res.setHeader("Content-Disposition", `attachment; filename="${safeFileName}"`);
       res.setHeader("Content-Type", "application/json");
       return fs.createReadStream(filePath).pipe(res);
     } catch (err: any) {
@@ -349,8 +350,8 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
     }
   });
 
-  // 4. POST /api/backup/restore - RESTORE FULL APP AND FULL DATA FROM UPLOADED BACKUP
-  app.post("/api/backup/restore", async (req: Request, res: Response) => {
+  // 4. POST /api/backup/restore - RESTORE FULL APP AND FULL DATA FROM UPLOADED BACKUP (Admin Only)
+  app.post("/api/backup/restore", requireAdmin(), async (req: Request, res: Response) => {
     try {
       const payload = req.body;
       if (!payload) {
@@ -370,15 +371,30 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
 
       // Step A: Restore Codebase files if present in uploaded archive
       if (codebase && Array.isArray(codebase.files)) {
+        const resolvedRoot = path.resolve(rootDir);
         console.log(`[Backup Restore] Restoring ${codebase.files.length} codebase files from uploaded archive...`);
         for (const fileEntry of codebase.files) {
           try {
-            // Guard against path traversal
-            const safeRelativePath = path.normalize(fileEntry.path).replace(/^(\.\.(\/|\\|$))+/, "");
-            const fullTarget = path.join(rootDir, safeRelativePath);
+            // Strict path confinement against traversal & sensitive files
+            const rawRel = String(fileEntry.path || "").replace(/\\/g, "/");
+            if (rawRel.includes("..") || path.isAbsolute(rawRel)) {
+              continue;
+            }
+            const fullTarget = path.resolve(resolvedRoot, rawRel);
+            if (!fullTarget.startsWith(resolvedRoot + path.sep)) {
+              continue;
+            }
 
-            // Don't overwrite node_modules or system files
-            if (safeRelativePath.startsWith("node_modules") || safeRelativePath.startsWith(".git")) {
+            // Never overwrite security modules, environment secrets, rules, or system directories
+            const lowerRel = rawRel.toLowerCase();
+            if (
+              lowerRel.startsWith("node_modules/") ||
+              lowerRel.startsWith(".git/") ||
+              lowerRel.startsWith(".env") ||
+              lowerRel.includes("/.env") ||
+              lowerRel === "server/securityshield.ts" ||
+              lowerRel === "firestore.rules"
+            ) {
               continue;
             }
 

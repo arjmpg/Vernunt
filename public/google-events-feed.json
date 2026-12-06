@@ -4,13 +4,1173 @@
   "specReference": "https://developers.google.com/search/docs/appearance/structured-data/event",
   "partnerName": "Vernunt Ventures Pvt. Ltd.",
   "partnerDomain": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app",
-  "generatedAt": "2026-11-20T01:01:05.405Z",
+  "generatedAt": "2026-12-06T10:51:53.120Z",
   "cronSchedule": "15 2 * * * (Asia/Kolkata)",
   "currency": "INR",
-  "totalEvents": 21,
-  "inStockEvents": 17,
+  "totalEvents": 30,
+  "inStockEvents": 24,
   "feedUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/google-events-feed.json",
   "events": [
+    {
+      "eventId": "event-agri-eco-tour-uas-gkvk",
+      "name": "Agri–Eco Educational Tour — UAS GKVK, Bengaluru",
+      "description": "Give students a hands-on, curriculum-linked outdoor discovery day at the University of Agricultural Sciences (UAS), GKVK Campus, Bengaluru.\n\nEligibility: Minimum requirement to book is 6th STD to maximum 12th STD students.\n\nExplore 10 live scientific and agricultural divisions including the Agricultural Sciences Museum, Soil Science Museum (Pedonarium), Insect Museum, Institute of Baking Technology & Value Addition Centre (IBTAVA), Hydroponics Unit, Apiculture (Beekeeping) Unit, Botanical Garden, Agroforestry, Integrated Farming Systems (IFS), and University Nursery & Sales Counter.\n\nBatches start from Dec 5, 2026. Single/Individual student booking is available at ₹1,500/student (no minimum batch), and Group/School Batch booking starts from ₹1,500/student (minimum batch size: 30 students) — both include Bangalore transport, lunch & snacks, and 1 tour guide per 30 students. Opt out of transport to reduce ₹400/student at checkout. Optional ISO-certified food upgrade (+₹400/student) and upgraded 1-guide-per-10-kids supervision (+₹600) are available as add-ons.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-05T08:30:00+05:30",
+      "endDate": "2027-06-30T10:30:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1200&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "University of Agricultural Sciences (UAS), GKVK Campus, Bellary Road, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "University of Agricultural Sciences (UAS), GKVK Campus, Bellary Road, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 13.0785,
+          "longitude": 77.5794
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Golden Age Tours and Travels Pvt. Ltd. via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Golden Age Tours and Travels Pvt. Ltd."
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 1500,
+        "maxPrice": 1500,
+        "totalCapacity": 420,
+        "bookedCount": 115,
+        "availableTickets": 305,
+        "availabilityStatus": "InStock",
+        "schemaAvailability": "https://schema.org/InStock",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/agrieco-educational-tour-uas-gkvk-bengaluru",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "tier-gkvk-single-student",
+            "name": "Single Student Booking (Incl. Transport, Lunch & Snacks)",
+            "price": 1500,
+            "currency": "INR",
+            "capacity": 120,
+            "remainingStock": 95,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true&tier=tier-gkvk-single-student"
+          },
+          {
+            "id": "tier-gkvk-student-transport",
+            "name": "Group / School Batch Pass — Min. 30 Students (Incl. Transport, Lunch & Snacks)",
+            "price": 1500,
+            "currency": "INR",
+            "capacity": 300,
+            "remainingStock": 210,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true&tier=tier-gkvk-student-transport"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/agrieco-educational-tour-uas-gkvk-bengaluru#event",
+        "identifier": "event-agri-eco-tour-uas-gkvk",
+        "name": "Agri–Eco Educational Tour — UAS GKVK, Bengaluru",
+        "description": "Give students a hands-on, curriculum-linked outdoor discovery day at the University of Agricultural Sciences (UAS), GKVK Campus, Bengaluru.\n\nEligibility: Minimum requirement to book is 6th STD to maximum 12th STD students.\n\nExplore 10 live scientific and agricultural divisions including the Agricultural Sciences Museum, Soil Science Museum (Pedonarium), Insect Museum, Institute of Baking Technology & Value Addition Centre (IBTAVA), Hydroponics Unit, Apiculture (Beekeeping) Unit, Botanical Garden, Agroforestry, Integrated Farming Systems (IFS), and University Nursery & Sales Counter.\n\nBatches start from Dec 5, 2026. Single/Individual student booking is available at ₹1,500/student (no minimum batch), and Group/School Batch booking starts from ₹1,500/student (minimum batch size: 30 students) — both include Bangalore transport, lunch & snacks, and 1 tour guide per 30 students. Opt out of transport to reduce ₹400/student at checkout. Optional ISO-certified food upgrade (+₹400/student) and upgraded 1-guide-per-10-kids supervision (+₹600) are available as add-ons.",
+        "startDate": "2026-12-05T08:30:00+05:30",
+        "endDate": "2027-06-30T10:30:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "University of Agricultural Sciences (UAS), GKVK Campus, Bellary Road, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "University of Agricultural Sciences (UAS), GKVK Campus, Bellary Road, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 13.0785,
+            "longitude": 77.5794
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1200&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/agrieco-educational-tour-uas-gkvk-bengaluru",
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Single Student Booking (Incl. Transport, Lunch & Snacks)",
+            "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true&tier=tier-gkvk-single-student",
+            "price": 1500,
+            "priceCurrency": "INR",
+            "availability": "https://schema.org/InStock",
+            "validFrom": "2026-12-06T10:51:53.123Z",
+            "inventoryLevel": {
+              "@type": "QuantitativeValue",
+              "value": 95
+            }
+          },
+          {
+            "@type": "Offer",
+            "name": "Group / School Batch Pass — Min. 30 Students (Incl. Transport, Lunch & Snacks)",
+            "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true&tier=tier-gkvk-student-transport",
+            "price": 1500,
+            "priceCurrency": "INR",
+            "availability": "https://schema.org/InStock",
+            "validFrom": "2026-12-06T10:51:53.123Z",
+            "inventoryLevel": {
+              "@type": "QuantitativeValue",
+              "value": 210
+            }
+          }
+        ],
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Golden Age Tours and Travels Pvt. Ltd."
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Golden Age Tours and Travels Pvt. Ltd. via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-kara-mamas-minis-0-2",
+      "name": "Kara Mamas & Minis Sensory Playdate (9 Months – 2 Years)",
+      "description": "A joyful Saturday morning parent–baby playdate hosted by Kara4Kids in Bengaluru for infants and young toddlers (9 months to 2 years).\n\nActivities include guided tactile sensory play with safe textures & colours, action rhymes, music & movement, and warm parent–child bonding circles. Weekly weekend slots run across the next 3 months (Dec 2026 – Mar 2027). Tickets & live weekend dates are booked directly via BookMyShow.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:00:00+05:30",
+      "endDate": "2027-03-05T12:00:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Kara4Kids, Koramangala & Indiranagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Kara4Kids, Koramangala & Indiranagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9352,
+          "longitude": 77.6245
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Kara4Kids (via BookMyShow) via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Kara4Kids (via BookMyShow)"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 499,
+        "maxPrice": 499,
+        "totalCapacity": 50,
+        "bookedCount": 28,
+        "availableTickets": 22,
+        "availabilityStatus": "InStock",
+        "schemaAvailability": "https://schema.org/InStock",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/kara-mamas-minis-sensory-playdate-9-months-2-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-kara-mamas-minis-0-2&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 499,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 22,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-kara-mamas-minis-0-2&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/kara-mamas-minis-sensory-playdate-9-months-2-years#event",
+        "identifier": "event-kara-mamas-minis-0-2",
+        "name": "Kara Mamas & Minis Sensory Playdate (9 Months – 2 Years)",
+        "description": "A joyful Saturday morning parent–baby playdate hosted by Kara4Kids in Bengaluru for infants and young toddlers (9 months to 2 years).\n\nActivities include guided tactile sensory play with safe textures & colours, action rhymes, music & movement, and warm parent–child bonding circles. Weekly weekend slots run across the next 3 months (Dec 2026 – Mar 2027). Tickets & live weekend dates are booked directly via BookMyShow.",
+        "startDate": "2026-12-09T10:00:00+05:30",
+        "endDate": "2027-03-05T12:00:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "Kara4Kids, Koramangala & Indiranagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Kara4Kids, Koramangala & Indiranagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9352,
+            "longitude": 77.6245
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/kara-mamas-minis-sensory-playdate-9-months-2-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-kara-mamas-minis-0-2&checkout=true&tier=general",
+          "price": 499,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-12-06T10:51:53.124Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 22
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Kara4Kids (via BookMyShow)"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Kara4Kids (via BookMyShow) via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-klaydate-parent-toddler-1-5",
+      "name": "KLAYDATE Parent–Toddler Weekend Pop-Up (1 – 5 Years)",
+      "description": "Structured parent–child weekend playdates hosted across KLAY Preschools in Bengaluru (Indiranagar, Haralur & Sadashivanagar), thoughtfully split into 1–2.5 yrs and 2.5–5 yrs age bands.\n\nExplore 5 guided discovery stations: Welcome Circle Time, Interactive Puppet Story Time, Messy Finger-Painting & Craft, Music & Movement, and an unhurried Q&A corner with early-years educators. Running on weekends over the next 3 months (Dec 2026 – Mar 2027). Book slots externally via BookMyShow.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:30:00+05:30",
+      "endDate": "2027-03-05T12:30:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "KLAY Centres — Indiranagar, Haralur & Sadashivanagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "KLAY Centres — Indiranagar, Haralur & Sadashivanagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9718,
+          "longitude": 77.6412
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "KLAY Preschools & Daycare (via BookMyShow) via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "KLAY Preschools & Daycare (via BookMyShow)"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 500,
+        "maxPrice": 500,
+        "totalCapacity": 50,
+        "bookedCount": 44,
+        "availableTickets": 6,
+        "availabilityStatus": "LimitedAvailability",
+        "schemaAvailability": "https://schema.org/LimitedAvailability",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/klaydate-parenttoddler-weekend-pop-up-1-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klaydate-parent-toddler-1-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 500,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 6,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klaydate-parent-toddler-1-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/klaydate-parenttoddler-weekend-pop-up-1-5-years#event",
+        "identifier": "event-klaydate-parent-toddler-1-5",
+        "name": "KLAYDATE Parent–Toddler Weekend Pop-Up (1 – 5 Years)",
+        "description": "Structured parent–child weekend playdates hosted across KLAY Preschools in Bengaluru (Indiranagar, Haralur & Sadashivanagar), thoughtfully split into 1–2.5 yrs and 2.5–5 yrs age bands.\n\nExplore 5 guided discovery stations: Welcome Circle Time, Interactive Puppet Story Time, Messy Finger-Painting & Craft, Music & Movement, and an unhurried Q&A corner with early-years educators. Running on weekends over the next 3 months (Dec 2026 – Mar 2027). Book slots externally via BookMyShow.",
+        "startDate": "2026-12-09T10:30:00+05:30",
+        "endDate": "2027-03-05T12:30:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "KLAY Centres — Indiranagar, Haralur & Sadashivanagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "KLAY Centres — Indiranagar, Haralur & Sadashivanagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9718,
+            "longitude": 77.6412
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/klaydate-parenttoddler-weekend-pop-up-1-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klaydate-parent-toddler-1-5&checkout=true&tier=general",
+          "price": 500,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-12-06T10:51:53.124Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 6
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "KLAY Preschools & Daycare (via BookMyShow)"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "KLAY Preschools & Daycare (via BookMyShow) via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-klayzo-cognitive-playstudio-1-5",
+      "name": "Klayzo Cognitive Playstudio & Toddler Zone (1 – 5 Years)",
+      "description": "An interactive indoor cognitive playstudio from the house of KLAY designed for ages 1–5 years (and up to 8 years) in Whitefield and Sahakar Nagar.\n\nFeatures 5 curated developmental zones: Build Zone (large magnetic blocks & connectors), Solve Zone (wooden puzzles & tangrams), Art Zone (doodle walls & block printing), Physical Zone (ball pools & soft climbing), and a Calm Reading Nook. Weekday & weekend slots open across Dec 2026 – Mar 2027 (₹600 for 60 mins). Checkout directly on the official Klayzo website.",
+      "category": "Activity",
+      "subCategory": "activity",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:30:00+05:30",
+      "endDate": "2027-03-05T12:30:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Klayzo Playstudio — Whitefield & Sahakar Nagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Klayzo Playstudio — Whitefield & Sahakar Nagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9698,
+          "longitude": 77.7499
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Klayzo by KLAY via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Klayzo by KLAY"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 600,
+        "maxPrice": 600,
+        "totalCapacity": 50,
+        "bookedCount": 52,
+        "availableTickets": 0,
+        "availabilityStatus": "SoldOut",
+        "schemaAvailability": "https://schema.org/SoldOut",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/klayzo-cognitive-playstudio-toddler-zone-1-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klayzo-cognitive-playstudio-1-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 600,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 0,
+            "availability": "SoldOut",
+            "schemaAvailability": "https://schema.org/SoldOut",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klayzo-cognitive-playstudio-1-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/klayzo-cognitive-playstudio-toddler-zone-1-5-years#event",
+        "identifier": "event-klayzo-cognitive-playstudio-1-5",
+        "name": "Klayzo Cognitive Playstudio & Toddler Zone (1 – 5 Years)",
+        "description": "An interactive indoor cognitive playstudio from the house of KLAY designed for ages 1–5 years (and up to 8 years) in Whitefield and Sahakar Nagar.\n\nFeatures 5 curated developmental zones: Build Zone (large magnetic blocks & connectors), Solve Zone (wooden puzzles & tangrams), Art Zone (doodle walls & block printing), Physical Zone (ball pools & soft climbing), and a Calm Reading Nook. Weekday & weekend slots open across Dec 2026 – Mar 2027 (₹600 for 60 mins). Checkout directly on the official Klayzo website.",
+        "startDate": "2026-12-09T10:30:00+05:30",
+        "endDate": "2027-03-05T12:30:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "Klayzo Playstudio — Whitefield & Sahakar Nagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Klayzo Playstudio — Whitefield & Sahakar Nagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9698,
+            "longitude": 77.7499
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/klayzo-cognitive-playstudio-toddler-zone-1-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-klayzo-cognitive-playstudio-1-5&checkout=true&tier=general",
+          "price": 600,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/SoldOut",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 0
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Klayzo by KLAY"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Klayzo by KLAY via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-gogiggles-sensory-play-hsr-1-5",
+      "name": "GoGiggles Inclusive Toddler & Sensory Soft-Play (1 – 5 Years)",
+      "description": "Sensory-friendly, inclusive indoor soft-play sessions and seasonal winter activations at GoGiggles in HSR Layout, Sector 3 — built for toddlers and young children.\n\nSafe cushioned play zones, tactile sensory play stations, and calm exploratory corners welcome both neurotypical and neurodivergent little ones. Flexible multi-visit passes (starting ₹700 for 2-day pass / ₹350 per visit) available over the next 3 months. Book directly on GoGiggles official website.",
+      "category": "Activity",
+      "subCategory": "activity",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:30:00+05:30",
+      "endDate": "2027-03-05T12:30:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1596464716127-f2a82984de30?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "GoGiggles, Sector 3, HSR Layout, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "GoGiggles, Sector 3, HSR Layout, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9121,
+          "longitude": 77.6446
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "GoGiggles Inclusive Play Center via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "GoGiggles Inclusive Play Center"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 350,
+        "maxPrice": 350,
+        "totalCapacity": 50,
+        "bookedCount": 38,
+        "availableTickets": 12,
+        "availabilityStatus": "InStock",
+        "schemaAvailability": "https://schema.org/InStock",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/gogiggles-inclusive-toddler-sensory-soft-play-1-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-gogiggles-sensory-play-hsr-1-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 350,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 12,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-gogiggles-sensory-play-hsr-1-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/gogiggles-inclusive-toddler-sensory-soft-play-1-5-years#event",
+        "identifier": "event-gogiggles-sensory-play-hsr-1-5",
+        "name": "GoGiggles Inclusive Toddler & Sensory Soft-Play (1 – 5 Years)",
+        "description": "Sensory-friendly, inclusive indoor soft-play sessions and seasonal winter activations at GoGiggles in HSR Layout, Sector 3 — built for toddlers and young children.\n\nSafe cushioned play zones, tactile sensory play stations, and calm exploratory corners welcome both neurotypical and neurodivergent little ones. Flexible multi-visit passes (starting ₹700 for 2-day pass / ₹350 per visit) available over the next 3 months. Book directly on GoGiggles official website.",
+        "startDate": "2026-12-09T10:30:00+05:30",
+        "endDate": "2027-03-05T12:30:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "GoGiggles, Sector 3, HSR Layout, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "GoGiggles, Sector 3, HSR Layout, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9121,
+            "longitude": 77.6446
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1596464716127-f2a82984de30?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/gogiggles-inclusive-toddler-sensory-soft-play-1-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-gogiggles-sensory-play-hsr-1-5&checkout=true&tier=general",
+          "price": 350,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 12
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "GoGiggles Inclusive Play Center"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "GoGiggles Inclusive Play Center via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-curiouscity-toddler-science-0-5",
+      "name": "Curiouscity Science Discovery & Toddler Explore Zone (0 – 5 Years)",
+      "description": "Hands-on weekend science discovery & outdoor toddler exploration at Curiouscity Science Discovery Centre, Sarjapur!\n\nLittle explorers enjoy interactive optical illusions, water & bubble discovery, outdoor nature play, and toddler-safe tactile science zones. Children under 3 years enter FREE; online tickets are ₹450/person (incl. GST) for Morning (10 AM–1 PM) or Afternoon (2 PM–5 PM) weekend slots across Dec 2026 – Mar 2027. Book online via Curiouscity official website.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:00:00+05:30",
+      "endDate": "2027-03-05T12:00:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1560785496-3c9d27877182?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Curiouscity Science Centre, Sarjapur Hobli, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Curiouscity Science Centre, Sarjapur Hobli, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.8685,
+          "longitude": 77.7436
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Curiouscity Science Discovery Centre via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Curiouscity Science Discovery Centre"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 450,
+        "maxPrice": 450,
+        "totalCapacity": 50,
+        "bookedCount": 65,
+        "availableTickets": 0,
+        "availabilityStatus": "SoldOut",
+        "schemaAvailability": "https://schema.org/SoldOut",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/curiouscity-science-discovery-toddler-explore-zone-0-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-curiouscity-toddler-science-0-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 450,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 0,
+            "availability": "SoldOut",
+            "schemaAvailability": "https://schema.org/SoldOut",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-curiouscity-toddler-science-0-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/curiouscity-science-discovery-toddler-explore-zone-0-5-years#event",
+        "identifier": "event-curiouscity-toddler-science-0-5",
+        "name": "Curiouscity Science Discovery & Toddler Explore Zone (0 – 5 Years)",
+        "description": "Hands-on weekend science discovery & outdoor toddler exploration at Curiouscity Science Discovery Centre, Sarjapur!\n\nLittle explorers enjoy interactive optical illusions, water & bubble discovery, outdoor nature play, and toddler-safe tactile science zones. Children under 3 years enter FREE; online tickets are ₹450/person (incl. GST) for Morning (10 AM–1 PM) or Afternoon (2 PM–5 PM) weekend slots across Dec 2026 – Mar 2027. Book online via Curiouscity official website.",
+        "startDate": "2026-12-09T10:00:00+05:30",
+        "endDate": "2027-03-05T12:00:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "Curiouscity Science Centre, Sarjapur Hobli, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Curiouscity Science Centre, Sarjapur Hobli, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.8685,
+            "longitude": 77.7436
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1560785496-3c9d27877182?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/curiouscity-science-discovery-toddler-explore-zone-0-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-curiouscity-toddler-science-0-5&checkout=true&tier=general",
+          "price": 450,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/SoldOut",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 0
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Curiouscity Science Discovery Centre"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Curiouscity Science Discovery Centre via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-atta-galatta-toddler-storytelling-1-5",
+      "name": "Atta Galatta Weekend Toddler Storytelling & Sensory Theatre (1.5 – 5 Years)",
+      "description": "Cozy, intimate weekend storytelling, live puppetry, and parent–toddler creative sessions at Atta Galatta Bookstore & Cultural Hub in Indiranagar.\n\nDesigned for ages 1.5 to 5 years, sessions weave together animated read-alouds, musical rhymes, props, and sensory early-years theatre performances. Check upcoming weekend schedules across Dec 2026 – Mar 2027 and register directly on Atta Galatta’s official events page.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T11:00:00+05:30",
+      "endDate": "2027-03-05T13:00:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Atta Galatta, 1st Stage, Indiranagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Atta Galatta, 1st Stage, Indiranagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9784,
+          "longitude": 77.6408
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Atta Galatta Bookstore via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Atta Galatta Bookstore"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 350,
+        "maxPrice": 350,
+        "totalCapacity": 50,
+        "bookedCount": 31,
+        "availableTickets": 19,
+        "availabilityStatus": "InStock",
+        "schemaAvailability": "https://schema.org/InStock",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/atta-galatta-weekend-toddler-storytelling-sensory-theatre-15-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-atta-galatta-toddler-storytelling-1-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 350,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 19,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-atta-galatta-toddler-storytelling-1-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/atta-galatta-weekend-toddler-storytelling-sensory-theatre-15-5-years#event",
+        "identifier": "event-atta-galatta-toddler-storytelling-1-5",
+        "name": "Atta Galatta Weekend Toddler Storytelling & Sensory Theatre (1.5 – 5 Years)",
+        "description": "Cozy, intimate weekend storytelling, live puppetry, and parent–toddler creative sessions at Atta Galatta Bookstore & Cultural Hub in Indiranagar.\n\nDesigned for ages 1.5 to 5 years, sessions weave together animated read-alouds, musical rhymes, props, and sensory early-years theatre performances. Check upcoming weekend schedules across Dec 2026 – Mar 2027 and register directly on Atta Galatta’s official events page.",
+        "startDate": "2026-12-09T11:00:00+05:30",
+        "endDate": "2027-03-05T13:00:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "Atta Galatta, 1st Stage, Indiranagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Atta Galatta, 1st Stage, Indiranagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9784,
+            "longitude": 77.6408
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1512820790803-83ca734da794?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/atta-galatta-weekend-toddler-storytelling-sensory-theatre-15-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-atta-galatta-toddler-storytelling-1-5&checkout=true&tier=general",
+          "price": 350,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 19
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Atta Galatta Bookstore"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Atta Galatta Bookstore via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-rangashankara-aha-early-years-2-5",
+      "name": "Ranga Shankara AHA! Early-Years Children’s Theatre & Puppetry (2 – 5 Years)",
+      "description": "Experience Bengaluru’s beloved AHA! Theatre for Children program at Ranga Shankara, JP Nagar — featuring sensory puppet shows, musical visual storytelling, and gentle early-years performances crafted for toddlers and preschoolers (ages 2–5 years).\n\nShows prioritize visual wonder, live soundscapes, and playful interaction over heavy dialogue. Check the upcoming 3-month calendar (Dec 2026 – Mar 2027) and book seats directly via Ranga Shankara / BookMyShow.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T11:00:00+05:30",
+      "endDate": "2027-03-05T13:00:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Ranga Shankara, 2nd Phase, JP Nagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Ranga Shankara, 2nd Phase, JP Nagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9063,
+          "longitude": 77.5857
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Ranga Shankara AHA! Theatre via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Ranga Shankara AHA! Theatre"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": false,
+        "minPrice": 250,
+        "maxPrice": 250,
+        "totalCapacity": 50,
+        "bookedCount": 48,
+        "availableTickets": 2,
+        "availabilityStatus": "LimitedAvailability",
+        "schemaAvailability": "https://schema.org/LimitedAvailability",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/ranga-shankara-aha-early-years-childrens-theatre-puppetry-2-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-rangashankara-aha-early-years-2-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "General Admission Pass",
+            "price": 250,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 2,
+            "availability": "LimitedAvailability",
+            "schemaAvailability": "https://schema.org/LimitedAvailability",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-rangashankara-aha-early-years-2-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/ranga-shankara-aha-early-years-childrens-theatre-puppetry-2-5-years#event",
+        "identifier": "event-rangashankara-aha-early-years-2-5",
+        "name": "Ranga Shankara AHA! Early-Years Children’s Theatre & Puppetry (2 – 5 Years)",
+        "description": "Experience Bengaluru’s beloved AHA! Theatre for Children program at Ranga Shankara, JP Nagar — featuring sensory puppet shows, musical visual storytelling, and gentle early-years performances crafted for toddlers and preschoolers (ages 2–5 years).\n\nShows prioritize visual wonder, live soundscapes, and playful interaction over heavy dialogue. Check the upcoming 3-month calendar (Dec 2026 – Mar 2027) and book seats directly via Ranga Shankara / BookMyShow.",
+        "startDate": "2026-12-09T11:00:00+05:30",
+        "endDate": "2027-03-05T13:00:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": false,
+        "location": {
+          "@type": "Place",
+          "name": "Ranga Shankara, 2nd Phase, JP Nagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Ranga Shankara, 2nd Phase, JP Nagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9063,
+            "longitude": 77.5857
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1507676184212-d03ab07a01bf?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/ranga-shankara-aha-early-years-childrens-theatre-puppetry-2-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "General Admission Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-rangashankara-aha-early-years-2-5&checkout=true&tier=general",
+          "price": 250,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/LimitedAvailability",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 2
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Ranga Shankara AHA! Theatre"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Ranga Shankara AHA! Theatre via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
+    {
+      "eventId": "event-champaca-board-books-readaloud-0-5",
+      "name": "Champaca Board Books Read-Aloud & Little Creators Corner (0 – 5 Years)",
+      "description": "Introduce babies and toddlers (0–5 years) to the magic of picture books and board books at Champaca’s tranquil tree-lined children’s library in Vasanth Nagar & Indiranagar.\n\nEnjoy weekend read-aloud sessions, sensory board-book browsing nooks for infants (0–3 yrs), and hands-on story-craft activities for preschoolers (3–5 yrs) throughout Dec 2026 – Mar 2027. Browse sessions and RSVP on Champaca’s official website.",
+      "category": "Event",
+      "subCategory": "event",
+      "ageGroup": "All Ages",
+      "startDate": "2026-12-09T10:30:00+05:30",
+      "endDate": "2027-03-05T12:30:00+05:30",
+      "timezone": "Asia/Kolkata",
+      "eventStatus": "https://schema.org/EventScheduled",
+      "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+      "image": [
+        "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=900&auto=format&fit=crop&q=80"
+      ],
+      "location": {
+        "@type": "Place",
+        "name": "Champaca Bookstore & Library, Vasanth Nagar, Bengaluru",
+        "address": {
+          "@type": "PostalAddress",
+          "streetAddress": "Champaca Bookstore & Library, Vasanth Nagar, Bengaluru",
+          "addressLocality": "Bengaluru",
+          "addressRegion": "Karnataka",
+          "postalCode": "560034",
+          "addressCountry": "IN"
+        },
+        "geo": {
+          "@type": "GeoCoordinates",
+          "latitude": 12.9901,
+          "longitude": 77.5966
+        }
+      },
+      "organizer": {
+        "@type": "Organization",
+        "name": "Champaca Bookstore & Children’s Library via Vernunt",
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+      },
+      "performer": {
+        "@type": "PerformingGroup",
+        "name": "Champaca Bookstore & Children’s Library"
+      },
+      "realTimeTicketing": {
+        "partnerId": "vernunt-events-in",
+        "currency": "INR",
+        "isFree": true,
+        "minPrice": 0,
+        "maxPrice": 0,
+        "totalCapacity": 50,
+        "bookedCount": 24,
+        "availableTickets": 26,
+        "availabilityStatus": "InStock",
+        "schemaAvailability": "https://schema.org/InStock",
+        "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/champaca-board-books-read-aloud-little-creators-corner-0-5-years",
+        "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-champaca-board-books-readaloud-0-5&checkout=true",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
+        "ticketTiers": [
+          {
+            "id": "general",
+            "name": "Free Community Pass",
+            "price": 0,
+            "currency": "INR",
+            "capacity": 50,
+            "remainingStock": 26,
+            "availability": "InStock",
+            "schemaAvailability": "https://schema.org/InStock",
+            "checkoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-champaca-board-books-readaloud-0-5&checkout=true&tier=general"
+          }
+        ]
+      },
+      "structuredDataJsonLd": {
+        "@context": "https://schema.org",
+        "@type": "Event",
+        "@id": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/champaca-board-books-read-aloud-little-creators-corner-0-5-years#event",
+        "identifier": "event-champaca-board-books-readaloud-0-5",
+        "name": "Champaca Board Books Read-Aloud & Little Creators Corner (0 – 5 Years)",
+        "description": "Introduce babies and toddlers (0–5 years) to the magic of picture books and board books at Champaca’s tranquil tree-lined children’s library in Vasanth Nagar & Indiranagar.\n\nEnjoy weekend read-aloud sessions, sensory board-book browsing nooks for infants (0–3 yrs), and hands-on story-craft activities for preschoolers (3–5 yrs) throughout Dec 2026 – Mar 2027. Browse sessions and RSVP on Champaca’s official website.",
+        "startDate": "2026-12-09T10:30:00+05:30",
+        "endDate": "2027-03-05T12:30:00+05:30",
+        "eventStatus": "https://schema.org/EventScheduled",
+        "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
+        "isAccessibleForFree": true,
+        "location": {
+          "@type": "Place",
+          "name": "Champaca Bookstore & Library, Vasanth Nagar, Bengaluru",
+          "address": {
+            "@type": "PostalAddress",
+            "streetAddress": "Champaca Bookstore & Library, Vasanth Nagar, Bengaluru",
+            "addressLocality": "Bengaluru",
+            "addressRegion": "Karnataka",
+            "postalCode": "560034",
+            "addressCountry": "IN"
+          },
+          "geo": {
+            "@type": "GeoCoordinates",
+            "latitude": 12.9901,
+            "longitude": 77.5966
+          }
+        },
+        "image": [
+          "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=900&auto=format&fit=crop&q=80"
+        ],
+        "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/champaca-board-books-read-aloud-little-creators-corner-0-5-years",
+        "offers": {
+          "@type": "Offer",
+          "name": "Free Community Pass",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-champaca-board-books-readaloud-0-5&checkout=true&tier=general",
+          "price": 0,
+          "priceCurrency": "INR",
+          "availability": "https://schema.org/InStock",
+          "validFrom": "2026-12-06T10:51:53.125Z",
+          "inventoryLevel": {
+            "@type": "QuantitativeValue",
+            "value": 26
+          }
+        },
+        "performer": {
+          "@type": "PerformingGroup",
+          "name": "Champaca Bookstore & Children’s Library"
+        },
+        "organizer": {
+          "@type": "Organization",
+          "name": "Champaca Bookstore & Children’s Library via Vernunt",
+          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app"
+        }
+      }
+    },
     {
       "eventId": "class-bhagavad-geeta-online",
       "name": "Free Online Bhagavad Gita Classes for Kids & Families (Geeta Pariwar)",
@@ -52,7 +1212,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/free-online-bhagavad-gita-classes-for-kids-families-geeta-pariwar",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=class-bhagavad-geeta-online&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -94,7 +1254,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -165,7 +1325,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/indoor-playtime-15-yrs",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-indoor-playtime-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -220,7 +1380,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 34
@@ -291,7 +1451,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/art-craft-class-38-yrs",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=class-art-craft-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -346,7 +1506,7 @@
           "price": 600,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 38
@@ -417,7 +1577,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/community-playdate",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-community-playdate-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -472,7 +1632,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 22
@@ -543,7 +1703,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/park-playdate",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=playdate-park-btm&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -598,7 +1758,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 42
@@ -669,7 +1829,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/parent-group",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=group-parent-hsr&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -724,7 +1884,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 38
@@ -795,7 +1955,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/weekend-fun-music-circle",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=event-weekend-fun-jayanagar&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -850,7 +2010,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 36
@@ -921,7 +2081,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/cubbon-park-weekend-family-art-nature-sketching",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -976,7 +2136,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 12
@@ -1047,7 +2207,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/hsr-layout-junior-football-agility-drills-camp",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-2&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1102,7 +2262,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 24
@@ -1173,7 +2333,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/sarjapur-kids-swimming-water-polo-summer-camp",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-swim-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1228,7 +2388,7 @@
           "price": 450,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 28
@@ -1299,7 +2459,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/indiranagar-junior-chess-grandmaster-summer-camp",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-chess-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1354,7 +2514,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 16
@@ -1425,7 +2585,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/whitefield-junior-lego-robotics-stem-permanent-academy",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-3&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1480,7 +2640,7 @@
           "price": 299,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 10
@@ -1551,7 +2711,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/malleswaram-classical-carnatic-music-vocal-classes",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-music-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1606,7 +2766,7 @@
           "price": 399,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.126Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 32
@@ -1677,7 +2837,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/jayanagar-mathematics-science-foundation-tuition-classes",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-tuition-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1732,7 +2892,7 @@
           "price": 499,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.406Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 35
@@ -1803,7 +2963,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/class/indiranagar-clay-pottery-terracotta-sculpting-permanent-studio",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-4&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1858,7 +3018,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 30
@@ -1929,7 +3089,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/lalbagh-botanical-seed-discovery-butterfly-trail-walk",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-5&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1984,7 +3144,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 20
@@ -2055,7 +3215,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/koramangala-toddler-music-giant-bubble-play-circle",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-6&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2110,7 +3270,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 15
@@ -2181,7 +3341,7 @@
         "schemaAvailability": "https://schema.org/LimitedAvailability",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/activity/bangalore-junior-vedic-math-chess-grand-prix-camp",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-7&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2236,7 +3396,7 @@
           "price": 199,
           "priceCurrency": "INR",
           "availability": "https://schema.org/LimitedAvailability",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 2
@@ -2307,7 +3467,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/sarjapur-3-day-kannada-english-storytelling-puppet-carnival",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-8&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2362,7 +3522,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -2433,7 +3593,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/bangalore-4-day-autumn-science-children-carnival",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-fest-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2488,7 +3648,7 @@
           "price": 150,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -2559,7 +3719,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/events/event/past-bangalore-monsoon-kites-festival",
         "directCheckoutUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/?tab=events&eventId=blr-event-past-1&checkout=true",
-        "lastPriceSyncAt": "2026-11-20T01:01:05.405Z",
+        "lastPriceSyncAt": "2026-12-06T10:51:53.120Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2614,7 +3774,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-11-20T01:01:05.407Z",
+          "validFrom": "2026-12-06T10:51:53.127Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0

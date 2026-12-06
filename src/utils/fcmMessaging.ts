@@ -1,6 +1,7 @@
 import { getMessaging, getToken, onMessage, isSupported, Messaging } from 'firebase/messaging';
 import { getApp } from 'firebase/app';
 import { db, auth } from './firebase.ts';
+import { authFetch } from './adminAuthHeaders.ts';
 import { doc, setDoc } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -307,7 +308,7 @@ export function subscribeToForegroundPush(callback: (payload: PushNotificationPa
  */
 export async function dispatchPushNotification(payload: PushNotificationPayload): Promise<{ success: boolean; message?: string }> {
   try {
-    const res = await fetch('/api/fcm/send', {
+    const res = await authFetch('/api/fcm/send', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)

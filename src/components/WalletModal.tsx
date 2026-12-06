@@ -7,7 +7,7 @@ import {
 import confetti from 'canvas-confetti';
 import { UserWallet } from '../types.ts';
 import { getStoredWallet, depositToWallet, withdrawFromWallet } from '../utils/walletStorage.ts';
-import { openRazorpayCheckout } from '../utils/razorpay.ts';
+import { openRazorpayCheckout } from '../utils/razorpayCheckout.ts';
 
 interface WalletModalProps {
   isOpen: boolean;
@@ -74,7 +74,7 @@ export default function WalletModal({
   const handleTriggerDeposit = async () => {
     const finalAmount = customDepositInput ? Number(customDepositInput) : depositAmount;
     if (!finalAmount || isNaN(finalAmount) || finalAmount <= 0) {
-      alert('Please enter a valid top-up amount.');
+      setDepositErrorMsg('Please enter a valid top-up amount.');
       return;
     }
 
@@ -106,6 +106,7 @@ export default function WalletModal({
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'wallet',
         name: 'Vernunt Wallet Top-Up',
         description: `Add ₹${finalAmount} to Vernunt Wallet`,
         receipt: receiptId,

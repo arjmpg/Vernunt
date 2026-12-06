@@ -32,6 +32,7 @@ export interface VernuntHomepageProps {
   onOpenEvents?: (eventIdOrCategory?: string) => void;
   onOpenPlaymates?: (playmateId?: string) => void;
   onOpenParks?: () => void;
+  onOpenCreches?: () => void;
   onOpenKidStories?: () => void;
   onOpenGroups?: () => void;
   onOpenTracker?: () => void;
@@ -116,6 +117,7 @@ export default function VernuntHomepage({
   onOpenEvents,
   onOpenPlaymates,
   onOpenParks,
+  onOpenCreches,
   onOpenKidStories,
   onOpenGroups,
   onOpenTracker,
@@ -1543,13 +1545,13 @@ export default function VernuntHomepage({
 
         {/* ============================================================ */}
         {/* PARENT GROWTH STORIES: HOW VERNUNT HELPS KIDS DEVELOP        */}
-        {/* Placed in the middle of the homepage feed                    */}
+        {/* Horizontal Carousel View                                     */}
         {/* ============================================================ */}
         <section id="section-parent-growth-stories" className="py-2">
           <div className="bg-white rounded-3xl border border-slate-200/90 p-4 sm:p-6 shadow-xs space-y-4 text-left">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
-              <div>
+            {/* Header + Carousel Controls */}
+            <div className="flex items-start sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
+              <div className="min-w-0">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tracking-wide mb-1 border border-slate-200">
                   <Heart className="w-3 h-3 text-rose-500 fill-rose-500" />
                   <span>Real Parent Stories</span>
@@ -1561,16 +1563,45 @@ export default function VernuntHomepage({
                   Everyday moments of gentle learning, emotional balance, and genuine friendship through local neighborhood play.
                 </p>
               </div>
-              <div className="hidden sm:inline-flex items-center gap-1.5 text-xs text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200 shrink-0">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Verified Parent Experiences</span>
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="hidden md:inline-flex items-center gap-1.5 text-xs text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1 rounded-xl border border-emerald-200">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Verified Parent Experiences</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label="Previous parent story"
+                    onClick={() => {
+                      const el = document.getElementById('parent-stories-carousel-track');
+                      el?.scrollBy({ left: -340, behavior: 'smooth' });
+                    }}
+                    className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center transition cursor-pointer shadow-2xs"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next parent story"
+                    onClick={() => {
+                      const el = document.getElementById('parent-stories-carousel-track');
+                      el?.scrollBy({ left: 340, behavior: 'smooth' });
+                    }}
+                    className="w-8 h-8 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 flex items-center justify-center transition cursor-pointer shadow-2xs"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* 4 Curated Growth Stories in Simple, Heartwarming Language */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4">
+            {/* 4 Curated Growth Stories in Horizontal Snap Carousel */}
+            <div
+              id="parent-stories-carousel-track"
+              className="flex gap-3.5 sm:gap-4 overflow-x-auto snap-x snap-mandatory no-scrollbar pb-1 -mx-1 px-1"
+            >
               {/* Story 1: Social Skills & Sharing */}
-              <div className="bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
+              <div className="shrink-0 w-[84vw] max-w-[340px] sm:w-[340px] snap-start bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
@@ -1585,16 +1616,16 @@ export default function VernuntHomepage({
                     &ldquo;Kabir was very shy around unfamiliar kids and held onto his toys tightly. After two weekend playdates at Wipro Park arranged on Vernunt, he offered his train track to another boy saying, &lsquo;We can connect our bridges!&rsquo; Watching him make friends comfortably without tears meant the world to us.&rdquo;
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-slate-700">Pooja &amp; Ashwin • Koramangala</span>
-                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100">
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] gap-2">
+                  <span className="font-semibold text-slate-700 truncate">Pooja &amp; Ashwin • Koramangala</span>
+                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100 shrink-0">
                     Natural sharing &amp; joy
                   </span>
                 </div>
               </div>
 
               {/* Story 2: Empathetic Communication */}
-              <div className="bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
+              <div className="shrink-0 w-[84vw] max-w-[340px] sm:w-[340px] snap-start bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
@@ -1609,16 +1640,16 @@ export default function VernuntHomepage({
                     &ldquo;Ananya had difficulty understanding when peers felt sad. During an afternoon sensory play session with neighborhood toddlers, a little friend dropped her chalk. Ananya gently patted her arm and asked, &lsquo;Are you okay? We can draw together.&rsquo; Real playtime taught her kindness far better than any screen could.&rdquo;
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-slate-700">Radhika &amp; Aditya • HSR Layout</span>
-                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100">
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] gap-2">
+                  <span className="font-semibold text-slate-700 truncate">Radhika &amp; Aditya • HSR Layout</span>
+                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100 shrink-0">
                     Gentle empathy in action
                   </span>
                 </div>
               </div>
 
               {/* Story 3: Active Listening & Turn-Taking */}
-              <div className="bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
+              <div className="shrink-0 w-[84vw] max-w-[340px] sm:w-[340px] snap-start bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
@@ -1633,16 +1664,16 @@ export default function VernuntHomepage({
                     &ldquo;Reyansh used to interrupt constantly or get frustrated if he wasn&apos;t first in line. Joining neighborhood board games and obstacle tag circles helped him learn patient turn-taking. He now listens carefully to rules and claps happily when others take their turn. His teacher even praised his focus!&rdquo;
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-slate-700">Meera &amp; Vikram • Indiranagar</span>
-                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100">
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] gap-2">
+                  <span className="font-semibold text-slate-700 truncate">Meera &amp; Vikram • Indiranagar</span>
+                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100 shrink-0">
                     Patience &amp; team focus
                   </span>
                 </div>
               </div>
 
               {/* Story 4: Co-Regulation & Emotional Learning */}
-              <div className="bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
+              <div className="shrink-0 w-[84vw] max-w-[340px] sm:w-[340px] snap-start bg-slate-50/70 hover:bg-slate-50 rounded-2xl p-4 border border-slate-200/80 transition flex flex-col justify-between space-y-3">
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
@@ -1657,9 +1688,9 @@ export default function VernuntHomepage({
                     &ldquo;Leaving the park used to trigger 15-minute meltdowns for our toddler Rhea. During a local parents meetup, she saw an older buddy take deep &lsquo;belly breaths&rsquo; to wind down. Now, when Rhea feels tired or overwhelmed, she holds our hands and takes three slow breaths together instead of crying.&rdquo;
                   </p>
                 </div>
-                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px]">
-                  <span className="font-semibold text-slate-700">Sneha &amp; Rohan • Whitefield</span>
-                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100">
+                <div className="pt-2 border-t border-slate-200/60 flex items-center justify-between text-[11px] gap-2">
+                  <span className="font-semibold text-slate-700 truncate">Sneha &amp; Rohan • Whitefield</span>
+                  <span className="text-emerald-700 font-medium bg-emerald-50/80 px-1.5 py-0.5 rounded text-[10px] border border-emerald-100 shrink-0">
                     Self-soothing &amp; calm transitions
                   </span>
                 </div>
@@ -2139,7 +2170,7 @@ export default function VernuntHomepage({
         <button
           type="button"
           onClick={() => onOpenPlaymates && onOpenPlaymates()}
-          className="flex flex-col items-center justify-center py-1 px-3 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
+          className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
         >
           <span className="text-lg">👶</span>
           <span className="text-[10px] mt-0.5">Playtime</span>
@@ -2147,8 +2178,17 @@ export default function VernuntHomepage({
 
         <button
           type="button"
+          onClick={() => onOpenCreches && onOpenCreches()}
+          className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
+        >
+          <span className="text-lg">🏫</span>
+          <span className="text-[10px] mt-0.5">Crèches</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => onOpenEvents && onOpenEvents()}
-          className="flex flex-col items-center justify-center py-1 px-3 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
+          className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
         >
           <span className="text-lg">🎪</span>
           <span className="text-[10px] mt-0.5">Events</span>
@@ -2157,7 +2197,7 @@ export default function VernuntHomepage({
         <button
           type="button"
           onClick={() => onOpenAuthModal ? onOpenAuthModal() : onStartSignUp('Parent')}
-          className="flex flex-col items-center justify-center py-1 px-3 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
+          className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
         >
           <span className="text-lg">{userProfile ? '👤' : '🔑'}</span>
           <span className="text-[10px] mt-0.5">{userProfile ? 'Profile' : 'Sign In'}</span>

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "config": {
+    "merchantName": "Vernunt",
+    "merchantPhone": "+918073749074",
+    "upiVpa": "8073749074@upi",
+    "googlePayMerchantId": "",
+    "gateway": "",
+    "gatewayMerchantId": "",
+    "environment": "PRODUCTION",
+    "currency": "INR",
+    "countryCode": "IN",
+    "updatedAt": "2026-12-06T08:26:46.908Z"
+  },
+  "orders": [],
+  "usedUtrs": []
+}

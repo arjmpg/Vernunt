@@ -2,6 +2,7 @@ import { collection, getDocs, doc, setDoc, writeBatch } from 'firebase/firestore
 import { db, auth, getGoogleAccessToken, setGoogleAccessToken, triggerGoogleSignIn } from '../utils/firebase.ts';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { logSecurityThreat } from '../utils/security.ts';
+import { authFetch } from '../utils/adminAuthHeaders.ts';
 import { ChildProfile, CommunityEvent } from '../types.ts';
 
 export type BackupType = 'MANUAL_PERMANENT' | 'DAILY_ROLLING' | 'FULL_CODEBASE' | 'MASTER_FULL_ARCHIVE';
@@ -711,7 +712,7 @@ export async function restoreFullAppFromSnapshot(snapshot: FullAppBackupSnapshot
 
   // 1. Post to Server-side Restore Gateway to write codebase files to disk live
   try {
-    const res = await fetch('/api/backup/restore', {
+    const res = await authFetch('/api/backup/restore', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(snapshot)
@@ -812,7 +813,7 @@ export async function restoreFullAppFromFile(file: File): Promise<{
  * Fetches the complete source codebase bundle from the backend
  */
 export async function fetchCodebaseBundle(): Promise<CodebaseBundle> {
-  const res = await fetch('/api/codebase/bundle');
+  const res = await authFetch('/api/codebase/bundle');
   if (!res.ok) {
     const errText = await res.text();
     throw new Error(`Failed to bundle codebase: ${errText}`);

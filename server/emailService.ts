@@ -3,6 +3,7 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { requireAdmin, isDisposableEmail, sanitizeHeaderValue } from './securityShield.ts';
 
 // Firebase configuration for server-side Firestore synchronization
 interface FirebaseConfig {
@@ -935,7 +936,13 @@ export async function sendEmailMessage(options: {
   attachments?: any[];
   adminInstance?: any;
 }): Promise<{ success: boolean; logId?: string; deliveryStatus?: EmailDeliveryStatus; messageId?: string; previewUrl?: string; error?: string }> {
-  const cleanTo = String(options.to || '').trim().toLowerCase();
+  const cleanTo = sanitizeHeaderValue(options.to || '', 180).toLowerCase();
+  const safeSubject = sanitizeHeaderValue(options.subject || 'Vernunt Notification', 220);
+  const safeHtmlContent =
+    typeof options.htmlContent === 'string' && options.htmlContent.trim()
+      ? options.htmlContent
+      : `<p>${escapeHtml(options.textContent || safeSubject)}</p>`;
+  const safeTextContent = String(options.textContent || safeSubject);
   const runtimeInfo = getSmtpRuntimeInfo();
   const fromAddress = process.env.SMTP_FROM || `"Vernunt Play Time" <${runtimeInfo.senderEmail}>`;
   const logId = `mail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -944,8 +951,8 @@ export async function sendEmailMessage(options: {
   const classification = classifyEmailType(options.type);
 
   // Inject invisible 1x1 open/read tracking pixel into every HTML email
-  const trackedHtml = injectReadTrackingPixel(options.htmlContent, logId, trackingToken);
-  const textPreview = String(options.textContent || '')
+  const trackedHtml = injectReadTrackingPixel(safeHtmlContent, logId, trackingToken);
+  const textPreview = safeTextContent
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 260);
@@ -956,8 +963,8 @@ export async function sendEmailMessage(options: {
     const info: any = await mailTransporter.sendMail({
       from: fromAddress,
       to: cleanTo,
-      subject: options.subject,
-      text: options.textContent,
+      subject: safeSubject,
+      text: safeTextContent,
       html: trackedHtml,
       attachments: options.attachments
     });
@@ -1646,10 +1653,16 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       }
 
       const cleanEmail = email.trim().toLowerCase();
+      if (isDisposableEmail(cleanEmail)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Disposable email addresses are blocked to protect families from spam.'
+        });
+      }
       const targetName = userName || (role === 'Parent' ? 'Parent Member' : `${role || 'Parent'} Member`);
 
       // Generate cryptographically secure 6-digit OTP code
-      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpCode = crypto.randomInt(100000, 1000000).toString();
       const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
       // Store in memory
@@ -1672,7 +1685,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         title: `Your Vernunt Verification Code: ${otpCode}`,
         badgeText: '🔐 Email OTP Verification',
         mainContentHtml: `
-          <p>Hi <strong>${targetName}</strong>,</p>
+          <p>Hi <strong>${escapeHtml(targetName)}</strong>,</p>
           <p>Use the 6-digit verification code below to complete your registration and secure identity authentication on <strong>Vernunt Play Time Connect</strong>:</p>
           <div class="otp-box">
             <div class="otp-number">${otpCode}</div>
@@ -2665,7 +2678,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
   // =========================================================================
   // 7. ADMIN EMAIL TRIGGER SETTINGS, TEST & LOGS
   // =========================================================================
-  app.get('/api/admin/email-triggers', (_req: Request, res: Response) => {
+  app.get('/api/admin/email-triggers', requireAdmin(), (_req: Request, res: Response) => {
     const settings = getAdminEmailTriggerSettings();
     const senderEmail = (process.env.SMTP_USER || process.env.MAIL_USER || process.env.GMAIL_USER || DEFAULT_SMTP_SENDER_EMAIL).trim();
     const smtpConfigured = Boolean(
@@ -2682,7 +2695,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     });
   });
 
-  app.post('/api/admin/email-triggers', async (req: Request, res: Response) => {
+  app.post('/api/admin/email-triggers', requireAdmin(), async (req: Request, res: Response) => {
     try {
       const { enabled, recipients } = req.body || {};
       const updated = saveAdminEmailTriggerSettings({
@@ -2714,7 +2727,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     }
   });
 
-  app.post('/api/admin/email-triggers/test', async (req: Request, res: Response) => {
+  app.post('/api/admin/email-triggers/test', requireAdmin(), async (req: Request, res: Response) => {
     try {
       const { recipients } = req.body || {};
       const adminInstance = await getAdmin();
@@ -2765,7 +2778,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
   // =========================================================================
   // 8. REAL-TIME ADMIN EMAIL LOGS API, SSE STREAM, PREVIEW, RESEND & TEST
   // =========================================================================
-  app.get('/api/admin/email-logs/stream', (req: Request, res: Response) => {
+  app.get('/api/admin/email-logs/stream', requireAdmin({ allowQueryToken: true }), (req: Request, res: Response) => {
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -2800,7 +2813,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     });
   });
 
-  app.get('/api/admin/email-logs', (req: Request, res: Response) => {
+  app.get('/api/admin/email-logs', requireAdmin(), (req: Request, res: Response) => {
     const statusFilter = String(req.query.status || 'all').toLowerCase();
     const readFilter = String(req.query.readStatus || 'all').toLowerCase();
     const typeFilter = String(req.query.type || 'all').toLowerCase();
@@ -2838,7 +2851,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     });
   });
 
-  app.get('/api/admin/email-logs/:id', (req: Request, res: Response) => {
+  app.get('/api/admin/email-logs/:id', requireAdmin(), (req: Request, res: Response) => {
     const entry = emailLogs.find(l => l.id === req.params.id);
     if (!entry) {
       return res.status(404).json({ success: false, error: 'Email log record not found.' });
@@ -2851,7 +2864,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     });
   });
 
-  app.post('/api/admin/email-logs/send-test', async (req: Request, res: Response) => {
+  app.post('/api/admin/email-logs/send-test', requireAdmin(), async (req: Request, res: Response) => {
     try {
       const { toEmail, subject, message } = req.body || {};
       const cleanTo = String(toEmail || '').trim().toLowerCase();
@@ -2901,7 +2914,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     }
   });
 
-  app.post('/api/admin/email-logs/:id/resend', async (req: Request, res: Response) => {
+  app.post('/api/admin/email-logs/:id/resend', requireAdmin(), async (req: Request, res: Response) => {
     try {
       const original = emailLogs.find(l => l.id === req.params.id);
       if (!original) {
@@ -2932,7 +2945,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     }
   });
 
-  app.get('/api/notifications/email-logs', (_req: Request, res: Response) => {
+  app.get('/api/notifications/email-logs', requireAdmin(), (_req: Request, res: Response) => {
     return res.json({
       success: true,
       total: emailLogs.length,

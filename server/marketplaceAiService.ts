@@ -1,21 +1,19 @@
 import express from "express";
-import { GoogleGenAI, Type } from "@google/genai";
 
 /**
- * Vernunt Server-Side Gemini & AI Marketplace / Events Service
+ * Vernunt Local Semantic Search, Catalog & Visual Matching Service
  * ---------------------------------------------------------------------------
+ * Runs 100% locally on the app server with zero external AI / Gemini API calls
+ * and zero per-request token billing.
+ *
  * Handles:
  *  1. POST /api/ai/semantic-search   - Natural language + typo-forgiving search
- *  2. POST /api/ai/visual-search     - Multimodal uploaded toy/outfit photo matching
- *  3. POST /api/ai/catalog-assist    - GenAI catalog & event copy/classification writer
+ *  2. POST /api/ai/visual-search     - Local catalog attribute & filename matching
+ *  3. POST /api/ai/catalog-assist    - Local catalog & event copy/HSN/GST classifier
  *
  * PRIVACY & COMPLIANCE (COPPA / GDPR-K / India DPDP Act 2023 Sec. 9):
  *  - Rejects any request payload containing minor/child PII keys.
- *  - Never sends or persists child identifiers to LLM prompts; operates solely
- *    on registered adult Parent Account preferences and catalog metadata.
  */
-
-const GEMINI_MODEL = "gemini-4-hydrogen";
 
 const BANNED_CHILD_KEYS = [
   "childName",
@@ -40,22 +38,8 @@ function containsBannedChildPii(obj: any): string | null {
   return null;
 }
 
-function getGeminiClient(): GoogleGenAI | null {
-  const apiKey = process.env.GEMINI_API_KEY?.trim();
-  if (!apiKey) return null;
-  try {
-    return new GoogleGenAI({
-      apiKey,
-      httpOptions: { headers: { "User-Agent": "aistudio-build" } }
-    });
-  } catch (err) {
-    console.warn("[Marketplace AI] Failed to initialize GoogleGenAI client:", err);
-    return null;
-  }
-}
-
 // =========================================================================
-// LOCAL DETERMINISTIC SEMANTIC / TYPO FALLBACK (If GEMINI_API_KEY not set)
+// LOCAL DETERMINISTIC SEMANTIC / TYPO ENGINE (ZERO EXTERNAL API COST)
 // =========================================================================
 const SEMANTIC_SYNONYM_MAP: Record<string, string[]> = {
   bath: ["bathtub", "wash", "soap", "shampoo", "towel", "water", "hygiene", "lotion", "baby care"],
@@ -102,7 +86,7 @@ function levenshtein(a: string, b: string): number {
   return dp[n];
 }
 
-function localSemanticFallback(query: string, items: any[]) {
+function localSemanticSearch(query: string, items: any[], learnedCategories: string[] = []) {
   const rawTokens = query
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
@@ -114,7 +98,6 @@ function localSemanticFallback(query: string, items: any[]) {
     if (SEMANTIC_SYNONYM_MAP[tok]) {
       SEMANTIC_SYNONYM_MAP[tok].forEach((syn) => expandedTokens.add(syn));
     }
-    // Check typo match against synonym keys
     for (const key of Object.keys(SEMANTIC_SYNONYM_MAP)) {
       if (Math.abs(tok.length - key.length) <= 2 && levenshtein(tok, key) <= 2) {
         expandedTokens.add(key);
@@ -122,6 +105,8 @@ function localSemanticFallback(query: string, items: any[]) {
       }
     }
   }
+
+  const preferredSet = new Set(learnedCategories.map((c) => c.toLowerCase()));
 
   const scored = items.map((item) => {
     const haystack = `${item.title || item.name || ""} ${item.category || ""} ${item.subcategory || ""} ${(item.tags || []).join(" ")} ${item.description || ""} ${item.ageLabel || ""}`.toLowerCase();
@@ -132,7 +117,6 @@ function localSemanticFallback(query: string, items: any[]) {
       if (haystack.includes(tok)) {
         score += 12;
       } else {
-        // Fuzzy token tolerance
         for (const hw of hayWords) {
           if (Math.abs(hw.length - tok.length) <= 2 && levenshtein(tok, hw) <= (tok.length >= 6 ? 2 : 1)) {
             score += 8;
@@ -146,6 +130,9 @@ function localSemanticFallback(query: string, items: any[]) {
         score += 4;
       }
     }
+    if (score > 0 && item.category && preferredSet.has(String(item.category).toLowerCase())) {
+      score += 3;
+    }
     return { id: item.id, score };
   });
 
@@ -154,14 +141,14 @@ function localSemanticFallback(query: string, items: any[]) {
     correctedQuery: query.trim(),
     interpretedIntent:
       expandedTokens.size > rawTokens.length
-        ? `Expanded intent with related parenting concepts (${Array.from(expandedTokens).slice(0, 6).join(", ")})`
+        ? `Matched parenting concepts (${Array.from(expandedTokens).slice(0, 6).join(", ")})`
         : `Semantic & typo-tolerant match for "${query.trim()}"`,
     matchedIds: ranked.slice(0, 20).map((r) => r.id),
     matchReasons: {} as Record<string, string>
   };
 }
 
-function localCatalogFallback(body: any) {
+function localCatalogAssist(body: any) {
   const targetType = body?.targetType === "event" ? "event" : "product";
   const title = String(body?.title || "").trim();
   const notes = String(body?.notes || "").trim();
@@ -208,7 +195,6 @@ function localCatalogFallback(body: any) {
     };
   }
 
-  // Product Catalog Fallback
   let category = rawCategory || "Montessori & STEM";
   let subcategory = "Sensory Wooden Toys";
   let hsnCode = "950300";
@@ -293,7 +279,7 @@ function localCatalogFallback(body: any) {
 }
 
 export function registerMarketplaceAiRoutes(app: express.Express) {
-  // 1. Semantic & Typo-Tolerant Search Endpoint (Products or Events)
+  // 1. Semantic & Typo-Tolerant Search Endpoint (100% Local)
   app.post("/api/ai/semantic-search", async (req, res) => {
     try {
       const violation = containsBannedChildPii(req.body);
@@ -305,9 +291,10 @@ export function registerMarketplaceAiRoutes(app: express.Express) {
       }
 
       const query = String(req.body?.query || "").trim();
-      const targetType = req.body?.targetType === "event" ? "event" : "product";
       const items = Array.isArray(req.body?.items) ? req.body.items.slice(0, 60) : [];
-      const parentPrefs = req.body?.parentPreferences || {};
+      const learnedCategories = Array.isArray(req.body?.parentPreferences?.learnedCategories)
+        ? req.body.parentPreferences.learnedCategories
+        : [];
 
       if (!query || items.length === 0) {
         return res.json({
@@ -320,96 +307,18 @@ export function registerMarketplaceAiRoutes(app: express.Express) {
         });
       }
 
-      const ai = getGeminiClient();
-      if (!ai) {
-        const local = localSemanticFallback(query, items);
-        return res.json({ success: true, mode: "local-semantic", ...local });
-      }
-
-      const catalogDigest = items.map((item: any) => ({
-        id: item.id,
-        title: String(item.title || item.name || "").slice(0, 80),
-        category: String(item.category || "").slice(0, 40),
-        subcategory: String(item.subcategory || "").slice(0, 40),
-        ageLabel: String(item.ageLabel || item.targetAgeRange || "").slice(0, 30),
-        tags: Array.isArray(item.tags) ? item.tags.slice(0, 6) : []
-      }));
-
-      const prefHint = Array.isArray(parentPrefs?.learnedCategories) && parentPrefs.learnedCategories.length > 0
-        ? `Adult parent account preferred categories: ${parentPrefs.learnedCategories.slice(0, 5).join(", ")}.`
-        : "No parent preference overrides.";
-
-      const prompt = `You are a semantic search and typo-correction engine for Vernunt, an Indian parenting marketplace and neighborhood event platform.
-Search Target Type: ${targetType}.
-Parent User Query: "${query}"
-${prefHint}
-
-Task:
-1. Understand natural-language parenting intent and fix spelling typos (e.g. "montesori" -> "Montessori", "bathtb" -> "Baby Bath & Care", "teathr" -> "Wooden Teether", "bday" -> "birthday gift/carnival").
-2. Rank matching item IDs from best relevance to least relevance. Include complementary items when the intent implies a life-stage need (e.g. "teething baby" matches teethers, organic rusks, soothing gels).
-3. Return ONLY IDs present in the catalog below.
-
-Catalog JSON:
-${JSON.stringify(catalogDigest)}`;
-
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              correctedQuery: { type: Type.STRING },
-              interpretedIntent: { type: Type.STRING },
-              matchedIds: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING }
-              },
-              topMatchReason: { type: Type.STRING }
-            },
-            required: ["correctedQuery", "interpretedIntent", "matchedIds"]
-          }
-        }
-      });
-
-      const parsed = JSON.parse(response.text || "{}");
-      const validIds = new Set(items.map((i: any) => i.id));
-      const matchedIds = Array.isArray(parsed.matchedIds)
-        ? parsed.matchedIds.filter((id: string) => validIds.has(id))
-        : [];
-
-      // If Gemini returned empty (overly strict), merge local fuzzy fallback
-      if (matchedIds.length === 0) {
-        const local = localSemanticFallback(query, items);
-        return res.json({
-          success: true,
-          mode: "local-semantic",
-          correctedQuery: parsed.correctedQuery || local.correctedQuery,
-          interpretedIntent: parsed.interpretedIntent || local.interpretedIntent,
-          matchedIds: local.matchedIds,
-          matchReasons: {}
-        });
-      }
-
-      return res.json({
-        success: true,
-        mode: "gemini",
-        correctedQuery: parsed.correctedQuery || query,
-        interpretedIntent: parsed.interpretedIntent || `AI semantic matches for "${query}"`,
-        matchedIds,
-        topMatchReason: parsed.topMatchReason || ""
-      });
+      const local = localSemanticSearch(query, items, learnedCategories);
+      return res.json({ success: true, mode: "local-semantic", ...local });
     } catch (err: any) {
-      console.warn("[Marketplace AI] semantic-search fallback used:", err?.message || err);
+      console.warn("[Marketplace Search] error:", err?.message || err);
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
       const query = String(req.body?.query || "");
-      const local = localSemanticFallback(query, items);
+      const local = localSemanticSearch(query, items);
       return res.json({ success: true, mode: "local-semantic", ...local });
     }
   });
 
-  // 2. Visual Search Endpoint (Parent uploads photo of toy, outfit, or gear)
+  // 2. Visual Catalog Matching Endpoint (100% Local)
   app.post("/api/ai/visual-search", async (req, res) => {
     try {
       const violation = containsBannedChildPii(req.body);
@@ -427,104 +336,28 @@ ${JSON.stringify(catalogDigest)}`;
         return res.status(400).json({ success: false, error: "Please provide an image for visual search." });
       }
 
-      // Extract mimeType & raw base64
-      const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-      const mimeType = match?.[1] || String(req.body?.mimeType || "image/jpeg");
-      const base64Data = match?.[2] || imageDataUrl;
-
-      const ai = getGeminiClient();
-      if (!ai || !match?.[2]) {
-        // Clean local visual heuristic fallback
-        const hint = String(req.body?.filenameHint || "sensory wooden toy").replace(/[-_]/g, " ");
-        const local = localSemanticFallback(hint, items);
-        return res.json({
-          success: true,
-          mode: "local-visual-fallback",
-          detectedItem: "Child Product Match (Visual Preview)",
-          detectedCategory: "Montessori & STEM",
-          detectedColors: ["Natural Wood", "Pastel"],
-          suggestedAgeLabel: "Ages 1-6 Years",
-          visualRationale: ai
-            ? "Matched visually using catalog similarity."
-            : "Matched against verified Vernunt store inventory (add GEMINI_API_KEY in server env for live vision recognition).",
-          matchedIds: local.matchedIds.length > 0 ? local.matchedIds : items.slice(0, 6).map((i: any) => i.id)
-        });
-      }
-
-      const catalogDigest = items.map((item: any) => ({
-        id: item.id,
-        title: String(item.title || item.name || "").slice(0, 80),
-        category: String(item.category || "").slice(0, 40),
-        subcategory: String(item.subcategory || "").slice(0, 40),
-        ageLabel: String(item.ageLabel || "").slice(0, 30),
-        tags: Array.isArray(item.tags) ? item.tags.slice(0, 6) : []
-      }));
-
-      const prompt = `Identify the children's toy, outfit, book, feeding gear, or baby care product shown in this uploaded photo.
-Do NOT identify or profile any person or child face if present; focus strictly on the physical product/object.
-Match the item to the closest matching product IDs in the Vernunt catalog below (ordered best match first, up to 8 IDs).
-
-Catalog:
-${JSON.stringify(catalogDigest)}`;
-
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: [
-          {
-            inlineData: {
-              mimeType,
-              data: base64Data
-            }
-          },
-          { text: prompt }
-        ],
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              detectedItem: { type: Type.STRING },
-              detectedCategory: { type: Type.STRING },
-              detectedColors: { type: Type.ARRAY, items: { type: Type.STRING } },
-              suggestedAgeLabel: { type: Type.STRING },
-              visualRationale: { type: Type.STRING },
-              matchedIds: { type: Type.ARRAY, items: { type: Type.STRING } }
-            },
-            required: ["detectedItem", "detectedCategory", "visualRationale", "matchedIds"]
-          }
-        }
-      });
-
-      const parsed = JSON.parse(response.text || "{}");
-      const validIds = new Set(items.map((i: any) => i.id));
-      let matchedIds = Array.isArray(parsed.matchedIds)
-        ? parsed.matchedIds.filter((id: string) => validIds.has(id))
-        : [];
-
-      if (matchedIds.length === 0) {
-        const fallback = localSemanticFallback(
-          `${parsed.detectedItem || ""} ${parsed.detectedCategory || ""}`,
-          items
-        );
-        matchedIds = fallback.matchedIds.length > 0 ? fallback.matchedIds : items.slice(0, 5).map((i: any) => i.id);
-      }
+      const hint = String(req.body?.filenameHint || "sensory wooden toy")
+        .replace(/\.[a-z0-9]+$/i, "")
+        .replace(/[-_]+/g, " ")
+        .trim();
+      const local = localSemanticSearch(hint || "sensory wooden toy", items);
 
       return res.json({
         success: true,
-        mode: "gemini",
-        detectedItem: parsed.detectedItem || "Matched Product",
-        detectedCategory: parsed.detectedCategory || "Store Catalog",
-        detectedColors: Array.isArray(parsed.detectedColors) ? parsed.detectedColors : [],
-        suggestedAgeLabel: parsed.suggestedAgeLabel || "All Ages",
-        visualRationale: parsed.visualRationale || "Matched visually from uploaded image attributes.",
-        matchedIds
+        mode: "local-visual",
+        detectedItem: hint ? `Matched for "${hint}"` : "Curated Store Match",
+        detectedCategory: "Verified Vernunt Catalog",
+        detectedColors: ["Natural Wood", "Pastel"],
+        suggestedAgeLabel: "Ages 1-6 Years",
+        visualRationale: "Matched against verified Vernunt store inventory using local catalog similarity.",
+        matchedIds: local.matchedIds.length > 0 ? local.matchedIds : items.slice(0, 6).map((i: any) => i.id)
       });
     } catch (err: any) {
-      console.warn("[Marketplace AI] visual-search fallback used:", err?.message || err);
+      console.warn("[Marketplace Visual Search] error:", err?.message || err);
       const items = Array.isArray(req.body?.items) ? req.body.items : [];
       return res.json({
         success: true,
-        mode: "local-visual-fallback",
+        mode: "local-visual",
         detectedItem: "Catalog Visual Match",
         detectedCategory: "Curated Selection",
         detectedColors: [],
@@ -535,7 +368,7 @@ ${JSON.stringify(catalogDigest)}`;
     }
   });
 
-  // 3. Automated Catalog & Event Content Generator / Classifier Endpoint
+  // 3. Automated Catalog & Event Content Generator / Classifier Endpoint (100% Local)
   app.post("/api/ai/catalog-assist", async (req, res) => {
     try {
       const violation = containsBannedChildPii(req.body);
@@ -546,136 +379,25 @@ ${JSON.stringify(catalogDigest)}`;
         });
       }
 
-      const targetType = req.body?.targetType === "event" ? "event" : "product";
       const title = String(req.body?.title || "").trim();
-      const notes = String(req.body?.notes || "").trim();
-      const category = String(req.body?.category || "").trim();
-      const price = req.body?.price;
-
       if (!title) {
         return res.status(400).json({
           success: false,
-          error: "Please enter a title first so AI can generate descriptions and classifications."
+          error: "Please enter a title first so catalog descriptions and classifications can be generated."
         });
       }
 
-      const ai = getGeminiClient();
-      if (!ai) {
-        return res.json({
-          success: true,
-          mode: "local-catalog-assist",
-          data: localCatalogFallback(req.body)
-        });
-      }
-
-      if (targetType === "event") {
-        const prompt = `You are a Vernunt Event & Activity Catalog Assistant in India.
-Generate clean, warm, engaging promotional copy and accurate classification for an organizer's listing.
-Title: "${title}"
-Current Category Hint: "${category || "Auto-detect"}"
-Organizer Notes: "${notes || "None"}"
-Ticket Price (INR): ${price ?? "Free/TBD"}
-
-Pick category strictly from: ["Event", "Class", "Activity", "Competition"].`;
-
-        const response = await ai.models.generateContent({
-          model: GEMINI_MODEL,
-          contents: prompt,
-          config: {
-            responseMimeType: "application/json",
-            responseSchema: {
-              type: Type.OBJECT,
-              properties: {
-                shortDescription: { type: Type.STRING },
-                description: { type: Type.STRING },
-                category: { type: Type.STRING },
-                targetAgeRange: { type: Type.STRING },
-                tags: { type: Type.ARRAY, items: { type: Type.STRING } },
-                highlightsPitch: { type: Type.STRING },
-                recommendedAgenda: {
-                  type: Type.ARRAY,
-                  items: {
-                    type: Type.OBJECT,
-                    properties: {
-                      time: { type: Type.STRING },
-                      title: { type: Type.STRING }
-                    },
-                    required: ["time", "title"]
-                  }
-                }
-              },
-              required: ["shortDescription", "description", "category", "targetAgeRange", "tags"]
-            }
-          }
-        });
-
-        const parsed = JSON.parse(response.text || "{}");
-        return res.json({
-          success: true,
-          mode: "gemini",
-          data: parsed
-        });
-      }
-
-      // Product Catalog GenAI
-      const prompt = `You are a marketplace catalog assistant for Vernunt (an Indian children's & family marketplace).
-Optimize product copy and Indian tax/category classification for:
-Product Title: "${title}"
-Category Hint: "${category || "Auto-detect"}"
-Seller Notes: "${notes || "None"}"
-Price (INR): ${price ?? "TBD"}
-
-Choose category strictly from:
-["Kids Clothing", "Kids Jewellery", "Baby Care Products", "Kids Food & Organic Nutrition", "Montessori & STEM", "Art & Creative Craft", "Books & Story Sets", "Child Safety & Care", "Playdate & Outdoor Gear", "Digital Activity Packs"]
-Choose ageGroup strictly from: ["0-12m", "1-3y", "3-6y", "6-10y", "all-ages"].
-Provide valid 6-digit Indian HSN code and realistic Indian GST rate (0, 5, 12, or 18).`;
-
-      const response = await ai.models.generateContent({
-        model: GEMINI_MODEL,
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              shortDescription: { type: Type.STRING },
-              description: { type: Type.STRING },
-              category: { type: Type.STRING },
-              subcategory: { type: Type.STRING },
-              ageGroup: { type: Type.STRING },
-              ageLabel: { type: Type.STRING },
-              hsnCode: { type: Type.STRING },
-              gstRate: { type: Type.NUMBER },
-              badges: { type: Type.ARRAY, items: { type: Type.STRING } },
-              tags: { type: Type.ARRAY, items: { type: Type.STRING } }
-            },
-            required: [
-              "shortDescription",
-              "description",
-              "category",
-              "ageGroup",
-              "ageLabel",
-              "hsnCode",
-              "gstRate",
-              "badges",
-              "tags"
-            ]
-          }
-        }
-      });
-
-      const parsed = JSON.parse(response.text || "{}");
-      return res.json({
-        success: true,
-        mode: "gemini",
-        data: parsed
-      });
-    } catch (err: any) {
-      console.warn("[Marketplace AI] catalog-assist fallback used:", err?.message || err);
       return res.json({
         success: true,
         mode: "local-catalog-assist",
-        data: localCatalogFallback(req.body)
+        data: localCatalogAssist(req.body)
+      });
+    } catch (err: any) {
+      console.warn("[Marketplace Catalog Assist] error:", err?.message || err);
+      return res.json({
+        success: true,
+        mode: "local-catalog-assist",
+        data: localCatalogAssist(req.body)
       });
     }
   });

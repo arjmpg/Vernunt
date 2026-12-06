@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Gift, Sparkles, Check, Copy, Share2, Users, ShieldCheck, Trophy, ArrowRight, CheckCircle2, Star, Zap, X } from 'lucide-react';
-import { isKidStoryLifetimeUnlocked, unlockKidStoryLifetimeReferral, getStoryReferralCode, getStoryReferralCount } from '../../data/kidStories.ts';
+import { Gift, Check, Copy, Share2, Trophy, CheckCircle2, Star, Zap, X } from 'lucide-react';
+import { isKidStoryLifetimeUnlocked, getStoryReferralCode, getStoryReferralCount } from '../../data/kidStories.ts';
 
 interface StoryReferralModalProps {
   isOpen: boolean;
@@ -15,14 +15,11 @@ export const StoryReferralModal: React.FC<StoryReferralModalProps> = ({
   isOpen,
   onClose,
   parentIdentifier,
-  userProfile,
-  onUnlockedSuccess,
-  onReferralSuccess
+  userProfile
 }) => {
   const [copied, setCopied] = useState(false);
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [referralCount, setReferralCount] = useState(0);
-  const [justUnlocked, setJustUnlocked] = useState(false);
 
   const activeParentId = parentIdentifier || userProfile?.email || userProfile?.phoneNumber || userProfile?.parentName || 'PARENT';
 
@@ -58,15 +55,6 @@ ${shareUrl}`;
   const handleWhatsAppShare = () => {
     const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
     window.open(waUrl, '_blank');
-  };
-
-  const handleSimulateRefereeSignUp = () => {
-    unlockKidStoryLifetimeReferral();
-    setIsUnlocked(true);
-    setReferralCount(1);
-    setJustUnlocked(true);
-    if (onUnlockedSuccess) onUnlockedSuccess();
-    if (onReferralSuccess) onReferralSuccess();
   };
 
   return (

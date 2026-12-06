@@ -833,6 +833,10 @@ export interface DaycarePlayhomeProfile {
   experienceYears: number;
   maxCapacity: number;
   currentOccupancy: number;
+  statutoryPartnerBadge?: string; // e.g. "Verified Vernunt Statutory Partner"
+  partnerApplicationId?: string;
+  isWithin500mTechPark?: boolean;
+  nearestTechParks?: string;
   acceptedAgeGroups: string[]; // e.g. ["6m - 2 yrs", "2 - 5 yrs", "5 - 10 yrs"]
   availableDays: string[]; // e.g. ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
   availableTimeSlots: string[]; // e.g. ["09:00 AM - 01:00 PM", "02:00 PM - 06:00 PM", "06:00 PM - 09:00 PM", "Full Day (9 AM - 6 PM)"]

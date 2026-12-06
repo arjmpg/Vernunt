@@ -3,7 +3,7 @@ import { CommunityEvent } from '../../types.ts';
 import { 
   X, QrCode, Share2, Copy, Check, Download, Printer, 
   ExternalLink, Sparkles, Calendar, Clock, MapPin, Ticket,
-  ShieldCheck, MessageCircle, AlertCircle, Eye
+  ShieldCheck, MessageCircle, AlertCircle
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
@@ -18,7 +18,6 @@ interface EventHostQrShareModalProps {
 export default function EventHostQrShareModal({
   event,
   onClose,
-  onDirectBook,
   isNewCreated = false
 }: EventHostQrShareModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
@@ -611,21 +610,6 @@ _Powered by Vernunt Playdates & Kids Community_`;
               <span>Print Poster</span>
             </button>
           </div>
-
-          {/* Test Direct Booking Experience Trigger */}
-          {onDirectBook && (
-            <div className="pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                id="btn-test-direct-booking-flow"
-                onClick={() => onDirectBook(event)}
-                className="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition active:scale-95 cursor-pointer shadow-md"
-              >
-                <Eye className="w-4 h-4 text-orange-400" />
-                <span>Test Attendee Experience: Open Event Page &amp; Book Directly</span>
-              </button>
-            </div>
-          )}
 
         </div>
 

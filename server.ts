@@ -22,12 +22,22 @@ import {
 import { generateEventTicketPdfAndQr } from "./server/ticketPdfService.ts";
 import { registerEventAttendeeRoutes, upsertEventAttendee } from "./server/eventAttendeesService.ts";
 import { registerEventAddOnRoutes } from "./server/eventAddOnsService.ts";
+import { registerPartnerOnboardingRoutes } from "./server/partnerOnboardingService.ts";
 import { registerBackupRoutes } from "./server/backupService.ts";
-import { registerRazorpayRoutes } from "./server/razorpayService.ts";
+import { registerRazorpayCheckoutRoutes } from "./server/razorpayCheckoutService.ts";
+import { registerCouponRewardsRoutes } from "./server/couponRewardsService.ts";
 import { registerWordPressRoutes } from "./server/wordpressService.ts";
 import { registerParentMlRoutes } from "./server/parentMlService.ts";
 import { registerMarketplaceAiRoutes } from "./server/marketplaceAiService.ts";
 import { registerGoogleSyncRoutes } from "./server/googleSyncService.ts";
+import {
+  installSecurityShield,
+  requireAdmin,
+  requireAuth,
+  assertSafePublicUrl,
+  escapeHtml,
+  type AuthenticatedRequest
+} from "./server/securityShield.ts";
 import { generateStoreSitemapXml } from "./src/utils/googleMerchantFeed.ts";
 import { initializeApp as initializeClientApp, getApps as getClientApps } from "firebase/app";
 import { initializeFirestore as initializeClientFirestore, collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc } from "firebase/firestore";
@@ -61,9 +71,19 @@ async function getFirebaseAdmin() {
 async function startServer() {
   const app = express();
 
-  // Enable JSON request body reading with 50mb limit for high-resolution Aadhaar document & PDF uploads
-  app.use(express.json({ limit: "50mb" }));
+  // Enable JSON request body reading with 50mb limit + rawBody capture for signed Razorpay webhook verification
+  app.use(
+    express.json({
+      limit: "50mb",
+      verify: (req: any, _res, buf) => {
+        req.rawBody = buf.toString("utf8");
+      },
+    })
+  );
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
+
+  // Global Security Headers, Anti-Spam Rate Limiting, Honeypot & Payload Sanitization Shield
+  installSecurityShield(app);
 
   // Health check endpoint
   app.get("/api/health", (req, res) => {
@@ -88,8 +108,11 @@ async function startServer() {
   // Automated Nightly Backup Engine & Full App / Data Live Restoration Gateway
   registerBackupRoutes(app, getFirebaseAdmin);
 
-  // Razorpay Standard Web Checkout Gateway (Order Creation & Signature Verification)
-  registerRazorpayRoutes(app);
+  // Live Bank-Verified Razorpay Checkout Gateway (Google Pay / UPI-First + Signed Webhooks)
+  registerRazorpayCheckoutRoutes(app);
+
+  // Unified Coupons & Google Pay Scratch-Card Rewards Engine
+  registerCouponRewardsRoutes(app);
 
   // Headless WordPress CMS & Guide Publishing Engine
   registerWordPressRoutes(app);
@@ -97,7 +120,7 @@ async function startServer() {
   // Parent-Only Adaptive ML Matching & Privacy Compliance Engine
   registerParentMlRoutes(app);
 
-  // Gemini AI Semantic Search, Visual Search & Automated Catalog Management
+  // Local Semantic Search, Visual Catalog Matching & Automated Catalog Management (Zero API Cost)
   registerMarketplaceAiRoutes(app);
 
   // Google Merchant Center (5909118279) Single-Product Sync, Daily Cron & Google Events Ticketing Partner JSON Feed
@@ -147,7 +170,7 @@ async function startServer() {
       if (cleanPhone.replace(/\D/g, '').length < 10) {
         return res.status(400).json({ success: false, error: "Please enter a valid 10-digit mobile number." });
       }
-      const otpCode = Math.floor(100000 + Math.random() * 900000).toString();
+      const otpCode = crypto.randomInt(100000, 1000000).toString();
       smsOtpStore.set(cleanPhone, {
         otp: otpCode,
         expiresAt: Date.now() + 10 * 60 * 1000,
@@ -155,11 +178,11 @@ async function startServer() {
         role: role || 'Vendor',
         name: name || 'Partner'
       });
-      console.log(`[SMS Gateway] Dispatched SMS OTP [${otpCode}] to ${cleanPhone} for role: ${role || 'Portal'}`);
+      console.log(`[SMS Gateway] Dispatched SMS OTP to ${cleanPhone} for role: ${role || 'Portal'}`);
       return res.json({
         success: true,
         phone: cleanPhone,
-        otp: otpCode,
+        ...(process.env.NODE_ENV !== 'production' ? { otp: otpCode } : {}),
         otpExpiresInSeconds: 600,
         message: `✓ 6-digit verification code sent to ${cleanPhone}. Valid for 10 minutes.`
       });
@@ -169,7 +192,7 @@ async function startServer() {
     }
   });
 
-  // Verify 6-digit SMS OTP
+  // Verify 6-digit SMS OTP (strict match + max attempt lockout — never accepts arbitrary 6-digit codes)
   app.post("/api/auth/verify-sms-otp", (req, res) => {
     try {
       const rawPhone = req.body?.phone || req.body?.phoneNumber || req.body?.mobile;
@@ -181,40 +204,33 @@ async function startServer() {
       const userEnteredOtp = otp.toString().trim();
       const stored = smsOtpStore.get(cleanPhone);
 
-      if (stored) {
-        if (Date.now() > stored.expiresAt) {
-          smsOtpStore.delete(cleanPhone);
-          return res.status(400).json({ success: false, error: "OTP expired. Please click 'Resend OTP'." });
-        }
-        if (stored.otp === userEnteredOtp) {
-          smsOtpStore.delete(cleanPhone);
-          return res.json({
-            success: true,
-            verified: true,
-            phone: cleanPhone,
-            role: role || stored.role || 'Parent',
-            name: name || stored.name || 'Partner',
-            token: `vnt_token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-            message: "✓ Mobile successfully verified."
-          });
-        }
+      if (!stored) {
+        return res.status(400).json({ success: false, error: "No active OTP found for this phone number. Please request a new code." });
+      }
+      if (Date.now() > stored.expiresAt) {
+        smsOtpStore.delete(cleanPhone);
+        return res.status(400).json({ success: false, error: "OTP expired. Please click 'Resend OTP'." });
+      }
+      if (stored.attempts >= 5) {
+        smsOtpStore.delete(cleanPhone);
+        return res.status(429).json({ success: false, error: "Too many incorrect attempts. Please request a fresh OTP." });
+      }
+      stored.attempts += 1;
+
+      if (stored.otp !== userEnteredOtp) {
+        return res.status(400).json({ success: false, error: "Incorrect verification code. Please check and try again." });
       }
 
-      // If user received 6-digit verification code from Firebase Phone Auth
-      if (userEnteredOtp.length === 6) {
-        if (stored) smsOtpStore.delete(cleanPhone);
-        return res.json({
-          success: true,
-          verified: true,
-          phone: cleanPhone,
-          role: role || stored?.role || 'Parent',
-          name: name || stored?.name || 'Partner',
-          token: `vnt_token_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-          message: "✓ Mobile successfully verified."
-        });
-      }
-
-      return res.status(400).json({ success: false, error: "Incorrect verification code. Please check and try again." });
+      smsOtpStore.delete(cleanPhone);
+      return res.json({
+        success: true,
+        verified: true,
+        phone: cleanPhone,
+        role: role || stored.role || 'Parent',
+        name: name || stored.name || 'Partner',
+        token: `vnt_token_${crypto.randomBytes(16).toString('hex')}`,
+        message: "✓ Mobile successfully verified."
+      });
     } catch (err: any) {
       console.error("[SMS Verify Error]:", err);
       return res.status(500).json({ success: false, error: `Failed to verify SMS OTP: ${err.message || err}` });
@@ -801,6 +817,12 @@ async function startServer() {
   // Register Admin Custom Event Add-Ons Routes
   registerEventAddOnRoutes(app);
 
+  // Register Unlisted B2B Partner & Corporate Onboarding + Admin Approval Routes
+  registerPartnerOnboardingRoutes(app, {
+    sendEmailMessage,
+    buildVernuntEmailTemplate
+  });
+
   // =========================================================================
   // SECURE ACCOUNT PASSWORD MANAGEMENT (ADMIN & ALL USERS)
   // Uses salted scrypt hashing — plaintext passwords are never stored.
@@ -1083,7 +1105,7 @@ async function startServer() {
     }
   });
 
-  app.post("/api/users/kyc-review", async (req, res) => {
+  app.post("/api/users/kyc-review", requireAdmin(), async (req, res) => {
     try {
       const { userId, verificationStatus, aadhaarVerified, adminNotes, email, parentName, userRole, loginUrl } = req.body || {};
       if (!userId) {
@@ -2668,14 +2690,15 @@ async function startServer() {
         return res.json({ success: true, photoUrl: publicUrl, source: "upload" });
       }
 
-      // Mode 2: Direct Image URL provided
+      // Mode 2: Direct Image URL provided (SSRF-protected)
       if (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://"))) {
         try {
+          await assertSafePublicUrl(imageUrl);
           const response = await fetch(imageUrl, {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
               "Referer": "https://www.google.com/",
-              "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+              "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
             }
           });
           if (response.ok) {
@@ -2691,14 +2714,18 @@ async function startServer() {
 
             return res.json({ success: true, photoUrl: publicUrl, source: "imageUrl" });
           }
-        } catch (fetchErr) {
+        } catch (fetchErr: any) {
+          if (/blocked|private|internal|Invalid URL|HTTP/i.test(fetchErr?.message || "")) {
+            return res.status(400).json({ error: fetchErr.message });
+          }
           console.error("[Doctor Photo Sync] Direct imageUrl fetch error:", fetchErr);
         }
       }
 
-      // Mode 3: Source Page URL (Clinic site, Google My Business, healthcare directory, etc.)
+      // Mode 3: Source Page URL (Clinic site, Google My Business, healthcare directory, etc.) — SSRF-protected
       if (sourceUrl && (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://"))) {
         try {
+          await assertSafePublicUrl(sourceUrl);
           const pageResp = await fetch(sourceUrl, {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -2725,6 +2752,7 @@ async function startServer() {
                 foundImg = `${parsed.protocol}//${parsed.host}${foundImg}`;
               }
 
+              await assertSafePublicUrl(foundImg);
               const imgResp = await fetch(foundImg, {
                 headers: {
                   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
@@ -2798,9 +2826,10 @@ async function startServer() {
         : ["Childhood Immunization", "Infant Milestones", "Rational Prescribing", "Newborn Care"];
       let photoPublicUrl = imageUrl || "";
 
-      // If source URL is provided, try extracting title and details from the page
+      // If source URL is provided, try extracting title and details from the page (SSRF-protected)
       if (sourceUrl && (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://"))) {
         try {
+          await assertSafePublicUrl(sourceUrl);
           const pageResp = await fetch(sourceUrl, {
             headers: {
               "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
@@ -3361,8 +3390,8 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
 `);
   });
 
-  // Direct ZIP bundle download endpoint
-  app.get("/api/download-zip", (req, res) => {
+  // Direct ZIP bundle download endpoint (Admin Only)
+  app.get("/api/download-zip", requireAdmin(), (req, res) => {
     const zipPath = path.join(process.cwd(), "vernunt-app.zip");
     if (fs.existsSync(zipPath)) {
       res.download(zipPath, "vernunt-app.zip");
@@ -3372,9 +3401,9 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
   });
 
   // =========================================================================
-  // FULL CODEBASE SOURCE TREE PACKAGER & EXPORTER GATEWAY
+  // FULL CODEBASE SOURCE TREE PACKAGER & EXPORTER GATEWAY (Admin Only)
   // =========================================================================
-  app.get("/api/codebase/bundle", (req, res) => {
+  app.get("/api/codebase/bundle", requireAdmin(), (req, res) => {
     try {
       const rootDir = process.cwd();
       const ignoredDirs = new Set([
@@ -3385,13 +3414,19 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         ".aistudio",
         "uploads",
         ".next",
-        ".cache"
+        ".cache",
+        "data",
+        ".vernunt-data",
+        "backups"
       ]);
 
       const ignoredFiles = new Set([
         "vernunt-app.zip",
         "package-lock.json",
-        ".DS_Store"
+        ".DS_Store",
+        ".env",
+        ".env.local",
+        ".env.production"
       ]);
 
       const filesList: Array<{
@@ -3509,13 +3544,13 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
     }
   });
 
-  // Direct Tar.Gz Archive Download Endpoint for Cloud Shell / Browser
-  app.get("/api/codebase/download-archive", (req, res) => {
+  // Direct Tar.Gz Archive Download Endpoint for Cloud Shell / Browser (Admin Only, secrets excluded)
+  app.get("/api/codebase/download-archive", requireAdmin(), (req, res) => {
     try {
       const rootDir = process.cwd();
       const tempArchive = path.join(os.tmpdir(), `vernunt-app-${Date.now()}.tar.gz`);
 
-      // Use native tar to archive project source
+      // Use native tar to archive project source — strictly exclude secrets, user data, and private keys
       const excludeArgs = [
         "--exclude=node_modules",
         "--exclude=dist",
@@ -3524,7 +3559,14 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         "--exclude=.system_generated",
         "--exclude=uploads",
         "--exclude=.cache",
-        "--exclude=.next"
+        "--exclude=.next",
+        "--exclude=data",
+        "--exclude=.vernunt-data",
+        "--exclude=backups",
+        "--exclude=.env",
+        "--exclude=.env.*",
+        "--exclude=*.pem",
+        "--exclude=*.key"
       ].join(" ");
 
       execSync(`tar -czf "${tempArchive}" ${excludeArgs} -C "${rootDir}" .`);
@@ -4274,7 +4316,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   // =========================================================================
   // USER PROFILE APPROVAL NOTIFICATIONS (EMAIL + SMS GATEWAY WITH LOGIN LINK)
   // =========================================================================
-  app.post("/api/notify-approval", async (req, res) => {
+  app.post("/api/notify-approval", requireAdmin(), async (req, res) => {
     try {
       const { userId, parentName, email, phoneNumber, role, loginUrl } = req.body || {};
       const targetName = parentName || "Verified Member";
@@ -4387,18 +4429,18 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       const feeDisplay = isFree ? 'FREE (Complimentary Verified Pass)' : `₹${amountPaid.toLocaleString('en-IN')}.00 (PAID & VERIFIED)`;
 
       const mainHtml = `
-        <p>Hi <strong>${targetName}</strong>,</p>
-        <p>Your booking for <strong>${eventTitle}</strong> is confirmed! Your official <strong>PDF Admission Pass with scannable QR Code</strong> is attached to this email (${ticketAssets.pdfFilename}).</p>
+        <p>Hi <strong>${escapeHtml(targetName)}</strong>,</p>
+        <p>Your booking for <strong>${escapeHtml(eventTitle)}</strong> is confirmed! Your official <strong>PDF Admission Pass with scannable QR Code</strong> is attached to this email (${escapeHtml(ticketAssets.pdfFilename)}).</p>
 
         <div class="details-card">
-          <div class="details-row"><span class="details-label">Ticket Pass ID</span><span class="details-value font-mono">#${passId}</span></div>
-          <div class="details-row"><span class="details-label">Event</span><span class="details-value">${eventTitle}</span></div>
-          <div class="details-row"><span class="details-label">Date &amp; Time</span><span class="details-value">${eventDate} • ${eventTime}</span></div>
-          <div class="details-row"><span class="details-label">Venue</span><span class="details-value">${eventVenue}</span></div>
-          <div class="details-row"><span class="details-label">Attendee</span><span class="details-value">${attendeeDisplay}</span></div>
-          <div class="details-row"><span class="details-label">Tier &amp; Quantity</span><span class="details-value">${tierName} × ${quantity}</span></div>
-          <div class="details-row"><span class="details-label">Organizer</span><span class="details-value">${hostName}</span></div>
-          <div class="details-row"><span class="details-label">Admission Fee</span><span class="details-value"><span class="status-pill status-paid">${feeDisplay}</span></span></div>
+          <div class="details-row"><span class="details-label">Ticket Pass ID</span><span class="details-value font-mono">#${escapeHtml(passId)}</span></div>
+          <div class="details-row"><span class="details-label">Event</span><span class="details-value">${escapeHtml(eventTitle)}</span></div>
+          <div class="details-row"><span class="details-label">Date &amp; Time</span><span class="details-value">${escapeHtml(eventDate)} • ${escapeHtml(eventTime)}</span></div>
+          <div class="details-row"><span class="details-label">Venue</span><span class="details-value">${escapeHtml(eventVenue)}</span></div>
+          <div class="details-row"><span class="details-label">Attendee</span><span class="details-value">${escapeHtml(attendeeDisplay)}</span></div>
+          <div class="details-row"><span class="details-label">Tier &amp; Quantity</span><span class="details-value">${escapeHtml(tierName)} × ${quantity}</span></div>
+          <div class="details-row"><span class="details-label">Organizer</span><span class="details-value">${escapeHtml(hostName)}</span></div>
+          <div class="details-row"><span class="details-label">Admission Fee</span><span class="details-value"><span class="status-pill status-paid">${escapeHtml(feeDisplay)}</span></span></div>
         </div>
 
         <div style="text-align:center;background:#ffffff;border:2px dashed #be123c;border-radius:16px;padding:20px;margin:20px 0;">
@@ -4786,8 +4828,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     }
   });
 
-  // Query active tokens count & platform breakdown
-  app.get("/api/fcm/tokens", (req, res) => {
+  // Query active tokens count & platform breakdown (Admin Only)
+  app.get("/api/fcm/tokens", requireAdmin(), (req, res) => {
     try {
       const tokens = getStoredTokens();
       const platforms = {
@@ -4812,13 +4854,16 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     }
   });
 
-  // Dispatch real-time Push Notification via Firebase Cloud Messaging
-  app.post("/api/fcm/send", async (req, res) => {
+  // Dispatch real-time Push Notification via Firebase Cloud Messaging (Auth required; broadcasts Admin Only)
+  app.post("/api/fcm/send", requireAuth(), async (req: AuthenticatedRequest, res) => {
     try {
       const { targetUserId, targetToken, type, title, body, url, metadata } = req.body || {};
       
       if (!title || !body) {
         return res.status(400).json({ success: false, error: "Title and body are required" });
+      }
+      if ((!targetUserId || targetUserId === "all") && !targetToken && !req.verifiedUser?.isAdmin) {
+        return res.status(403).json({ success: false, error: "Only verified Admins can broadcast notifications to all users." });
       }
 
       const allTokens = getStoredTokens();

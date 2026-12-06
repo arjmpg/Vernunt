@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { authFetch, downloadProtectedFile } from '../utils/adminAuthHeaders.ts';
 import { 
   HardDrive, 
   Cloud, 
@@ -143,7 +144,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
 
   const fetchNightlyStatus = async () => {
     try {
-      const res = await fetch('/api/backup/status');
+      const res = await authFetch('/api/backup/status');
       if (res.ok) {
         const data = await res.json();
         if (data.status) {
@@ -159,7 +160,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
     setIsTriggeringNightly(true);
     setAuthError(null);
     try {
-      const res = await fetch('/api/backup/run-nightly', { method: 'POST' });
+      const res = await authFetch('/api/backup/run-nightly', { method: 'POST' });
       const data = await res.json();
       if (!res.ok || !data.success) {
         throw new Error(data.error || 'Failed to trigger nightly backup.');
@@ -743,14 +744,18 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             )}
           </button>
 
-          <a
-            href="/api/backup/download-latest"
-            download
+          <button
+            type="button"
+            onClick={() => {
+              downloadProtectedFile('/api/backup/download-latest', 'vernunt-latest-backup.json').catch((err) =>
+                setAuthError(err?.message || 'Admin sign-in required to download backup.')
+              );
+            }}
             className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer border border-slate-200"
           >
             <Download className="w-3.5 h-3.5 text-slate-600" />
             <span>Download Latest Nightly Backup (.json)</span>
-          </a>
+          </button>
         </div>
       </div>
 
@@ -1097,16 +1102,20 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                 <Eye className="w-3.5 h-3.5" />
                 <span>Explore Code Files</span>
               </button>
-              <a
+              <button
+                type="button"
                 id="btn-download-tar-archive-direct"
-                href="/api/codebase/download-archive"
-                download="vernunt-codebase.tar.gz"
+                onClick={() => {
+                  downloadProtectedFile('/api/codebase/download-archive', 'vernunt-codebase.tar.gz').catch((err) =>
+                    setAuthError(err?.message || 'Admin sign-in required to download archive.')
+                  );
+                }}
                 className="py-2 px-3 bg-violet-600 hover:bg-violet-700 text-white rounded-xl font-bold text-[11px] transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                 title="Download complete .tar.gz source archive for Cloud Run / Cloud Shell"
               >
                 <Archive className="w-3.5 h-3.5" />
                 <span>Download Archive (.tar.gz)</span>
-              </a>
+              </button>
               <button
                 type="button"
                 onClick={handleDownloadCodebaseDirect}

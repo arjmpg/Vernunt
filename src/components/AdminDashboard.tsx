@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { authFetch } from '../utils/adminAuthHeaders.ts';
 import { 
   Shield, UserCheck, ShieldAlert, CheckCircle, XSquare, Layers, 
   MapPin, Phone, Search, Users, Edit3, Save, Award, Briefcase,
@@ -53,6 +54,7 @@ import AdminKidStoriesDesk from './admin/AdminKidStoriesDesk.tsx';
 import AdminVisualCmsDesk from './admin/AdminVisualCmsDesk.tsx';
 import AdminMerchantHubDesk from './admin/AdminMerchantHubDesk.tsx';
 import AdminEmailLogsDesk from './admin/AdminEmailLogsDesk.tsx';
+import AdminPartnerApprovalsDesk from './partner/AdminPartnerApprovalsDesk.tsx';
 import WordPressHeadlessManagerModal from './admin/WordPressHeadlessManagerModal.tsx';
 import { 
   isAuthorizedSystemAdmin, 
@@ -73,20 +75,22 @@ interface AdminDashboardProps {
   playmates: ChildProfile[];
   eventsList?: CommunityEvent[];
   setEventsList?: React.Dispatch<React.SetStateAction<CommunityEvent[]>>;
+  initialMenu?: 'dashboard' | 'b2b-partners';
 }
 
 export default function AdminDashboard({ 
   userProfile, 
   playmates, 
   eventsList = [], 
-  setEventsList 
+  setEventsList,
+  initialMenu = 'dashboard'
 }: AdminDashboardProps) {
   // Super Admin Cryptographic Verification
   const isSuperAdminAuthorized = isAuthorizedSystemAdmin(auth.currentUser?.email, userProfile?.userRole);
   
   // Navigation Menu States
-  // Main Sections: dashboard | users | child-safety | events | woocommerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | kid-stories | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub
-  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'woocommerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'kid-stories' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub'>('dashboard');
+  // Main Sections: dashboard | users | child-safety | events | woocommerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | kid-stories | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners
+  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'woocommerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'kid-stories' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners'>(initialMenu);
   const [activeSubTab, setActiveSubTab] = useState<string>('all');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
@@ -432,7 +436,6 @@ export default function AdminDashboard({
   const [emailTriggerLogs, setEmailTriggerLogs] = useState<any[]>([]);
   const [smtpConfigured, setSmtpConfigured] = useState<boolean>(false);
   const [isSavingEmailTrigger, setIsSavingEmailTrigger] = useState<boolean>(false);
-  const [isSendingTestEmail, setIsSendingTestEmail] = useState<boolean>(false);
 
   // =================== FIRESTORE LISTENERS ===================
 
@@ -580,7 +583,7 @@ export default function AdminDashboard({
 
   const refreshAdminEmailTriggers = async () => {
     try {
-      const resp = await fetch('/api/admin/email-triggers');
+      const resp = await authFetch('/api/admin/email-triggers');
       const data = await resp.json().catch(() => null);
       if (resp.ok && data?.success) {
         setEmailTriggerEnabled(data.enabled !== false);
@@ -629,7 +632,7 @@ export default function AdminDashboard({
 
   const sendApprovalNotification = async (user: Partial<ChildProfile>) => {
     try {
-      const res = await fetch('/api/notify-approval', {
+      const res = await authFetch('/api/notify-approval', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -689,7 +692,7 @@ export default function AdminDashboard({
       });
 
       // Synchronize with backend server store (also sends user approval/rejection email automatically)
-      fetch('/api/users/kyc-review', {
+      authFetch('/api/users/kyc-review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -728,7 +731,7 @@ export default function AdminDashboard({
             verificationStatus: VerificationStatus.VERIFIED,
             aadhaarVerified: true
           }).catch(() => {});
-          fetch('/api/users/kyc-review', {
+          authFetch('/api/users/kyc-review', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2018,6 +2021,28 @@ export default function AdminDashboard({
               )}
             </button>
 
+            {/* MENU ITEM: B2B Partners & Corporate Onboarding Approvals */}
+            <button
+              type="button"
+              onClick={() => { setActiveMenu('b2b-partners'); setIsMobileMenuOpen(false); }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
+                activeMenu === 'b2b-partners'
+                  ? 'bg-[#2271b1] text-white font-bold border-l-4 border-emerald-300 shadow-md'
+                  : 'hover:bg-[#135e96] hover:text-white'
+              }`}
+              title="B2B Crèche & Corporate Onboarding Approvals"
+            >
+              <Briefcase className="w-4 h-4 shrink-0 text-emerald-300" />
+              {(isMobileMenuOpen || !isSidebarCollapsed) && (
+                <div className="flex items-center justify-between w-full">
+                  <span>B2B Partners</span>
+                  <span className="bg-emerald-400 text-slate-950 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase">
+                    B2B
+                  </span>
+                </div>
+              )}
+            </button>
+
             {/* MENU ITEM: Settings & Tabs */}
             <button
               type="button"
@@ -2158,6 +2183,15 @@ export default function AdminDashboard({
               }`}
             >
               Email Logs
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveMenu('b2b-partners')}
+              className={`px-2.5 py-1.5 rounded text-xs font-medium shrink-0 transition cursor-pointer ${
+                activeMenu === 'b2b-partners' ? 'bg-[#2271b1] text-white font-bold' : 'bg-white text-slate-700 border border-slate-200 shadow-2xs'
+              }`}
+            >
+              B2B Partners
             </button>
           </div>
           
@@ -2595,7 +2629,7 @@ export default function AdminDashboard({
                                           faceVerificationStatus: 'verified'
                                         } : item));
 
-                                        await fetch('/api/users/kyc-review', {
+                                        await authFetch('/api/users/kyc-review', {
                                           method: 'POST',
                                           headers: { 'Content-Type': 'application/json' },
                                           body: JSON.stringify({ userId: u.id, verificationStatus: 'VERIFIED', aadhaarVerified: true })
@@ -3177,7 +3211,7 @@ export default function AdminDashboard({
                                             facialAuditRequired: false,
                                             faceVerificationStatus: 'verified'
                                           } : item));
-                                          fetch('/api/users/kyc-review', {
+                                          authFetch('/api/users/kyc-review', {
                                             method: 'POST',
                                             headers: { 'Content-Type': 'application/json' },
                                             body: JSON.stringify({ userId: u.id, verificationStatus: 'VERIFIED', aadhaarVerified: true })
@@ -6062,7 +6096,7 @@ export default function AdminDashboard({
                       onClick={async () => {
                         setIsSavingEmailTrigger(true);
                         try {
-                          const resp = await fetch('/api/admin/email-triggers', {
+                          const resp = await authFetch('/api/admin/email-triggers', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({
@@ -6087,41 +6121,12 @@ export default function AdminDashboard({
                     >
                       {isSavingEmailTrigger ? 'Saving...' : 'Save Trigger'}
                     </button>
-                    <button
-                      type="button"
-                      disabled={isSendingTestEmail}
-                      onClick={async () => {
-                        setIsSendingTestEmail(true);
-                        try {
-                          const resp = await fetch('/api/admin/email-triggers/test', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ recipients: emailTriggerRecipientsInput })
-                          });
-                          const data = await resp.json().catch(() => null);
-                          if (resp.ok && data?.success) {
-                            if (Array.isArray(data.logs)) setEmailTriggerLogs(data.logs);
-                            showNotification('success', `Test sign-up email dispatched to ${(data.recipients || []).join(', ')}`);
-                          } else {
-                            showNotification('error', data?.error || 'Failed to dispatch test alert');
-                          }
-                        } catch (err: any) {
-                          showNotification('error', err?.message || 'Network error sending test email');
-                        } finally {
-                          setIsSendingTestEmail(false);
-                        }
-                      }}
-                      className="px-4 py-2 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#2271b1] text-[#2271b1] font-bold rounded-xs transition cursor-pointer shrink-0 flex items-center gap-1.5"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{isSendingTestEmail ? 'Sending...' : 'Send Test Alert'}</span>
-                    </button>
                   </div>
                   <p className="text-[11px] text-[#646970]">
                     Sender: <span className="font-mono font-semibold">vernunt@gmail.com</span> • Delivery Engine:{' '}
                     {smtpConfigured
                       ? 'Direct Gmail SMTP active + Firestore Trigger Email (`mail` collection).'
-                      : 'Firestore Trigger Email queue (`mail` collection) + local preview (add a 16-char Google App Password to SMTP_PASS in Environment Variables for direct Gmail inbox delivery).'}
+                      : 'Firestore Trigger Email queue (`mail` collection) active.'}
                   </p>
                 </div>
 
@@ -6148,7 +6153,7 @@ export default function AdminDashboard({
                   <div className="max-h-48 overflow-y-auto border border-[#dcdcde] rounded-xs divide-y divide-[#f0f0f1]">
                     {emailTriggerLogs.length === 0 ? (
                       <div className="p-3 text-center text-[11px] text-[#646970]">
-                        No email trigger events recorded yet in this session. Sign up a new account or click &ldquo;Send Test Alert&rdquo;.
+                        No email trigger events recorded yet in this session.
                       </div>
                     ) : (
                       emailTriggerLogs.slice(0, 15).map((log, idx) => (
@@ -6209,6 +6214,15 @@ export default function AdminDashboard({
           {activeMenu === 'email-logs' && (
             <div className="space-y-4 animate-fadeIn">
               <AdminEmailLogsDesk />
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* VIEW P: B2B PARTNER & CORPORATE ONBOARDING APPROVALS      */}
+          {/* ========================================================= */}
+          {activeMenu === 'b2b-partners' && (
+            <div className="space-y-4 animate-fadeIn">
+              <AdminPartnerApprovalsDesk userProfile={userProfile} />
             </div>
           )}
 
@@ -6338,7 +6352,7 @@ export default function AdminDashboard({
                         }, { merge: true });
                         setTargetVerification(VerificationStatus.VERIFIED);
                         setTargetAadhaarVerified(true);
-                        fetch('/api/users/kyc-review', {
+                        authFetch('/api/users/kyc-review', {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           body: JSON.stringify({
@@ -6463,7 +6477,7 @@ export default function AdminDashboard({
                             }, { merge: true });
                             setTargetVerification(VerificationStatus.VERIFIED);
                             setTargetAadhaarVerified(true);
-                            fetch('/api/users/kyc-review', {
+                            authFetch('/api/users/kyc-review', {
                               method: 'POST',
                               headers: { 'Content-Type': 'application/json' },
                               body: JSON.stringify({

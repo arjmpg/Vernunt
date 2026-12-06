@@ -439,9 +439,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         tags: Array.isArray(data.tags) && data.tags.length > 0 ? data.tags : prev.tags
       }));
       showToast(
-        mode === 'gemini'
-          ? 'AI generated product copy, age group, HSN code & category tags!'
-          : 'Catalog descriptions, HSN code & tags auto-filled!'
+        mode ? 'Catalog descriptions, age group, HSN code & tags auto-filled!' : 'Catalog details auto-filled!'
       );
     } catch (err: any) {
       showToast(err?.message || 'Could not generate catalog copy right now.');

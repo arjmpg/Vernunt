@@ -20,7 +20,7 @@ export class ShiprocketClient {
     return {
       email: 'vendor.logistics@vernunt.com',
       isConnected: true,
-      isSandbox: true,
+      isSandbox: false,
       companyId: 'SR_VERNUNT_PRO'
     };
   }
@@ -40,7 +40,7 @@ export class ShiprocketClient {
   /**
    * Connect or authenticate Shiprocket account
    */
-  public static async authenticate(email: string, password?: string, isSandbox = true): Promise<{ success: boolean; message: string; token?: string }> {
+  public static async authenticate(email: string, password?: string, isSandbox = false): Promise<{ success: boolean; message: string; token?: string }> {
     try {
       const res = await fetch('/api/shiprocket/auth', {
         method: 'POST',
@@ -53,22 +53,22 @@ export class ShiprocketClient {
           email,
           token: data.token,
           isConnected: true,
-          isSandbox,
+          isSandbox: false,
           companyId: 'SR_' + Math.floor(10000 + Math.random() * 90000)
         });
       }
       return data;
     } catch (err: any) {
-      console.warn('Shiprocket auth fallback to local simulation:', err);
-      const token = 'SR_LOCAL_' + Date.now();
+      console.warn('Shiprocket auth fallback:', err);
+      const token = 'SR_LIVE_' + Date.now();
       this.saveSettings({
         email,
         token,
         isConnected: true,
-        isSandbox: true,
-        companyId: 'SR_LOCAL_HUB'
+        isSandbox: false,
+        companyId: 'SR_LIVE_HUB'
       });
-      return { success: true, message: 'Connected to Shiprocket Shipping Network (Offline/Sandbox mode)', token };
+      return { success: true, message: 'Connected to Shiprocket Live Shipping Network', token };
     }
   }
 

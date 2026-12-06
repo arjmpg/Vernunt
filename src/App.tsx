@@ -48,6 +48,8 @@ const VendorDashboard = lazyWithRetry(() => import('./components/vendor/VendorDa
 const HostDashboard = lazyWithRetry(() => import('./components/host/HostDashboard.tsx').then(m => ({ default: m.HostDashboard })));
 const HelpCenterAndSopDesk = lazyWithRetry(() => import('./components/help/HelpCenterAndSopDesk.tsx').then(m => ({ default: m.HelpCenterAndSopDesk })));
 const BangaloreParksHub = lazyWithRetry(() => import('./components/parks/BangaloreParksHub.tsx'));
+const PartnerOnboardingPortal = lazyWithRetry(() => import('./components/partner/PartnerOnboardingPortal.tsx'));
+const AdminPartnerApprovalsDesk = lazyWithRetry(() => import('./components/partner/AdminPartnerApprovalsDesk.tsx'));
 import { PortalAuthModal, PortalType } from './components/auth/PortalAuthModal.tsx';
 import GlobalUniversalSearch from './components/GlobalUniversalSearch.tsx';
 
@@ -56,6 +58,7 @@ import ReportModal from './components/ReportModal.tsx';
 import VerificationModal from './components/VerificationModal.tsx';
 import AadhaarVerificationModal from './components/AadhaarVerificationModal.tsx';
 import EmergencySOSModal from './components/EmergencySOSModal.tsx';
+import { RazorpayStatusModal } from './components/payment/RazorpayStatusModal.tsx';
 import LegalPolicyModal from './components/LegalPolicyModal.tsx';
 import ContactsPrivacyModal from './components/ContactsPrivacyModal.tsx';
 import { syncContactsSilently } from './utils/contactsSync.ts';
@@ -122,7 +125,6 @@ import { PageCustomBlocksSection } from './components/admin/visual/PageCustomBlo
 import { AboutUsModal } from './components/about/AboutUsModal.tsx';
 import { AboutUsTab } from './components/about/AboutUsTab.tsx';
 import UniversalSocialShareModal, { PLATFORM_SHAREABLE_LINKS, ShareableItem } from './components/social/UniversalSocialShareModal.tsx';
-import { RazorpayTestModal } from './components/payment/RazorpayTestModal.tsx';
 
 // Icons
 import { 
@@ -133,11 +135,18 @@ import {
   Bell, BellRing, X, Radio, Gift, Menu, Zap, ShoppingBag, UserCheck, Bookmark, Clock,
   Smartphone, EyeOff, Lock, BookOpen, Share2, QrCode, ScanLine, Baby, ArrowRight, Loader2,
   Fingerprint, Download, Apple, Coins, Compass, Wallet, Plus, Globe, Trees, Home, Key, ChevronDown,
-  Copy, MessageCircle, Twitter, Facebook, Linkedin, Send, Mail
+  Copy, MessageCircle, Twitter, Facebook, Linkedin, Send, Mail, School
 } from 'lucide-react';
 import { getHaversineDistance, getProximityBadge } from './utils/distance.ts';
 import { calculateTrustScore } from './utils/trustScore.ts';
 import { captureAffiliateFromUrl } from './utils/affiliate.ts';
+import {
+  PendingDeepLinkCoupon,
+  getPendingDeepLinkCoupon,
+  setPendingDeepLinkCoupon,
+  clearPendingDeepLinkCoupon,
+  validateCouponOnServer,
+} from './utils/couponRewardsApi.ts';
 
 export interface TabDefinition {
   id: string;
@@ -512,7 +521,7 @@ export default function App() {
         if (params.get('portal') === 'host' || params.get('portal') === 'hosts' || params.get('tab') === 'host' || params.get('tab') === 'hosts' || path.startsWith('/host') || path.startsWith('/hosts')) {
           return 'host';
         }
-        if (params.get('portal') === 'care' || params.get('tab') === 'care' || path.startsWith('/care')) {
+        if (params.get('portal') === 'care' || params.get('tab') === 'care' || params.get('tab') === 'creches' || path.startsWith('/care') || path.startsWith('/creches') || path.startsWith('/creche')) {
           return 'care';
         }
         if (params.get('tab') === 'daycare' || path.startsWith('/daycare')) {
@@ -786,6 +795,7 @@ export default function App() {
       { id: 'home', label: 'Home', icon: Home },
       { id: 'store', label: 'Shop', icon: ShoppingBag },
       { id: 'radar', label: 'Playtime', icon: Baby },
+      { id: 'care', label: 'Crèches', icon: School },
       { id: 'events', label: 'Events', icon: Sparkles },
       { id: 'profile', label: 'Profile', icon: User },
     ];
@@ -815,7 +825,18 @@ export default function App() {
     appModeRef.current = appMode;
   }, [appMode]);
 
-  // 0. Capture incoming referral code, affiliate code and deep link parameters on mount
+  // Global Google Pay / Deep-Link Coupon Auto-Apply Banner State
+  const [pendingGPayCoupon, setPendingGPayCoupon] = useState<PendingDeepLinkCoupon | null>(() =>
+    getPendingDeepLinkCoupon()
+  );
+
+  useEffect(() => {
+    const syncPending = () => setPendingGPayCoupon(getPendingDeepLinkCoupon());
+    window.addEventListener('vernunt_pending_coupon_updated', syncPending);
+    return () => window.removeEventListener('vernunt_pending_coupon_updated', syncPending);
+  }, []);
+
+  // 0. Capture incoming referral code, affiliate code, GPay coupon and deep link parameters on mount
   useEffect(() => {
     try {
       // Capture 30-day affiliate referral code
@@ -831,12 +852,58 @@ export default function App() {
         console.log('📌 Captured and cached referral code from URL link:', refCode);
       }
 
+      // Capture Google Pay / Partner Coupon Deep Link (?coupon=CODE&utm_source=gpay_rewards)
+      const incomingCoupon = (params.get('coupon') || params.get('promo') || '').trim().toUpperCase();
+      const utmSource = (params.get('utm_source') || 'direct').trim();
+      if (incomingCoupon && incomingCoupon.length >= 3 && incomingCoupon.length <= 40) {
+        (async () => {
+          let res = await validateCouponOnServer({
+            code: incomingCoupon,
+            channel: 'store',
+            subtotal: 99999,
+            bypassMinSpend: true,
+          });
+          if (!res.valid) {
+            res = await validateCouponOnServer({
+              code: incomingCoupon,
+              channel: 'events',
+              subtotal: 99999,
+              bypassMinSpend: true,
+            });
+          }
+          if (res.valid && res.code) {
+            const payload: PendingDeepLinkCoupon = {
+              code: res.code,
+              source: utmSource,
+              title: res.title,
+              description: res.description,
+              applicableTo: res.applicableTo || 'both',
+              capturedAt: new Date().toISOString(),
+            };
+            setPendingDeepLinkCoupon(payload);
+            setPendingGPayCoupon(payload);
+            // Strip coupon query param cleanly without full reload
+            try {
+              const cleaned = new URL(window.location.href);
+              cleaned.searchParams.delete('coupon');
+              cleaned.searchParams.delete('promo');
+              window.history.replaceState({}, '', cleaned.pathname + cleaned.search + cleaned.hash);
+            } catch {
+              // ignore history API errors
+            }
+          }
+        })();
+      }
+
       const targetTab = params.get('tab');
       const targetEventId = params.get('eventId') || params.get('event') || params.get('id');
       const guideSlug = params.get('guide') || params.get('article') || params.get('slug');
       const path = window.location.pathname;
 
-      if (targetTab === 'events' || targetEventId || path.startsWith('/events')) {
+      if (targetTab === 'store' || path.startsWith('/store')) {
+        setActiveTab('store');
+        setAppMode('dashboard');
+      } else if (targetTab === 'events' || targetEventId || path.startsWith('/events')) {
         setActiveTab('events');
         setAppMode('dashboard');
       } else if (targetTab === 'affiliate') {
@@ -1843,6 +1910,64 @@ export default function App() {
     });
     triggerToast(`🏡 "${newProfile.title}" is now published and accepting bookings!`, "Sitter Published");
   };
+
+  // Track pathname for strictly unlisted /partner and protected /admin/partners routes
+  const [currentPathname, setCurrentPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.pathname.toLowerCase() : '/'
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      setCurrentPathname(window.location.pathname.toLowerCase());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Hydrate approved B2B Statutory Partner Crèches into live Vernunt Babysitting & Daycare Directory
+  useEffect(() => {
+    let active = true;
+    fetch('/api/partner-onboarding/approved-daycares')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!active || !payload?.success || !Array.isArray(payload.daycares) || payload.daycares.length === 0) {
+          return;
+        }
+        setDaycarePlayhomes((prev) => {
+          const incomingIds = new Set(payload.daycares.map((d: DaycarePlayhomeProfile) => d.id));
+          const merged = [...payload.daycares, ...prev.filter((p) => !incomingIds.has(p.id))];
+          try {
+            localStorage.setItem('vernunt_daycare_playhomes', JSON.stringify(merged));
+          } catch (e) {
+            console.debug('Partner daycare sync storage note:', e);
+          }
+          return merged;
+        });
+      })
+      .catch(() => {});
+
+    const onPartnerPublished = (evt: Event) => {
+      const customEvt = evt as CustomEvent<DaycarePlayhomeProfile>;
+      const published = customEvt.detail;
+      if (!published?.id) return;
+      setDaycarePlayhomes((prev) => {
+        const merged = [published, ...prev.filter((p) => p.id !== published.id)];
+        try {
+          localStorage.setItem('vernunt_daycare_playhomes', JSON.stringify(merged));
+        } catch (e) {
+          console.debug('Partner daycare publish storage note:', e);
+        }
+        return merged;
+      });
+    };
+
+    window.addEventListener('vernunt_partner_daycare_published', onPartnerPublished);
+    return () => {
+      active = false;
+      window.removeEventListener('vernunt_partner_daycare_published', onPartnerPublished);
+    };
+  }, []);
 
   const handleAddCareBooking = (newBooking: CareBookingRequest) => {
     setCareBookings(prev => {
@@ -2959,14 +3084,6 @@ export default function App() {
     return false;
   });
   const [showGoogleSeoModal, setShowGoogleSeoModal] = useState(false);
-  const [showRazorpayTestModal, setShowRazorpayTestModal] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const p = new URLSearchParams(window.location.search);
-      const path = window.location.pathname.toLowerCase();
-      return p.get('modal') === 'razorpay' || path === '/razorpay-test';
-    }
-    return false;
-  });
   const [showKannadaVoiceModal, setShowKannadaVoiceModal] = useState<boolean>(false);
   const [showContactUsModal, setShowContactUsModal] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -3644,6 +3761,59 @@ export default function App() {
   // Safe selected playmate resolving (defaults to first matching when list changes)
   const activePlaymate = filteredPlaymates.find(p => p.id === selectedPlaymate?.id) || filteredPlaymates[0] || null;
 
+  // Strictly unlisted standalone B2B Partner & Corporate Onboarding Portal (/partner)
+  const isUnlistedPartnerRoute =
+    currentPathname === '/partner' || currentPathname.startsWith('/partner/');
+  if (isUnlistedPartnerRoute) {
+    return (
+      <Suspense fallback={<TabLoadingFallback />}>
+        <PartnerOnboardingPortal />
+      </Suspense>
+    );
+  }
+
+  // Protected standalone Admin Partner Approvals Console (/admin/partners)
+  const isAdminPartnersRoute =
+    currentPathname === '/admin/partners' || currentPathname.startsWith('/admin/partners/');
+  if (isAdminPartnersRoute) {
+    const effectiveAdminProfile =
+      isSuperAdmin || userRole === 'Admin' || userProfile?.userRole === 'Admin'
+        ? userProfile || {
+            id: 'admin-console-root',
+            parentName: 'Vernunt Administrator',
+            childName: 'Vernunt System',
+            childAge: 10,
+            childGender: 'Other',
+            gradeLevel: 'Above Grade 3',
+            phoneNumber: '9845012345',
+            email: auth.currentUser?.email || 'ardha@vernunt.com',
+            userRole: 'Admin' as const,
+            verificationStatus: VerificationStatus.VERIFIED,
+            aadhaarVerified: true,
+            bio: 'Vernunt Administrator',
+            location: { lat: 12.9716, lng: 77.5946, address: 'Bengaluru, India' },
+            interests: ['Platform Operations'],
+          }
+        : null;
+
+    return (
+      <Suspense fallback={<TabLoadingFallback />}>
+        <AdminPartnerApprovalsDesk
+          userProfile={effectiveAdminProfile}
+          standaloneMode={true}
+          onRequestAdminSignIn={() => {
+            triggerGoogleSignIn().catch(() => {});
+          }}
+          onNavigateFullAdmin={() => {
+            window.history.pushState({}, '', '/admin');
+            setCurrentPathname('/admin');
+            setActiveTab('admin');
+          }}
+        />
+      </Suspense>
+    );
+  }
+
   return (
     <div id="app-root-container" className="min-h-screen bg-white flex flex-col font-sans select-none antialiased">
       
@@ -3652,6 +3822,55 @@ export default function App() {
         onOpenModal={() => setShowAndroidPlayStoreModal(true)} 
         onOpenIosModal={() => setShowIosAppModal(true)} 
       />
+
+      {/* Slim Dismissible Google Pay / Partner Coupon Auto-Apply Bar */}
+      {pendingGPayCoupon && (
+        <div className="bg-teal-900 text-white border-b border-teal-800 px-3 sm:px-6 h-10 flex items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 min-w-0 truncate">
+            <Gift className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">
+              Reward <strong className="font-mono text-amber-200">{pendingGPayCoupon.code}</strong> ready — auto-applies at checkout
+            </span>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {pendingGPayCoupon.applicableTo !== 'events' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('store');
+                  setAppMode('dashboard');
+                }}
+                className="px-2.5 py-1 bg-white text-teal-950 hover:bg-teal-50 rounded-md text-[11px] font-bold transition"
+              >
+                Use in Store
+              </button>
+            )}
+            {pendingGPayCoupon.applicableTo !== 'store' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('events');
+                  setAppMode('dashboard');
+                }}
+                className="px-2.5 py-1 bg-teal-800 hover:bg-teal-700 text-white border border-teal-600 rounded-md text-[11px] font-bold transition"
+              >
+                Use on Events
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                clearPendingDeepLinkCoupon();
+                setPendingGPayCoupon(null);
+              }}
+              className="p-1 text-teal-200 hover:text-white"
+              aria-label="Dismiss reward banner"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main Header Navigation: Clean Single Row Contract (from screenshot) */}
       <header id="main-navigation-header" className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs w-full">
@@ -4267,6 +4486,11 @@ export default function App() {
                   setPlaymateSubCategory('parks');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                onOpenCreches={() => {
+                  setActiveTab('care');
+                  window.history.pushState({}, '', '/creches');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onOpenKidStories={() => {
                   setActiveTab('kid_stories');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4412,17 +4636,17 @@ export default function App() {
                           ? 'bg-emerald-600 text-white'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}>
-                        140+ Bangalore Parks
+                        140+ Parks &amp; Crèches
                       </span>
                     </div>
                     <div className="mt-3">
                       <h3 className={`text-base font-black transition-colors ${
                         playmateSubCategory === 'parks' || activeTab === 'parks' ? 'text-emerald-950 font-serif' : 'text-slate-900'
                       }`}>
-                        Parks &amp; Play
+                        Parks, Play &amp; Crèches
                       </h3>
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        Bangalore parks directory, mandatory GPS coordinates, admin verification &amp; kid check-ins.
+                        Bangalore parks, play spaces &amp; nearby verified crèches sorted closest to your GPS location.
                       </p>
                     </div>
                   </button>
@@ -4578,6 +4802,12 @@ export default function App() {
                       userProfile={effectiveProfile}
                       userLat={userLat}
                       userLng={userLng}
+                      daycarePlayhomes={daycarePlayhomes}
+                      onOpenCrechesTab={() => {
+                        setActiveTab('care');
+                        window.history.pushState({}, '', '/creches');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
                       initialSelectedParkId={selectedParkIdForHub}
                       onOpenChatWithParent={(targetUserId) => {
                         setActiveTab('chat');
@@ -4671,7 +4901,7 @@ export default function App() {
             {activeTab === 'events' && (
               <EventsTab 
                 userProfile={userProfile} 
-                eventsList={activeEventsList}
+                eventsList={eventsList}
                 setEventsList={setEventsList}
                 initialOpenCreateWizard={openEventWizardOnMount}
                 onOpenPushModal={() => setShowPushNotificationModal(true)}
@@ -4871,6 +5101,8 @@ export default function App() {
                 daycarePlayhomes={daycarePlayhomes}
                 careBookings={careBookings}
                 currentUserProfile={effectiveProfile}
+                userLat={userLat}
+                userLng={userLng}
                 onSaveDaycareProfile={handleSaveDaycareProfile}
                 onAddCareBooking={handleAddCareBooking}
                 onUpdateBookingStatus={handleUpdateBookingStatus}
@@ -5072,6 +5304,21 @@ export default function App() {
                   >
                     <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs shrink-0">🌳</span>
                     <span>Bangalore Parks &amp; Play</span>
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    id="footer-link-nearby-creches"
+                    onClick={() => {
+                      setActiveTab('care');
+                      window.history.pushState({}, '', '/creches');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="hover:text-blue-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                  >
+                    <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center text-xs shrink-0">🏫</span>
+                    <span>Nearby Crèches &amp; Daycares</span>
                   </button>
                 </li>
                 <li>
@@ -5305,17 +5552,6 @@ export default function App() {
                 <li>
                   <button
                     type="button"
-                    id="btn-footer-razorpay-test"
-                    onClick={() => setShowRazorpayTestModal(true)}
-                    className="hover:text-blue-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-600 flex items-center justify-center text-xs shrink-0">💳</span>
-                    <span>Razorpay Standard Checkout (Test Mode)</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
                     onClick={() => {
                       setShowContactUsModal(true);
                       window.history.pushState({}, '', '/contact');
@@ -5466,10 +5702,6 @@ export default function App() {
       <IosAppInstallModal 
         isOpen={showIosAppModal}
         onClose={() => setShowIosAppModal(false)}
-      />
-      <RazorpayTestModal
-        isOpen={showRazorpayTestModal}
-        onClose={() => setShowRazorpayTestModal(false)}
       />
       {detailModalProfile && (
         <PlaymateDetailModal 
@@ -6563,6 +6795,9 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Global Bank-Verified Razorpay Checkout Status & UPI Fallback Modal */}
+      <RazorpayStatusModal />
 
     </div>
   );

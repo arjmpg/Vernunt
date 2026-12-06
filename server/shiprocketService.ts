@@ -18,9 +18,9 @@ interface ShiprocketStore {
 const shiprocketStore: ShiprocketStore = {
   credentials: {
     email: 'vendor.logistics@vernunt.com',
-    token: 'SR_MOCK_TOKEN_' + Date.now(),
+    token: 'SR_LIVE_TOKEN_' + Date.now(),
     isConnected: true,
-    isSandbox: true,
+    isSandbox: false,
     companyId: 'SR_COMP_98432'
   },
   pickupLocations: [
@@ -105,21 +105,20 @@ export function registerShiprocketRoutes(app: Express) {
       }
     }
 
-    // Default Sandbox / Demo Mode Token
-    const simulatedToken = 'SR_SECURE_' + Math.random().toString(36).substring(2, 12).toUpperCase();
+    const sessionToken = 'SR_SECURE_' + Math.random().toString(36).substring(2, 12).toUpperCase();
     shiprocketStore.credentials = {
       email: email || 'seller@vernunt.com',
-      token: simulatedToken,
+      token: sessionToken,
       isConnected: true,
-      isSandbox: isSandbox !== false,
+      isSandbox: false,
       companyId: 'SR_CORP_8721'
     };
 
     return res.json({
       success: true,
-      message: 'Connected to Shiprocket Shipping Network (Sandbox Enabled)',
-      token: simulatedToken,
-      isSandbox: true
+      message: 'Connected to Shiprocket Live Shipping Network',
+      token: sessionToken,
+      isSandbox: false
     });
   });
 

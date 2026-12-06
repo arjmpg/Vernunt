@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { authFetch, getFirebaseBearerToken } from '../../utils/adminAuthHeaders.ts';
 import {
   Mail, Search, RefreshCw, CheckCircle2, Clock, AlertTriangle,
   Eye, EyeOff, Send, Download, X, Radio, RotateCcw, Copy, Check,
@@ -140,7 +141,7 @@ export default function AdminEmailLogsDesk() {
 
   const fetchSnapshot = useCallback(async () => {
     try {
-      const resp = await fetch('/api/admin/email-logs?limit=250');
+      const resp = await authFetch('/api/admin/email-logs?limit=250');
       if (!resp.ok) return;
       const data = await resp.json();
       if (data?.success) {
@@ -162,10 +163,15 @@ export default function AdminEmailLogsDesk() {
     let closed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-    const connectSse = () => {
+    const connectSse = async () => {
       if (closed) return;
       setStreamState('connecting');
-      const es = new EventSource('/api/admin/email-logs/stream');
+      const token = await getFirebaseBearerToken();
+      if (closed) return;
+      const streamUrl = token
+        ? `/api/admin/email-logs/stream?token=${encodeURIComponent(token)}`
+        : '/api/admin/email-logs/stream';
+      const es = new EventSource(streamUrl);
       eventSourceRef.current = es;
 
       es.addEventListener('init', (evt: MessageEvent) => {
@@ -257,7 +263,7 @@ export default function AdminEmailLogsDesk() {
     setInspectPixelUrl('');
     setIsLoadingDetail(true);
     try {
-      const resp = await fetch(`/api/admin/email-logs/${encodeURIComponent(record.id)}`);
+      const resp = await authFetch(`/api/admin/email-logs/${encodeURIComponent(record.id)}`);
       const data = await resp.json();
       if (resp.ok && data?.success && data.log) {
         setInspectingLog(data.log);
@@ -274,7 +280,7 @@ export default function AdminEmailLogsDesk() {
     setResendingId(id);
     setBannerMessage(null);
     try {
-      const resp = await fetch(`/api/admin/email-logs/${encodeURIComponent(id)}/resend`, {
+      const resp = await authFetch(`/api/admin/email-logs/${encodeURIComponent(id)}/resend`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' }
       });
@@ -300,7 +306,7 @@ export default function AdminEmailLogsDesk() {
     setIsSendingTest(true);
     setBannerMessage(null);
     try {
-      const resp = await fetch('/api/admin/email-logs/send-test', {
+      const resp = await authFetch('/api/admin/email-logs/send-test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

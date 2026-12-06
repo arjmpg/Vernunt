@@ -73,8 +73,13 @@ import {
 } from '../../utils/firebaseEmailAuth.ts';
 import OtpVerificationFallbackCard from '../auth/OtpVerificationFallbackCard.tsx';
 import { triggerGoogleSignIn } from '../../utils/firebase.ts';
-import { openRazorpayCheckout } from '../../utils/razorpay.ts';
+import { openRazorpayCheckout } from '../../utils/razorpayCheckout.ts';
 import { recordParentMlFeedback } from '../../utils/parentMlEngine.ts';
+import {
+  validateCouponOnServer,
+  redeemCouponOnServer,
+  getPendingDeepLinkCoupon,
+} from '../../utils/couponRewardsApi.ts';
 
 interface VernuntStoreProps {
   userProfile: ChildProfile | null;
@@ -589,6 +594,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     type: 'success',
     text: 'Code VERNUNT15 applied (15% OFF)!'
   });
+  const [isValidatingCoupon, setIsValidatingCoupon] = useState<boolean>(false);
 
   // Checkout Modal
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
@@ -1174,38 +1180,94 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     }
   };
 
-  // Apply Coupon (supports Dynamic AI Parent Free-Shipping Incentive)
-  const handleApplyCoupon = (codeToApply?: string, bypassMinSpend: boolean = false) => {
+  // Apply Coupon (Unified Server Validation + Google Pay Rewards + Dynamic AI Offer)
+  const handleApplyCoupon = async (codeToApply?: string, bypassMinSpend: boolean = false) => {
     const code = (codeToApply || couponCodeInput).trim().toUpperCase();
     if (!code) {
-      setCouponMessage({ type: 'error', text: 'Please enter a valid coupon code.' });
+      setCouponMessage({ type: 'error', text: 'Please enter a valid coupon or Google Pay reward code.' });
       return;
     }
 
-    const found = STORE_COUPONS.find(c => c.code.toUpperCase() === code && c.isActive);
-    if (!found) {
-      setCouponMessage({ type: 'error', text: `Invalid or expired coupon "${code}".` });
-      return;
-    }
-
-    if (!bypassMinSpend && found.minSpend && cartSubtotal < found.minSpend) {
-      setCouponMessage({
-        type: 'error',
-        text: `Minimum order of ₹${found.minSpend} required for "${code}". Add ₹${found.minSpend - cartSubtotal} more!`
+    setIsValidatingCoupon(true);
+    try {
+      const serverRes = await validateCouponOnServer({
+        code,
+        channel: 'store',
+        subtotal: cartSubtotal,
+        bypassMinSpend,
       });
-      return;
-    }
 
-    setAppliedCoupon(bypassMinSpend ? { ...found, minSpend: 0 } : found);
-    setCouponCodeInput('');
-    setCouponMessage({
-      type: 'success',
-      text: bypassMinSpend
-        ? `Dynamic Parent Offer "${found.code}" unlocked — Free Shipping applied!`
-        : `Coupon "${found.code}" applied successfully!`
-    });
-    showToast(`Offer applied: ${found.code} 🎉`);
+      if (serverRes.valid && serverRes.code) {
+        const mappedCoupon: StoreCoupon = {
+          id: serverRes.campaignId || `srv-${serverRes.code}`,
+          code: serverRes.code,
+          discountType: serverRes.discountType || 'fixed_cart',
+          amount: serverRes.amount || 0,
+          minSpend: bypassMinSpend ? 0 : (serverRes.minSpend || 0),
+          maxDiscount: serverRes.maxDiscount,
+          description: serverRes.description || serverRes.title || 'Applied coupon',
+          usageCount: 0,
+          isActive: true,
+        };
+        setAppliedCoupon(mappedCoupon);
+        setCouponCodeInput('');
+        setCouponMessage({
+          type: 'success',
+          text: bypassMinSpend
+            ? `Dynamic Parent Offer "${mappedCoupon.code}" unlocked — Free Shipping applied!`
+            : `Coupon "${mappedCoupon.code}" applied (${mappedCoupon.description})!`
+        });
+        showToast(`Offer applied: ${mappedCoupon.code} 🎉`);
+        return;
+      }
+
+      if (serverRes.error && !serverRes.error.includes('Unable to validate coupon right now')) {
+        setCouponMessage({ type: 'error', text: serverRes.error });
+        return;
+      }
+
+      // Offline fallback to local built-in store coupons
+      const found = STORE_COUPONS.find(c => c.code.toUpperCase() === code && c.isActive);
+      if (!found) {
+        setCouponMessage({ type: 'error', text: `Invalid or expired coupon "${code}".` });
+        return;
+      }
+
+      if (!bypassMinSpend && found.minSpend && cartSubtotal < found.minSpend) {
+        setCouponMessage({
+          type: 'error',
+          text: `Minimum order of ₹${found.minSpend} required for "${code}". Add ₹${found.minSpend - cartSubtotal} more!`
+        });
+        return;
+      }
+
+      setAppliedCoupon(bypassMinSpend ? { ...found, minSpend: 0 } : found);
+      setCouponCodeInput('');
+      setCouponMessage({
+        type: 'success',
+        text: bypassMinSpend
+          ? `Dynamic Parent Offer "${found.code}" unlocked — Free Shipping applied!`
+          : `Coupon "${found.code}" applied successfully!`
+      });
+      showToast(`Offer applied: ${found.code} 🎉`);
+    } finally {
+      setIsValidatingCoupon(false);
+    }
   };
+
+  // Auto-apply pending Google Pay / deep-link coupon whenever cart has items
+  useEffect(() => {
+    const pending = getPendingDeepLinkCoupon();
+    if (
+      pending &&
+      pending.code &&
+      pending.applicableTo !== 'events' &&
+      cartSubtotal > 0 &&
+      appliedCoupon?.code?.toUpperCase() !== pending.code.toUpperCase()
+    ) {
+      handleApplyCoupon(pending.code, false);
+    }
+  }, [cartSubtotal]);
 
   // Dynamic Lifecycle, Complementary Cart & Parent-Only Offer Calculations
   const lifecycleRecs = useMemo(() => {
@@ -1407,6 +1469,17 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       canReturn: false
     };
 
+    // Record atomic coupon redemption on backend ledger
+    if (appliedCoupon?.code) {
+      redeemCouponOnServer({
+        code: appliedCoupon.code,
+        orderId: newOrder.id,
+        channel: 'store',
+        subtotal: cartSubtotal,
+        customerEmail: shippingAddress.email || userProfile?.email,
+      });
+    }
+
     // Asynchronously create shipment in Shiprocket Logistics API
     ShiprocketClient.createShipment({
       order_id: orderNum,
@@ -1547,7 +1620,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
-    // Handle Direct Online Payment Processing via Razorpay Standard Web Checkout
+    // Handle Direct Online Payment Processing via Live Bank-Verified Razorpay Checkout (Google Pay / UPI-First)
     setIsProcessingPayment(true);
 
     try {
@@ -1562,6 +1635,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'store',
         name: 'Vernunt Store',
         description: `Order checkout for ${cart.length} item(s)`,
         receipt: receiptId,
@@ -1574,13 +1648,23 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           order_type: 'store_purchase',
           shipping_city: shippingAddress.city || 'Bangalore',
           pincode: shippingAddress.pincode || '560034',
+          ...(appliedCoupon?.code ? { coupon_code: appliedCoupon.code } : {}),
         },
-        onSuccess: (_verifyResult, paymentResponse) => {
+        onSuccess: (verifyResult, paymentResponse) => {
+          const methodLabel =
+            paymentResponse.upi_app && paymentResponse.upi_app !== 'google_pay'
+              ? 'UPI Payment (Bank Verified)'
+              : paymentResponse.method === 'upi' || paymentResponse.upi_app === 'google_pay'
+                ? 'Google Pay / UPI (Bank Verified)'
+                : 'Razorpay Checkout (Bank Verified)';
+          const rrnNote = verifyResult.bank_rrn || paymentResponse.bank_rrn
+            ? ` · RRN: ${verifyResult.bank_rrn || paymentResponse.bank_rrn}`
+            : '';
           completeOrder(
-            'UPI / Cards (Razorpay)',
+            methodLabel,
             paymentResponse.razorpay_payment_id,
             'paid',
-            `Verified via Razorpay (Order: ${paymentResponse.razorpay_order_id}, Signature Validated)`
+            `Bank-verified via Razorpay (Order: ${paymentResponse.razorpay_order_id}${rrnNote})`
           );
         },
         onError: (err: any) => {
@@ -4599,22 +4683,23 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               {/* Cart Footer: Coupons & Checkout */}
               {cart.length > 0 && (
                 <div className="p-5 border-t border-slate-200 bg-slate-50 space-y-3 shrink-0">
-                  {/* Coupon Input */}
-                  <div className="space-y-1.5">
+                  {/* Coupon & Google Pay Rewards Input */}
+                  <div className="space-y-2">
                     <div className="flex gap-2">
                       <input
                         type="text"
-                        placeholder="Coupon code (e.g. VERNUNT15)"
+                        placeholder="Coupon or GPay code (e.g. GPAY150)"
                         value={couponCodeInput}
                         onChange={(e) => setCouponCodeInput(e.target.value)}
                         className="flex-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs uppercase font-mono font-bold outline-hidden focus:border-rose-500"
                       />
                       <button
                         type="button"
+                        disabled={isValidatingCoupon}
                         onClick={() => handleApplyCoupon()}
-                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition cursor-pointer"
+                        className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-60"
                       >
-                        Apply
+                        {isValidatingCoupon ? 'Checking...' : 'Apply'}
                       </button>
                     </div>
                     {couponMessage && (

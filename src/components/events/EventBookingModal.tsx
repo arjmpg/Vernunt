@@ -16,7 +16,12 @@ import AdminEventAddOnsManager from './AdminEventAddOnsManager.tsx';
 import { getStoredEventCart, saveStoredEventCart, clearStoredEventCart, syncEventCartOrderToOutbox } from '../../utils/eventCartStorage.ts';
 import { getStoredWallet, debitFromWallet } from '../../utils/walletStorage.ts';
 import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
-import { openRazorpayCheckout } from '../../utils/razorpay.ts';
+import { openRazorpayCheckout } from '../../utils/razorpayCheckout.ts';
+import {
+  validateCouponOnServer,
+  redeemCouponOnServer,
+  getPendingDeepLinkCoupon,
+} from '../../utils/couponRewardsApi.ts';
 import {
   getCachedCustomAddOns,
   fetchCustomEventAddOns,
@@ -115,10 +120,11 @@ export default function EventBookingModal({
   const [specialNotes, setSpecialNotes] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState(userProfile?.phoneNumber || '');
 
-  // Promo Engine
+  // Promo Engine (Unified Server + Google Pay Partner Deep-Link Auto-Apply)
   const [promoCode, setPromoCode] = useState('');
-  const [appliedCoupon, setAppliedCoupon] = useState<EventCoupon | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<(EventCoupon & { maxDiscount?: number }) | null>(null);
   const [promoError, setPromoError] = useState('');
+  const [isValidatingPromo, setIsValidatingPromo] = useState(false);
 
   // Checkout Step
   const [step, setStep] = useState<'tier_selection' | 'attendee_info' | 'payment_processing' | 'otp_verify' | 'confirmed'>('tier_selection');
@@ -204,7 +210,8 @@ export default function EventBookingModal({
   let discountAmount = 0;
   if (appliedCoupon) {
     if (appliedCoupon.discountType === 'percentage') {
-      discountAmount = Math.round((subtotal * appliedCoupon.discountValue) / 100);
+      const pctDisc = Math.round((subtotal * appliedCoupon.discountValue) / 100);
+      discountAmount = appliedCoupon.maxDiscount ? Math.min(pctDisc, appliedCoupon.maxDiscount) : pctDisc;
     } else {
       discountAmount = Math.min(appliedCoupon.discountValue, subtotal);
     }
@@ -231,20 +238,69 @@ export default function EventBookingModal({
     : 0;
   const remainingOnlinePayable = Math.max(0, finalTotal - walletDeduction);
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const applyPromoCodeByString = async (rawCode: string, silent = false) => {
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) {
+      if (!silent) setPromoError('Please enter a promo or Google Pay reward code.');
+      return;
+    }
+    if (!silent) setPromoError('');
+    setIsValidatingPromo(true);
+    try {
+      const serverRes = await validateCouponOnServer({
+        code: clean,
+        channel: 'events',
+        subtotal,
+      });
+
+      if (serverRes.valid && serverRes.code) {
+        const mappedType: 'percentage' | 'flat' =
+          serverRes.discountType === 'percentage' ? 'percentage' : 'flat';
+        setAppliedCoupon({
+          code: serverRes.code,
+          discountType: mappedType,
+          discountValue: serverRes.discountType === 'free_shipping' ? 0 : (serverRes.amount || 0),
+          minPurchase: serverRes.minSpend || 0,
+          description: serverRes.description || serverRes.title || 'Applied coupon',
+          maxDiscount: serverRes.maxDiscount,
+        });
+        setPromoCode(serverRes.code);
+        return;
+      }
+
+      if (serverRes.error && !serverRes.error.includes('Unable to validate coupon right now')) {
+        if (!silent) setPromoError(serverRes.error);
+        return;
+      }
+
+      // Offline fallback to local built-in event coupons
+      const found = AVAILABLE_COUPONS.find(c => c.code === clean);
+      if (!found) {
+        if (!silent) setPromoError('Invalid coupon code. Try GPAY150, VERNUNT10, or EARLYBIRD.');
+        return;
+      }
+      if (found.minPurchase && subtotal < found.minPurchase) {
+        if (!silent) setPromoError(`Minimum order amount of ₹${found.minPurchase} required for this code.`);
+        return;
+      }
+      setAppliedCoupon(found);
+      setPromoCode(found.code);
+    } finally {
+      setIsValidatingPromo(false);
+    }
+  };
+
+  // Auto-apply pending Google Pay / deep-link coupon on open if eligible for events
+  useEffect(() => {
+    const pending = getPendingDeepLinkCoupon();
+    if (pending && pending.code && pending.applicableTo !== 'store' && !appliedCoupon && subtotal > 0) {
+      applyPromoCodeByString(pending.code, true);
+    }
+  }, []);
+
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
-    setPromoError('');
-    const clean = promoCode.trim().toUpperCase();
-    const found = AVAILABLE_COUPONS.find(c => c.code === clean);
-    if (!found) {
-      setPromoError('Invalid coupon code. Try VERNUNT10 or EARLYBIRD');
-      return;
-    }
-    if (found.minPurchase && subtotal < found.minPurchase) {
-      setPromoError(`Minimum order amount of ₹${found.minPurchase} required for this code.`);
-      return;
-    }
-    setAppliedCoupon(found);
+    await applyPromoCodeByString(promoCode, false);
   };
 
   const [isPaymentLoading, setIsPaymentLoading] = useState(false);
@@ -284,7 +340,7 @@ export default function EventBookingModal({
       return;
     }
 
-    // 2. Paid transaction (amount > 0): Process through secure online payment gateway (Razorpay Standard Web Checkout)
+    // 2. Paid transaction (amount > 0): Process via Live Bank-Verified Razorpay Checkout
     setIsPaymentLoading(true);
     setPaymentError('');
     setStep('payment_processing');
@@ -296,6 +352,7 @@ export default function EventBookingModal({
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'events',
         name: 'Vernunt Events',
         description: `Pass: ${event.title} (${quantity} tickets)`,
         receipt: receiptId,
@@ -308,6 +365,7 @@ export default function EventBookingModal({
           event_id: String(event.id),
           event_title: event.title.substring(0, 30),
           wallet_used: String(realTimeWalletDeduction),
+          ...(appliedCoupon?.code ? { coupon_code: appliedCoupon.code } : {}),
         },
         onSuccess: (_verifyResult, paymentResponse) => {
           setIsPaymentLoading(false);
@@ -398,6 +456,17 @@ export default function EventBookingModal({
 
     setCreatedBooking(newBooking);
     onBookingSuccess(newBooking);
+
+    // Record atomic coupon redemption on backend ledger
+    if (appliedCoupon?.code) {
+      redeemCouponOnServer({
+        code: appliedCoupon.code,
+        orderId: newBooking.id,
+        channel: 'events',
+        subtotal,
+        customerEmail: buyerEmail,
+      });
+    }
     
     // Save to user event purchases ledger for immediate account dashboard access
     saveEventPurchase({
@@ -1062,8 +1131,8 @@ export default function EventBookingModal({
                 onCartChange={(items) => handleSelectedMenuItemsChange(items)}
               />
 
-              {/* Promo Code Input */}
-              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2">
+              {/* Promo Code & Google Pay Rewards Input */}
+              <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
                 <form onSubmit={handleApplyPromo} className="flex gap-2">
                   <div className="relative flex-1">
                     <Tag className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-3" />
@@ -1071,15 +1140,16 @@ export default function EventBookingModal({
                       type="text"
                       value={promoCode}
                       onChange={(e) => setPromoCode(e.target.value)}
-                      placeholder="Promo code (e.g. VERNUNT10)"
+                      placeholder="Promo or Google Pay reward code (e.g. GPAY150)"
                       className="w-full text-xs pl-8 pr-3 py-2 bg-white rounded-xl border border-slate-300 focus:outline-none focus:ring-1 focus:ring-orange-500 uppercase font-mono"
                     />
                   </div>
                   <button
                     type="submit"
-                    className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition-colors"
+                    disabled={isValidatingPromo}
+                    className="px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl hover:bg-slate-800 transition-colors disabled:opacity-60"
                   >
-                    Apply
+                    {isValidatingPromo ? 'Checking...' : 'Apply'}
                   </button>
                 </form>
 
@@ -1416,7 +1486,7 @@ export default function EventBookingModal({
               <div className="bg-blue-50 border border-blue-200 rounded-2xl p-4 text-center space-y-1 text-xs">
                 <span className="font-bold text-blue-900 block">Bank 3D Secure OTP</span>
                 <p className="text-blue-700">
-                  Enter the 6-digit test OTP sent to {buyerPhone} to confirm ₹{remainingOnlinePayable} payment.
+                  Enter the 6-digit OTP sent to {buyerPhone} to confirm ₹{remainingOnlinePayable} payment.
                 </p>
                 {walletDeduction > 0 && (
                   <p className="text-[11px] text-emerald-800 font-semibold">

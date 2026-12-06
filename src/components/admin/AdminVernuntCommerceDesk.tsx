@@ -7,14 +7,14 @@ import {
   ArrowUpRight, Users, ChevronRight, Settings, Sliders, Bell, Layers, Palette,
   Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle
 } from 'lucide-react';
-import { StoreOrder, StoreProduct, StoreCoupon, ProductOrderStatus, StoreSettings, StoreCategory, StoreAttribute, StoreAttributeTerm, DimensionalShippingRules } from '../../types/store.ts';
+import { StoreOrder, StoreProduct, ProductOrderStatus, StoreSettings, StoreCategory, StoreAttribute, StoreAttributeTerm, DimensionalShippingRules } from '../../types/store.ts';
 import { VendorProfile, VendorWithdrawal, VendorAnnouncement } from '../../types/vendor.ts';
 import { 
   getStoredProducts, saveStoredProducts, 
   getStoredOrders, saveStoredOrders, 
   getStoredCategories, saveStoredCategories,
   getStoredAttributes, saveStoredAttributes,
-  STORE_COUPONS, STORE_CATEGORIES 
+  STORE_CATEGORIES 
 } from '../../data/storeProducts.ts';
 import { 
   getStoredVendors, saveStoredVendors, 
@@ -27,6 +27,7 @@ import { AdminCategoriesDesk } from './AdminCategoriesDesk.tsx';
 import { AdminAttributesDesk } from './AdminAttributesDesk.tsx';
 import { AdminProductSearchesDesk } from './AdminProductSearchesDesk.tsx';
 import { AdminCommerceEngineDesk } from './AdminCommerceEngineDesk.tsx';
+import { AdminCouponsGPayHub } from './AdminCouponsGPayHub.tsx';
 import { AdminShippingRulesModal } from '../store/AdminShippingRulesModal.tsx';
 import { saveStoredShippingRules } from '../../utils/pincodeChecker.ts';
 import {
@@ -103,7 +104,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   const [products, setProducts] = useState<StoreProduct[]>(getStoredProducts);
   const [categories, setCategories] = useState<StoreCategory[]>(getStoredCategories);
   const [attributes, setAttributes] = useState<StoreAttribute[]>(getStoredAttributes);
-  const [coupons, setCoupons] = useState<StoreCoupon[]>(STORE_COUPONS);
+  const [couponCampaignCount, setCouponCampaignCount] = useState<number>(7);
   const [vendors, setVendors] = useState<VendorProfile[]>(getStoredVendors);
   const [withdrawals, setWithdrawals] = useState<VendorWithdrawal[]>(getStoredWithdrawals);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(getStoredStoreSettings);
@@ -244,13 +245,6 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     discountPercentage: 23,
     deliveryDaysEstimate: 2
   });
-
-  const [isCouponModalOpen, setIsCouponModalOpen] = useState<boolean>(false);
-  const [newCouponCode, setNewCouponCode] = useState<string>('');
-  const [newCouponType, setNewCouponType] = useState<'percentage' | 'fixed_cart' | 'free_shipping'>('percentage');
-  const [newCouponAmount, setNewCouponAmount] = useState<number>(15);
-  const [newCouponMinSpend, setNewCouponMinSpend] = useState<number>(499);
-  const [newCouponDesc, setNewCouponDesc] = useState<string>('Special festive discount for parents');
 
   // Save Settings Helper
   const handleToggleSetting = <K extends keyof StoreSettings>(key: K, value: StoreSettings[K]) => {
@@ -499,27 +493,6 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
     setIsProductModalOpen(false);
     setEditingProduct(null);
-  };
-
-  // Add Coupon
-  const handleSaveCoupon = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCouponCode.trim()) return;
-
-    const newC: StoreCoupon = {
-      id: 'coup-' + Date.now(),
-      code: newCouponCode.trim().toUpperCase(),
-      discountType: newCouponType,
-      amount: Number(newCouponAmount),
-      description: newCouponDesc,
-      minSpend: Number(newCouponMinSpend),
-      usageCount: 0,
-      isActive: true
-    };
-
-    setCoupons([newC, ...coupons]);
-    setNewCouponCode('');
-    setIsCouponModalOpen(false);
   };
 
   // Category Handlers
@@ -869,7 +842,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
           { id: 'withdrawals', label: `💳 Seller Payouts (${pendingWithdrawals.length})` },
           { id: 'moderation', label: `🛡️ Moderation (${pendingModerationProducts.length})` },
           { id: 'settings', label: `⚙️ Store Switches & COD` },
-          { id: 'coupons', label: `🎉 Coupons (${coupons.length})` },
+          { id: 'coupons', label: `🎟️ Coupons & GPay (${couponCampaignCount})` },
           { id: 'taxes', label: '📊 GST Reports' }
         ].map(tab => (
           <button
@@ -1727,59 +1700,10 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
       )}
 
       {/* ========================================================================= */}
-      {/* SUBTAB 7: COUPONS                                                         */}
+      {/* SUBTAB 7: COUPONS & GOOGLE PAY REWARDS HUB                                */}
       {/* ========================================================================= */}
       {activeTab === 'coupons' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between bg-white p-3.5 rounded-xl border border-slate-200 shadow-2xs">
-            <div>
-              <h3 className="font-bold text-sm text-slate-900">Active Discount Coupons</h3>
-              <p className="text-xs text-slate-500">Managed coupons with automatic checkout validation</p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsCouponModalOpen(true)}
-              className="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs font-bold flex items-center gap-1 transition"
-            >
-              <Plus className="w-3.5 h-3.5" /> + New Coupon
-            </button>
-          </div>
-
-          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-2xs">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10.5px]">
-                    <th className="py-3 px-4">Coupon Code</th>
-                    <th className="py-3 px-4">Discount Type</th>
-                    <th className="py-3 px-4">Discount Value</th>
-                    <th className="py-3 px-4">Min Spend</th>
-                    <th className="py-3 px-4">Description</th>
-                    <th className="py-3 px-4">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {coupons.map(c => (
-                    <tr key={c.id} className="hover:bg-slate-50/70 transition">
-                      <td className="py-3 px-4 font-mono font-bold text-teal-700">{c.code}</td>
-                      <td className="py-3 px-4 capitalize font-medium">{c.discountType.replace('_', ' ')}</td>
-                      <td className="py-3 px-4 font-mono font-bold text-slate-900">
-                        {c.discountType === 'percentage' ? `${c.amount}%` : `₹${c.amount}`}
-                      </td>
-                      <td className="py-3 px-4 font-mono">₹{c.minSpend || 0}</td>
-                      <td className="py-3 px-4 text-slate-600">{c.description}</td>
-                      <td className="py-3 px-4">
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full uppercase">
-                          Active
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
+        <AdminCouponsGPayHub onCountChange={setCouponCampaignCount} />
       )}
 
       {/* ========================================================================= */}
@@ -2469,101 +2393,6 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                   className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-lg transition"
                 >
                   Save Product
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* COUPON MODAL                                                              */}
-      {/* ========================================================================= */}
-      {isCouponModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-fadeIn">
-          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="font-bold text-base text-slate-900">Create Promo Discount Coupon</h3>
-              <button
-                type="button"
-                onClick={() => setIsCouponModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCoupon} className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Coupon Code (Uppercase) *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. FESTIVE20"
-                  value={newCouponCode}
-                  onChange={(e) => setNewCouponCode(e.target.value.toUpperCase())}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs uppercase font-mono font-bold outline-hidden focus:border-teal-500"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Discount Type</label>
-                  <select
-                    value={newCouponType}
-                    onChange={(e) => setNewCouponType(e.target.value as any)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs outline-hidden"
-                  >
-                    <option value="percentage">Percentage (%)</option>
-                    <option value="fixed_cart">Flat ₹ Discount</option>
-                    <option value="free_shipping">Free Shipping</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-slate-700 block mb-1">Discount Value</label>
-                  <input
-                    type="number"
-                    value={newCouponAmount}
-                    onChange={(e) => setNewCouponAmount(Number(e.target.value))}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-mono outline-hidden"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Minimum Spend (₹)</label>
-                <input
-                  type="number"
-                  value={newCouponMinSpend}
-                  onChange={(e) => setNewCouponMinSpend(Number(e.target.value))}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs font-mono outline-hidden"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 block mb-1">Description / Campaign Label</label>
-                <input
-                  type="text"
-                  value={newCouponDesc}
-                  onChange={(e) => setNewCouponDesc(e.target.value)}
-                  placeholder="e.g. Welcome gift for new parents"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2 text-xs outline-hidden"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setIsCouponModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 rounded-lg text-slate-600 font-bold hover:bg-slate-100 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white font-bold rounded-lg transition cursor-pointer"
-                >
-                  Create Coupon
                 </button>
               </div>
             </form>

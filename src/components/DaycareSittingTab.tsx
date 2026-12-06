@@ -18,12 +18,15 @@ import CareProviderRegistrationModal from './CareProviderRegistrationModal.tsx';
 import CareHandshakeModal from './CareHandshakeModal.tsx';
 import CareAvailabilityCalendarModal from './care/CareAvailabilityCalendarModal.tsx';
 import UnifiedCareCalendarView from './care/UnifiedCareCalendarView.tsx';
+import { getHaversineDistance } from '../utils/distance.ts';
 import confetti from 'canvas-confetti';
 
 interface DaycareSittingTabProps {
   daycarePlayhomes: DaycarePlayhomeProfile[];
   careBookings: CareBookingRequest[];
   currentUserProfile: ChildProfile | null;
+  userLat?: number;
+  userLng?: number;
   onSaveDaycareProfile: (profile: DaycarePlayhomeProfile) => void;
   onAddCareBooking: (booking: CareBookingRequest) => void;
   onUpdateBookingStatus: (bookingId: string, newStatus: CareBookingStatus, logNote?: string) => void;
@@ -36,6 +39,8 @@ export default function DaycareSittingTab({
   daycarePlayhomes,
   careBookings,
   currentUserProfile,
+  userLat,
+  userLng,
   onSaveDaycareProfile,
   onAddCareBooking,
   onUpdateBookingStatus,
@@ -99,9 +104,28 @@ export default function DaycareSittingTab({
     return daycarePlayhomes.find(p => p.userId === currentUserProfile?.id || p.hostName === currentUserProfile?.parentName);
   }, [daycarePlayhomes, currentUserProfile]);
 
-  // Calculate distance-wise sorted and filtered profiles
+  // Calculate distance-wise sorted and filtered profiles (computing live GPS distance when available)
   const sortedAndFilteredProfiles = useMemo(() => {
     return daycarePlayhomes
+      .map(profile => {
+        const hasCoords =
+          userLat !== undefined &&
+          userLng !== undefined &&
+          Number.isFinite(profile.location?.lat) &&
+          Number.isFinite(profile.location?.lng);
+        const liveDistance = hasCoords
+          ? Number(getHaversineDistance(userLat!, userLng!, profile.location.lat, profile.location.lng).toFixed(1))
+          : profile.location.distance !== undefined
+          ? profile.location.distance
+          : 1.5;
+        return {
+          ...profile,
+          location: {
+            ...profile.location,
+            distance: liveDistance,
+          },
+        };
+      })
       .filter(profile => {
         // Query search
         if (searchQuery.trim()) {
@@ -156,6 +180,8 @@ export default function DaycareSittingTab({
       });
   }, [
     daycarePlayhomes, 
+    userLat,
+    userLng,
     searchQuery, 
     selectedProviderType,
     selectedServiceMode,
@@ -187,15 +213,15 @@ export default function DaycareSittingTab({
         <div className="relative z-10 max-w-3xl space-y-3">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-[11px] font-black uppercase tracking-wider text-amber-200 border border-white/20">
             <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-            <span>Babysitting & Drop-in Daycare Marketplace</span>
+            <span>Nearby Crèches, Daycares &amp; Verified Babysitting</span>
           </div>
 
           <h1 className="font-serif font-black text-2xl sm:text-4xl text-white tracking-tight leading-tight">
-            Busy & Need Someone to Look After Your Child?
+            Verified Nearby Crèches &amp; Trusted Daycare Centers
           </h1>
 
           <p className="text-xs sm:text-sm text-orange-100 leading-relaxed font-medium">
-            Whether you need care for <strong>1 hour</strong> or a <strong>full day</strong>, auto-match with verified neighbour parents and certified Montessori playhomes nearest to you. Browse by distance, compare custom hourly rates, and safely drop off with our 4-digit PIN handshake.
+            Discover nearby <strong>crèches, Montessori playhomes, and verified babysitters</strong> sorted closest to your location. Compare hourly or monthly rates, check CCTV &amp; statutory partner badges, and book safely with our 4-digit PIN handshake.
           </p>
 
           {/* Quick Sub-Navigation Pills */}
@@ -210,7 +236,7 @@ export default function DaycareSittingTab({
               }`}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Find Sitter / Playhome (Nearest First)</span>
+              <span>Nearby Crèches &amp; Sitters (Nearest First)</span>
             </button>
 
             <button
@@ -807,6 +833,21 @@ export default function DaycareSittingTab({
                               </span>
                             )}
                           </div>
+
+                          {/* Verified Vernunt Statutory Partner Badge (auto-published from B2B onboarding) */}
+                          {profile.statutoryPartnerBadge && (
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                                <ShieldCheck className="w-3 h-3 text-blue-700 shrink-0" />
+                                <span>{profile.statutoryPartnerBadge}</span>
+                              </span>
+                              {profile.isWithin500mTechPark && (
+                                <span className="text-[10px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-md">
+                                  500m Tech Park Hub
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           {/* Address & Visiting Range */}
                           <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5 flex items-center gap-1">

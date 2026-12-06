@@ -30,7 +30,7 @@ import {
 } from '../utils/geoDistance.ts';
 import { isAuthorizedSystemAdmin } from '../utils/security.ts';
 import { getClaimedSpecialistsMap } from '../utils/specialistClaims.ts';
-import { openRazorpayCheckout } from '../utils/razorpay.ts';
+import { openRazorpayCheckout } from '../utils/razorpayCheckout.ts';
 
 interface SpecialistsTabProps {
   currentProfile: ChildProfile | null;
@@ -659,7 +659,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
       return;
     }
 
-    // 2. Paid Subscription via Online Payment Gateway (Razorpay Standard Web Checkout)
+    // 2. Paid Subscription via Live Bank-Verified Razorpay Checkout
     try {
       const amountInPaise = Math.max(100, Math.round(Number(plan.price) * 100));
       const receiptId = `sub_rcpt_${Date.now().toString().slice(-8)}`;
@@ -667,6 +667,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'vip',
         name: 'Vernunt VIP Membership',
         description: `${plan.title} (${plan.period})`,
         receipt: receiptId,
@@ -780,7 +781,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
       return;
     }
 
-    // 2. Paid Appointment: Initiate Online Gateway (Razorpay Standard Web Checkout)
+    // 2. Paid Appointment: Initiate Live Bank-Verified Razorpay Checkout
     setPaymentStep('processing');
     try {
       const amountInPaise = Math.max(100, Math.round(totalAmount * 100));
@@ -789,6 +790,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
       openRazorpayCheckout({
         amountInPaise,
         currency: 'INR',
+        channel: 'specialists',
         name: 'Vernunt Specialist Consultation',
         description: `Booking with ${selectedSpecialist.name} (${selectedSlot})`,
         receipt: receiptId,
@@ -808,8 +810,8 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
           setPaymentStep('success');
 
           const rate = selectedSpecialist.commissionPercentage ?? globalCommissionRate;
-          const earnedCommission = Math.round((fee * rate) / 100);
-          const hostShare = fee - earnedCommission;
+          const earnedCommission = Math.round((baseFee * rate) / 100);
+          const hostShare = baseFee - earnedCommission;
 
           const newBooking: Booking = {
             id: `booking-${Date.now()}`,
@@ -852,7 +854,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
               details: {
                 itemTitle: `Specialist Consultation: ${selectedSpecialist.name}`,
                 amount: totalAmount,
-                paymentMethod: 'Online Payment (Razorpay)',
+                paymentMethod: 'Razorpay UPI / Google Pay (Bank Verified)',
                 paymentId: payId
               }
             }).catch(() => {});
@@ -879,7 +881,7 @@ ${affiliateCode ? `🎁 _Verified Vernunt Community Partner Referral Link._` : '
               }
             }).catch(() => {});
           }
-          alert(errReason);
+          setSubError(errReason);
           setPaymentStep('details');
         },
         onDismiss: () => {

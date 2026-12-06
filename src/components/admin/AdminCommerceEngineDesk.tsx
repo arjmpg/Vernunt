@@ -144,8 +144,6 @@ export const AdminCommerceEngineDesk: React.FC = () => {
   // 4. INVENTORY LOCKS TELEMETRY STATE
   // --------------------------------------------------------------------------
   const [telemetryData, setTelemetryData] = useState<InventoryTelemetryResponse['telemetry'] | null>(null);
-  const [isSimulatingLock, setIsSimulatingLock] = useState<boolean>(false);
-  const [simulationStatus, setSimulationStatus] = useState<string | null>(null);
 
   const loadLockTelemetry = async () => {
     const telem = await CommerceApiClient.getInventoryLockTelemetry();
@@ -157,30 +155,6 @@ export const AdminCommerceEngineDesk: React.FC = () => {
     const interval = setInterval(loadLockTelemetry, 4000);
     return () => clearInterval(interval);
   }, []);
-
-  const handleSimulateLock = async (productId = 'prod-food-01', qty = 2) => {
-    setIsSimulatingLock(true);
-    setSimulationStatus(null);
-    try {
-      const lockRes = await CommerceApiClient.acquireLock({
-        items: [{ productId, quantity: qty }],
-        userEmail: 'simulated.parent@vernunt.com',
-        ttlSeconds: 600 // 10 minutes
-      });
-
-      if (lockRes.success) {
-        setSimulationStatus(`✅ Lock acquired successfully! Token: ${lockRes.lockToken?.slice(0, 16)}... (Reserved ${qty} units for 10m)`);
-      } else {
-        setSimulationStatus(`❌ Oversell Prevented: ${lockRes.error}`);
-      }
-      loadLockTelemetry();
-      fetchPage(currentCursor, 'next');
-    } catch (err: any) {
-      setSimulationStatus(`Error: ${err.message}`);
-    } finally {
-      setIsSimulatingLock(false);
-    }
-  };
 
   const handleReleaseLock = async (token: string) => {
     await CommerceApiClient.releaseLock(token, 'Admin manual release');
@@ -847,46 +821,6 @@ export const AdminCommerceEngineDesk: React.FC = () => {
             </div>
           </div>
 
-          {/* Concurrent Lock Simulation Suite */}
-          <div className="bg-gradient-to-r from-amber-50 to-orange-50 rounded-2xl p-5 border border-amber-200 shadow-xs space-y-3">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-black text-amber-950 flex items-center gap-2">
-                  <Lock className="w-4 h-4 text-amber-800" />
-                  <span>Interactive High-Concurrency Lock Simulator</span>
-                </h3>
-                <p className="text-xs text-amber-800/80">
-                  Simulate concurrent user cart holds to observe atomic check-and-decrement and automatic TTL expiration.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => handleSimulateLock('prod-food-01', 2)}
-                  disabled={isSimulatingLock}
-                  className="px-3.5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-xs"
-                >
-                  Hold 2 Units of Ragi Mix
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleSimulateLock('prod-stem-01', 1)}
-                  disabled={isSimulatingLock}
-                  className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-black transition cursor-pointer shadow-xs"
-                >
-                  Hold 1 Unit of Solar Robot
-                </button>
-              </div>
-            </div>
-
-            {simulationStatus && (
-              <div className="bg-white/80 p-2.5 rounded-xl border border-amber-300 text-xs font-mono font-bold text-amber-950">
-                {simulationStatus}
-              </div>
-            )}
-          </div>
-
           {/* Active Locks Table */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
             <div className="flex items-center justify-between border-b border-slate-100 pb-2">
@@ -951,7 +885,7 @@ export const AdminCommerceEngineDesk: React.FC = () => {
                                 type="button"
                                 onClick={() => handleCommitLock(lock.lockToken)}
                                 className="px-2 py-1 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded-lg text-[10px] font-black transition cursor-pointer"
-                                title="Simulate payment confirmation and decrement stock"
+                                title="Confirm payment and finalize stock deduction"
                               >
                                 Commit
                               </button>
