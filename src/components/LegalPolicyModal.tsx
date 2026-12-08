@@ -19,7 +19,8 @@ import {
   ShieldAlert,
   Store,
   MessageSquare,
-  Share2
+  Share2,
+  Cookie
 } from 'lucide-react';
 import VernuntLogo from './VernuntLogo.tsx';
 import { VERNUNT_SLA_DEFINITIONS } from '../data/slaAgreements.ts';

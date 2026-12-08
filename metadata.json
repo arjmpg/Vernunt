@@ -5,6 +5,5 @@
     "camera",
     "geolocation",
     "microphone"
-  ],
-  "majorCapabilities": []
+  ]
 }

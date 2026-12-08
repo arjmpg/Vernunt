@@ -59,6 +59,8 @@ import VerificationModal from './components/VerificationModal.tsx';
 import AadhaarVerificationModal from './components/AadhaarVerificationModal.tsx';
 import EmergencySOSModal from './components/EmergencySOSModal.tsx';
 import { RazorpayStatusModal } from './components/payment/RazorpayStatusModal.tsx';
+import { VernuntGuideChat } from './components/help/VernuntGuideChat.tsx';
+import type { GuideActionId } from './data/vernuntGuideKnowledge.ts';
 import LegalPolicyModal from './components/LegalPolicyModal.tsx';
 import ContactsPrivacyModal from './components/ContactsPrivacyModal.tsx';
 import { syncContactsSilently } from './utils/contactsSync.ts';
@@ -6794,6 +6796,115 @@ export default function App() {
             onNavigateTab={(tab) => setActiveTab(tab as any)} 
           />
         </Suspense>
+      )}
+
+      {/* Zero-Cost Onboarding & App Guide Chat (100% Local · No External AI or API Charges) */}
+      {activeTab !== 'admin' && (
+        <VernuntGuideChat
+          context={{
+            isSignedIn: Boolean(userProfile),
+            parentName: userProfile?.parentName,
+            childName: userProfile?.childName,
+            isKycVerified: Boolean(
+              userProfile?.aadhaarVerified || userProfile?.verificationStatus === 'VERIFIED'
+            ),
+            kycStatus: userProfile?.verificationStatus,
+            localityName:
+              selectedLocality?.name || userProfile?.neighbourhood || 'Bengaluru',
+            playmatesCount: playmates.length,
+            eventsCount: activeEventsList.length,
+          }}
+          onAction={(actionId: GuideActionId) => {
+            const goTab = (tab: string, subCategory?: 'playmates' | 'parks' | 'planner') => {
+              setAppMode('dashboard');
+              if (subCategory) setPlaymateSubCategory(subCategory);
+              setActiveTab(tab as any);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+
+            switch (actionId) {
+              case 'open_home':
+                goTab('home');
+                break;
+              case 'open_parent_auth':
+                setShowParentAuthModal(true);
+                break;
+              case 'open_aadhaar':
+                if (!userProfile) {
+                  setShowParentAuthModal(true);
+                } else {
+                  setShowAadhaarVerifyModal(true);
+                }
+                break;
+              case 'open_profile':
+                if (!userProfile) {
+                  setShowParentAuthModal(true);
+                } else {
+                  goTab('profile');
+                }
+                break;
+              case 'open_radar':
+                goTab('radar', 'playmates');
+                break;
+              case 'open_parks':
+                goTab('radar', 'parks');
+                break;
+              case 'open_planner':
+                goTab('radar', 'planner');
+                break;
+              case 'open_events':
+                goTab('events');
+                break;
+              case 'open_store':
+                goTab('store');
+                break;
+              case 'open_daycare':
+                goTab('care');
+                break;
+              case 'open_chat':
+                if (!userProfile) {
+                  setShowParentAuthModal(true);
+                } else {
+                  goTab('chat');
+                }
+                break;
+              case 'open_stories':
+                goTab('kid_stories');
+                break;
+              case 'open_knowledge':
+                goTab('knowledge');
+                break;
+              case 'open_specialists':
+                goTab('specialists');
+                break;
+              case 'open_vendor_portal':
+              case 'open_partner_onboarding':
+                handleOpenPortal('vendor');
+                break;
+              case 'open_host_portal':
+                handleOpenPortal('host');
+                break;
+              case 'open_care_portal':
+                handleOpenPortal('care');
+                break;
+              case 'open_billing':
+                goTab('billing');
+                break;
+              case 'open_referrals':
+                goTab('referrals');
+                break;
+              case 'open_help_center':
+                goTab('help');
+                break;
+              case 'open_contact_us':
+                setShowContactUsModal(true);
+                break;
+              case 'open_legal':
+                setShowLegalModal(true);
+                break;
+            }
+          }}
+        />
       )}
 
       {/* Global Bank-Verified Razorpay Checkout Status & UPI Fallback Modal */}
