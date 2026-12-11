@@ -218,9 +218,9 @@ export default function PartnerOnboardingPortal() {
               <div className="flex items-start gap-3">
                 <ClipboardCheck className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-bold text-slate-900">3. Instant Admin Activation</div>
+                  <div className="text-sm font-bold text-slate-900">3. Instant Vernunt Activation</div>
                   <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                    Once Vernunt Admin verifies and approves, your Partner Workspace, directory listing, or 500m Compliance Certificate unlocks immediately.
+                    Once Vernunt verifies and approves, your Partner Workspace, directory listing, or 500m Compliance Certificate unlocks immediately.
                   </p>
                 </div>
               </div>

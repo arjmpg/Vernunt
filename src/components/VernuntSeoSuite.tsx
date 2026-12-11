@@ -28,7 +28,7 @@ export default function VernuntSeoSuite({ onClose }: VernuntSeoSuiteProps) {
 
   // ================= INSTANT INDEXING STATES =================
   const [batchUrlsInput, setBatchUrlsInput] = useState<string>(
-    `https://app.vernunt.com/\nhttps://app.vernunt.com/radar\nhttps://app.vernunt.com/daycare\nhttps://app.vernunt.com/events\nhttps://app.vernunt.com/specialists\nhttps://app.vernunt.com/knowledge\nhttps://app.vernunt.com/planner\nhttps://app.vernunt.com/referral\nhttps://app.vernunt.com/knowledge/baby-led-weaning-recipes-0-12-months-guide\nhttps://app.vernunt.com/knowledge/potty-training-in-3-days-without-tears-1-3-years-guide\nhttps://app.vernunt.com/knowledge/overcoming-separation-anxiety-daycare-1-3-years-guide`
+    `https://app.vernunt.com/\nhttps://app.vernunt.com/radar\nhttps://app.vernunt.com/daycare\nhttps://app.vernunt.com/events\nhttps://app.vernunt.com/knowledge\nhttps://app.vernunt.com/planner\nhttps://app.vernunt.com/referral\nhttps://app.vernunt.com/knowledge/baby-led-weaning-recipes-0-12-months-guide\nhttps://app.vernunt.com/knowledge/potty-training-in-3-days-without-tears-1-3-years-guide\nhttps://app.vernunt.com/knowledge/overcoming-separation-anxiety-daycare-1-3-years-guide`
   );
   const [selectedEngine, setSelectedEngine] = useState<'all' | 'indexnow' | 'google'>('all');
   const [isSubmittingIndex, setIsSubmittingIndex] = useState<boolean>(false);
@@ -66,16 +66,16 @@ export default function VernuntSeoSuite({ onClose }: VernuntSeoSuiteProps) {
   // ================= KEYWORD AUDITOR & PAGE SEO STATES =================
   const [samplePageMeta, setSamplePageMeta] = useState<SeoPageMetadata>({
     title: 'Vernunt - Kids Playmate Radar, Babysitting & 1,000+ Child Growth Guides',
-    metaDescription: 'Vernunt (app.vernunt.com) is India premier verified kid playmate discovery radar, neighborhood babysitting & daycare marketplace, and 1,000+ doctor-approved parenting guides.',
+    metaDescription: 'Vernunt (app.vernunt.com) is India premier verified kid playmate discovery radar, kids products swap & rent hub, and 1,000+ parenting guides.',
     focusKeyword: 'Vernunt',
-    secondaryKeywords: ['vernunt app', 'vernunt playmates', 'kids playdate radar', 'verified babysitter bangalore', 'baby milestone tracker'],
+    secondaryKeywords: ['vernunt app', 'vernunt playmates', 'kids playdate radar', 'swap rent kids products bangalore', 'baby milestone tracker'],
     canonicalUrl: 'https://app.vernunt.com',
     slug: '',
     robotsDirective: 'index, follow',
     schemaType: 'WebSite',
-    contentBody: `Vernunt is India's leading child companion discovery network and verified neighborhood childcare marketplace. With Vernunt, parents in Bangalore and major metro cities can safely connect children with compatible playmates based on verified Aadhaar KYC, age groups, residential societies, and shared creative hobbies.
+    contentBody: `Vernunt is India's leading child companion discovery network and verified family marketplace. With Vernunt, parents in Bangalore and major metro cities can safely connect children with compatible playmates based on verified Aadhaar KYC, age groups, residential societies, and shared creative hobbies.
 
-In addition to companion playmates, Vernunt offers an on-demand marketplace for certified babysitters, Montessori daycare centers, infant creches, and pediatric specialists. Explore over 1,000+ doctor-approved child growth guides covering baby nutrition, infant sleep regression, gentle teething remedies, potty training, and early homeschooling curriculum frameworks. Every parent profile on Vernunt is shielded by high-grade privacy protocols and 4-digit PIN security handshakes.`,
+In addition to companion playmates, Vernunt offers a Vernunt-verified kids products swap and rent portal. Explore over 1,000+ evidence-based child growth guides covering baby nutrition, infant sleep regression, gentle teething remedies, potty training, and early homeschooling curriculum frameworks. Every parent profile on Vernunt is shielded by high-grade privacy protocols and 4-digit PIN security handshakes.`,
     featuredImageUrl: 'https://app.vernunt.com/vernunt-logo.png'
   });
 
@@ -149,7 +149,6 @@ In addition to companion playmates, Vernunt offers an on-demand marketplace for 
         'https://app.vernunt.com/radar',
         'https://app.vernunt.com/daycare',
         'https://app.vernunt.com/events',
-        'https://app.vernunt.com/specialists',
         'https://app.vernunt.com/portfolios',
         'https://app.vernunt.com/planner',
         'https://app.vernunt.com/referral',
@@ -855,7 +854,7 @@ In addition to companion playmates, Vernunt offers an on-demand marketplace for 
                   <span>1. Brand Sitelinks & Multi-Result Snippet</span>
                 </h4>
                 <p className="text-slate-300 leading-relaxed">
-                  Configured with Schema.org <code>WebSite</code>, <code>Organization</code>, and <code>BreadcrumbList</code> structured data to trigger Google's mega 6-pack Sitelinks box (Radar, Daycare, Events, Specialists, Knowledge, Planner) directly below the primary domain result.
+                  Configured with Schema.org <code>WebSite</code>, <code>Organization</code>, and <code>BreadcrumbList</code> structured data to trigger Google's mega 6-pack Sitelinks box (Radar, Daycare, Events, Store, Knowledge, Planner) directly below the primary domain result.
                 </p>
               </div>
 

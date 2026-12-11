@@ -155,7 +155,7 @@ export default function AadhaarUploadField({
         <div className="flex items-center gap-2">
           <span className="text-[10px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md flex items-center gap-1">
             <UserCheck className="w-3 h-3 text-amber-600" />
-            <span>Admin Review &amp; Approval</span>
+            <span>Vernunt Review &amp; Verification</span>
           </span>
           {required ? (
             <span className="text-[9.5px] bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-black uppercase tracking-wider">
@@ -170,7 +170,7 @@ export default function AadhaarUploadField({
       </div>
 
       <p className="text-[11px] text-slate-500 leading-snug">
-        Attach your Aadhaar Card document image (Front &amp; Back) or official e-Aadhaar PDF (Max {maxSizeMb} MB). Documents are securely reviewed and approved by Vernunt System Admin.
+        Attach your Aadhaar Card document image (Front &amp; Back) or official e-Aadhaar PDF (Max {maxSizeMb} MB). Documents are securely reviewed and verified by Vernunt.
       </p>
 
       {displayError && (
@@ -204,7 +204,7 @@ export default function AadhaarUploadField({
               Attach Aadhaar Card (Front / Back Image or PDF)
             </span>
             <span className="text-[10px] text-slate-500 mt-1">
-              JPG, PNG, WEBP, or PDF up to {maxSizeMb} MB • Submitted for Admin Verification
+              JPG, PNG, WEBP, or PDF up to {maxSizeMb} MB • Submitted for Vernunt Verification
             </span>
           </label>
         </div>
@@ -220,7 +220,7 @@ export default function AadhaarUploadField({
                   {activeDocName}
                 </p>
                 <p className="text-[10.5px] text-emerald-800 font-semibold">
-                  {(activeDocSize ? `${(activeDocSize / (1024 * 1024)).toFixed(2)} MB • ` : '') + `Aadhaar Attached • Pending Admin Approval`}
+                  {(activeDocSize ? `${(activeDocSize / (1024 * 1024)).toFixed(2)} MB • ` : '') + `Aadhaar Attached • Pending Vernunt Verification`}
                 </p>
               </div>
             </div>

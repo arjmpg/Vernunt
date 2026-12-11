@@ -1215,42 +1215,44 @@ export default function BangaloreParksHub({
             </span>
           </button>
 
-          {/* Sub-Category 4: Crèches & Daycares (Nearby) */}
-          <button
-            type="button"
-            id="btn-parks-subcat-creches"
-            onClick={() => handleSelectSpaceCategory('creches')}
-            className={`py-3 px-4 rounded-full transition-all duration-200 flex items-center justify-between gap-3 text-left cursor-pointer border-2 ${
-              spaceCategoryFilter === 'creches' || activeTab === 'creches'
-                ? 'bg-blue-700 text-white border-blue-700 shadow-md ring-2 ring-blue-300/40'
-                : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 shadow-2xs'
-            }`}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+          {/* Sub-Category 4: Crèches & Daycares (Hidden from UI unless onOpenCrechesTab is enabled) */}
+          {onOpenCrechesTab && (
+            <button
+              type="button"
+              id="btn-parks-subcat-creches"
+              onClick={() => handleSelectSpaceCategory('creches')}
+              className={`py-3 px-4 rounded-full transition-all duration-200 flex items-center justify-between gap-3 text-left cursor-pointer border-2 ${
                 spaceCategoryFilter === 'creches' || activeTab === 'creches'
-                  ? 'bg-white/20 text-white'
-                  : 'bg-blue-100 text-blue-700'
-              }`}>
-                <School className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs sm:text-sm font-black block truncate">Crèches &amp; Daycares</span>
-                <span className={`text-[10px] block truncate ${
-                  spaceCategoryFilter === 'creches' || activeTab === 'creches' ? 'text-blue-100' : 'text-slate-400'
+                  ? 'bg-blue-700 text-white border-blue-700 shadow-md ring-2 ring-blue-300/40'
+                  : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 shadow-2xs'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  spaceCategoryFilter === 'creches' || activeTab === 'creches'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-blue-100 text-blue-700'
                 }`}>
-                  Verified nearby centers
-                </span>
+                  <School className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-xs sm:text-sm font-black block truncate">Crèches &amp; Daycares</span>
+                  <span className={`text-[10px] block truncate ${
+                    spaceCategoryFilter === 'creches' || activeTab === 'creches' ? 'text-blue-100' : 'text-slate-400'
+                  }`}>
+                    Verified nearby centers
+                  </span>
+                </div>
               </div>
-            </div>
-            <span className={`px-2.5 py-1 rounded-full text-xs font-black shrink-0 ${
-              spaceCategoryFilter === 'creches' || activeTab === 'creches'
-                ? 'bg-white text-blue-800'
-                : 'bg-blue-50 text-blue-800'
-            }`}>
-              {daycarePlayhomes.length}
-            </span>
-          </button>
+              <span className={`px-2.5 py-1 rounded-full text-xs font-black shrink-0 ${
+                spaceCategoryFilter === 'creches' || activeTab === 'creches'
+                  ? 'bg-white text-blue-800'
+                  : 'bg-blue-50 text-blue-800'
+              }`}>
+                {daycarePlayhomes.length}
+              </span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1272,20 +1274,22 @@ export default function BangaloreParksHub({
             <span>All Bangalore Parks ({filteredParks.length})</span>
           </button>
 
-          <button
-            onClick={() => {
-              setActiveTab('creches');
-              setSpaceCategoryFilter('creches');
-            }}
-            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-2 ${
-              activeTab === 'creches'
-                ? 'bg-blue-700 text-white shadow-sm'
-                : 'bg-white text-slate-650 hover:bg-slate-100 border border-slate-200'
-            }`}
-          >
-            <School className="w-4 h-4" />
-            <span>Nearby Crèches ({daycarePlayhomes.length})</span>
-          </button>
+          {onOpenCrechesTab && (
+            <button
+              onClick={() => {
+                setActiveTab('creches');
+                setSpaceCategoryFilter('creches');
+              }}
+              className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer flex items-center gap-2 ${
+                activeTab === 'creches'
+                  ? 'bg-blue-700 text-white shadow-sm'
+                  : 'bg-white text-slate-650 hover:bg-slate-100 border border-slate-200'
+              }`}
+            >
+              <School className="w-4 h-4" />
+              <span>Nearby Crèches ({daycarePlayhomes.length})</span>
+            </button>
+          )}
 
           <button
             onClick={() => setActiveTab('today_schedule')}

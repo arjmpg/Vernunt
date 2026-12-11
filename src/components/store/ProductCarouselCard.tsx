@@ -175,12 +175,17 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
             </span>
           </div>
 
+          {/* Brand Label */}
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 truncate mt-1">
+            {product.brand || 'Vernunt'}
+          </p>
+
           {/* Product Name (2 Lines Max) */}
           <h4 className="font-bold text-slate-900 text-xs sm:text-[13px] line-clamp-2 leading-snug group-hover:text-rose-700 transition mt-0.5" title={product.name}>
             {product.name}
           </h4>
 
-          {/* Subtitle / Weight / Brand */}
+          {/* Subtitle / Weight / Category */}
           <p className="text-[10.5px] sm:text-[11px] text-slate-500 truncate mt-0.5">
             {subtitle}
           </p>

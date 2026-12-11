@@ -172,7 +172,7 @@ export default function PlaymateCarouselSection({
                         ? 'Sign in to unlock playmate profiles' 
                         : ((currentUserProfile as any).kycSkipped || (currentUserProfile as any).kycStatus === 'skipped' || currentUserProfile.verificationStatus === 'Unverified')
                           ? 'KYC verification skipped. Upload documents to unlock'
-                          : 'KYC pending Admin review & approval'}
+                          : 'KYC pending Vernunt verification'}
                     </span>
                   </div>
                 )}

@@ -1,9 +1,9 @@
 {
   "$schema": "https://json.schemastore.org/web-manifest-combined.json",
   "id": "https://app.vernunt.com/",
-  "name": "Vernunt - Kids Doctors, Playmates & Daycare",
+  "name": "Vernunt - Kids Playmates, Events, Swap/Rent & Daycare",
   "short_name": "Vernunt",
-  "description": "Consult 1,000+ top pediatricians across India with zero booking fees. Discover verified neighborhood playmates and daycare.",
+  "description": "Discover verified neighborhood playmates, swap or rent toys & books, book kids events, and find trusted daycare.",
   "start_url": "/?utm_source=android_app",
   "scope": "/",
   "display": "standalone",
@@ -40,13 +40,13 @@
       "purpose": "any"
     }
   ],
-  "categories": ["medical", "health", "parenting", "lifestyle", "education"],
+  "categories": ["parenting", "lifestyle", "education", "kids", "shopping"],
   "shortcuts": [
     {
-      "name": "Kids Doctors & Specialists",
-      "short_name": "Doctors",
-      "description": "Consult 1,000+ top pediatricians across India",
-      "url": "/specialists",
+      "name": "Swap & Rent Toys / Books",
+      "short_name": "Swap/Rent",
+      "description": "Swap or rent verified kids toys and books with Vernunt pickup & shipping",
+      "url": "/?tab=swap-rent",
       "icons": [{ "src": "/pwa-192x192.png", "sizes": "192x192" }]
     },
     {

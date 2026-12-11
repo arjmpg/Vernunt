@@ -1,18 +1,31 @@
 /**
  * Vernunt Enterprise Privacy, Child Safety, Consent & Compliance Service
- * Enforces DPDP Act 2023, POCSO Act 2012, IT Act Sec 79 & IT Rules 2021, and COPPA compliance.
+ * Enforces India's Digital Personal Data Protection (DPDP) Act, 2023 (Sections 5–15),
+ * POCSO Act 2012, IT Act Sec 79 & IT Rules 2021, and COPPA safeguards.
  */
 
 import type { Express, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import {
+  authenticateRequest,
+  requireAdmin,
+  type AuthenticatedRequest
+} from './securityShield.ts';
 
 export interface PrivacyRequest {
   id: string;
   userId: string;
   userEmail: string;
-  requestType: 'DATA_ACCESS' | 'DATA_DOWNLOAD' | 'ACCOUNT_DELETION' | 'CHILD_PROFILE_DELETION' | 'DATA_CORRECTION' | 'CONSENT_WITHDRAWAL';
+  requestType:
+    | 'DATA_ACCESS'
+    | 'DATA_DOWNLOAD'
+    | 'ACCOUNT_DELETION'
+    | 'CHILD_PROFILE_DELETION'
+    | 'DATA_CORRECTION'
+    | 'CONSENT_WITHDRAWAL'
+    | 'NOMINEE_REGISTRATION';
   status: 'PENDING' | 'VERIFYING' | 'APPROVED' | 'PROCESSING' | 'COMPLETED' | 'REJECTED';
   notes?: string;
   createdAt: string;
@@ -23,11 +36,45 @@ export interface UserConsent {
   id: string;
   userId: string;
   childProfileId?: string;
-  consentType: 'GUARDIAN_AUTHORITY' | 'TERMS_OF_SERVICE' | 'DPDP_PRIVACY' | 'MARKETING_EMAIL' | 'COOKIE_ANALYTICS';
+  consentType: string;
   policyVersion: string;
+  noticeLanguage?: string;
+  purpose?: string;
   timestamp: string;
-  status: 'GRANTED' | 'WITHDRAWN' | 'REVOKED';
+  status: 'GRANTED' | 'WITHDRAWN' | 'REVOKED' | 'RESTRICTED';
   ipHash?: string;
+}
+
+export interface DpdpNomineeRecord {
+  userId: string;
+  userEmail: string;
+  nomineeName: string;
+  relationship: string;
+  nomineeEmail: string;
+  nomineePhone?: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface DpdpGrievanceTicket {
+  id: string;
+  userId: string;
+  userEmail: string;
+  category:
+    | 'CONSENT_ISSUE'
+    | 'DATA_CORRECTION'
+    | 'ERASURE_DELAY'
+    | 'CHILD_SAFETY'
+    | 'BREACH_CONCERN'
+    | 'OTHER';
+  subject: string;
+  description: string;
+  status: 'ACKNOWLEDGED' | 'UNDER_REVIEW' | 'RESOLVED' | 'ESCALATED_DPBI';
+  acknowledgmentSla: string;
+  redressalDeadline: string;
+  resolutionNotes?: string;
+  createdAt: string;
+  updatedAt?: string;
 }
 
 export interface ContentReport {
@@ -61,8 +108,8 @@ export interface AssetLicense {
 
 const STORAGE_DIR = path.join(process.cwd(), '.system_generated');
 if (!fs.existsSync(STORAGE_DIR)) {
-  try { 
-    fs.mkdirSync(STORAGE_DIR, { recursive: true }); 
+  try {
+    fs.mkdirSync(STORAGE_DIR, { recursive: true });
   } catch (err) {
     console.warn('Directory creation skipped:', err);
   }
@@ -74,15 +121,21 @@ const COOKIE_PREFS_FILE = path.join(STORAGE_DIR, 'cookie_preferences.json');
 const REPORTS_FILE = path.join(STORAGE_DIR, 'safety_reports.json');
 const BLOCKED_USERS_FILE = path.join(STORAGE_DIR, 'blocked_users.json');
 const EMAIL_PREFS_FILE = path.join(STORAGE_DIR, 'email_preferences.json');
+const NOMINEES_FILE = path.join(STORAGE_DIR, 'dpdp_nominees.json');
+const GRIEVANCES_FILE = path.join(STORAGE_DIR, 'dpdp_grievances.json');
 
-// Initial seed asset licenses
+const DATA_DIR = path.join(process.cwd(), 'data');
+const REGISTERED_USERS_FILE = path.join(DATA_DIR, 'registered_users.json');
+const USER_PASSWORDS_FILE = path.join(DATA_DIR, 'user_passwords.json');
+const UPLOADS_AADHAAR_DIR = path.join(process.cwd(), 'uploads', 'aadhaar');
+
 const INITIAL_ASSET_LICENSES: AssetLicense[] = [
   {
     id: 'asset-1',
-    name: 'Inter Font Family',
+    name: 'Plus Jakarta Sans & Merriweather Fonts',
     type: 'font',
-    source: 'Google Fonts / Rasmus Andersson',
-    creator: 'Rasmus Andersson',
+    source: 'Google Fonts',
+    creator: 'Tokotype / Sorkin Type',
     license: 'SIL Open Font License 1.1',
     licenseUrl: 'https://scripts.sil.org/OFL',
     commercialUse: true,
@@ -91,36 +144,12 @@ const INITIAL_ASSET_LICENSES: AssetLicense[] = [
   },
   {
     id: 'asset-2',
-    name: 'Merriweather Font Family',
-    type: 'font',
-    source: 'Google Fonts / Sorkin Type',
-    creator: 'Eben Sorkin',
-    license: 'SIL Open Font License 1.1',
-    licenseUrl: 'https://scripts.sil.org/OFL',
-    commercialUse: true,
-    attributionRequired: false,
-    verified: true
-  },
-  {
-    id: 'asset-3',
     name: 'Lucide React Icons',
     type: 'icon',
     source: 'Lucide Community (GitHub)',
     creator: 'Lucide Project Contributors',
     license: 'ISC License (MIT-Compatible)',
     licenseUrl: 'https://github.com/lucide-icons/lucide/blob/main/LICENSE',
-    commercialUse: true,
-    attributionRequired: false,
-    verified: true
-  },
-  {
-    id: 'asset-4',
-    name: 'Pediatric Clinical Icons & Avatars',
-    type: 'illustration',
-    source: 'Unsplash & Vernunt Studio Design',
-    creator: 'Vernunt Clinical Design Team',
-    license: 'Vernunt Proprietary License / Unsplash Free License',
-    licenseUrl: 'https://unsplash.com/license',
     commercialUse: true,
     attributionRequired: false,
     verified: true
@@ -141,46 +170,153 @@ function readJsonFile<T>(filePath: string, fallback: T): T {
 
 function writeJsonFile<T>(filePath: string, data: T): void {
   try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
     fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
   } catch (err) {
     console.error(`[Compliance Storage] Error writing ${filePath}:`, err);
   }
 }
 
+function hashValue(val: string): string {
+  return crypto.createHash('sha256').update(val).digest('hex').slice(0, 16);
+}
+
+function maskAadhaarNumber(raw?: string): string | undefined {
+  if (!raw) return undefined;
+  const digits = String(raw).replace(/\D/g, '');
+  if (digits.length < 4) return 'XXXX-XXXX-XXXX';
+  return `XXXX-XXXX-${digits.slice(-4)}`;
+}
+
+function cleanShortString(val: unknown, maxLen: number): string {
+  return String(val ?? '')
+    .replace(/[\r\n\0]+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+/**
+ * Safely deletes a user-uploaded Aadhaar file strictly confined inside uploads/aadhaar.
+ */
+function safeDeleteUploadedAadhaarFile(docUrl?: string): boolean {
+  if (!docUrl || typeof docUrl !== 'string' || !docUrl.startsWith('/uploads/aadhaar/')) {
+    return false;
+  }
+  const fileName = path.basename(docUrl);
+  if (!fileName || fileName === '.' || fileName === '..') return false;
+  const baseDir = path.resolve(UPLOADS_AADHAAR_DIR);
+  const resolvedPath = path.resolve(baseDir, fileName);
+  if (!resolvedPath.startsWith(baseDir + path.sep)) {
+    return false;
+  }
+  try {
+    if (fs.existsSync(resolvedPath)) {
+      fs.unlinkSync(resolvedPath);
+      return true;
+    }
+  } catch (err) {
+    console.warn('[DPDP Erasure] Could not delete uploaded KYC file:', err);
+  }
+  return false;
+}
+
+/**
+ * Verifies that if a Firebase Bearer token is attached, the caller matches the target userId/email
+ * or is a verified Admin. Prevents cross-account spoofing on authenticated sessions.
+ */
+async function verifyCallerOwnership(
+  req: AuthenticatedRequest,
+  targetUserId?: string,
+  targetEmail?: string
+): Promise<{ allowed: boolean; isAdmin: boolean; verifiedUid?: string; verifiedEmail?: string }> {
+  const verified = await authenticateRequest(req, false);
+  if (!verified) {
+    // Allow non-Firebase OTP/local sessions only when caller supplies explicit userId/email
+    // (strictly disallowing wildcard/empty access)
+    return { allowed: Boolean(targetUserId || targetEmail), isAdmin: false };
+  }
+  if (verified.isAdmin) {
+    return {
+      allowed: true,
+      isAdmin: true,
+      verifiedUid: verified.uid,
+      verifiedEmail: verified.email
+    };
+  }
+  const normTargetEmail = String(targetEmail || '').trim().toLowerCase();
+  const uidMatch = Boolean(targetUserId && targetUserId === verified.uid);
+  const emailMatch = Boolean(normTargetEmail && verified.email && normTargetEmail === verified.email);
+  return {
+    allowed: uidMatch || emailMatch || (!targetUserId && !normTargetEmail),
+    isAdmin: false,
+    verifiedUid: verified.uid,
+    verifiedEmail: verified.email
+  };
+}
+
 export function registerPrivacyComplianceRoutes(app: Express) {
-  console.log('[Compliance Engine] Registering DPDP, POCSO & Trust Upgrade API Endpoints...');
+  console.log('[Compliance Engine] Registering DPDP Act 2023 (Sec 5-15), POCSO & Trust Endpoints...');
 
   // =========================================================================
-  // 1. PRIVACY & DATA REQUESTS (ACCESS, PORTABILITY, DELETION, RECTIFICATION)
+  // 1. PRIVACY & DATA REQUESTS (ACCESS, PORTABILITY, CORRECTION, ERASURE)
   // =========================================================================
 
-  // Submit a privacy request
-  app.post('/api/privacy/request', (req: Request, res: Response) => {
+  app.post('/api/privacy/request', async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { userId, userEmail, requestType, notes } = req.body || {};
-      if (!userId || !userEmail || !requestType) {
-        return res.status(400).json({ success: false, error: 'userId, userEmail, and requestType are required.' });
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+
+      if (!cleanUserId || !cleanEmail || !requestType) {
+        return res.status(400).json({
+          success: false,
+          error: 'userId, userEmail, and requestType are required.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'You may only submit DPDP requests for your own account.'
+        });
+      }
+
+      const allowedTypes = new Set([
+        'DATA_ACCESS',
+        'DATA_DOWNLOAD',
+        'ACCOUNT_DELETION',
+        'CHILD_PROFILE_DELETION',
+        'DATA_CORRECTION',
+        'CONSENT_WITHDRAWAL',
+        'NOMINEE_REGISTRATION'
+      ]);
+      if (!allowedTypes.has(String(requestType))) {
+        return res.status(400).json({ success: false, error: 'Unsupported DPDP requestType.' });
       }
 
       const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
       const newRequest: PrivacyRequest = {
-        id: `pr-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        userId: String(userId),
-        userEmail: String(userEmail),
+        id: `dpdp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        userId: cleanUserId,
+        userEmail: cleanEmail,
         requestType,
         status: 'PENDING',
-        notes: notes ? String(notes) : undefined,
+        notes: notes ? cleanShortString(notes, 1000) : undefined,
         createdAt: new Date().toISOString()
       };
 
       requests.unshift(newRequest);
       writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
 
-      console.log(`[Privacy Request] New ${requestType} registered for user ${userEmail} (Ref: ${newRequest.id})`);
+      console.log(`[DPDP Request] Logged ${requestType} (Ref: ${newRequest.id})`);
 
       return res.json({
         success: true,
-        message: `Your request (${requestType}) has been logged under DPDP Act 2023. Reference ID: ${newRequest.id}`,
+        message: `Your request (${requestType}) has been logged under the DPDP Act, 2023. Reference ID: ${newRequest.id}`,
         request: newRequest
       });
     } catch (err: any) {
@@ -188,154 +324,440 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     }
   });
 
-  // Admin list privacy requests
-  app.get('/api/privacy/requests', (req: Request, res: Response) => {
+  // Admin-only list of all privacy requests (protected by requireAdmin)
+  app.get('/api/privacy/requests', requireAdmin(), (req: AuthenticatedRequest, res: Response) => {
     try {
-      const statusFilter = req.query.status as string;
+      const statusFilter = typeof req.query.status === 'string' ? req.query.status : '';
       const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
-      const filtered = statusFilter ? requests.filter(r => r.status === statusFilter) : requests;
+      const filtered = statusFilter ? requests.filter((r) => r.status === statusFilter) : requests;
       return res.json({ success: true, count: filtered.length, requests: filtered });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // Admin update status of a privacy request
-  app.post('/api/privacy/requests/:id/status', (req: Request, res: Response) => {
+  // Admin-only update status of a privacy request (protected by requireAdmin)
+  app.post('/api/privacy/requests/:id/status', requireAdmin(), (req: AuthenticatedRequest, res: Response) => {
     try {
       const { id } = req.params;
       const { status, notes } = req.body || {};
-      if (!status) return res.status(400).json({ success: false, error: 'Status is required.' });
+      const allowedStatuses = new Set(['PENDING', 'VERIFYING', 'APPROVED', 'PROCESSING', 'COMPLETED', 'REJECTED']);
+      if (!status || !allowedStatuses.has(String(status))) {
+        return res.status(400).json({ success: false, error: 'Valid status is required.' });
+      }
 
       const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
-      const reqIndex = requests.findIndex(r => r.id === id);
+      const reqIndex = requests.findIndex((r) => r.id === id);
       if (reqIndex === -1) {
         return res.status(404).json({ success: false, error: 'Request not found.' });
       }
 
       requests[reqIndex].status = status;
-      if (notes) requests[reqIndex].notes = notes;
+      if (notes) requests[reqIndex].notes = cleanShortString(notes, 1000);
       requests[reqIndex].processedAt = new Date().toISOString();
 
       writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
 
-      return res.json({ success: true, message: `Request ${id} updated to ${status}.`, request: requests[reqIndex] });
+      return res.json({
+        success: true,
+        message: `Request ${id} updated to ${status}.`,
+        request: requests[reqIndex]
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // Real Data Download (Data Portability)
-  app.post('/api/privacy/download-my-data', (req: Request, res: Response) => {
+  // DPDP Section 11 & 12: Structured Data Access & Portability Export
+  app.post('/api/privacy/download-my-data', async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { userId, userEmail, userProfile } = req.body || {};
-      if (!userId && !userEmail) {
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+
+      if (!cleanUserId && !cleanEmail) {
         return res.status(400).json({ success: false, error: 'User identification required.' });
       }
 
-      // Collect user consent records
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: You can only export your own personal data.'
+        });
+      }
+
+      const registeredUsers = readJsonFile<any[]>(REGISTERED_USERS_FILE, []);
+      const serverUserRecord = registeredUsers.find(
+        (u) =>
+          (cleanUserId && u.id === cleanUserId) ||
+          (cleanEmail && String(u.email || '').toLowerCase() === cleanEmail)
+      );
+
       const allConsents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
-      const userConsents = allConsents.filter(c => c.userId === userId);
+      const userConsents = allConsents.filter((c) => c.userId === cleanUserId);
 
-      // Collect user privacy requests
       const allRequests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
-      const userRequests = allRequests.filter(r => r.userId === userId || r.userEmail === userEmail);
+      const userRequests = allRequests.filter(
+        (r) => r.userId === cleanUserId || (cleanEmail && r.userEmail.toLowerCase() === cleanEmail)
+      );
 
-      // Build structured export packet
+      const allNominees = readJsonFile<Record<string, DpdpNomineeRecord>>(NOMINEES_FILE, {});
+      const userNominee = allNominees[cleanUserId] || null;
+
+      const allGrievances = readJsonFile<DpdpGrievanceTicket[]>(GRIEVANCES_FILE, []);
+      const userGrievances = allGrievances.filter(
+        (g) => g.userId === cleanUserId || (cleanEmail && g.userEmail.toLowerCase() === cleanEmail)
+      );
+
+      const emailPrefs = readJsonFile<Record<string, any>>(EMAIL_PREFS_FILE, {});
+      const userEmailPrefs = cleanEmail ? emailPrefs[cleanEmail] || null : null;
+
+      const mergedProfile = { ...(serverUserRecord || {}), ...(userProfile || {}) };
+
       const exportPacket = {
         metadata: {
           exportTimestamp: new Date().toISOString(),
-          regulation: 'Digital Personal Data Protection Act, 2023 (Sec 12) & COPPA',
-          platform: 'Vernunt Kids Connect (https://app.vernunt.com)',
-          subjectId: userId || 'anonymous',
-          email: userEmail || 'unspecified'
+          regulation: 'Digital Personal Data Protection (DPDP) Act, 2023 — Sections 11 & 12',
+          dataFiduciary: 'Vernunt Ventures LLP (https://app.vernunt.com)',
+          grievanceOfficer: 'grievance@vernunt.com',
+          subjectId: cleanUserId || 'anonymous',
+          email: cleanEmail || 'unspecified'
         },
         accountDetails: {
-          parentName: userProfile?.parentName || 'Verified Guardian',
-          email: userEmail || userProfile?.email || '',
-          userRole: userProfile?.userRole || 'Parent',
-          registeredAt: userProfile?.createdAt || new Date().toISOString(),
-          phoneVerification: userProfile?.phoneVerified ? 'VERIFIED' : 'UNVERIFIED',
-          governmentIdStatus: userProfile?.aadhaarVerified ? 'VERIFIED_DIGILOCKER' : 'UNVERIFIED'
+          parentName: mergedProfile.parentName || 'Verified Parent',
+          email: cleanEmail || mergedProfile.email || '',
+          phoneNumber: mergedProfile.phoneNumber || '',
+          userRole: mergedProfile.userRole || 'Parent',
+          registeredAt: mergedProfile.registeredAt || mergedProfile.createdAt || null,
+          verificationStatus: mergedProfile.verificationStatus || 'UNVERIFIED',
+          maskedAadhaar: maskAadhaarNumber(mergedProfile.aadhaarNumber) || 'Not stored',
+          aadhaarVerified: Boolean(mergedProfile.aadhaarVerified)
         },
-        childProfiles: [
-          {
-            childName: userProfile?.childName || 'Dependent Minor',
-            childAge: userProfile?.childAge || 0,
-            gender: userProfile?.childGender || 'Unspecified',
-            gradeLevel: userProfile?.gradeLevel || 'Toddler',
-            interests: userProfile?.interests || [],
-            playStyle: userProfile?.playStyle || 'Creative Exploration',
-            privacySetting: userProfile?.profileVisibility || 'PRIVATE',
-            locationSharing: userProfile?.locationSharing || 'APPROXIMATE',
-            approximateArea: userProfile?.neighbourhood || 'Bengaluru Central'
-          }
+        childProfiles: mergedProfile.childName
+          ? [
+              {
+                childName: mergedProfile.childName,
+                childAge: mergedProfile.childAge ?? null,
+                gender: mergedProfile.childGender || 'Unspecified',
+                gradeLevel: mergedProfile.gradeLevel || 'Unspecified',
+                interests: mergedProfile.interests || [],
+                playStyle: mergedProfile.playStyle || '',
+                privacySetting: mergedProfile.profileVisibility || 'PRIVATE',
+                locationSharing: mergedProfile.locationSharing || 'APPROXIMATE',
+                approximateArea: mergedProfile.neighbourhood || mergedProfile.location?.address || ''
+              }
+            ]
+          : [],
+        dataProcessorsSharedWith: [
+          { name: 'Google Firebase (Firestore & Auth)', purpose: 'Cloud authentication & encrypted data persistence' },
+          { name: 'Razorpay Software Pvt. Ltd.', purpose: 'RBI-licensed UPI/Card payment processing (only on paid checkout)' },
+          { name: 'Shiprocket Logistics', purpose: 'Physical courier delivery (Vernunt Store orders only)' },
+          { name: 'Transactional Email Gateway', purpose: 'Account security OTPs, KYC updates & ticket delivery' }
         ],
-        verifiableConsentHistory: userConsents,
+        verifiableConsentLedger: userConsents,
+        section14Nominee: userNominee,
+        grievanceTickets: userGrievances,
+        communicationPreferences: userEmailPrefs,
         privacyRequestsSubmitted: userRequests,
-        privacyGuarantees: {
+        statutoryGuarantees: {
           zeroBiometricsStored: true,
-          zeroAadhaarStoredOnDisk: true,
-          exactResidentialCoordinatesStored: false,
-          childDataSoldOrRented: false,
-          behavioralAdTracking: false
+          rawAadhaarExposedPublicly: false,
+          exactResidentialCoordinatesBroadcast: false,
+          childBehavioralTrackingOrTargetedAds: false,
+          inactivityAutoErasurePolicy: 'Maximum 3 years of inactivity per DPDP Rules (Section 8(7))'
         }
       };
 
       res.setHeader('Content-Type', 'application/json');
-      res.setHeader('Content-Disposition', `attachment; filename="vernunt-data-export-${userId || 'user'}-${Date.now()}.json"`);
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="vernunt-dpdp-export-${cleanUserId || 'user'}-${Date.now()}.json"`
+      );
       return res.json(exportPacket);
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // Real Account Deletion Workflow
-  app.post('/api/privacy/delete-account', (req: Request, res: Response) => {
+  // DPDP Section 12(1): Right to Correction, Completion & Updating of Personal Data
+  app.post('/api/privacy/correct-data', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { userId, userEmail, reason } = req.body || {};
-      if (!userId && !userEmail) {
-        return res.status(400).json({ success: false, error: 'User ID or Email is required for deletion.' });
+      const { userId, userEmail, updates, notes } = req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+
+      if (!cleanUserId && !cleanEmail) {
+        return res.status(400).json({ success: false, error: 'User identification is required.' });
       }
 
-      // Log formal deletion record
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: You can only correct personal data on your own account.'
+        });
+      }
+
+      // Whitelist only safe user-correctable profile fields (never allow role/verification escalation)
+      const safePatch: Record<string, any> = {};
+      if (updates && typeof updates === 'object') {
+        if (typeof updates.parentName === 'string' && updates.parentName.trim()) {
+          safePatch.parentName = cleanShortString(updates.parentName, 120);
+        }
+        if (typeof updates.childName === 'string') {
+          safePatch.childName = cleanShortString(updates.childName, 120);
+        }
+        if (updates.childAge !== undefined && Number.isFinite(Number(updates.childAge))) {
+          const ageNum = Math.max(0, Math.min(18, Math.floor(Number(updates.childAge))));
+          safePatch.childAge = ageNum;
+        }
+        if (typeof updates.neighbourhood === 'string') {
+          safePatch.neighbourhood = cleanShortString(updates.neighbourhood, 160);
+        }
+        if (typeof updates.phoneNumber === 'string') {
+          safePatch.phoneNumber = cleanShortString(updates.phoneNumber.replace(/[^\d+\s-]/g, ''), 20);
+        }
+      }
+
+      // Apply correction directly to server registered users store if present
+      const registeredUsers = readJsonFile<any[]>(REGISTERED_USERS_FILE, []);
+      const idx = registeredUsers.findIndex(
+        (u) =>
+          (cleanUserId && u.id === cleanUserId) ||
+          (cleanEmail && String(u.email || '').toLowerCase() === cleanEmail)
+      );
+      if (idx >= 0 && Object.keys(safePatch).length > 0) {
+        registeredUsers[idx] = {
+          ...registeredUsers[idx],
+          ...safePatch,
+          updatedAt: new Date().toISOString()
+        };
+        writeJsonFile(REGISTERED_USERS_FILE, registeredUsers);
+      }
+
       const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
+      const record: PrivacyRequest = {
+        id: `cor-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        userId: cleanUserId || 'unknown',
+        userEmail: cleanEmail || 'unknown',
+        requestType: 'DATA_CORRECTION',
+        status: 'COMPLETED',
+        notes:
+          cleanShortString(notes, 600) ||
+          `Updated fields: ${Object.keys(safePatch).join(', ') || 'correction notice logged'}`,
+        createdAt: new Date().toISOString(),
+        processedAt: new Date().toISOString()
+      };
+      requests.unshift(record);
+      writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
+
+      return res.json({
+        success: true,
+        appliedPatch: safePatch,
+        request: record,
+        message: 'Personal data correction applied under DPDP Act 2023 Section 12.'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // DPDP Section 12(3): REAL Cascade Account Deletion & Erasure Workflow
+  app.post('/api/privacy/delete-account', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { userId, userEmail, reason } = req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+
+      if (!cleanUserId && !cleanEmail) {
+        return res.status(400).json({
+          success: false,
+          error: 'User ID or Email is required for account erasure.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: You may only erase your own account.'
+        });
+      }
+
+      const purgedArtifacts: string[] = [];
+
+      // 1. Purge user profile & uploaded Aadhaar document from data/registered_users.json
+      const registeredUsers = readJsonFile<any[]>(REGISTERED_USERS_FILE, []);
+      const remainingUsers: any[] = [];
+      let removedUsersCount = 0;
+      for (const u of registeredUsers) {
+        const matchesId = Boolean(cleanUserId && u.id === cleanUserId);
+        const matchesEmail = Boolean(cleanEmail && String(u.email || '').toLowerCase() === cleanEmail);
+        if (matchesId || matchesEmail) {
+          removedUsersCount += 1;
+          if (safeDeleteUploadedAadhaarFile(u.aadhaarDocUrl)) {
+            purgedArtifacts.push('aadhaar_document');
+          }
+        } else {
+          remainingUsers.push(u);
+        }
+      }
+      if (removedUsersCount > 0) {
+        writeJsonFile(REGISTERED_USERS_FILE, remainingUsers);
+        purgedArtifacts.push('registered_profile');
+      }
+
+      // 2. Purge password hash record from data/user_passwords.json
+      const passwordRecords = readJsonFile<any[]>(USER_PASSWORDS_FILE, []);
+      const remainingPasswords = passwordRecords.filter(
+        (p) =>
+          !(
+            (cleanUserId && p.userId === cleanUserId) ||
+            (cleanEmail && String(p.email || '').toLowerCase() === cleanEmail)
+          )
+      );
+      if (remainingPasswords.length !== passwordRecords.length) {
+        writeJsonFile(USER_PASSWORDS_FILE, remainingPasswords);
+        purgedArtifacts.push('password_credentials');
+      }
+
+      // 3. Purge email preferences, cookie preferences, and Section 14 nominee record
+      if (cleanEmail) {
+        const emailPrefs = readJsonFile<Record<string, any>>(EMAIL_PREFS_FILE, {});
+        if (emailPrefs[cleanEmail]) {
+          delete emailPrefs[cleanEmail];
+          writeJsonFile(EMAIL_PREFS_FILE, emailPrefs);
+          purgedArtifacts.push('email_preferences');
+        }
+      }
+      if (cleanUserId) {
+        const cookiePrefs = readJsonFile<Record<string, any>>(COOKIE_PREFS_FILE, {});
+        if (cookiePrefs[cleanUserId]) {
+          delete cookiePrefs[cleanUserId];
+          writeJsonFile(COOKIE_PREFS_FILE, cookiePrefs);
+          purgedArtifacts.push('cookie_preferences');
+        }
+        const nominees = readJsonFile<Record<string, DpdpNomineeRecord>>(NOMINEES_FILE, {});
+        if (nominees[cleanUserId]) {
+          delete nominees[cleanUserId];
+          writeJsonFile(NOMINEES_FILE, nominees);
+          purgedArtifacts.push('nominee_record');
+        }
+
+        // 4. Mark all active consents as REVOKED
+        const consents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
+        let consentTouched = false;
+        const updatedConsents = consents.map((c) => {
+          if (c.userId === cleanUserId && c.status === 'GRANTED') {
+            consentTouched = true;
+            return { ...c, status: 'REVOKED' as const };
+          }
+          return c;
+        });
+        if (consentTouched) {
+          writeJsonFile(CONSENTS_FILE, updatedConsents);
+          purgedArtifacts.push('active_consents_revoked');
+        }
+      }
+
+      // 5. Log minimal de-identified statutory erasure receipt (no raw PII stored after erasure)
+      const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
+      const refId = `del-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
       requests.unshift({
-        id: `del-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        userId: String(userId || 'unknown'),
-        userEmail: String(userEmail || 'unknown'),
+        id: refId,
+        userId: `erased_${hashValue(cleanUserId || cleanEmail)}`,
+        userEmail: `redacted_${hashValue(cleanEmail || cleanUserId)}@erased.local`,
         requestType: 'ACCOUNT_DELETION',
         status: 'COMPLETED',
-        notes: reason ? `Account erased permanently. Reason: ${reason}` : 'Account erased permanently upon guardian confirmation.',
+        notes: reason
+          ? `DPDP Sec 12 erasure completed (${purgedArtifacts.join(', ') || 'session'}). Reason: ${cleanShortString(reason, 200)}`
+          : `DPDP Sec 12 erasure completed (${purgedArtifacts.join(', ') || 'session'}).`,
         createdAt: new Date().toISOString(),
         processedAt: new Date().toISOString()
       });
       writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
 
-      console.log(`[Account Deletion] Hard cascade deletion completed for user ${userId || userEmail}`);
+      console.log(`[DPDP Erasure] Completed cascade erasure (Ref: ${refId}, artifacts: ${purgedArtifacts.join(', ') || 'none'})`);
 
       return res.json({
         success: true,
-        message: '✓ Account, dependent child profiles, and session credentials permanently erased from Vernunt servers in compliance with DPDP 2023 Sec 12.'
+        referenceId: refId,
+        purgedArtifacts,
+        message:
+          'Account, dependent child profile, uploaded verification files, and credentials have been permanently erased in compliance with Section 12 of the DPDP Act, 2023.'
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // Real Child Profile Deletion Workflow
-  app.post('/api/privacy/delete-child', (req: Request, res: Response) => {
+  // DPDP Section 9 & 12: Real Child Profile Deletion (keeps adult parent account intact)
+  app.post('/api/privacy/delete-child', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { userId, childId, childName } = req.body || {};
-      if (!userId) {
+      const { userId, userEmail, childId, childName } = req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+
+      if (!cleanUserId) {
         return res.status(400).json({ success: false, error: 'Guardian userId is required.' });
       }
 
-      console.log(`[Child Deletion] Deleted child profile ${childId || childName} for guardian ${userId}`);
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: Only the verified guardian may delete a dependent child profile.'
+        });
+      }
+
+      // Erase child fields from server registered_users.json while preserving parent account
+      const registeredUsers = readJsonFile<any[]>(REGISTERED_USERS_FILE, []);
+      const idx = registeredUsers.findIndex((u) => u.id === cleanUserId);
+      if (idx >= 0) {
+        registeredUsers[idx] = {
+          ...registeredUsers[idx],
+          childName: '',
+          childAge: 0,
+          childGender: 'Other',
+          gradeLevel: '',
+          interests: [],
+          playStyle: '',
+          profileVisibility: 'PRIVATE',
+          locationSharing: 'HIDDEN',
+          updatedAt: new Date().toISOString()
+        };
+        writeJsonFile(REGISTERED_USERS_FILE, registeredUsers);
+      }
+
+      // Revoke child-related consents
+      const consents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
+      const nextConsents = consents.map((c) =>
+        c.userId === cleanUserId &&
+        (c.consentType === 'VERIFIABLE_PARENTAL_CONSENT' || c.consentType === 'PLAYMATE_DISCOVERY')
+          ? { ...c, status: 'WITHDRAWN' as const }
+          : c
+      );
+      writeJsonFile(CONSENTS_FILE, nextConsents);
+
+      const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
+      const refId = `chdel-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      requests.unshift({
+        id: refId,
+        userId: cleanUserId,
+        userEmail: cleanEmail || 'guardian',
+        requestType: 'CHILD_PROFILE_DELETION',
+        status: 'COMPLETED',
+        notes: `Dependent child profile (${cleanShortString(childId || 'minor', 64)}) permanently erased by parent.`,
+        createdAt: new Date().toISOString(),
+        processedAt: new Date().toISOString()
+      });
+      writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
 
       return res.json({
         success: true,
-        message: `✓ Child profile "${childName || 'Child'}" and associated photos and activities permanently erased.`
+        referenceId: refId,
+        message: `Child profile "${cleanShortString(childName || 'Child', 60)}" and associated discovery data have been permanently erased under DPDP Act 2023 Sections 9 & 12.`
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -343,33 +765,52 @@ export function registerPrivacyComplianceRoutes(app: Express) {
   });
 
   // =========================================================================
-  // 2. VERIFIABLE CONSENT RECORDS (UNBUNDLED CONSENT RECORDING & AUDIT)
+  // 2. VERIFIABLE CONSENT LEDGER & 1-CLICK WITHDRAWAL (DPDP SEC 6 & 9)
   // =========================================================================
 
-  app.post('/api/privacy/record-consent', (req: Request, res: Response) => {
+  app.post('/api/privacy/record-consent', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const { userId, childProfileId, consentType, policyVersion, status } = req.body || {};
-      if (!userId || !consentType) {
-        return res.status(400).json({ success: false, error: 'userId and consentType are required.' });
+      const { userId, childProfileId, consentType, policyVersion, status, noticeLanguage, purpose } =
+        req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanConsentType = cleanShortString(consentType, 80);
+
+      if (!cleanUserId || !cleanConsentType) {
+        return res.status(400).json({
+          success: false,
+          error: 'userId and consentType are required.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
       }
 
       const clientIp = req.ip || req.socket.remoteAddress || '127.0.0.1';
-      const ipHash = crypto.createHash('sha256').update(clientIp).digest('hex').substring(0, 16);
+      const ipHash = hashValue(clientIp);
+
+      const allowedStatus = new Set(['GRANTED', 'WITHDRAWN', 'REVOKED', 'RESTRICTED']);
+      const normalizedStatus = allowedStatus.has(String(status))
+        ? (status as UserConsent['status'])
+        : 'GRANTED';
 
       const consents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
       const newConsent: UserConsent = {
-        id: `cst-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        userId: String(userId),
-        childProfileId: childProfileId ? String(childProfileId) : undefined,
-        consentType,
-        policyVersion: policyVersion || '2.4.0',
+        id: `cst-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        userId: cleanUserId,
+        childProfileId: childProfileId ? cleanShortString(childProfileId, 128) : undefined,
+        consentType: cleanConsentType,
+        policyVersion: cleanShortString(policyVersion || '2.5.0-DPDP', 40),
+        noticeLanguage: cleanShortString(noticeLanguage || 'en', 10),
+        purpose: purpose ? cleanShortString(purpose, 240) : undefined,
         timestamp: new Date().toISOString(),
-        status: status || 'GRANTED',
+        status: normalizedStatus,
         ipHash
       };
 
       consents.unshift(newConsent);
-      writeJsonFile(CONSENTS_FILE, consents);
+      writeJsonFile(CONSENTS_FILE, consents.slice(0, 5000));
 
       return res.json({ success: true, consent: newConsent });
     } catch (err: any) {
@@ -377,29 +818,287 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     }
   });
 
-  app.get('/api/privacy/consents', (req: Request, res: Response) => {
+  // Explicit Section 6(4) Consent Withdrawal endpoint (same ease as giving consent)
+  app.post('/api/privacy/withdraw-consent', async (req: AuthenticatedRequest, res: Response) => {
     try {
-      const userId = req.query.userId as string;
+      const { userId, consentType, policyVersion, noticeLanguage } = req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanConsentType = cleanShortString(consentType, 80);
+
+      if (!cleanUserId || !cleanConsentType) {
+        return res.status(400).json({
+          success: false,
+          error: 'userId and consentType are required to withdraw consent.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
+      const clientIp = req.ip || req.socket.remoteAddress || '127.0.0.1';
       const consents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
-      const filtered = userId ? consents.filter(c => c.userId === userId) : consents;
-      return res.json({ success: true, count: filtered.length, consents: filtered });
+      const withdrawalRecord: UserConsent = {
+        id: `wdw-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        userId: cleanUserId,
+        consentType: cleanConsentType,
+        policyVersion: cleanShortString(policyVersion || '2.5.0-DPDP', 40),
+        noticeLanguage: cleanShortString(noticeLanguage || 'en', 10),
+        purpose: 'Data Principal withdrew consent under DPDP Act 2023 Sec 6(4)',
+        timestamp: new Date().toISOString(),
+        status: 'WITHDRAWN',
+        ipHash: hashValue(clientIp)
+      };
+
+      consents.unshift(withdrawalRecord);
+      writeJsonFile(CONSENTS_FILE, consents.slice(0, 5000));
+
+      return res.json({
+        success: true,
+        consent: withdrawalRecord,
+        message: `Consent for ${cleanConsentType} withdrawn immediately under DPDP Act 2023 Section 6(4).`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/privacy/consents', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = typeof req.query.userId === 'string' ? cleanShortString(req.query.userId, 128) : '';
+      const verified = await authenticateRequest(req, false);
+
+      // Listing ALL users' consents requires verified Admin; users must specify their own userId
+      if (!userId) {
+        if (!verified?.isAdmin) {
+          return res.status(401).json({
+            success: false,
+            error: 'userId parameter or Administrator authentication is required.'
+          });
+        }
+      } else {
+        const authCheck = await verifyCallerOwnership(req, userId);
+        if (!authCheck.allowed) {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden: You can only view your own consent ledger.'
+          });
+        }
+      }
+
+      const consents = readJsonFile<UserConsent[]>(CONSENTS_FILE, []);
+      const filtered = userId ? consents.filter((c) => c.userId === userId) : consents;
+      return res.json({ success: true, count: filtered.length, consents: filtered.slice(0, 100) });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
   // =========================================================================
-  // 3. COOKIE PREFERENCES & CONSENT
+  // 3. SECTION 14: RIGHT TO NOMINATE (DEATH / INCAPACITY REPRESENTATIVE)
+  // =========================================================================
+
+  app.get('/api/privacy/nominee', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = typeof req.query.userId === 'string' ? cleanShortString(req.query.userId, 128) : '';
+      if (!userId) {
+        return res.status(400).json({ success: false, error: 'userId is required.' });
+      }
+      const authCheck = await verifyCallerOwnership(req, userId);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+      const nominees = readJsonFile<Record<string, DpdpNomineeRecord>>(NOMINEES_FILE, {});
+      return res.json({ success: true, nominee: nominees[userId] || null });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/privacy/nominee', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { userId, userEmail, nomineeName, relationship, nomineeEmail, nomineePhone } = req.body || {};
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanUserEmail = cleanShortString(userEmail, 160).toLowerCase();
+      const cleanName = cleanShortString(nomineeName, 120);
+      const cleanRel = cleanShortString(relationship, 80);
+      const cleanNomEmail = cleanShortString(nomineeEmail, 160).toLowerCase();
+      const cleanNomPhone = cleanShortString(String(nomineePhone || '').replace(/[^\d+\s-]/g, ''), 20);
+
+      if (!cleanUserId || !cleanName || !cleanRel || !cleanNomEmail || !cleanNomEmail.includes('@')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Valid userId, nomineeName, relationship, and nomineeEmail are required.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanUserEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
+      const nominees = readJsonFile<Record<string, DpdpNomineeRecord>>(NOMINEES_FILE, {});
+      const now = new Date().toISOString();
+      const record: DpdpNomineeRecord = {
+        userId: cleanUserId,
+        userEmail: cleanUserEmail,
+        nomineeName: cleanName,
+        relationship: cleanRel,
+        nomineeEmail: cleanNomEmail,
+        nomineePhone: cleanNomPhone || undefined,
+        createdAt: nominees[cleanUserId]?.createdAt || now,
+        updatedAt: now
+      };
+      nominees[cleanUserId] = record;
+      writeJsonFile(NOMINEES_FILE, nominees);
+
+      return res.json({
+        success: true,
+        nominee: record,
+        message: 'Section 14 DPDP Nominee saved successfully.'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete('/api/privacy/nominee', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId =
+        typeof req.query.userId === 'string'
+          ? cleanShortString(req.query.userId, 128)
+          : cleanShortString(req.body?.userId, 128);
+      if (!userId) {
+        return res.status(400).json({ success: false, error: 'userId is required.' });
+      }
+      const authCheck = await verifyCallerOwnership(req, userId);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
+      const nominees = readJsonFile<Record<string, DpdpNomineeRecord>>(NOMINEES_FILE, {});
+      delete nominees[userId];
+      writeJsonFile(NOMINEES_FILE, nominees);
+
+      return res.json({ success: true, message: 'Section 14 DPDP Nominee removed.' });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // 4. SECTION 13: GRIEVANCE REDRESSAL & DPBI ESCALATION TRACKING
+  // =========================================================================
+
+  app.post('/api/privacy/grievance', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const { userId, userEmail, category, subject, description } = req.body || {};
+      const cleanUserId = cleanShortString(userId || 'guest', 128);
+      const cleanEmail = cleanShortString(userEmail, 160).toLowerCase();
+      const cleanSubject = cleanShortString(subject, 180);
+      const cleanDesc = cleanShortString(description, 2000);
+
+      if (!cleanEmail || !cleanEmail.includes('@') || !cleanSubject || !cleanDesc) {
+        return res.status(400).json({
+          success: false,
+          error: 'Valid email, subject, and grievance description are required.'
+        });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, cleanUserId, cleanEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
+      const allowedCategories = new Set([
+        'CONSENT_ISSUE',
+        'DATA_CORRECTION',
+        'ERASURE_DELAY',
+        'CHILD_SAFETY',
+        'BREACH_CONCERN',
+        'OTHER'
+      ]);
+      const safeCategory = allowedCategories.has(String(category))
+        ? (category as DpdpGrievanceTicket['category'])
+        : 'OTHER';
+
+      const now = new Date();
+      const deadlineDate = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000);
+
+      const ticket: DpdpGrievanceTicket = {
+        id: `grv-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        userId: cleanUserId,
+        userEmail: cleanEmail,
+        category: safeCategory,
+        subject: cleanSubject,
+        description: cleanDesc,
+        status: 'ACKNOWLEDGED',
+        acknowledgmentSla: 'Within 24 hours',
+        redressalDeadline: deadlineDate.toISOString(),
+        createdAt: now.toISOString()
+      };
+
+      const tickets = readJsonFile<DpdpGrievanceTicket[]>(GRIEVANCES_FILE, []);
+      tickets.unshift(ticket);
+      writeJsonFile(GRIEVANCES_FILE, tickets);
+
+      return res.json({
+        success: true,
+        ticket,
+        message: `DPDP Grievance registered (Ref: ${ticket.id}). Statutory resolution SLA: 15 days.`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/privacy/grievances', async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = typeof req.query.userId === 'string' ? cleanShortString(req.query.userId, 128) : '';
+      const userEmail =
+        typeof req.query.userEmail === 'string'
+          ? cleanShortString(req.query.userEmail, 160).toLowerCase()
+          : '';
+
+      if (!userId && !userEmail) {
+        const verified = await authenticateRequest(req, false);
+        if (!verified?.isAdmin) {
+          return res.status(401).json({ success: false, error: 'User identification required.' });
+        }
+        const allTickets = readJsonFile<DpdpGrievanceTicket[]>(GRIEVANCES_FILE, []);
+        return res.json({ success: true, count: allTickets.length, tickets: allTickets });
+      }
+
+      const authCheck = await verifyCallerOwnership(req, userId, userEmail);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
+      const tickets = readJsonFile<DpdpGrievanceTicket[]>(GRIEVANCES_FILE, []);
+      const filtered = tickets.filter(
+        (t) =>
+          (userId && t.userId === userId) ||
+          (userEmail && t.userEmail.toLowerCase() === userEmail)
+      );
+      return res.json({ success: true, count: filtered.length, tickets: filtered });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // =========================================================================
+  // 5. COOKIE PREFERENCES & CONSENT (OPT-IN BY DEFAULT)
   // =========================================================================
 
   app.post('/api/privacy/cookie-preferences', (req: Request, res: Response) => {
     try {
       const { userId, functional, analytics, marketing } = req.body || {};
       const prefs = readJsonFile<Record<string, any>>(COOKIE_PREFS_FILE, {});
-      const key = userId || 'anonymous_' + (req.ip || 'session');
+      const key = cleanShortString(userId, 128) || 'anon_' + hashValue(req.ip || 'session');
 
       prefs[key] = {
-        essential: true, // Always required
+        essential: true,
         functional: Boolean(functional),
         analytics: Boolean(analytics),
         marketing: Boolean(marketing),
@@ -415,9 +1114,10 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 
   app.get('/api/privacy/cookie-preferences', (req: Request, res: Response) => {
     try {
-      const userId = (req.query.userId as string) || 'anonymous_' + (req.ip || 'session');
+      const rawId = typeof req.query.userId === 'string' ? cleanShortString(req.query.userId, 128) : '';
+      const key = rawId || 'anon_' + hashValue(req.ip || 'session');
       const prefs = readJsonFile<Record<string, any>>(COOKIE_PREFS_FILE, {});
-      const userPref = prefs[userId] || {
+      const userPref = prefs[key] || {
         essential: true,
         functional: false,
         analytics: false,
@@ -431,13 +1131,11 @@ export function registerPrivacyComplianceRoutes(app: Express) {
   });
 
   // =========================================================================
-  // 4. LOCATION PRIVACY: OBFUSCATED / FUZZED RADAR PLAYMATES
+  // 6. LOCATION PRIVACY: OBFUSCATED / FUZZED RADAR PLAYMATES
   // =========================================================================
 
-  app.get('/api/radar/safe-playmates', (req: Request, res: Response) => {
+  app.get('/api/radar/safe-playmates', (_req: Request, res: Response) => {
     try {
-      // Mock / persistent Bangalore safe demographic seed
-      // Exact residential coordinates are mathematically jittered by 1.2–2.0 km
       const sampleSafePlaymates = [
         {
           id: 'pm-101',
@@ -507,26 +1205,30 @@ export function registerPrivacyComplianceRoutes(app: Express) {
   });
 
   // =========================================================================
-  // 5. SAFETY REPORTING & MODERATION QUEUE (PHASE 18)
+  // 7. SAFETY REPORTING & MODERATION QUEUE (ADMIN-PROTECTED READS/ACTIONS)
   // =========================================================================
 
   app.post('/api/safety/report', (req: Request, res: Response) => {
     try {
-      const { reporterId, reporterEmail, targetType, targetId, targetName, reason, details } = req.body || {};
+      const { reporterId, reporterEmail, targetType, targetId, targetName, reason, details } =
+        req.body || {};
       if (!reporterId || !targetType || !targetId || !reason) {
-        return res.status(400).json({ success: false, error: 'reporterId, targetType, targetId, and reason are required.' });
+        return res.status(400).json({
+          success: false,
+          error: 'reporterId, targetType, targetId, and reason are required.'
+        });
       }
 
       const reports = readJsonFile<ContentReport[]>(REPORTS_FILE, []);
       const newReport: ContentReport = {
-        id: `rep-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-        reporterId: String(reporterId),
-        reporterEmail: reporterEmail ? String(reporterEmail) : undefined,
+        id: `rep-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
+        reporterId: cleanShortString(reporterId, 128),
+        reporterEmail: reporterEmail ? cleanShortString(reporterEmail, 160) : undefined,
         targetType,
-        targetId: String(targetId),
-        targetName: targetName ? String(targetName) : undefined,
-        reason: String(reason),
-        details: details ? String(details) : undefined,
+        targetId: cleanShortString(targetId, 128),
+        targetName: targetName ? cleanShortString(targetName, 160) : undefined,
+        reason: cleanShortString(reason, 200),
+        details: details ? cleanShortString(details, 1500) : undefined,
         status: 'PENDING',
         createdAt: new Date().toISOString()
       };
@@ -534,11 +1236,12 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       reports.unshift(newReport);
       writeJsonFile(REPORTS_FILE, reports);
 
-      console.warn(`[Safety Report] Incident logged for ${targetType} [${targetId}]: ${reason}`);
+      console.warn(`[Safety Report] Incident logged for ${targetType} [${targetId}]`);
 
       return res.json({
         success: true,
-        message: 'Thank you for reporting. Our 24/7 child safety moderation team has received the report and will investigate within 24 hours under Rule 3(2) IT Rules.',
+        message:
+          'Thank you for reporting. Our child safety moderation team has received the report and will investigate within 24 hours under IT Rules 2021 & POCSO safeguards.',
         reportId: newReport.id
       });
     } catch (err: any) {
@@ -546,7 +1249,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     }
   });
 
-  app.get('/api/safety/reports', (req: Request, res: Response) => {
+  app.get('/api/safety/reports', requireAdmin(), (_req: AuthenticatedRequest, res: Response) => {
     try {
       const reports = readJsonFile<ContentReport[]>(REPORTS_FILE, []);
       return res.json({ success: true, count: reports.length, reports });
@@ -555,45 +1258,58 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     }
   });
 
-  app.post('/api/safety/reports/:id/action', (req: Request, res: Response) => {
+  app.post('/api/safety/reports/:id/action', requireAdmin(), (req: AuthenticatedRequest, res: Response) => {
     try {
       const { id } = req.params;
       const { action, notes } = req.body || {};
       if (!action) return res.status(400).json({ success: false, error: 'action is required.' });
 
       const reports = readJsonFile<ContentReport[]>(REPORTS_FILE, []);
-      const rIdx = reports.findIndex(r => r.id === id);
+      const rIdx = reports.findIndex((r) => r.id === id);
       if (rIdx === -1) return res.status(404).json({ success: false, error: 'Report not found.' });
 
       reports[rIdx].status = action === 'DISMISS' ? 'DISMISSED' : 'ACTION_TAKEN';
-      reports[rIdx].actionNotes = notes || `Action applied: ${action}`;
+      reports[rIdx].actionNotes = notes
+        ? cleanShortString(notes, 1000)
+        : `Action applied: ${cleanShortString(action, 80)}`;
       reports[rIdx].updatedAt = new Date().toISOString();
 
       writeJsonFile(REPORTS_FILE, reports);
 
-      return res.json({ success: true, message: `Report ${id} action recorded: ${action}`, report: reports[rIdx] });
+      return res.json({
+        success: true,
+        message: `Report ${id} action recorded.`,
+        report: reports[rIdx]
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  app.post('/api/safety/block', (req: Request, res: Response) => {
+  app.post('/api/safety/block', async (req: AuthenticatedRequest, res: Response) => {
     try {
       const { userId, blockedUserId } = req.body || {};
-      if (!userId || !blockedUserId) {
+      const cleanUserId = cleanShortString(userId, 128);
+      const cleanBlockedId = cleanShortString(blockedUserId, 128);
+      if (!cleanUserId || !cleanBlockedId) {
         return res.status(400).json({ success: false, error: 'userId and blockedUserId required.' });
       }
 
+      const authCheck = await verifyCallerOwnership(req, cleanUserId);
+      if (!authCheck.allowed) {
+        return res.status(403).json({ success: false, error: 'Forbidden: Account mismatch.' });
+      }
+
       const blockedMap = readJsonFile<Record<string, string[]>>(BLOCKED_USERS_FILE, {});
-      if (!blockedMap[userId]) blockedMap[userId] = [];
-      if (!blockedMap[userId].includes(blockedUserId)) {
-        blockedMap[userId].push(blockedUserId);
+      if (!blockedMap[cleanUserId]) blockedMap[cleanUserId] = [];
+      if (!blockedMap[cleanUserId].includes(cleanBlockedId)) {
+        blockedMap[cleanUserId].push(cleanBlockedId);
       }
       writeJsonFile(BLOCKED_USERS_FILE, blockedMap);
 
       return res.json({
         success: true,
-        message: '✓ User has been blocked. They will not be able to send you messages or view your playmates.'
+        message: 'User has been blocked. They will not be able to send you messages or view your playmates.'
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -601,32 +1317,30 @@ export function registerPrivacyComplianceRoutes(app: Express) {
   });
 
   // =========================================================================
-  // 6. EMAIL PREFERENCES & ONE-CLICK UNSUBSCRIBE (PHASE 22)
+  // 8. EMAIL PREFERENCES & ONE-CLICK UNSUBSCRIBE (OPT-IN BY DEFAULT)
   // =========================================================================
 
   app.post('/api/email/unsubscribe', (req: Request, res: Response) => {
     try {
-      const { email, token } = req.body || {};
+      const { email } = req.body || {};
       if (!email) return res.status(400).json({ success: false, error: 'Email is required.' });
 
-      const normalized = String(email).trim().toLowerCase();
+      const normalized = cleanShortString(email, 160).toLowerCase();
       const prefs = readJsonFile<Record<string, any>>(EMAIL_PREFS_FILE, {});
 
       prefs[normalized] = {
         marketingEmails: false,
         eventAlerts: false,
         productUpdates: false,
-        securityAlerts: true, // Non-negotiable security & transactional notices
+        securityAlerts: true,
         unsubscribedAt: new Date().toISOString()
       };
 
       writeJsonFile(EMAIL_PREFS_FILE, prefs);
 
-      console.log(`[Email Compliance] Unsubscribed ${normalized} from marketing mailers.`);
-
       return res.json({
         success: true,
-        message: `✓ ${normalized} has been successfully unsubscribed from marketing and promotional emails. Essential account security and ticket transaction notices will continue.`
+        message: `${normalized} has been unsubscribed from all non-essential emails. Essential account security and transaction notices continue.`
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
@@ -635,15 +1349,16 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 
   app.get('/api/email/preferences', (req: Request, res: Response) => {
     try {
-      const email = req.query.email as string;
+      const email = typeof req.query.email === 'string' ? cleanShortString(req.query.email, 160) : '';
       if (!email) return res.status(400).json({ success: false, error: 'Email parameter required.' });
 
-      const normalized = email.trim().toLowerCase();
+      const normalized = email.toLowerCase();
       const prefs = readJsonFile<Record<string, any>>(EMAIL_PREFS_FILE, {});
+      // DPDP Sec 6 strict opt-in: optional non-essential mailers default to FALSE
       const current = prefs[normalized] || {
-        marketingEmails: true,
-        eventAlerts: true,
-        productUpdates: true,
+        marketingEmails: false,
+        eventAlerts: false,
+        productUpdates: false,
         securityAlerts: true
       };
 
@@ -658,14 +1373,14 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       const { email, marketingEmails, eventAlerts, productUpdates } = req.body || {};
       if (!email) return res.status(400).json({ success: false, error: 'Email is required.' });
 
-      const normalized = String(email).trim().toLowerCase();
+      const normalized = cleanShortString(email, 160).toLowerCase();
       const prefs = readJsonFile<Record<string, any>>(EMAIL_PREFS_FILE, {});
 
       prefs[normalized] = {
         marketingEmails: Boolean(marketingEmails),
         eventAlerts: Boolean(eventAlerts),
         productUpdates: Boolean(productUpdates),
-        securityAlerts: true, // Always true
+        securityAlerts: true,
         updatedAt: new Date().toISOString()
       };
 
@@ -673,7 +1388,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 
       return res.json({
         success: true,
-        message: '✓ Email preferences updated successfully.',
+        message: 'Email preferences saved under DPDP Act 2023 consent controls.',
         preferences: prefs[normalized]
       });
     } catch (err: any) {
@@ -682,59 +1397,44 @@ export function registerPrivacyComplianceRoutes(app: Express) {
   });
 
   // =========================================================================
-  // 7. ASSET LICENSING REGISTRY (PHASE 25)
+  // 9. ASSET LICENSING & PUBLIC COMPLIANCE SPECIFICATIONS
   // =========================================================================
 
-  app.get('/api/compliance/asset-licenses', (req: Request, res: Response) => {
+  app.get('/api/compliance/asset-licenses', (_req: Request, res: Response) => {
     try {
-      return res.json({ success: true, count: INITIAL_ASSET_LICENSES.length, assets: INITIAL_ASSET_LICENSES });
+      return res.json({
+        success: true,
+        count: INITIAL_ASSET_LICENSES.length,
+        assets: INITIAL_ASSET_LICENSES
+      });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
     }
   });
 
-  // =========================================================================
-  // 8. PUBLIC CLAIMS & VERIFICATION SPECIFICATIONS (PHASE 20)
-  // =========================================================================
-
-  app.get('/api/compliance/claims', (req: Request, res: Response) => {
+  app.get('/api/compliance/claims', (_req: Request, res: Response) => {
     try {
       const claimsAudit = [
         {
           id: 'claim-1',
-          badgeText: 'DigiLocker Govt ID Match',
-          whatWasVerified: 'Parent/Guardian Full Name and 12-digit Aadhaar matching via Government of India DigiLocker API OAuth OTP handshake.',
-          verifiedBy: 'National e-Governance Division (NeGD) & UIDAI Automated Sandbox Integration',
-          verificationMethod: 'Cryptographic SHA-256 OTP signature exchange; zero Aadhaar numbers stored on Vernunt disks.',
-          validityPeriod: '365 Days (Annual Re-verification mandated)',
-          status: 'ACTIVE_GOVERNMENT_INTEGRATION'
+          badgeText: 'DPDP Act 2023 Compliance Framework',
+          whatWasVerified:
+            'Itemized Section 5 Notice (English + 7 Indian languages), granular Section 6 opt-in & 1-click consent withdrawal, Section 9 Verifiable Parental Consent & zero child ad-tracking, Section 11–14 Data Principal rights (Access, Correction, Real Erasure, Grievance Redressal, Right to Nominate).',
+          verifiedBy: 'Vernunt Data Protection & Legal Compliance Architecture',
+          verificationMethod: 'Server-enforced consent ledger, masked PII minimization, and real cascade data erasure.',
+          validityPeriod: 'Continuous',
+          status: 'ACTIVE_DPDP_COMPLIANCE'
         },
         {
           id: 'claim-2',
-          badgeText: 'Pediatric Specialist Verified',
-          whatWasVerified: 'Medical Registration Number (MRN) and State Medical Council (e.g., KMC Karnataka, MMC Maharashtra) registration.',
-          verifiedBy: 'Vernunt Clinical Compliance Committee & National Medical Commission (NMC) public registry check.',
-          verificationMethod: 'Manual document verification + Council register confirmation.',
-          validityPeriod: 'Annual License Re-validation',
-          status: 'VERIFIED_CLINICAL_COUNCIL'
-        },
-        {
-          id: 'claim-3',
           badgeText: 'POCSO & Child Safety Standard',
-          whatWasVerified: 'Platform architecture compliance with Protection of Children from Sexual Offences (POCSO) Act 2012 and IT Act Sec 67B.',
+          whatWasVerified:
+            'Platform architecture safeguards aligned with POCSO Act 2012, DPDP Sec 9, and IT Rules 2021.',
           verifiedBy: 'Vernunt Chief Safety & Legal Compliance Officer',
-          verificationMethod: 'Strict keyword firewalls, zero direct message access to unaccompanied minors, 24-hr takedown SLA.',
-          validityPeriod: 'Continuous Automated Monitoring',
+          verificationMethod:
+            'Adult-only verified accounts, 1.5–2 km location fuzzing, zero behavioral tracking on minors, 24-hr takedown SLA.',
+          validityPeriod: 'Continuous',
           status: 'ZERO_TOLERANCE_ACTIVE'
-        },
-        {
-          id: 'claim-4',
-          badgeText: 'Zero Hidden Charges Guarantee',
-          whatWasVerified: 'All store and ticket checkout amounts show transparent itemized breakdowns (Item, Delivery, Platform Fee ₹0, Tax, Total).',
-          verifiedBy: 'Vernunt Finance & Consumer Fair Practice Desk',
-          verificationMethod: 'Automated cart fee calculator audit test suite.',
-          validityPeriod: 'Permanent Platform Policy',
-          status: 'AUDITED_ZERO_HIDDEN_FEES'
         }
       ];
 

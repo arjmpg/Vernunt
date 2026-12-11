@@ -39,28 +39,28 @@ const STATUS_STYLE: Record<
   { label: string; badgeClass: string; summary: string }
 > = {
   PENDING_ADMIN_APPROVAL: {
-    label: 'Pending Admin Approval',
+    label: 'Pending Vernunt Verification',
     badgeClass: 'bg-amber-50 text-amber-800 border border-amber-200',
     summary:
-      'Your signed agreement and compliance documents are queued for Vernunt Admin verification. You will receive an email once approved or if changes are requested.',
+      'Your signed agreement and compliance documents are queued for Vernunt verification. You will receive an email once verified or if changes are requested.',
   },
   CHANGES_REQUESTED: {
     label: 'Changes Requested',
     badgeClass: 'bg-orange-50 text-orange-800 border border-orange-200',
     summary:
-      'Vernunt Admin has reviewed your submission and requested specific updates before final approval. Review the remarks below and resubmit.',
+      'Vernunt has reviewed your submission and requested specific updates before final verification. Review the remarks below and resubmit.',
   },
   APPROVED_ACTIVE: {
-    label: 'Approved & Active',
+    label: 'Vernunt Verified & Active',
     badgeClass: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
     summary:
-      'Your onboarding is approved and live. Your unlocked partner workspace, confirmed commercial schedule, and official certificates are active below.',
+      'Your onboarding is verified and live. Your unlocked partner workspace, confirmed commercial schedule, and official certificates are active below.',
   },
   REJECTED: {
     label: 'Rejected',
     badgeClass: 'bg-rose-50 text-rose-800 border border-rose-200',
     summary:
-      'This application was not approved. Please review the Admin remarks below or contact Vernunt Partnerships.',
+      'This application was not approved. Please review the Vernunt remarks below or contact Vernunt Partnerships.',
   },
 };
 
@@ -309,7 +309,7 @@ export default function PartnerStatusAndWorkspace({
                 }`}
               >
                 <div className="font-bold uppercase tracking-wider text-[11px]">
-                  Vernunt Admin Remarks
+                  Vernunt Remarks
                 </div>
                 <p className="leading-relaxed text-sm">{activeApp.adminRemarks}</p>
               </div>

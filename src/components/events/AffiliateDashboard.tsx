@@ -5,7 +5,7 @@ import {
   ExternalLink, Layers, ShieldCheck, Smartphone, Clock, Filter,
   BarChart3, RefreshCw, Send, ChevronRight, AlertCircle, QrCode
 } from 'lucide-react';
-import { ChildProfile, AffiliateReferralTransaction, AffiliateCampaign, CommunityEvent, SpecialistProfile } from '../../types.ts';
+import { ChildProfile, AffiliateReferralTransaction, AffiliateCampaign, CommunityEvent } from '../../types.ts';
 import { generateAffiliateShareUrl, generateWhatsAppShareText, openWhatsAppShare } from '../../utils/affiliate.ts';
 import confetti from 'canvas-confetti';
 import { db } from '../../utils/firebase.ts';
@@ -16,14 +16,12 @@ interface AffiliateDashboardProps {
   userProfile: ChildProfile | null;
   onUpdateUserProfile: (profile: ChildProfile) => void;
   eventsList: CommunityEvent[];
-  specialistsList: SpecialistProfile[];
 }
 
 export default function AffiliateDashboard({
   userProfile,
   onUpdateUserProfile,
-  eventsList,
-  specialistsList
+  eventsList
 }: AffiliateDashboardProps) {
   const [activeTab, setActiveTab] = useState<'overview' | 'links' | 'campaigns' | 'transactions' | 'payouts' | 'marketing'>('overview');
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
@@ -48,7 +46,7 @@ export default function AffiliateDashboard({
   const affiliateTier = userProfile?.affiliateTier || 'Gold';
 
   // Referral Link Generator state
-  const [selectedItemType, setSelectedItemType] = useState<'event' | 'specialist' | 'general'>('event');
+  const [selectedItemType, setSelectedItemType] = useState<'event' | 'general'>('event');
   const [selectedItemId, setSelectedItemId] = useState<string>(eventsList[0]?.id || '');
   const [customCampaignTag, setCustomCampaignTag] = useState('');
   const [customGeneratedUrl, setCustomGeneratedUrl] = useState('');
@@ -72,14 +70,6 @@ export default function AffiliateDashboard({
         tab: 'events',
         itemId: selectedItemId,
         itemType: 'event',
-        campaignSlug: customCampaignTag.trim() || undefined
-      });
-    } else if (selectedItemType === 'specialist') {
-      url = generateAffiliateShareUrl({
-        affiliateCode,
-        tab: 'specialists',
-        itemId: selectedItemId,
-        itemType: 'specialist',
         campaignSlug: customCampaignTag.trim() || undefined
       });
     } else {
@@ -589,9 +579,9 @@ export default function AffiliateDashboard({
               <div className="p-2.5 bg-blue-100 text-blue-600 rounded-2xl w-max">
                 <Users className="w-5 h-5" />
               </div>
-              <h4 className="font-bold text-slate-900 text-xs">Multi-Class & Specialist Referrals</h4>
+              <h4 className="font-bold text-slate-900 text-xs">Multi-Class & Event Referrals</h4>
               <p className="text-[11px] text-slate-500 leading-relaxed">
-                Promote anything on Vernunt: Pediatric consultations, weekend arts & crafts, robotics competitions, music lessons, or sports workshops.
+                Promote anything on Vernunt: weekend arts & crafts, robotics competitions, music lessons, kids workshops, or sports camps.
               </p>
             </div>
           </div>
@@ -624,7 +614,6 @@ export default function AffiliateDashboard({
                 className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-4 focus:ring-orange-100"
               >
                 <option value="event">Specific Event / Class / Activity</option>
-                <option value="specialist">Specialist / Doctor Consultation</option>
                 <option value="general">General Vernunt Community Hub</option>
               </select>
             </div>
@@ -643,25 +632,6 @@ export default function AffiliateDashboard({
                   {eventsList.map(e => (
                     <option key={e.id} value={e.id}>
                       [{e.category}] {e.title} (₹{e.ticketPrice || 0})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {selectedItemType === 'specialist' && (
-              <div className="space-y-1.5">
-                <label className="text-xs font-extrabold text-slate-700 uppercase tracking-wider block">
-                  2. Choose Specialist / Coach
-                </label>
-                <select
-                  value={selectedItemId}
-                  onChange={(e) => setSelectedItemId(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold outline-none focus:ring-4 focus:ring-orange-100"
-                >
-                  {specialistsList.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.name} - {s.title} (₹{s.sessionFee})
                     </option>
                   ))}
                 </select>

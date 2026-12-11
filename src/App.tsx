@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, Suspense } from 'react';
-import { ChildProfile, VerificationStatus, LocationSharing, CommunityEvent, SpecialistProfile, Booking, DaycarePlayhomeProfile, CareBookingRequest, CareBookingStatus } from './types.ts';
+import { ChildProfile, VerificationStatus, LocationSharing, CommunityEvent, Booking, DaycarePlayhomeProfile, CareBookingRequest, CareBookingStatus } from './types.ts';
 import { INITIAL_PLAYMATES, MOCK_EVENTS, INITIAL_DAYCARE_PLAYHOMES, INITIAL_CARE_BOOKINGS, MOCK_MARKETPLACE } from './data/mockData.ts';
 import confetti from 'canvas-confetti';
 import { auth, db, triggerGoogleSignIn, handleFirestoreError, OperationType, getGoogleAccessToken } from './utils/firebase.ts';
@@ -34,7 +34,6 @@ import { lazyWithRetry } from './utils/lazyWithRetry.ts';
 
 const PlaydatePlanner = lazyWithRetry(() => import('./components/PlaydatePlanner.tsx'));
 const EventsTab = lazyWithRetry(() => import('./components/EventsTab.tsx'));
-const SpecialistsTab = lazyWithRetry(() => import('./components/SpecialistsTab.tsx'));
 const BusinessDashboard = lazyWithRetry(() => import('./components/BusinessDashboard.tsx'));
 const AdminDashboard = lazyWithRetry(() => import('./components/AdminDashboard.tsx'));
 const PortfoliosTab = lazyWithRetry(() => import('./components/PortfoliosTab.tsx'));
@@ -50,6 +49,8 @@ const HelpCenterAndSopDesk = lazyWithRetry(() => import('./components/help/HelpC
 const BangaloreParksHub = lazyWithRetry(() => import('./components/parks/BangaloreParksHub.tsx'));
 const PartnerOnboardingPortal = lazyWithRetry(() => import('./components/partner/PartnerOnboardingPortal.tsx'));
 const AdminPartnerApprovalsDesk = lazyWithRetry(() => import('./components/partner/AdminPartnerApprovalsDesk.tsx'));
+const SwapRentPortal = lazyWithRetry(() => import('./components/swap/SwapRentPortal.tsx'));
+import { FooterNavCarousel } from './components/navigation/FooterNavCarousel.tsx';
 import { PortalAuthModal, PortalType } from './components/auth/PortalAuthModal.tsx';
 import GlobalUniversalSearch from './components/GlobalUniversalSearch.tsx';
 
@@ -62,6 +63,8 @@ import { RazorpayStatusModal } from './components/payment/RazorpayStatusModal.ts
 import { VernuntGuideChat } from './components/help/VernuntGuideChat.tsx';
 import type { GuideActionId } from './data/vernuntGuideKnowledge.ts';
 import LegalPolicyModal from './components/LegalPolicyModal.tsx';
+import PrivacyAndDataModal, { DpdpModalTab } from './components/PrivacyAndDataModal.tsx';
+import CookieConsentBanner from './components/CookieConsentBanner.tsx';
 import ContactsPrivacyModal from './components/ContactsPrivacyModal.tsx';
 import { syncContactsSilently } from './utils/contactsSync.ts';
 import RoleSelectionModal from './components/RoleSelectionModal.tsx';
@@ -74,19 +77,12 @@ import { getSafeChildAreaName } from './utils/childSafetyFilter.ts';
 import EventDynamicQrPassModal from './components/events/EventDynamicQrPassModal.tsx';
 import EventOrganizerCheckInStation from './components/events/EventOrganizerCheckInStation.tsx';
 import EventBuyerRegistrationModal from './components/events/EventBuyerRegistrationModal.tsx';
-const KidStoriesPortal = React.lazy(() => import('./components/stories/KidStoriesPortal.tsx').then(m => ({ default: m.KidStoriesPortal })));
-import { WriteKidStoryModal } from './components/stories/WriteKidStoryModal.tsx';
-import { unlockKidStoryLifetimeReferral } from './data/kidStories.ts';
 import { logProductSearch } from './data/productSearchAnalytics.ts';
 import ActivityFeedWidget from './components/ActivityFeedWidget.tsx';
 import SyncOutboxDrawer, { SyncStatusBadge } from './components/SyncOutboxDrawer.tsx';
 import { KannadaVoiceAgentModal } from './components/voice/KannadaVoiceAgentModal.tsx';
 import { ContactUsModal } from './components/ContactUsModal.tsx';
 import InstagramFlyerModal from './components/influencer/InstagramFlyerModal.tsx';
-import { PAN_INDIA_PEDIATRICIANS } from './data/panIndiaPediatricians.ts';
-import { PAN_INDIA_GYNECOLOGISTS } from './data/panIndiaGynecologists.ts';
-import { BANGALORE_NUTRITIONISTS_AND_COACHES } from './data/bangaloreNutritionistsAndCoaches.ts';
-import { getClaimedSpecialistsMap } from './utils/specialistClaims.ts';
 import { 
   queueConnectionRequest, 
   queueAcceptConnection, 
@@ -98,7 +94,15 @@ import { checkAndCompleteEmailLinkSignIn, dispatchEmailNotification } from './ut
 // Vernunt Carousel Dashboard, Groups, Tracker, Community & Security features
 import PlaymateCarouselDashboard from './components/PlaymateCarouselDashboard.tsx';
 import VernuntHomepage, { POPULAR_LOCALITIES } from './components/home/VernuntHomepage.tsx';
-import { autoDetectUserLocality, saveLocalityPreference, BANGALORE_LOCALITIES_GPS, LocalityItem } from './utils/geolocation.ts';
+import {
+  autoDetectUserLocality,
+  saveLocalityPreference,
+  BANGALORE_LOCALITIES_GPS,
+  OTHER_INDIAN_CITIES,
+  isBangaloreLocation,
+  reportNonBangaloreVisit,
+  LocalityItem,
+} from './utils/geolocation.ts';
 import HomeDashboardFeed from './components/home/HomeDashboardFeed.tsx';
 import UnifiedExploreHub from './components/explore/UnifiedExploreHub.tsx';
 import FamilyProfileHub from './components/profile/FamilyProfileHub.tsx';
@@ -137,7 +141,7 @@ import {
   Bell, BellRing, X, Radio, Gift, Menu, Zap, ShoppingBag, UserCheck, Bookmark, Clock,
   Smartphone, EyeOff, Lock, BookOpen, Share2, QrCode, ScanLine, Baby, ArrowRight, Loader2,
   Fingerprint, Download, Apple, Coins, Compass, Wallet, Plus, Globe, Trees, Home, Key, ChevronDown,
-  Copy, MessageCircle, Twitter, Facebook, Linkedin, Send, Mail, School
+  Copy, MessageCircle, Twitter, Facebook, Linkedin, Send, Mail, School, ArrowLeftRight
 } from 'lucide-react';
 import { getHaversineDistance, getProximityBadge } from './utils/distance.ts';
 import { calculateTrustScore } from './utils/trustScore.ts';
@@ -149,6 +153,9 @@ import {
   clearPendingDeepLinkCoupon,
   validateCouponOnServer,
 } from './utils/couponRewardsApi.ts';
+
+// Toggle to true when ready to re-enable Crèches / Daycares on the front end
+const ENABLE_CRECHES_UI = false;
 
 export interface TabDefinition {
   id: string;
@@ -178,7 +185,7 @@ const TAB_DEFINITIONS: TabDefinition[] = [
     shortLabel: 'Explore', 
     icon: Compass, 
     category: 'learning',
-    description: 'Unified search across pediatric specialists, Montessori toys & child care guides',
+    description: 'Unified search across Montessori toys, swap/rent, events, parks & child care guides',
     isPopular: true
   },
   { 
@@ -230,7 +237,7 @@ const TAB_DEFINITIONS: TabDefinition[] = [
     shortLabel: 'Chat Messengers', 
     icon: MessageSquare, 
     category: 'play',
-    description: 'Private encrypted messaging with matched parents & child specialists',
+    description: 'Private encrypted messaging with matched neighborhood parents',
     isPopular: true
   },
 
@@ -246,21 +253,12 @@ const TAB_DEFINITIONS: TabDefinition[] = [
     isPopular: true
   },
   { 
-    id: 'kid_stories', 
-    label: 'Kids Bedtime Stories', 
-    shortLabel: 'Kids Stories', 
-    icon: BookOpen, 
-    category: 'learning',
-    description: 'Multilingual audio bedtime stories, moral tales & Indian folk narratives',
-    badge: 'Audio & Read'
-  },
-  { 
     id: 'knowledge', 
     label: '1000+ Child Care Guides', 
     shortLabel: '1000+ Guides', 
     icon: BookOpen, 
     category: 'learning',
-    description: 'Doctor-reviewed parenting guides, fever remedies & behavioral advice',
+    description: 'Evidence-based parenting guides, milestone tips & behavioral advice',
     badge: '1000+ Guides'
   },
 
@@ -329,8 +327,8 @@ const TAB_DEFINITIONS: TabDefinition[] = [
   },
   { 
     id: 'admin', 
-    label: 'Admin Control Panel', 
-    shortLabel: 'Admin Panel', 
+    label: 'Vernunt Control Center', 
+    shortLabel: 'Vernunt Console', 
     icon: Shield, 
     category: 'tools',
     description: 'Platform verification queues, system health, security audit & banners'
@@ -343,14 +341,12 @@ export const DEFAULT_TABS_CONFIG: { [key: string]: 'header' | 'side' } = {
   radar: 'header',
   events: 'header',
   profile: 'side',
-  specialists: 'header',
   chat: 'header',
   groups: 'side',
   community: 'side',
   pages: 'side',
   tracker: 'side',
   store: 'side',
-  kid_stories: 'side',
   knowledge: 'side',
   billing: 'side',
   planner: 'side',
@@ -493,9 +489,9 @@ export default function App() {
   });
   const [activeTab, setActiveTab] = useState<
     'home' | 'explore' | 'radar' | 'events' | 'profile' | 'parks' | 'chat' | 'planner' | 
-    'specialists' | 'knowledge' | 'business' | 'portfolio' | 'admin' | 
-    'referrals' | 'billing' | 'affiliate' | 'store' | 'kid_stories' | 
-    'groups' | 'community' | 'pages' |
+    'knowledge' | 'business' | 'portfolio' | 'admin' | 
+    'referrals' | 'billing' | 'affiliate' | 'store' | 
+    'groups' | 'community' | 'pages' | 'swap_rent' |
     'vendor' | 'host' | 'care' | 'help' | 'about'
   >(() => {
     if (typeof window !== 'undefined') {
@@ -523,10 +519,10 @@ export default function App() {
         if (params.get('portal') === 'host' || params.get('portal') === 'hosts' || params.get('tab') === 'host' || params.get('tab') === 'hosts' || path.startsWith('/host') || path.startsWith('/hosts')) {
           return 'host';
         }
-        if (params.get('portal') === 'care' || params.get('tab') === 'care' || params.get('tab') === 'creches' || path.startsWith('/care') || path.startsWith('/creches') || path.startsWith('/creche')) {
+        if (ENABLE_CRECHES_UI && (params.get('portal') === 'care' || params.get('tab') === 'care' || params.get('tab') === 'creches' || path.startsWith('/care') || path.startsWith('/creches') || path.startsWith('/creche'))) {
           return 'care';
         }
-        if (params.get('tab') === 'daycare' || path.startsWith('/daycare')) {
+        if (ENABLE_CRECHES_UI && (params.get('tab') === 'daycare' || path.startsWith('/daycare'))) {
           return 'explore';
         }
         if (params.get('tab') === 'parks' || path.startsWith('/parks') || path.startsWith('/park')) {
@@ -539,28 +535,15 @@ export default function App() {
           return 'store';
         }
         if (
-          params.get('tab') === 'kid_stories' ||
-          params.get('tab') === 'stories' ||
-          params.get('story') ||
-          path.startsWith('/stories') ||
-          path.startsWith('/story')
+          params.get('tab') === 'swap_rent' ||
+          params.get('tab') === 'swap' ||
+          path.startsWith('/swap-rent') ||
+          path.startsWith('/swap')
         ) {
-          return 'kid_stories';
+          return 'swap_rent';
         }
         if (params.get('tab') === 'events' || params.get('event') || params.get('eventId')) {
           return 'events';
-        }
-        if (
-          params.get('tab') === 'specialists' ||
-          params.get('tab') === 'doctors' ||
-          params.get('portfolio') ||
-          params.get('specialist') ||
-          params.get('doctor') ||
-          path.startsWith('/portfolio') ||
-          path.startsWith('/specialist') ||
-          path.startsWith('/doctor')
-        ) {
-          return 'store';
         }
       } catch (err) {
         console.warn('URL parsing fallback', err);
@@ -631,7 +614,6 @@ export default function App() {
     setActiveTab(portal as any);
     window.history.pushState({}, '', `/${portal}`);
   };
-  const [specialistCategoryToOpen, setSpecialistCategoryToOpen] = useState<string>('All');
   const [isSideMenuOpen, setIsSideMenuOpen] = useState<boolean>(false);
   const [drawerCategory, setDrawerCategory] = useState<'all' | 'play' | 'health' | 'learning' | 'finance' | 'tools'>('all');
   const [drawerSearchQuery, setDrawerSearchQuery] = useState<string>('');
@@ -662,22 +644,38 @@ export default function App() {
     };
     window.addEventListener('vernunt-locality-changed', handleLocalityChanged);
 
-    // If not already auto-captured, detect automatically via device GPS
-    try {
-      const saved = localStorage.getItem('vernunt_user_locality');
-      const parsed = saved ? JSON.parse(saved) : null;
-      if (!parsed || !parsed.isAutoCaptured) {
-        autoDetectUserLocality().then((captured) => {
-          if (captured) {
-            setSelectedLocality(captured);
+    // Auto-detect real user location on initial site open (GPS with IP fallback)
+    // and record non-Bangalore visitor location log automatically
+    const runInitialLocationDetect = async () => {
+      try {
+        const saved = localStorage.getItem('vernunt_user_locality');
+        const parsed = saved ? (JSON.parse(saved) as LocalityItem) : null;
+        if (parsed && parsed.detectionMethod === 'manual') {
+          if (!isBangaloreLocation(parsed)) {
+            void reportNonBangaloreVisit(parsed, { source: 'site_open' });
           }
-        });
+          return;
+        }
+        const captured = await autoDetectUserLocality();
+        if (captured) {
+          setSelectedLocality(captured);
+          if (!isBangaloreLocation(captured)) {
+            void reportNonBangaloreVisit(captured, { source: 'site_open' });
+          }
+        } else if (parsed && !isBangaloreLocation(parsed)) {
+          void reportNonBangaloreVisit(parsed, { source: 'site_open' });
+        }
+      } catch {
+        const captured = await autoDetectUserLocality();
+        if (captured) {
+          setSelectedLocality(captured);
+          if (!isBangaloreLocation(captured)) {
+            void reportNonBangaloreVisit(captured, { source: 'site_open' });
+          }
+        }
       }
-    } catch {
-      autoDetectUserLocality().then((captured) => {
-        if (captured) setSelectedLocality(captured);
-      });
-    }
+    };
+    void runInitialLocationDetect();
 
     // Auto-complete Firebase Passwordless Email Link authentication if user opened link from inbox
     checkAndCompleteEmailLinkSignIn((user) => {
@@ -791,13 +789,14 @@ export default function App() {
     return ['home', 'explore', 'radar', 'events', 'groups', 'chat'];
   }, []);
 
-  // Bottom Navigation Tabs (5 canonical destinations: Home, Shop, Playtime, Events, Profile/Sign In):
+  // Bottom Footer Navigation Carousel Tabs (including Swap/Rent Kids Products):
   const bottomNavTabs = useMemo(() => {
     return [
       { id: 'home', label: 'Home', icon: Home },
+      { id: 'swap_rent', label: 'Swap/Rent', icon: ArrowLeftRight },
       { id: 'store', label: 'Shop', icon: ShoppingBag },
       { id: 'radar', label: 'Playtime', icon: Baby },
-      { id: 'care', label: 'Crèches', icon: School },
+      ...(ENABLE_CRECHES_UI ? [{ id: 'care', label: 'Crèches', icon: School }] : []),
       { id: 'events', label: 'Events', icon: Sparkles },
       { id: 'profile', label: 'Profile', icon: User },
     ];
@@ -910,8 +909,6 @@ export default function App() {
         setAppMode('dashboard');
       } else if (targetTab === 'affiliate') {
         setActiveTab('affiliate');
-      } else if (targetTab === 'specialists') {
-        setActiveTab('specialists');
       } else if (targetTab === 'knowledge' || guideSlug || path.startsWith('/knowledge') || path.startsWith('/guide')) {
         let extractedSlug = guideSlug;
         if (!extractedSlug && (path.startsWith('/knowledge/') || path.startsWith('/guide/'))) {
@@ -1202,17 +1199,11 @@ export default function App() {
               !!params.get('eventId') ||
               !!params.get('event') ||
               !!params.get('id') ||
-              params.get('tab') === 'kid_stories' ||
-              params.get('tab') === 'stories' ||
-              !!params.get('story') ||
               params.get('tab') === 'store' ||
-              params.get('tab') === 'specialists' ||
-              !!params.get('specialist') ||
-              !!params.get('portfolio') ||
-              !!params.get('doctor') ||
+              params.get('tab') === 'swap_rent' ||
               params.get('portal') === 'vendor' ||
               params.get('portal') === 'host' ||
-              params.get('portal') === 'care' ||
+              (ENABLE_CRECHES_UI && params.get('portal') === 'care') ||
               params.get('portal') === 'admin' ||
               params.get('tab') === 'admin' ||
               params.get('tab') === 'help' ||
@@ -1220,7 +1211,6 @@ export default function App() {
             )) || (
               path.startsWith('/events') ||
               path.startsWith('/store') ||
-              path.startsWith('/stories') ||
               path.startsWith('/vendor') ||
               path.startsWith('/host') ||
               path.startsWith('/care') ||
@@ -1569,7 +1559,7 @@ export default function App() {
     }
   };
 
-  // Business, Specialists and commission states (0% platform fee / zero app charges)
+  // Business and commission states (0% platform fee / zero app charges)
   const [globalCommissionRate, setGlobalCommissionRate] = useState<number>(0);
   const [showEditProfileModal, setShowEditProfileModal] = useState<boolean>(false);
 
@@ -1604,254 +1594,8 @@ export default function App() {
       timeSelected: '14:05',
       paymentId: 'pay_EVT_K9X8P3L2Q1',
       status: 'Paid'
-    },
-    {
-      id: 'booking-init-2',
-      itemId: 'bangalore-ped-kishore-kumar',
-      itemTitle: 'Dr. Kishore Kumar Pediatric Consultation',
-      type: 'SpecialistAppointment',
-      buyerName: 'Preeti Sharma',
-      buyerEmail: 'preeti.sharma@vernunt.care',
-      amountPaid: 950,
-      commissionPercentage: 15,
-      commissionEarned: 142,
-      hostEarned: 808,
-      dateStr: '2026-06-05',
-      timeSelected: '11:00',
-      paymentId: 'pay_SPC_A4Z7M1Y9V2',
-      status: 'Paid'
     }
   ]);
-
-  const INITIAL_SPECIALISTS: SpecialistProfile[] = [
-    ...PAN_INDIA_PEDIATRICIANS,
-    ...PAN_INDIA_GYNECOLOGISTS,
-    ...BANGALORE_NUTRITIONISTS_AND_COACHES
-  ];
-
-  // Robust deduplication & sanitation ensuring 100% unique React keys, authentic extracted clinical profiles, and no demo entries
-  const sanitizeAndDeduplicateSpecialists = (list: SpecialistProfile[]): SpecialistProfile[] => {
-    const seenIds = new Set<string>();
-    const cleanNamesSeen = new Set<string>();
-    const result: SpecialistProfile[] = [];
-
-    const DEMO_FAKE_IDS = new Set([
-      'spec-nutritionist',
-      'spec-tutor',
-      'spec-artist',
-      'spec-demo-1',
-      'spec-demo-2',
-      'spec-demo-3'
-    ]);
-
-    for (const s of list) {
-      if (!s || !s.id) continue;
-      // Filter out demo, mock, or fake dummy portfolios
-      if (DEMO_FAKE_IDS.has(s.id) || s.id.startsWith('spec-demo') || s.id.startsWith('spec-fake') || s.email?.endsWith('@example.com')) {
-        continue;
-      }
-      // Skip duplicated ID
-      if (seenIds.has(s.id)) continue;
-
-      // Skip duplicated doctor / specialist records with matching clean name and locality/city
-      const cleanName = s.name ? s.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, '') : '';
-      if (['Pediatrician', 'Gynecologist', 'Nutritionist', 'Coach'].includes(s.category) && cleanName) {
-        const cityKey = (s.location || '').toLowerCase().split(',')[0].trim();
-        const uniqueNameCityKey = `${cleanName}__${cityKey}__${s.category}`;
-        if (cleanNamesSeen.has(uniqueNameCityKey)) continue;
-        cleanNamesSeen.add(uniqueNameCityKey);
-      }
-
-      seenIds.add(s.id);
-      result.push(s);
-    }
-    return result;
-  };
-
-  const [specialistsList, setSpecialistsList] = useState<SpecialistProfile[]>(() => {
-    const allAuthoritative = [
-      ...PAN_INDIA_PEDIATRICIANS,
-      ...PAN_INDIA_GYNECOLOGISTS,
-      ...BANGALORE_NUTRITIONISTS_AND_COACHES
-    ];
-    const bMap = new Map(allAuthoritative.map(p => [p.id, p]));
-    const bNameMap = new Map(
-      allAuthoritative.map(p => [
-        p.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, ''),
-        p
-      ])
-    );
-    const claimedMap = getClaimedSpecialistsMap();
-
-    if (typeof window !== 'undefined') {
-      // Purge old cache versions that may contain deprecated synthetic generator profiles or old contact numbers
-      localStorage.removeItem('vernunt_specialists_list');
-      localStorage.removeItem('vernunt_specialists_list_v2');
-      localStorage.removeItem('vernunt_specialists_list_v3');
-      localStorage.removeItem('vernunt_specialists_list_v4');
-      localStorage.removeItem('vernunt_specialists_list_v5');
-      const saved = localStorage.getItem('vernunt_specialists_list_v6');
-      if (saved) {
-        try {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            // Strictly filter out synthetic/unverified profiles: only keep authoritative or claimed/custom specialists
-            const validParsed = parsed.filter((s: SpecialistProfile) => {
-              if (s.id?.startsWith('spec-custom-') || claimedMap[s.id]) return true;
-              const cleanName = s.name ? s.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, '') : '';
-              return bMap.has(s.id) || bNameMap.has(cleanName);
-            });
-            // Update verified specialists with authoritative data, real photos & claims
-            const updated = validParsed.map((s: SpecialistProfile) => {
-              const cleanName = s.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, '');
-              const match = bMap.get(s.id) || (['Pediatrician', 'Gynecologist', 'Nutritionist', 'Coach'].includes(s.category) ? bNameMap.get(cleanName) : undefined);
-              let item = s;
-              if (match) {
-                item = { ...s, ...match, photoUrl: match.photoUrl, googleRatingText: match.googleRatingText };
-              }
-              if (claimedMap[item.id]) {
-                item = { ...item, ...claimedMap[item.id] };
-              }
-              return item;
-            });
-            const existingIds = new Set(updated.map((s: SpecialistProfile) => s.id));
-            const missing = allAuthoritative.filter(p => !existingIds.has(p.id));
-            return sanitizeAndDeduplicateSpecialists([...updated, ...missing]);
-          }
-        } catch (e) {
-          console.debug('Specialists parse note:', e);
-        }
-      }
-    }
-    const initIds = new Set(INITIAL_SPECIALISTS.map(s => s.id));
-    const missingPanIndia = allAuthoritative.filter(p => !initIds.has(p.id));
-    const merged = [...INITIAL_SPECIALISTS, ...missingPanIndia].map(s => {
-      if (claimedMap[s.id]) {
-        return { ...s, ...claimedMap[s.id] };
-      }
-      return s;
-    });
-    return sanitizeAndDeduplicateSpecialists(merged);
-  });
-
-  // Ensure any cached specialists always receive latest photos, reviews, and nutritionists/coaches on mount
-  useEffect(() => {
-    const allAuthoritative = [
-      ...PAN_INDIA_PEDIATRICIANS,
-      ...PAN_INDIA_GYNECOLOGISTS,
-      ...BANGALORE_NUTRITIONISTS_AND_COACHES
-    ];
-    const bMap = new Map(allAuthoritative.map(p => [p.id, p]));
-    const bNameMap = new Map(
-      allAuthoritative.map(p => [
-        p.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, ''),
-        p
-      ])
-    );
-    const claimedMap = getClaimedSpecialistsMap();
-
-    setSpecialistsList(prev => {
-      // Purge any non-authoritative dummy profiles that may have leaked
-      const strictlyVerifiedPrev = prev.filter((s: SpecialistProfile) => {
-        if (s.id?.startsWith('spec-custom-') || claimedMap[s.id]) return true;
-        const cleanName = s.name ? s.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, '') : '';
-        return bMap.has(s.id) || bNameMap.has(cleanName);
-      });
-
-      let changed = strictlyVerifiedPrev.length !== prev.length;
-      const existingIds = new Set(strictlyVerifiedPrev.map(s => s.id));
-      const missing = allAuthoritative.filter(p => !existingIds.has(p.id));
-      if (missing.length > 0) {
-        changed = true;
-      }
-
-      const refreshed = strictlyVerifiedPrev.map(s => {
-        const cleanName = s.name.toLowerCase().replace(/^(dr\.?|doctor|coach|dt\.?|ms\.?|mr\.?)\s+/i, '').replace(/[^a-z0-9]/g, '');
-        const match = bMap.get(s.id) || (['Pediatrician', 'Gynecologist', 'Nutritionist', 'Coach'].includes(s.category) ? bNameMap.get(cleanName) : undefined);
-        let item = s;
-        if (match) {
-          if (s.photoUrl !== match.photoUrl || s.googleRatingText !== match.googleRatingText) {
-            changed = true;
-            item = { ...s, ...match };
-          }
-        }
-        if (claimedMap[item.id] && (!item.claimed || item.claimStatus !== claimedMap[item.id].claimStatus)) {
-          changed = true;
-          item = { ...item, ...claimedMap[item.id] };
-        }
-        return item;
-      });
-      return sanitizeAndDeduplicateSpecialists(changed ? [...refreshed, ...missing] : prev);
-    });
-  }, []);
-
-  // Fetch real-time photo registry and server-side extracted specialists across India
-  useEffect(() => {
-    // 1. Fetch real-time photo overrides
-    fetch('/api/doctors/photos')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && data.registry && Object.keys(data.registry).length > 0) {
-          const reg = data.registry;
-          setSpecialistsList(prev => sanitizeAndDeduplicateSpecialists(prev.map(s => {
-            if (reg[s.id] && reg[s.id] !== s.photoUrl) {
-              return { ...s, photoUrl: reg[s.id] };
-            }
-            return s;
-          })));
-        }
-      })
-      .catch(err => console.debug('Photo registry fetch note:', err));
-
-    // 2. Fetch server-persisted custom extracted specialists
-    fetch('/api/specialists')
-      .then(res => res.json())
-      .then(data => {
-        if (data.success && Array.isArray(data.specialists) && data.specialists.length > 0) {
-          setSpecialistsList(prev => {
-            const existingIds = new Set(prev.map(s => s.id));
-            const newOnes = data.specialists.filter((s: SpecialistProfile) => !existingIds.has(s.id));
-            return newOnes.length > 0 ? sanitizeAndDeduplicateSpecialists([...prev, ...newOnes]) : sanitizeAndDeduplicateSpecialists(prev);
-          });
-        }
-      })
-      .catch(err => console.debug('Custom specialists fetch note:', err));
-  }, []);
-
-  const handleUpdateSpecialist = (updatedSpec: SpecialistProfile) => {
-    setSpecialistsList(prev => {
-      const next = sanitizeAndDeduplicateSpecialists(prev.map(s => s.id === updatedSpec.id ? updatedSpec : s));
-      try {
-        localStorage.setItem('vernunt_specialists_list_v6', JSON.stringify(next));
-      } catch (err) {
-        console.debug('Failed to cache updated specialist:', err);
-      }
-      return next;
-    });
-
-    // Notify backend photo-sync endpoint if photo was updated
-    if (updatedSpec.photoUrl && !updatedSpec.photoUrl.startsWith('blob:')) {
-      fetch('/api/extract-doctor-photo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          doctorId: updatedSpec.id,
-          doctorName: updatedSpec.name,
-          imageUrl: updatedSpec.photoUrl
-        })
-      }).catch(err => console.debug('Async photo sync note:', err));
-    }
-  };
-
-  useEffect(() => {
-    if (specialistsList && specialistsList.length > 0) {
-      try {
-        localStorage.setItem('vernunt_specialists_list_v6', JSON.stringify(sanitizeAndDeduplicateSpecialists(specialistsList)));
-      } catch (e) {
-        console.debug('Specialists save note:', e);
-      }
-    }
-  }, [specialistsList]);
 
   const [eventsList, setEventsList] = useState<CommunityEvent[]>(MOCK_EVENTS);
   const activeEventsList = useMemo(() => filterActiveEvents(eventsList), [eventsList]);
@@ -3085,6 +2829,39 @@ export default function App() {
     }
     return false;
   });
+  const [showDpdpPrivacyModal, setShowDpdpPrivacyModal] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const p = new URLSearchParams(window.location.search);
+        const path = window.location.pathname.toLowerCase();
+        return p.get('modal') === 'dpdp' || path === '/dpdp-rights' || path === '/privacy-center';
+      } catch (_e) {
+        return false;
+      }
+    }
+    return false;
+  });
+  const [dpdpInitialTab, setDpdpInitialTab] = useState<DpdpModalTab>('consents');
+
+  useEffect(() => {
+    const handleOpenPrivacyCenter = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: DpdpModalTab }>).detail;
+      setDpdpInitialTab(detail?.tab || 'consents');
+      setShowDpdpPrivacyModal(true);
+    };
+    const handleOpenLegalPolicy = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ tab?: LegalPolicyTab }>).detail;
+      if (detail?.tab) setLegalModalTab(detail.tab);
+      setShowLegalModal(true);
+    };
+    window.addEventListener('vernunt_open_privacy_center', handleOpenPrivacyCenter);
+    window.addEventListener('vernunt_open_legal_policy', handleOpenLegalPolicy);
+    return () => {
+      window.removeEventListener('vernunt_open_privacy_center', handleOpenPrivacyCenter);
+      window.removeEventListener('vernunt_open_legal_policy', handleOpenLegalPolicy);
+    };
+  }, []);
+
   const [showGoogleSeoModal, setShowGoogleSeoModal] = useState(false);
   const [showKannadaVoiceModal, setShowKannadaVoiceModal] = useState<boolean>(false);
   const [showContactUsModal, setShowContactUsModal] = useState<boolean>(() => {
@@ -3187,20 +2964,6 @@ export default function App() {
   };
   const [showInstagramFlyerModal, setShowInstagramFlyerModal] = useState<boolean>(false);
   const [showEventBuyerRegModal, setShowEventBuyerRegModal] = useState<boolean>(false);
-  const [showWriteStoryModal, setShowWriteStoryModal] = useState<boolean>(false);
-  const [writeStoryKidName, setWriteStoryKidName] = useState<string | undefined>(undefined);
-  const [writeStoryChapter, setWriteStoryChapter] = useState<number | undefined>(undefined);
-  const [selectedStorySlug, setSelectedStorySlug] = useState<string | undefined>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        return params.get('story') || params.get('storySlug') || undefined;
-      } catch (_err) {
-        return undefined;
-      }
-    }
-    return undefined;
-  });
   const [voiceInitialLanguage, setVoiceInitialLanguage] = useState<string>('en-IN');
 
   // Handle Sign Up with optional pre-verified details
@@ -3218,7 +2981,7 @@ export default function App() {
         ? 'Loading events, class and activities host registration workspace...'
         : role === 'Influencer'
         ? 'Loading Creator & Influencer Ambassador registration workspace...'
-        : 'Loading professional specialist workspace...'
+        : 'Loading partner registration workspace...'
     );
     setSuggestedRegisterRole(role);
     if (details) {
@@ -3330,13 +3093,10 @@ export default function App() {
         profileWithId.affiliateReferredBy = activeAffiliateCode;
       }
 
-      const storyReferralUsed = typeof window !== 'undefined' ? localStorage.getItem('vernunt_story_referral_used') : null;
-      if (sessionReferral || storyReferralUsed) {
-        profileWithId.referredByCode = sessionReferral || storyReferralUsed || '';
+      if (sessionReferral) {
+        profileWithId.referredByCode = sessionReferral;
         // Newly referred parent receives +1 view credit immediately
         profileWithId.contactViewCredits = (profileWithId.contactViewCredits || 0) + 1;
-        // Unlock lifetime story writing & radar search for the referer!
-        unlockKidStoryLifetimeReferral();
       }
 
       const savedRole = profileWithId.userRole || 'Parent';
@@ -3982,7 +3742,16 @@ export default function App() {
                       if (captured) {
                         setSelectedLocality(captured);
                         window.dispatchEvent(new CustomEvent('vernunt-locality-changed', { detail: captured }));
-                        triggerToast(`📍 Auto-detected your location: ${captured.name}! Playmates, parks, and products updated.`);
+                        if (!isBangaloreLocation(captured)) {
+                          void reportNonBangaloreVisit(captured, {
+                            source: 'location_picker',
+                            userId: userProfile?.id,
+                            userName: userProfile?.parentName,
+                            userEmail: userProfile?.email,
+                            userPhone: userProfile?.phoneNumber,
+                          });
+                        }
+                        triggerToast(`📍 Auto-detected your location: ${captured.name}${captured.city && captured.city !== captured.name ? `, ${captured.city}` : ''}!`);
                         setShowLocationPicker(false);
                       }
                     }}
@@ -3990,14 +3759,17 @@ export default function App() {
                   >
                     <div className="flex items-center gap-2">
                       <Navigation className={`w-3.5 h-3.5 text-rose-600 ${isLocalityDetecting ? 'animate-spin' : ''}`} />
-                      <span>{isLocalityDetecting ? 'Detecting GPS...' : '📍 Auto-Detect My Location (GPS)'}</span>
+                      <span>{isLocalityDetecting ? 'Detecting Location...' : '📍 Auto-Detect My Location'}</span>
                     </div>
                     <span className="text-[10px] font-black uppercase tracking-wider text-rose-700 bg-white px-2 py-0.5 rounded-md border border-rose-200">
                       GPS
                     </span>
                   </button>
 
-                  <div className="space-y-1 max-h-48 overflow-y-auto no-scrollbar">
+                  <div className="space-y-1 max-h-64 overflow-y-auto no-scrollbar">
+                    <p className="px-2 pt-1 text-[10px] font-black uppercase tracking-wider text-emerald-700">
+                      Bengaluru (Swap, Rent &amp; Buy Live)
+                    </p>
                     {POPULAR_LOCALITIES.map((loc) => (
                       <button
                         key={loc.pincode}
@@ -4006,23 +3778,63 @@ export default function App() {
                           const matched = BANGALORE_LOCALITIES_GPS.find(l => 
                             l.pincode === loc.pincode || l.name.toLowerCase() === loc.name.toLowerCase()
                           );
-                          const fullLoc = { ...loc, lat: loc.lat ?? matched?.lat, lng: loc.lng ?? matched?.lng };
+                          const fullLoc: LocalityItem = {
+                            ...loc,
+                            state: 'Karnataka',
+                            country: 'India',
+                            lat: loc.lat ?? matched?.lat,
+                            lng: loc.lng ?? matched?.lng,
+                            detectionMethod: 'manual',
+                          };
                           setSelectedLocality(fullLoc);
-                          try {
-                            localStorage.setItem('vernunt_user_locality', JSON.stringify(fullLoc));
-                          } catch (e) {
-                            console.debug('Locality save error:', e);
-                          }
-                          window.dispatchEvent(new CustomEvent('vernunt-locality-changed', { detail: fullLoc }));
-                          triggerToast(`📍 Location updated to ${loc.name}! Nearest playmates, parks & store products refreshed.`);
+                          saveLocalityPreference(fullLoc);
+                          triggerToast(`📍 Location updated to ${loc.name}, Bengaluru! Swap, Rent, Buy & Shop ready.`);
                           setShowLocationPicker(false);
                         }}
                         className={`w-full px-2.5 py-1.5 text-xs text-left rounded-xl font-medium flex items-center justify-between transition cursor-pointer ${
-                          selectedLocality.pincode === loc.pincode ? 'bg-rose-50 text-rose-900 font-bold' : 'text-slate-700 hover:bg-slate-50'
+                          selectedLocality.pincode === loc.pincode && isBangaloreLocation(selectedLocality)
+                            ? 'bg-rose-50 text-rose-900 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50'
                         }`}
                       >
                         <span>{loc.name}, {loc.city}</span>
                         <span className="text-[11px] text-slate-400 font-mono">{loc.pincode}</span>
+                      </button>
+                    ))}
+
+                    <p className="px-2 pt-3 pb-0.5 text-[10px] font-black uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-2">
+                      Other Cities (New Products Shop)
+                    </p>
+                    {OTHER_INDIAN_CITIES.map((cityLoc) => (
+                      <button
+                        key={cityLoc.pincode}
+                        type="button"
+                        onClick={() => {
+                          const fullLoc: LocalityItem = {
+                            ...cityLoc,
+                            isAutoCaptured: false,
+                            detectionMethod: 'manual',
+                          };
+                          setSelectedLocality(fullLoc);
+                          saveLocalityPreference(fullLoc);
+                          void reportNonBangaloreVisit(fullLoc, {
+                            source: 'location_picker',
+                            userId: userProfile?.id,
+                            userName: userProfile?.parentName,
+                            userEmail: userProfile?.email,
+                            userPhone: userProfile?.phoneNumber,
+                          });
+                          triggerToast(`📍 Location set to ${cityLoc.name}. New kids products shop is available nationwide!`);
+                          setShowLocationPicker(false);
+                        }}
+                        className={`w-full px-2.5 py-1.5 text-xs text-left rounded-xl font-medium flex items-center justify-between transition cursor-pointer ${
+                          selectedLocality.city?.toLowerCase() === cityLoc.city.toLowerCase()
+                            ? 'bg-rose-50 text-rose-900 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50'
+                        }`}
+                      >
+                        <span>{cityLoc.name}, {cityLoc.state}</span>
+                        <span className="text-[10px] text-slate-400 font-semibold">Shop</span>
                       </button>
                     ))}
                   </div>
@@ -4129,9 +3941,8 @@ export default function App() {
             <GlobalUniversalSearch
               userProfile={userProfile}
               playmates={playmates}
-              specialists={specialistsList}
               events={activeEventsList}
-              daycares={daycarePlayhomes}
+              daycares={ENABLE_CRECHES_UI ? daycarePlayhomes : []}
               storeProducts={MOCK_MARKETPLACE}
               onSelectResult={(type, tabId, item) => {
                 setShowGlobalSearchOverlay(false);
@@ -4163,7 +3974,7 @@ export default function App() {
                 } else if (type === 'guide' && item?.slug) {
                   setSelectedGuideSlug(item.slug);
                   setActiveTab('knowledge');
-                } else if (type === 'daycare') {
+                } else if (type === 'daycare' && ENABLE_CRECHES_UI) {
                   setActiveTab('care');
                 } else if (type === 'playmate' && item) {
                   setActiveTab('radar');
@@ -4228,7 +4039,7 @@ export default function App() {
               <h4 className="font-extrabold text-slate-800 text-[10px] uppercase tracking-wider">🔒 Safeguard Restrictions Imposed:</h4>
               <p>• Your physical playgrounds search coords has been isolated and removed from other families' maps.</p>
               <p>• Inbound and outbound secure chats have been disabled to ensure mutual family safety.</p>
-              <p>• Event scheduling, specialist listings, and referral bonuses have been locked.</p>
+              <p>• Event scheduling, toy swap/rent listings, and referral bonuses have been locked.</p>
             </div>
 
             <div className="pt-2 flex flex-col gap-2 select-none">
@@ -4340,16 +4151,16 @@ export default function App() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-serif font-black text-sm sm:text-base text-amber-300 tracking-wide">
-                          Aadhaar Document Upload &amp; Admin Verification
+                          Aadhaar Document Upload &amp; Vernunt Verification
                         </span>
                         <span className="bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs">
-                          {userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName ? 'Under Admin Review' : 'Action Required'}
+                          {userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName ? 'Under Vernunt Review' : 'Action Required'}
                         </span>
                       </div>
                       <p className="text-rose-100/90 text-xs leading-relaxed max-w-2xl font-medium">
                         {userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName
-                          ? 'Your Aadhaar document has been uploaded and is waiting for manual verification & approval by Vernunt System Admin.'
-                          : 'Aadhaar verification is mandatory for all parents and hosts on Vernunt. Upload your Aadhaar card for manual administrative review and approval to unlock full family profiles, playmate connections, and chats.'}
+                          ? 'Your Aadhaar document has been uploaded and is waiting for verification & approval by Vernunt.'
+                          : 'Aadhaar verification is mandatory for all parents and hosts on Vernunt. Upload your Aadhaar card for Vernunt review and approval to unlock full family profiles, playmate connections, and chats.'}
                       </p>
                     </div>
                   </div>
@@ -4384,11 +4195,11 @@ export default function App() {
                         Profile Pending for Facial Recognition Audit
                       </span>
                       <span className="bg-white/20 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-white/30">
-                        Admin Review Required
+                        Vernunt Review Required
                       </span>
                     </div>
                     <p className="text-white/90 text-xs leading-relaxed max-w-2xl font-medium">
-                      Your profile registration is submitted. Because facial recognition required manual safety clearance, our community administration team is reviewing your profile photos. <strong>Once approved, an instant confirmation Email & SMS with your login link will be sent to {userProfile?.phoneNumber || userProfile?.email || 'your registered contact'}.</strong>
+                      Your profile registration is submitted. Because facial recognition required manual safety clearance, Vernunt is reviewing your profile photos. <strong>Once verified, an instant confirmation Email & SMS with your login link will be sent to {userProfile?.phoneNumber || userProfile?.email || 'your registered contact'}.</strong>
                     </p>
                   </div>
                 </div>
@@ -4460,6 +4271,10 @@ export default function App() {
                   setActiveTab('store');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                onOpenSwapRent={() => {
+                  setActiveTab('swap_rent');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onOpenEvents={(_evtId) => {
                   setActiveTab('events');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4488,15 +4303,15 @@ export default function App() {
                   setPlaymateSubCategory('parks');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onOpenCreches={() => {
-                  setActiveTab('care');
-                  window.history.pushState({}, '', '/creches');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                onOpenKidStories={() => {
-                  setActiveTab('kid_stories');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onOpenCreches={
+                  ENABLE_CRECHES_UI
+                    ? () => {
+                        setActiveTab('care');
+                        window.history.pushState({}, '', '/creches');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }
+                    : undefined
+                }
                 onOpenGroups={() => {
                   setActiveTab('groups');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4528,7 +4343,6 @@ export default function App() {
             {activeTab === 'explore' && (
               <UnifiedExploreHub
                 currentProfile={userProfile}
-                specialistsList={specialistsList}
                 bookingsList={bookingsList}
                 onAddBooking={(newBooking) => {
                   setBookingsList(prev => [newBooking, ...prev]);
@@ -4540,15 +4354,10 @@ export default function App() {
                     setUserProfile({ ...userProfile, userRole: newRole });
                   }
                 }}
-                onAddNewSpecialist={(newSpec) => {
-                  setSpecialistsList(prev => [...prev, newSpec]);
-                  confetti({ particleCount: 100, spread: 60 });
-                }}
                 globalCommissionRate={globalCommissionRate}
                 onUpdateUserProfile={(profileObj) => {
                   setUserProfile(profileObj);
                 }}
-                onUpdateSpecialist={handleUpdateSpecialist}
                 onNavigateToTab={(t) => setActiveTab(t as any)}
                 onContactSupport={() => setShowContactUsModal(true)}
                 onOpenGoogleMerchantModal={() => setShowGoogleSeoModal(true)}
@@ -4638,17 +4447,19 @@ export default function App() {
                           ? 'bg-emerald-600 text-white'
                           : 'bg-emerald-100 text-emerald-800'
                       }`}>
-                        140+ Parks &amp; Crèches
+                        {ENABLE_CRECHES_UI ? '140+ Parks & Crèches' : '140+ Verified Parks'}
                       </span>
                     </div>
                     <div className="mt-3">
                       <h3 className={`text-base font-black transition-colors ${
                         playmateSubCategory === 'parks' || activeTab === 'parks' ? 'text-emerald-950 font-serif' : 'text-slate-900'
                       }`}>
-                        Parks, Play &amp; Crèches
+                        {ENABLE_CRECHES_UI ? 'Parks, Play & Crèches' : 'Bangalore Parks & Play'}
                       </h3>
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        Bangalore parks, play spaces &amp; nearby verified crèches sorted closest to your GPS location.
+                        {ENABLE_CRECHES_UI
+                          ? 'Bangalore parks, play spaces & nearby verified crèches sorted closest to your GPS location.'
+                          : 'Bangalore parks & play spaces sorted closest to your GPS location.'}
                       </p>
                     </div>
                   </button>
@@ -4805,11 +4616,15 @@ export default function App() {
                       userLat={userLat}
                       userLng={userLng}
                       daycarePlayhomes={daycarePlayhomes}
-                      onOpenCrechesTab={() => {
-                        setActiveTab('care');
-                        window.history.pushState({}, '', '/creches');
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }}
+                      onOpenCrechesTab={
+                        ENABLE_CRECHES_UI
+                          ? () => {
+                              setActiveTab('care');
+                              window.history.pushState({}, '', '/creches');
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }
+                          : undefined
+                      }
                       initialSelectedParkId={selectedParkIdForHub}
                       onOpenChatWithParent={(targetUserId) => {
                         setActiveTab('chat');
@@ -4927,54 +4742,6 @@ export default function App() {
               />
             )}
 
-            {/* Tab: Kids Stories (YourStory for Kids) */}
-            {activeTab === 'kid_stories' && (
-              <div className="animate-fade-in">
-                <KidStoriesPortal
-                  currentUser={userProfile}
-                  onOpenWriteModal={(kidName?: string, chapter?: number) => {
-                    setWriteStoryKidName(kidName);
-                    setWriteStoryChapter(chapter);
-                    setShowWriteStoryModal(true);
-                  }}
-                  onOpenSignUp={() => handleStartSignUp('Parent')}
-                  selectedSlug={selectedStorySlug}
-                  onSelectStory={(slug) => setSelectedStorySlug(slug)}
-                  onOpenReferral={() => {
-                    setActiveTab('referrals');
-                  }}
-                />
-              </div>
-            )}
-
-            {/* Tab: Verified Specialists & Child Doctors */}
-            {activeTab === 'specialists' && (
-              <SpecialistsTab
-                currentProfile={userProfile}
-                specialistsList={specialistsList}
-                bookingsList={bookingsList}
-                onAddBooking={(newBooking) => {
-                  setBookingsList(prev => [newBooking, ...prev]);
-                  confetti({ particleCount: 140, spread: 75 });
-                }}
-                onUpdateRole={(newRole) => {
-                  setUserRole(newRole);
-                  if (userProfile) {
-                    setUserProfile({ ...userProfile, userRole: newRole });
-                  }
-                }}
-                onAddNewSpecialist={(newSpec) => {
-                  setSpecialistsList(prev => [...prev, newSpec]);
-                  confetti({ particleCount: 100, spread: 60 });
-                }}
-                globalCommissionRate={globalCommissionRate}
-                onUpdateUserProfile={(profileObj) => {
-                  setUserProfile(profileObj);
-                }}
-                onUpdateSpecialist={handleUpdateSpecialist}
-              />
-            )}
-
             {/* Tab: Consolidated Business dashboard */}
             {activeTab === 'business' && userProfile && (
               <BusinessDashboard 
@@ -4985,8 +4752,6 @@ export default function App() {
                 playmates={playmates}
                 eventsList={eventsList}
                 setEventsList={setEventsList}
-                specialistsList={specialistsList}
-                setSpecialistsList={setSpecialistsList}
                 bookingsList={bookingsList}
                 globalCommissionRate={globalCommissionRate}
                 setGlobalCommissionRate={setGlobalCommissionRate}
@@ -5004,9 +4769,6 @@ export default function App() {
             {activeTab === 'portfolio' && (
               <PortfoliosTab 
                 currentProfile={effectiveProfile} 
-                onNavigateToSpecialists={() => {
-                  setActiveTab('specialists');
-                }}
               />
             )}
 
@@ -5067,7 +4829,6 @@ export default function App() {
                 userProfile={effectiveProfile}
                 onUpdateUserProfile={(updated) => setUserProfile(updated)}
                 eventsList={activeEventsList}
-                specialistsList={specialistsList}
               />
             )}
 
@@ -5097,8 +4858,8 @@ export default function App() {
               />
             )}
 
-            {/* Tab: Verified Daycares & Home Playhomes */}
-            {(activeTab === 'care' || (activeTab as string) === 'daycare') && (
+            {/* Tab: Verified Daycares & Home Playhomes (hidden via ENABLE_CRECHES_UI flag until re-enabled) */}
+            {ENABLE_CRECHES_UI && (activeTab === 'care' || (activeTab as string) === 'daycare') && (
               <DaycareSittingTab
                 daycarePlayhomes={daycarePlayhomes}
                 careBookings={careBookings}
@@ -5130,6 +4891,24 @@ export default function App() {
                 onNavigateToTab={(t) => setActiveTab(t as any)}
                 onContactSupport={() => setShowContactUsModal(true)}
                 onOpenGoogleMerchantModal={() => setShowGoogleSeoModal(true)}
+                onRequireAuth={() => setShowParentAuthModal(true)}
+              />
+            )}
+
+            {/* Tab: Swap, Rent & Buy Pre-Owned Kids Products Portal (Bangalore-only + 2-Step Verification) */}
+            {activeTab === 'swap_rent' && (
+              <SwapRentPortal
+                userProfile={userProfile}
+                onRequireAuth={() => setShowParentAuthModal(true)}
+                selectedLocality={selectedLocality}
+                onExploreShop={() => {
+                  setActiveTab('store');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onOpenLocationPicker={() => {
+                  setShowLocationPicker(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               />
             )}
 
@@ -5311,18 +5090,37 @@ export default function App() {
                 <li>
                   <button
                     type="button"
-                    id="footer-link-nearby-creches"
+                    id="footer-link-swap-rent"
                     onClick={() => {
-                      setActiveTab('care');
-                      window.history.pushState({}, '', '/creches');
+                      setActiveTab('swap_rent');
+                      window.history.pushState({}, '', '/swap-rent');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="hover:text-blue-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="hover:text-indigo-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
                   >
-                    <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center text-xs shrink-0">🏫</span>
-                    <span>Nearby Crèches &amp; Daycares</span>
+                    <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-700 flex items-center justify-center text-xs shrink-0">
+                      <ArrowLeftRight className="w-3 h-3" />
+                    </span>
+                    <span>Swap / Rent Kids Products</span>
                   </button>
                 </li>
+                {ENABLE_CRECHES_UI && (
+                  <li>
+                    <button
+                      type="button"
+                      id="footer-link-nearby-creches"
+                      onClick={() => {
+                        setActiveTab('care');
+                        window.history.pushState({}, '', '/creches');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="hover:text-blue-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    >
+                      <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center text-xs shrink-0">🏫</span>
+                      <span>Nearby Crèches &amp; Daycares</span>
+                    </button>
+                  </li>
+                )}
                 <li>
                   <button
                     type="button"
@@ -5465,6 +5263,34 @@ export default function App() {
                   >
                     <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-700 flex items-center justify-center text-xs shrink-0">🔒</span>
                     <span>Privacy Policy (DPDP Act 2023)</span>
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDpdpInitialTab('consents');
+                      setShowDpdpPrivacyModal(true);
+                      window.history.pushState({}, '', '/dpdp-rights');
+                    }}
+                    className="hover:text-emerald-700 transition flex items-center gap-2 cursor-pointer text-slate-700 font-semibold text-left"
+                  >
+                    <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs shrink-0">⚖️</span>
+                    <span>DPDP Data Rights, Consent &amp; Nominee Center</span>
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('cookie');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/cookie');
+                    }}
+                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                  >
+                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-700 flex items-center justify-center text-xs shrink-0">🍪</span>
+                    <span>Cookie &amp; Consent Preferences</span>
                   </button>
                 </li>
                 <li>
@@ -5633,7 +5459,7 @@ export default function App() {
           <div className="border-t border-slate-200/90 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
             <div className="text-center md:text-left space-y-1">
               <p className="font-medium text-slate-600">
-                &copy; {new Date().getFullYear()} <strong className="text-slate-900">Vernunt Ventures Pvt. Ltd.</strong> (vernunt.com &bull; app.vernunt.com). All Rights Reserved.
+                &copy; {new Date().getFullYear()} <strong className="text-slate-900">Vernunt Ventures LLP</strong> (vernunt.com &bull; app.vernunt.com). All Rights Reserved.
               </p>
               <p className="text-[11px] text-slate-400">
                 India's Verified Kids Playmate Radar &amp; Childcare Network. Protected by Indian copyright &amp; trademark laws.
@@ -5761,12 +5587,30 @@ export default function App() {
         />
       )}
 
-      {/* Vernunt In-App Wallet Modal */}
+      {showDpdpPrivacyModal && (
+        <PrivacyAndDataModal
+          isOpen={showDpdpPrivacyModal}
+          initialTab={dpdpInitialTab}
+          onClose={() => setShowDpdpPrivacyModal(false)}
+          userProfile={userProfile}
+          onUpdateProfile={(updated) => {
+            setUserProfile(updated);
+          }}
+          onAccountDeleted={() => {
+            setShowDpdpPrivacyModal(false);
+            handleLogOut();
+          }}
+        />
+      )}
+
+      {/* Exclusive Google Wallet Passes Hub Modal */}
       {showWalletModal && (
         <WalletModal
           isOpen={showWalletModal}
           onClose={() => setShowWalletModal(false)}
           initialAction={walletModalAction}
+          userProfile={userProfile}
+          bookingsList={bookingsList}
           onBalanceUpdated={(newBal) => {
             setWallet(prev => ({ ...prev, balance: newBal }));
           }}
@@ -6492,6 +6336,7 @@ export default function App() {
         <ParentAuthModal
           isOpen={showParentAuthModal}
           onClose={() => setShowParentAuthModal(false)}
+          quickOtpMode={activeTab === 'swap_rent' || activeTab === 'store'}
           onSuccessLogin={(loggedInProfile) => {
             setUserProfile(loggedInProfile);
             const user_role = loggedInProfile.userRole || 'Parent';
@@ -6499,6 +6344,10 @@ export default function App() {
             setAppMode('dashboard');
             persistAuthSession(loggedInProfile, user_role);
             setShowParentAuthModal(false);
+            if (activeTab === 'swap_rent' || activeTab === 'store') {
+              // Stay right on Swap/Rent or Shop after OTP verification
+              return;
+            }
             if (user_role === 'Event Organizer') setActiveTab('business');
             else if (user_role === 'Portfolio Professional') setActiveTab('portfolio');
             else setActiveTab('radar');
@@ -6610,35 +6459,6 @@ export default function App() {
         />
       )}
 
-      {/* Write Kids Story (YourStory for Kids) Modal */}
-      {showWriteStoryModal && (
-        <WriteKidStoryModal
-          isOpen={showWriteStoryModal}
-          onClose={() => {
-            setShowWriteStoryModal(false);
-            setWriteStoryKidName(undefined);
-            setWriteStoryChapter(undefined);
-          }}
-          currentUser={userProfile}
-          defaultKidName={writeStoryKidName}
-          defaultChapter={writeStoryChapter}
-          onOpenParentRegistration={() => {
-            setShowWriteStoryModal(false);
-            handleStartSignUp('Parent');
-          }}
-          onStorySubmitted={() => {
-            setShowWriteStoryModal(false);
-            setWriteStoryKidName(undefined);
-            setWriteStoryChapter(undefined);
-            confetti({ particleCount: 150, spread: 80 });
-          }}
-          onOpenReferralModal={() => {
-            setShowWriteStoryModal(false);
-            setActiveTab('referrals');
-          }}
-        />
-      )}
-
       {/* Instagram Influencer Flyer Generator Modal */}
       {showInstagramFlyerModal && (
         <InstagramFlyerModal
@@ -6726,65 +6546,24 @@ export default function App() {
         }}
       />
 
-      {/* BookMyShow Style Fixed Bottom Navigation Bar (Playmate, Store, Events, Specialists, Baby Sitting & Day Cares) */}
+      {/* Fixed Footer Navigation Carousel (Home, Swap/Rent, Shop, Playtime, Crèches, Events, Stories, Profile) */}
       {appMode === 'dashboard' && (
-        <nav
-          id="bottom-navigation-bar"
-          aria-label="Bottom Navigation"
-          className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] py-1.5 transition-all"
-        >
-          <div className="max-w-4xl mx-auto flex items-center justify-around sm:justify-center sm:gap-4 md:gap-8 px-2 overflow-x-auto no-scrollbar scroll-smooth">
-            {bottomNavTabs.map((item) => {
-              const IconComponent = item.icon;
-              const isActive = activeTab === item.id;
-
-              return (
-                <button
-                  key={item.id}
-                  id={`bottom-nav-${item.id}`}
-                  type="button"
-                  onClick={() => {
-                    if (item.id === 'profile') {
-                      if (userProfile) {
-                        setActiveTab('profile');
-                      } else {
-                        setShowParentAuthModal(true);
-                      }
-                    } else {
-                      setActiveTab(item.id as any);
-                    }
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className={`flex flex-col items-center justify-center py-1 px-1.5 sm:px-2.5 min-w-[54px] sm:min-w-[70px] shrink-0 cursor-pointer select-none transition-all duration-150 group active:scale-95 ${
-                    isActive ? 'text-rose-600' : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                >
-                  <div className={`relative flex items-center justify-center p-1.5 rounded-xl transition-all duration-200 ${
-                    isActive 
-                      ? 'bg-rose-50 text-rose-600 shadow-2xs ring-1 ring-rose-200 scale-105' 
-                      : 'text-slate-600 group-hover:text-slate-950 group-hover:bg-slate-50'
-                  }`}>
-                    <IconComponent 
-                      className={`w-5 h-5 sm:w-5.5 sm:h-5.5 transition-transform duration-200 ${
-                        isActive 
-                          ? 'text-rose-600 stroke-[2.8]' 
-                          : 'text-slate-600 group-hover:text-slate-950 stroke-[2.2]'
-                      }`} 
-                    />
-                    {isActive && (
-                      <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 rounded-full bg-rose-600" />
-                    )}
-                  </div>
-                  <span className={`text-[10px] sm:text-[11px] leading-tight mt-1 text-center truncate max-w-[72px] sm:max-w-none tracking-tight ${
-                    isActive ? 'font-bold text-rose-600' : 'font-medium text-slate-500 group-hover:text-slate-900'
-                  }`}>
-                    {item.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+        <FooterNavCarousel
+          tabs={bottomNavTabs}
+          activeTab={activeTab}
+          onSelectTab={(tabId) => {
+            if (tabId === 'profile') {
+              if (userProfile) {
+                setActiveTab('profile');
+              } else {
+                setShowParentAuthModal(true);
+              }
+            } else {
+              setActiveTab(tabId as any);
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
       )}
 
       {/* Admin Visual Frontend CMS & In-Place Page Editor (Available ONLY to authorized administrators, and NEVER inside admin dashboard itself) */}
@@ -6858,8 +6637,13 @@ export default function App() {
               case 'open_store':
                 goTab('store');
                 break;
+              case 'open_swap_rent':
+                goTab('swap_rent');
+                break;
               case 'open_daycare':
-                goTab('care');
+                if (ENABLE_CRECHES_UI) {
+                  goTab('care');
+                }
                 break;
               case 'open_chat':
                 if (!userProfile) {
@@ -6868,14 +6652,8 @@ export default function App() {
                   goTab('chat');
                 }
                 break;
-              case 'open_stories':
-                goTab('kid_stories');
-                break;
               case 'open_knowledge':
                 goTab('knowledge');
-                break;
-              case 'open_specialists':
-                goTab('specialists');
                 break;
               case 'open_vendor_portal':
               case 'open_partner_onboarding':
@@ -6900,9 +6678,28 @@ export default function App() {
                 setShowContactUsModal(true);
                 break;
               case 'open_legal':
+                setLegalModalTab('privacy');
                 setShowLegalModal(true);
                 break;
+              case 'open_privacy_center':
+                setDpdpInitialTab('consents');
+                setShowDpdpPrivacyModal(true);
+                break;
             }
+          }}
+        />
+      )}
+
+      {/* Global DPDP Act 2023 Section 5 & 6 Cookie & Consent Notice Banner */}
+      {activeTab !== 'admin' && (
+        <CookieConsentBanner
+          onOpenCookiePolicy={() => {
+            setLegalModalTab('cookie');
+            setShowLegalModal(true);
+          }}
+          onOpenPrivacyCenter={() => {
+            setDpdpInitialTab('consents');
+            setShowDpdpPrivacyModal(true);
           }}
         />
       )}

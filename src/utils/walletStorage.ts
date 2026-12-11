@@ -3,19 +3,8 @@ import { UserWallet, WalletTransaction } from '../types.ts';
 const WALLET_STORAGE_KEY = 'vernunt_user_wallet_state';
 
 export const INITIAL_DEFAULT_WALLET: UserWallet = {
-  balance: 750, // Initial welcome reward / credit in INR for testing wallet transactions
-  transactions: [
-    {
-      id: 'tx-welcome-001',
-      type: 'deposit',
-      amount: 750,
-      description: 'Welcome Bonus Credit (Vernunt Community)',
-      timestamp: new Date(Date.now() - 3600000 * 24 * 2).toISOString(),
-      channel: 'App Checkout',
-      status: 'Completed',
-      referenceId: 'VERN-BONUS-WELCOME'
-    }
-  ],
+  balance: 0,
+  transactions: [],
   lastUpdated: new Date().toISOString()
 };
 

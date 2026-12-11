@@ -63,7 +63,6 @@ export type EmailLogType =
   | 'profile_approved'
   | 'profile_rejected'
   | 'kyc_submitted'
-  | 'specialist_booking'
   | 'daycare_booking'
   | 'vendor_agreement'
   | 'subscription_activated'
@@ -221,8 +220,6 @@ function classifyEmailType(type: EmailLogType | string): { category: string; tri
       return { category: 'Verification & KYC', triggerSource: 'Profile Review Update' };
     case 'kyc_submitted':
       return { category: 'Verification & KYC', triggerSource: 'KYC Documents Submitted' };
-    case 'specialist_booking':
-      return { category: 'Specialists', triggerSource: 'Specialist Appointment Booked' };
     case 'daycare_booking':
       return { category: 'Child Care', triggerSource: 'Daycare Slot Reserved' };
     case 'vendor_agreement':
@@ -639,7 +636,7 @@ export function buildVernuntEmailTemplate(options: {
     <div class="footer">
       <p><strong>Vernunt Safety &amp; Trust Assurance</strong></p>
       <p>${options.footerNote || 'This email was dispatched via Vernunt Firebase Child Safety &amp; Notification Engine. Never share sensitive OTPs or security codes.'}</p>
-      <p>© ${new Date().getFullYear()} Vernunt Ventures Pvt. Ltd. • Bangalore, India • <a href="https://app.vernunt.com">app.vernunt.com</a></p>
+      <p>© ${new Date().getFullYear()} Vernunt Ventures LLP • Bangalore, India • <a href="https://app.vernunt.com">app.vernunt.com</a></p>
     </div>
   </div>
 </body>
@@ -765,7 +762,7 @@ export function buildPaymentReceiptHtml(order: any, details?: any): string {
     </div>
 
     <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;font-size:12px;color:#475569;margin-top:16px;">
-      <strong>🏢 Issued By:</strong> Vernunt Ventures Pvt. Ltd., Sector 2, HSR Layout, Bengaluru, Karnataka 560102.<br>
+      <strong>🏢 Issued By:</strong> Vernunt Ventures LLP, Sector 2, HSR Layout, Bengaluru, Karnataka 560102.<br>
       <em>Note: This is a system-generated electronic tax invoice and proof of receipt under the Indian Goods and Services Tax Act, 2017.</em>
     </div>
   `;
@@ -938,17 +935,27 @@ export async function sendEmailMessage(options: {
 }): Promise<{ success: boolean; logId?: string; deliveryStatus?: EmailDeliveryStatus; messageId?: string; previewUrl?: string; error?: string }> {
   const cleanTo = sanitizeHeaderValue(options.to || '', 180).toLowerCase();
   const safeSubject = sanitizeHeaderValue(options.subject || 'Vernunt Notification', 220);
-  const safeHtmlContent =
+  const rawHtml =
     typeof options.htmlContent === 'string' && options.htmlContent.trim()
       ? options.htmlContent
-      : `<p>${escapeHtml(options.textContent || safeSubject)}</p>`;
-  const safeTextContent = String(options.textContent || safeSubject);
+      : typeof (options as any).html === 'string' && (options as any).html.trim()
+      ? (options as any).html
+      : '';
+  const rawText =
+    typeof options.textContent === 'string' && options.textContent.trim()
+      ? options.textContent
+      : typeof (options as any).text === 'string' && (options as any).text.trim()
+      ? (options as any).text
+      : '';
+  const safeType: EmailLogEntry['type'] = options.type || 'general';
+  const safeTextContent = String(rawText || safeSubject);
+  const safeHtmlContent = rawHtml || `<p>${escapeHtml(safeTextContent)}</p>`;
   const runtimeInfo = getSmtpRuntimeInfo();
   const fromAddress = process.env.SMTP_FROM || `"Vernunt Play Time" <${runtimeInfo.senderEmail}>`;
   const logId = `mail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const trackingToken = crypto.randomBytes(12).toString('hex');
   const nowIso = new Date().toISOString();
-  const classification = classifyEmailType(options.type);
+  const classification = classifyEmailType(safeType);
 
   // Inject invisible 1x1 open/read tracking pixel into every HTML email
   const trackedHtml = injectReadTrackingPixel(safeHtmlContent, logId, trackingToken);
@@ -996,8 +1003,8 @@ export async function sendEmailMessage(options: {
       trackingToken,
       to: cleanTo,
       from: fromAddress,
-      subject: options.subject,
-      type: options.type,
+      subject: safeSubject,
+      type: safeType,
       category: classification.category,
       triggerSource: options.triggerSource || classification.triggerSource,
       status: legacyStatus,
@@ -1011,7 +1018,7 @@ export async function sendEmailMessage(options: {
       openCount: 0,
       previewUrl,
       textPreview,
-      htmlContent: options.htmlContent.slice(0, 48000),
+      htmlContent: safeHtmlContent.slice(0, 48000),
       otpCode: options.otpCode,
       timestamp: nowIso,
       updatedAt: nowIso
@@ -1027,10 +1034,10 @@ export async function sendEmailMessage(options: {
       stats: getEmailLogStats()
     });
 
-    console.log(`[EmailService] ✓ Email logged (${deliveryStatus}/${runtimeInfo.transportMode}) to ${cleanTo} [${options.type}] | ID: ${logId}`);
+    console.log(`[EmailService] ✓ Email logged (${deliveryStatus}/${runtimeInfo.transportMode}) to ${cleanTo} [${safeType}] | ID: ${logId}`);
 
     // Record in Firestore Trigger Email queue & email_notifications collection
-    await syncToFirestoreMail(options.adminInstance, cleanTo, options.subject, trackedHtml, options.textContent, logEntry);
+    await syncToFirestoreMail(options.adminInstance, cleanTo, safeSubject, trackedHtml, safeTextContent, logEntry);
 
     return {
       success: deliveryStatus !== 'bounced',
@@ -1053,8 +1060,8 @@ export async function sendEmailMessage(options: {
       trackingToken,
       to: cleanTo,
       from: fromAddress,
-      subject: options.subject,
-      type: options.type,
+      subject: safeSubject,
+      type: safeType,
       category: classification.category,
       triggerSource: options.triggerSource || classification.triggerSource,
       status: 'failed',
@@ -1064,7 +1071,7 @@ export async function sendEmailMessage(options: {
       readStatus: 'unread',
       openCount: 0,
       textPreview,
-      htmlContent: options.htmlContent.slice(0, 48000),
+      htmlContent: safeHtmlContent.slice(0, 48000),
       otpCode: options.otpCode,
       timestamp: nowIso,
       updatedAt: nowIso,
@@ -1081,7 +1088,7 @@ export async function sendEmailMessage(options: {
     });
 
     // Still queue in Firestore fallback so delivery audit is preserved
-    await syncToFirestoreMail(options.adminInstance, cleanTo, options.subject, trackedHtml, options.textContent, logEntry);
+    await syncToFirestoreMail(options.adminInstance, cleanTo, safeSubject, trackedHtml, safeTextContent, logEntry);
 
     return {
       success: false,
@@ -1117,7 +1124,7 @@ export async function sendWelcomeSignupEmail(options: {
       <div class="details-row"><span class="details-label">Registered Email</span><span class="details-value">${escapeHtml(toEmail)}</span></div>
       <div class="details-row"><span class="details-label">Joined On</span><span class="details-value">${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</span></div>
     </div>
-    <p>You can now discover verified neighborhood playmates, book kids events &amp; workshops, consult pediatric specialists, and shop BIS-certified Montessori toys.</p>
+    <p>You can now discover verified neighborhood playmates, book kids events &amp; workshops, swap or rent kids products, and shop BIS-certified kids products.</p>
   `;
 
   const htmlContent = buildVernuntEmailTemplate({
@@ -1493,7 +1500,7 @@ export async function sendUserKycApprovedEmail(options: {
     <ul style="margin:8px 0 16px 18px;padding:0;font-size:13.5px;color:#334155;">
       <li>Verified Child-Safety Badge displayed on your profile</li>
       <li>Full access to connect with verified neighborhood playmates &amp; private parent chats</li>
-      <li>Instant booking for kids events, workshops, daycare, and pediatric specialists</li>
+      <li>Instant booking for kids events, workshops, daycare, and toy swap &amp; rent listings</li>
     </ul>
   `;
 
@@ -2520,55 +2527,6 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     }
   });
 
-  // =========================================================================
-  // 4. SPECIALIST BOOKING CONFIRMATION EMAIL
-  // =========================================================================
-  app.post('/api/send-specialist-email', async (req: Request, res: Response) => {
-    try {
-      const { toEmail, parentName, childName, specialistName, specialistRole, dateStr, timeSlot, fee, feeLabel } = req.body || {};
-      const targetEmail = toEmail || 'parent@vernunt.org';
-      const targetName = parentName || 'Parent';
-
-      const subject = `📅 Booking Confirmed with ${specialistName || 'Specialist'}`;
-      const mainHtml = `
-        <p>Hi <strong>${targetName}</strong>,</p>
-        <p>Your child's consultation session with <strong>${specialistName}</strong> (${specialistRole}) has been successfully confirmed.</p>
-        <div class="details-card">
-          <div class="details-row"><span class="details-label">Child</span><span class="details-value">${childName || 'Child'}</span></div>
-          <div class="details-row"><span class="details-label">Specialist</span><span class="details-value">${specialistName}</span></div>
-          <div class="details-row"><span class="details-label">Date &amp; Time</span><span class="details-value">${dateStr} • ${timeSlot}</span></div>
-          <div class="details-row"><span class="details-label">Fee</span><span class="details-value">${feeLabel || `₹${fee || 0}`}</span></div>
-        </div>
-        <p>Please log in to Vernunt to access your appointment room or direct contact credentials.</p>
-      `;
-
-      const htmlContent = buildVernuntEmailTemplate({
-        title: subject,
-        badgeText: '🩺 Pediatric Specialist Booking',
-        mainContentHtml: mainHtml,
-        callToAction: { label: 'View Appointment in Portal', url: 'https://app.vernunt.com/?tab=specialists' }
-      });
-
-      const adminInstance = await getAdmin();
-      const sendResult = await sendEmailMessage({
-        to: targetEmail,
-        subject,
-        type: 'specialist_booking',
-        textContent: `Booking Confirmed with ${specialistName}\nDate: ${dateStr} at ${timeSlot}\nFee: ${feeLabel || fee}\n\n- Team Vernunt`,
-        htmlContent,
-        adminInstance
-      });
-
-      return res.json({
-        success: true,
-        previewUrl: sendResult.previewUrl,
-        message: `✓ Specialist booking confirmation delivered to ${targetEmail}.`
-      });
-    } catch (err: any) {
-      console.error('[EmailService] Specialist Email Error:', err);
-      return res.status(500).json({ success: false, error: err.message || err });
-    }
-  });
 
   // =========================================================================
   // 5. CHILD CARE / DAYCARE RESERVATION NOTIFICATION EMAIL

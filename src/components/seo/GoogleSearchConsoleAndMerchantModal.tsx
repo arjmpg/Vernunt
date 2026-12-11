@@ -552,9 +552,7 @@ export const GoogleSearchConsoleAndMerchantModal: React.FC<GoogleSearchConsoleAn
                       { name: '🛍️ Store Products', file: 'sitemap-store.xml' },
                       { name: '🎪 Events & Classes', file: 'sitemap-events.xml' },
                       { name: '🩺 Verified Doctors', file: 'sitemap-doctors.xml' },
-                      { name: '📚 Growth Guides', file: 'sitemap-guides.xml' },
-                      { name: '📖 Kid Stories', file: 'sitemap-kid-stories.xml' },
-                      { name: '📱 Web Stories AMP', file: 'sitemap-webstories.xml' }
+                      { name: '📚 Growth Guides', file: 'sitemap-guides.xml' }
                     ].map(sub => (
                       <button
                         key={sub.file}

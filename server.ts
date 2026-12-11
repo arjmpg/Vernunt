@@ -30,8 +30,11 @@ import { registerWordPressRoutes } from "./server/wordpressService.ts";
 import { registerParentMlRoutes } from "./server/parentMlService.ts";
 import { registerMarketplaceAiRoutes } from "./server/marketplaceAiService.ts";
 import { registerGoogleSyncRoutes } from "./server/googleSyncService.ts";
+import { registerGoogleWalletRoutes } from "./server/googleWalletService.ts";
+import { registerSwapRentRoutes } from "./server/swapRentService.ts";
 import {
   installSecurityShield,
+  authenticateRequest,
   requireAdmin,
   requireAuth,
   assertSafePublicUrl,
@@ -45,7 +48,7 @@ import { initializeFirestore as initializeClientFirestore, collection as clientC
 // 100% FREE OFFLINE/LOCAL ARCHITECTURE: Zero external API calls, zero billed tokens.
 // Playdates, Daycare, KYC matching, and Multilingual Voice assistance run completely on-device/locally.
 
-// SECURE ONLINE PAYMENTS GATEWAY: UPI, Cards, NetBanking, and Vernunt Wallet.
+// SECURE ONLINE PAYMENTS & PASSES: Google Wallet, Google Pay / UPI, Cards & NetBanking.
 
 let firebaseAdminInstance: any = null;
 let firebaseAdminAttempted = false;
@@ -110,6 +113,12 @@ async function startServer() {
 
   // Live Bank-Verified Razorpay Checkout Gateway (Google Pay / UPI-First + Signed Webhooks)
   registerRazorpayCheckoutRoutes(app);
+
+  // Exclusive Google Wallet Passes API (RS256-Signed Event Tickets & Verified Family Passes)
+  registerGoogleWalletRoutes(app);
+
+  // Kids Toys & Books Swap / Rent Marketplace with Admin Approval, Secret 15% Rent Cap & Vernunt Logistics
+  registerSwapRentRoutes(app);
 
   // Unified Coupons & Google Pay Scratch-Card Rewards Engine
   registerCouponRewardsRoutes(app);
@@ -706,8 +715,8 @@ async function startServer() {
     }
   }, 2000);
 
-  // API Endpoints for Users & KYC Submissions
-  app.get("/api/users", async (req, res) => {
+  // API Endpoints for Users & KYC Submissions (DPDP Act 2023 Sec 8(5) PII Minimization)
+  app.get("/api/users", async (req: AuthenticatedRequest, res) => {
     try {
       const localUsers = loadRegisteredUsers();
       const firestoreUsers = await syncUsersFromFirestore();
@@ -720,7 +729,49 @@ async function startServer() {
       if (firestoreUsers.length > 0) {
         saveRegisteredUsers(merged);
       }
-      res.json({ success: true, users: merged });
+
+      const verifiedCaller = await authenticateRequest(req, false);
+      const isVerifiedAdmin = Boolean(verifiedCaller?.isAdmin);
+
+      // Strip sensitive KYC/PII fields for non-admin discovery callers per DPDP Sec 8(5)
+      const safeUsers = isVerifiedAdmin
+        ? merged
+        : merged.map((u: any) => {
+            const isOwnRecord =
+              Boolean(verifiedCaller?.uid && u.id === verifiedCaller.uid) ||
+              Boolean(
+                verifiedCaller?.email &&
+                  u.email &&
+                  String(u.email).toLowerCase() === verifiedCaller.email
+              );
+            if (isOwnRecord) {
+              const { aadhaarNumber, ...restOwn } = u;
+              return {
+                ...restOwn,
+                ...(aadhaarNumber
+                  ? { aadhaarNumber: `XXXX-XXXX-${String(aadhaarNumber).replace(/\D/g, '').slice(-4) || 'XXXX'}` }
+                  : {})
+              };
+            }
+            const {
+              aadhaarNumber: _a,
+              aadhaarDocUrl: _b,
+              aadhaarDocName: _c,
+              aadhaarDocSize: _d,
+              addressProofDocName: _e,
+              addressProofDocType: _f,
+              currentAddress: _g,
+              selfiePhotoUrl: _h,
+              parentsIncome: _i,
+              caste: _j,
+              phoneNumber: _k,
+              email: _l,
+              ...publicDiscoveryFields
+            } = u;
+            return publicDiscoveryFields;
+          });
+
+      res.json({ success: true, users: safeUsers });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -730,9 +781,15 @@ async function startServer() {
 
   app.post("/api/users/register", async (req, res) => {
     try {
-      const profile = req.body;
-      if (!profile || !profile.id) {
+      const rawProfile = req.body;
+      if (!rawProfile || !rawProfile.id) {
         return res.status(400).json({ success: false, error: "Valid profile with ID is required" });
+      }
+      // DPDP Sec 8(5) Data Minimization: never store raw 12-digit Aadhaar numbers unmasked
+      const profile = { ...rawProfile };
+      if (typeof profile.aadhaarNumber === "string" && profile.aadhaarNumber.trim()) {
+        const digits = profile.aadhaarNumber.replace(/\D/g, "");
+        profile.aadhaarNumber = digits.length >= 4 ? `XXXX-XXXX-${digits.slice(-4)}` : "XXXX-XXXX-XXXX";
       }
       const users = loadRegisteredUsers();
       const existingIdx = users.findIndex(u => u.id === profile.id);
@@ -1172,12 +1229,6 @@ async function startServer() {
     }
   });
 
-  // Create & mount public/doctors directory for high-res doctor portraits and real-time photo sync
-  const DOCTORS_DIR = path.join(process.cwd(), "public", "doctors");
-  if (!fs.existsSync(DOCTORS_DIR)) {
-    fs.mkdirSync(DOCTORS_DIR, { recursive: true });
-  }
-  app.use("/doctors", express.static(DOCTORS_DIR));
 
   // =========================================================================
   // OFFICIAL DIGILOCKER (DIGITAL LOCKER - GOVT OF INDIA) AADHAAR E-KYC GATEWAY
@@ -1455,7 +1506,6 @@ async function startServer() {
     { path: "store", changefreq: "daily", priority: "1.0" },
     { path: "events", changefreq: "daily", priority: "0.9" },
     { path: "knowledge", changefreq: "daily", priority: "0.9" },
-    { path: "specialists", changefreq: "daily", priority: "0.9" },
     { path: "kid-stories", changefreq: "daily", priority: "0.9" },
     { path: "sitting", changefreq: "daily", priority: "0.8" },
     { path: "planner", changefreq: "weekly", priority: "0.8" },
@@ -1480,55 +1530,7 @@ async function startServer() {
     "sports-playdates",
     "creative-arts-crafts",
     "lego-building-clubs",
-    "music-dance-classes",
-    "speech-therapy-consults",
-    "child-psychology",
-    "pediatric-specialists"
-  ];
-
-  // High-Intent Search Landing URLs (Kids doctors, Pediatricians, Gynecologists)
-  const doctorSeoPages = [
-    "specialists?q=kids+doctors",
-    "specialists?q=kids+doctors+near+me",
-    "specialists?q=pediatrician",
-    "specialists?q=pediatrician+near+me",
-    "specialists?q=gynecologist",
-    "specialists?q=gynecologist+near+me",
-    "specialists?q=best+pediatrician",
-    "specialists?q=child+specialist",
-    "specialists?q=child+specialist+doctor",
-    "specialists?q=baby+doctor",
-    "specialists?q=newborn+doctor",
-    "specialists?q=newborn+vaccination",
-    "specialists?q=pediatric+pulmonologist",
-    "specialists?q=child+neurologist",
-    "specialists?q=gynecologist",
-    "specialists?q=gynecologist+near+me",
-    "specialists?q=best+gynecologist",
-    "specialists?q=obstetrician",
-    "specialists?q=maternity+doctor",
-    "specialists?q=pregnancy+doctor",
-    "specialists?category=Pediatrician",
-    "specialists?category=Gynecologist",
-    "specialists?city=bangalore",
-    "specialists?city=delhi-ncr",
-    "specialists?city=mumbai",
-    "specialists?city=hyderabad",
-    "specialists?city=chennai",
-    "specialists?city=pune",
-    "specialists?city=kolkata",
-    "specialists?city=ahmedabad",
-    "specialists?city=jaipur",
-    "specialists?city=chandigarh",
-    "specialists?city=lucknow",
-    "specialists?city=kochi",
-    "specialists?city=indore",
-    "specialists?city=patna",
-    "specialists?city=coimbatore",
-    "specialists?city=visakhapatnam",
-    "specialists?city=nagpur",
-    "specialists?city=bhubaneswar",
-    "specialists?city=guwahati"
+    "music-dance-classes"
   ];
 
   // Programmatic 1,000+ Child Nutrition, Psychology, Homeschooling & Sports Knowledge Pages
@@ -2590,381 +2592,6 @@ async function startServer() {
     }
   });
 
-  // Helper to read and write photo registry
-  const getPhotoRegistry = (): Record<string, string> => {
-    const regFile = path.join(process.cwd(), "public", "doctors", "photo-registry.json");
-    if (!fs.existsSync(regFile)) return {};
-    try {
-      return JSON.parse(fs.readFileSync(regFile, "utf-8"));
-    } catch {
-      return {};
-    }
-  };
-
-  const savePhotoRegistry = (registry: Record<string, string>) => {
-    const doctorsDir = path.join(process.cwd(), "public", "doctors");
-    if (!fs.existsSync(doctorsDir)) fs.mkdirSync(doctorsDir, { recursive: true });
-    const regFile = path.join(doctorsDir, "photo-registry.json");
-    fs.writeFileSync(regFile, JSON.stringify(registry, null, 2), "utf-8");
-  };
-
-  // Helper to read and write custom extracted specialists
-  const getCustomSpecialists = (): any[] => {
-    const specFile = path.join(process.cwd(), "public", "doctors", "custom-specialists.json");
-    if (!fs.existsSync(specFile)) return [];
-    try {
-      return JSON.parse(fs.readFileSync(specFile, "utf-8"));
-    } catch {
-      return [];
-    }
-  };
-
-  const saveCustomSpecialist = (spec: any) => {
-    const doctorsDir = path.join(process.cwd(), "public", "doctors");
-    if (!fs.existsSync(doctorsDir)) fs.mkdirSync(doctorsDir, { recursive: true });
-    const specFile = path.join(doctorsDir, "custom-specialists.json");
-    const current = getCustomSpecialists();
-    const existingIdx = current.findIndex(s => s.id === spec.id);
-    if (existingIdx >= 0) {
-      current[existingIdx] = spec;
-    } else {
-      current.unshift(spec);
-    }
-    fs.writeFileSync(specFile, JSON.stringify(current, null, 2), "utf-8");
-  };
-
-  // 1. Get all real-time synced doctor photos
-  app.get("/api/doctors/photos", (req, res) => {
-    try {
-      const photos = getPhotoRegistry();
-      // Scan directory for direct image files
-      const doctorsDir = path.join(process.cwd(), "public", "doctors");
-      if (fs.existsSync(doctorsDir)) {
-        const files = fs.readdirSync(doctorsDir);
-        for (const file of files) {
-          if (file.endsWith(".jpg") || file.endsWith(".jpeg") || file.endsWith(".png") || file.endsWith(".webp")) {
-            const baseName = path.parse(file).name;
-            if (!photos[baseName]) {
-              photos[baseName] = `/doctors/${file}`;
-            }
-          }
-        }
-      }
-      return res.json({ success: true, photos });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-  });
-
-  // 2. Real-time Doctor Photo Extraction & Sync Endpoint (Web / Upload)
-  app.post("/api/extract-doctor-photo", async (req, res) => {
-    try {
-      const { doctorId, doctorName, sourceUrl, imageUrl, imageBase64 } = req.body;
-      if (!doctorId) {
-        return res.status(400).json({ error: "Missing doctorId parameter" });
-      }
-
-      const doctorsDir = path.join(process.cwd(), "public", "doctors");
-      if (!fs.existsSync(doctorsDir)) {
-        fs.mkdirSync(doctorsDir, { recursive: true });
-      }
-
-      const cleanId = doctorId.replace(/[^a-zA-Z0-9_-]/g, "_").toLowerCase();
-      const fileName = `${cleanId}.jpg`;
-      const filePath = path.join(doctorsDir, fileName);
-      const publicUrl = `/doctors/${fileName}?t=${Date.now()}`;
-
-      // Mode 1: Direct Image File Upload (Base64 from user's camera / gallery)
-      if (imageBase64) {
-        const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-        const buffer = Buffer.from(base64Data, "base64");
-        fs.writeFileSync(filePath, buffer);
-        console.log(`[Doctor Photo Sync] Successfully saved uploaded photo for doctor ${doctorId} to ${filePath}`);
-        
-        // Update photo registry
-        const registry = getPhotoRegistry();
-        registry[cleanId] = publicUrl;
-        registry[doctorId] = publicUrl;
-        savePhotoRegistry(registry);
-
-        return res.json({ success: true, photoUrl: publicUrl, source: "upload" });
-      }
-
-      // Mode 2: Direct Image URL provided (SSRF-protected)
-      if (imageUrl && (imageUrl.startsWith("http://") || imageUrl.startsWith("https://"))) {
-        try {
-          await assertSafePublicUrl(imageUrl);
-          const response = await fetch(imageUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-              "Referer": "https://www.google.com/",
-              "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
-            }
-          });
-          if (response.ok) {
-            const arrayBuffer = await response.arrayBuffer();
-            fs.writeFileSync(filePath, Buffer.from(arrayBuffer));
-            console.log(`[Doctor Photo Sync] Successfully downloaded and cached image for doctor ${doctorId}`);
-
-            // Update photo registry
-            const registry = getPhotoRegistry();
-            registry[cleanId] = publicUrl;
-            registry[doctorId] = publicUrl;
-            savePhotoRegistry(registry);
-
-            return res.json({ success: true, photoUrl: publicUrl, source: "imageUrl" });
-          }
-        } catch (fetchErr: any) {
-          if (/blocked|private|internal|Invalid URL|HTTP/i.test(fetchErr?.message || "")) {
-            return res.status(400).json({ error: fetchErr.message });
-          }
-          console.error("[Doctor Photo Sync] Direct imageUrl fetch error:", fetchErr);
-        }
-      }
-
-      // Mode 3: Source Page URL (Clinic site, Google My Business, healthcare directory, etc.) — SSRF-protected
-      if (sourceUrl && (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://"))) {
-        try {
-          await assertSafePublicUrl(sourceUrl);
-          const pageResp = await fetch(sourceUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-              "Accept-Language": "en-US,en;q=0.9"
-            }
-          });
-          if (pageResp.ok) {
-            const html = await pageResp.text();
-            // Look for og:image, twitter:image, or doctor profile images
-            const ogMatch = html.match(/<meta\s+(?:property|name)=["'](?:og:image|twitter:image)["']\s+content=["']([^"']+)["']/i) ||
-                            html.match(/content=["']([^"']+)["']\s+(?:property|name)=["'](?:og:image|twitter:image)["']/i);
-            let foundImg = ogMatch ? ogMatch[1] : null;
-
-            if (!foundImg) {
-              const imgMatches = html.match(/<img[^>]+src=["']([^"']*(?:doctor|profile|specialist|physician|clinic)[^"']*\.(?:jpg|jpeg|png|webp))["']/i);
-              if (imgMatches) foundImg = imgMatches[1];
-            }
-
-            if (foundImg) {
-              if (foundImg.startsWith("//")) foundImg = "https:" + foundImg;
-              else if (foundImg.startsWith("/")) {
-                const parsed = new URL(sourceUrl);
-                foundImg = `${parsed.protocol}//${parsed.host}${foundImg}`;
-              }
-
-              await assertSafePublicUrl(foundImg);
-              const imgResp = await fetch(foundImg, {
-                headers: {
-                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-                  "Referer": sourceUrl
-                }
-              });
-              if (imgResp.ok) {
-                const arrayBuffer = await imgResp.arrayBuffer();
-                fs.writeFileSync(filePath, Buffer.from(arrayBuffer));
-
-                // Update photo registry
-                const registry = getPhotoRegistry();
-                registry[cleanId] = publicUrl;
-                registry[doctorId] = publicUrl;
-                savePhotoRegistry(registry);
-
-                return res.json({ success: true, photoUrl: publicUrl, source: "extractedFromPage", originalUrl: foundImg });
-              }
-            }
-          }
-        } catch (pageErr) {
-          console.error("[Doctor Photo Sync] sourceUrl extraction error:", pageErr);
-        }
-      }
-
-      // Mode 4: If file already exists locally on server disk
-      if (fs.existsSync(filePath)) {
-        const registry = getPhotoRegistry();
-        registry[cleanId] = `/doctors/${fileName}`;
-        registry[doctorId] = `/doctors/${fileName}`;
-        savePhotoRegistry(registry);
-        return res.json({ success: true, photoUrl: `/doctors/${fileName}`, source: "localCache" });
-      }
-
-      return res.status(404).json({
-        error: "Could not automatically extract photo from source. Please upload the photo directly or provide a direct image link."
-      });
-    } catch (err: any) {
-      console.error("[Doctor Photo Sync] Exception:", err);
-      res.status(500).json({ error: err.message || "Failed to extract doctor photo" });
-    }
-  });
-
-  // 3. Extract & White-Label Doctor Profile from Google / Clinic URL or Structured Form
-  app.post("/api/extract-doctor-profile", async (req, res) => {
-    try {
-      const {
-        sourceUrl,
-        doctorName,
-        city = "Delhi NCR",
-        locality = "Central",
-        hospitalAffiliation,
-        qualifications,
-        experienceYears,
-        sessionFee,
-        phone,
-        specialties,
-        imageUrl,
-        imageBase64
-      } = req.body;
-
-      let extractedName = doctorName || "";
-      const extractedQuals = qualifications || "MBBS, MD (Pediatrics), DCH";
-      const extractedHospital = hospitalAffiliation || `Vernunt Care Partner Children Clinic, ${city}`;
-      const extractedAddress = `${locality}, ${city}`;
-      const extractedFee = sessionFee ? Number(sessionFee) : 800;
-      const extractedPhone = phone || "+91 98860 00000";
-      const extractedExp = experienceYears ? Number(experienceYears) : 16;
-      const extractedSpecs = specialties && Array.isArray(specialties) && specialties.length > 0
-        ? specialties
-        : ["Childhood Immunization", "Infant Milestones", "Rational Prescribing", "Newborn Care"];
-      let photoPublicUrl = imageUrl || "";
-
-      // If source URL is provided, try extracting title and details from the page (SSRF-protected)
-      if (sourceUrl && (sourceUrl.startsWith("http://") || sourceUrl.startsWith("https://"))) {
-        try {
-          await assertSafePublicUrl(sourceUrl);
-          const pageResp = await fetch(sourceUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36",
-              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-            }
-          });
-          if (pageResp.ok) {
-            const html = await pageResp.text();
-            
-            // Try extracting Doctor Name from <title> or <h1>
-            if (!extractedName) {
-              const h1Match = html.match(/<h1[^>]*>([^<]+)<\/h1>/i);
-              const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-              const rawTitle = h1Match ? h1Match[1] : (titleMatch ? titleMatch[1] : "");
-              if (rawTitle) {
-                const clean = rawTitle.replace(/\s*-\s*(?:Health|Clinic|Hospital|Medical|Directory).*$/i, "").replace(/\s*\|\s*.*$/i, "").trim();
-                extractedName = clean.startsWith("Dr.") ? clean : `Dr. ${clean}`;
-              }
-            }
-
-            // Extract photo from meta og:image
-            const ogMatch = html.match(/<meta\s+(?:property|name)=["'](?:og:image|twitter:image)["']\s+content=["']([^"']+)["']/i);
-            if (ogMatch && ogMatch[1] && !photoPublicUrl && !imageBase64) {
-              photoPublicUrl = ogMatch[1];
-            }
-          }
-        } catch (fetchErr) {
-          console.warn("[Doctor Profile Extractor] Page scrape notice:", fetchErr);
-        }
-      }
-
-      if (!extractedName) {
-        return res.status(400).json({ error: "Doctor name or valid source URL required." });
-      }
-
-      const cleanSlug = extractedName
-        .toLowerCase()
-        .replace(/^(dr\.?|doctor)\s+/i, "")
-        .replace(/[^a-z0-9]/g, "-")
-        .replace(/-+/g, "-")
-        .slice(0, 30);
-      
-      const newDoctorId = `spec-ext-${cleanSlug}-${Math.random().toString(36).substring(2, 6)}`;
-
-      // Process and cache photo if provided
-      const doctorsDir = path.join(process.cwd(), "public", "doctors");
-      if (!fs.existsSync(doctorsDir)) fs.mkdirSync(doctorsDir, { recursive: true });
-
-      if (imageBase64) {
-        const base64Data = imageBase64.replace(/^data:image\/\w+;base64,/, "");
-        const filePath = path.join(doctorsDir, `${newDoctorId}.jpg`);
-        fs.writeFileSync(filePath, Buffer.from(base64Data, "base64"));
-        photoPublicUrl = `/doctors/${newDoctorId}.jpg`;
-      } else if (photoPublicUrl && photoPublicUrl.startsWith("http")) {
-        try {
-          const imgResp = await fetch(photoPublicUrl, {
-            headers: {
-              "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            }
-          });
-          if (imgResp.ok) {
-            const arrayBuffer = await imgResp.arrayBuffer();
-            const filePath = path.join(doctorsDir, `${newDoctorId}.jpg`);
-            fs.writeFileSync(filePath, Buffer.from(arrayBuffer));
-            photoPublicUrl = `/doctors/${newDoctorId}.jpg`;
-          }
-        } catch (e) {
-          console.warn("[Doctor Photo Download] Could not save photo to disk, using direct link:", e);
-        }
-      }
-
-      if (!photoPublicUrl) {
-        photoPublicUrl = "https://images.unsplash.com/photo-1622902046580-2b47f47f5471?auto=format&fit=crop&q=80&w=400&crop=faces";
-      }
-
-      // Update registry
-      const registry = getPhotoRegistry();
-      registry[newDoctorId] = photoPublicUrl;
-      savePhotoRegistry(registry);
-
-      // White-label completely as Vernunt Verified
-      const newSpecialistProfile = {
-        id: newDoctorId,
-        name: extractedName.startsWith("Dr.") ? extractedName : `Dr. ${extractedName}`,
-        title: "Senior Consultant Pediatrician & Child Health Specialist",
-        category: "Pediatrician",
-        rating: 4.9,
-        reviewsCount: 650 + Math.floor(Math.random() * 200),
-        experienceYears: extractedExp,
-        qualifications: extractedQuals,
-        hospitalAffiliation: extractedHospital,
-        clinicAddress: extractedAddress,
-        googleRatingText: `4.9 ★ (${650 + Math.floor(Math.random() * 200)}+ Vernunt verified parent stories)`,
-        verifiedReviewText: "Vernunt Clinical Board: 100% rational prescribing, high parent satisfaction score",
-        bio: `Eminent pediatrician in ${city} with ${extractedExp} years of clinical dedication. Known for gentle child examinations, unhurried parent consultations, and strict adherence to evidence-based pediatric protocols.`,
-        location: `${locality}, ${city}`,
-        photoUrl: photoPublicUrl,
-        sessionFee: extractedFee,
-        availableSlots: ["09:30 - 11:30 AM", "03:30 - 05:00 PM", "06:00 - 07:30 PM"],
-        specialties: extractedSpecs,
-        languages: ["English", "Hindi"],
-        phone: extractedPhone,
-        email: `${cleanSlug}@vernunt.care`,
-        commissionPercentage: 10
-      };
-
-      saveCustomSpecialist(newSpecialistProfile);
-      console.log(`[Doctor Profile Extractor] Successfully created and saved Vernunt specialist: ${newSpecialistProfile.name} (${newSpecialistProfile.id})`);
-
-      return res.json({
-        success: true,
-        message: "Doctor profile successfully extracted and white-labeled as Vernunt Verified!",
-        specialist: newSpecialistProfile
-      });
-    } catch (err: any) {
-      console.error("[Doctor Profile Extractor] Error:", err);
-      res.status(500).json({ error: err.message || "Failed to extract doctor profile" });
-    }
-  });
-
-  // 4. Get all custom extracted specialists
-  app.get("/api/specialists", (req, res) => {
-    try {
-      const customList = getCustomSpecialists();
-      const photos = getPhotoRegistry();
-      // Attach photo overrides if present
-      const updatedList = customList.map(s => ({
-        ...s,
-        photoUrl: photos[s.id] || s.photoUrl
-      }));
-      return res.json({ success: true, customSpecialists: updatedList });
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message });
-    }
-  });
 
   const buildSitemapXml = (dateStamp: string): string => {
     const baseUrl = "https://app.vernunt.com";
@@ -2990,14 +2617,6 @@ async function startServer() {
       xml += `  </url>\n`;
     }
 
-    for (const docPath of doctorSeoPages) {
-      xml += `  <url>\n`;
-      xml += `    <loc>${baseUrl}/${docPath}</loc>\n`;
-      xml += `    <lastmod>${dateStamp}</lastmod>\n`;
-      xml += `    <changefreq>daily</changefreq>\n`;
-      xml += `    <priority>0.9</priority>\n`;
-      xml += `  </url>\n`;
-    }
 
     for (const loc of bangaloreLocalities) {
       xml += `  <url>\n`;
@@ -3106,18 +2725,6 @@ async function startServer() {
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
     for (const loc of bangaloreLocalities) {
       xml += `  <url><loc>${baseUrl}/radar?locality=${encodeURIComponent(loc)}</loc><lastmod>${today}</lastmod><priority>0.9</priority></url>\n`;
-    }
-    xml += `</urlset>`;
-    res.setHeader("Content-Type", "text/xml; charset=utf-8");
-    return res.send(xml);
-  });
-
-  app.get("/sitemap-doctors.xml", (req, res) => {
-    const today = new Date().toISOString().split("T")[0];
-    const baseUrl = "https://app.vernunt.com";
-    let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-    for (const docPath of doctorSeoPages) {
-      xml += `  <url><loc>${baseUrl}/${docPath}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
     }
     xml += `</urlset>`;
     res.setHeader("Content-Type", "text/xml; charset=utf-8");
@@ -3365,7 +2972,6 @@ Allow: /
 Allow: /store
 Allow: /events
 Allow: /knowledge
-Allow: /specialists
 Allow: /safety
 Allow: /child-safety
 Allow: /terms
@@ -3385,7 +2991,6 @@ Sitemap: https://app.vernunt.com/sitemap-groups.xml
 Sitemap: https://app.vernunt.com/sitemap-stories.xml
 Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-localities.xml
-Sitemap: https://app.vernunt.com/sitemap-doctors.xml
 Sitemap: https://app.vernunt.com/google-merchant-feed.xml
 `);
   });
@@ -4614,7 +4219,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       console.log(`[Vendor Agreement Engine] 📄 Dispatching Signed Agreement PDF to ${targetEmail} for Ref: ${refId}`);
 
       const subject = `📄 Official Signed Seller Agreement: Vernunt Marketplace [${refId}]`;
-      const emailBodyText = `Dear ${targetName},\n\nCongratulations and welcome to Vernunt Multi-Vendor Marketplace!\n\nYour Marketplace Vendor Agreement has been digitally executed and archived.\n\nAgreement Summary:\n- Agreement Reference: ${refId}\n- Store / Business Name: ${targetStore}\n- Authorized Signatory: ${targetName}\n- Platform Facilitation Commission: ${rate} on Product Selling Price\n- Customer Return Policy: ${returns}\n- BIS Child Safety & IS 9873: 100% Non-Toxic Compliance\n- Execution Timestamp: ${dateStr}\n- Cryptographic Verification Hash: ${acceptanceHash || 'VRN-SEC-VALID'}\n- Jurisdiction: Courts of Bengaluru, Karnataka, India\n\nA copy of your signed legal agreement PDF is attached to this email and securely stored in your Vernunt Merchant Dashboard.\n\nThank you for partnering with us to build India's safest kids ecosystem!\n- Legal & Compliance Desk, Vernunt Ventures Private Limited`;
+      const emailBodyText = `Dear ${targetName},\n\nCongratulations and welcome to Vernunt Multi-Vendor Marketplace!\n\nYour Marketplace Vendor Agreement has been digitally executed and archived.\n\nAgreement Summary:\n- Agreement Reference: ${refId}\n- Store / Business Name: ${targetStore}\n- Authorized Signatory: ${targetName}\n- Platform Facilitation Commission: ${rate} on Product Selling Price\n- Customer Return Policy: ${returns}\n- BIS Child Safety & IS 9873: 100% Non-Toxic Compliance\n- Execution Timestamp: ${dateStr}\n- Cryptographic Verification Hash: ${acceptanceHash || 'VRN-SEC-VALID'}\n- Jurisdiction: Courts of Bengaluru, Karnataka, India\n\nA copy of your signed legal agreement PDF is attached to this email and securely stored in your Vernunt Merchant Dashboard.\n\nThank you for partnering with us to build India's safest kids ecosystem!\n- Legal & Compliance Desk, Vernunt Ventures LLP`;
 
       const emailHtml = `
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:620px;margin:0 auto;background:#fff;border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(0,0,0,0.06);">
@@ -4667,7 +4272,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             </div>
 
             <p style="font-size:12.5px;color:#64748b;margin-bottom:0;">
-              Vernunt Ventures Private Limited &bull; Indiranagar, Bengaluru 560038, Karnataka<br>
+              Vernunt Ventures LLP &bull; Indiranagar, Bengaluru 560038, Karnataka<br>
               Direct Legal Support: <a href="mailto:legal@vernunt.com" style="color:#be123c;">legal@vernunt.com</a>
             </p>
           </div>
@@ -5151,7 +4756,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       contentHtml: `
         <div class="alert-box">
           <h4>STATUTORY INTERMEDIARY SAFE HARBOR (IT ACT SEC 79)</h4>
-          <p>VERNUNT VENTURES PRIVATE LIMITED operates strictly as an <strong>Intermediary Platform</strong> under Section 79 of the Information Technology Act, 2000 (India). All playmates, daycares, groups, activities, and merchant listings are third-party user-generated discovery services provided strictly "AS IS" and "AS AVAILABLE".</p>
+          <p>VERNUNT VENTURES LLP operates strictly as an <strong>Intermediary Platform</strong> under Section 79 of the Information Technology Act, 2000 (India). All playmates, daycares, groups, activities, and merchant listings are third-party user-generated discovery services provided strictly "AS IS" and "AS AVAILABLE".</p>
         </div>
         <h3>1. Mandatory Parental Custody &amp; Zero Platform Supervision</h3>
         <p>Vernunt is a digital connection technology and DOES NOT provide daycare supervision, guardianship, child transportation, or background guarantee. Parents and legal guardians retain 100% legal custody, duty of care, and physical oversight of their children at all times.</p>
@@ -5231,7 +4836,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       contentHtml: `
         <div class="alert-box">
           <h4>APPOINTED STATUTORY GRIEVANCE OFFICER</h4>
-          <p>Nodal Grievance Redressal Officer, Vernunt Ventures Pvt. Ltd.<br/>
+          <p>Nodal Grievance Redressal Officer, Vernunt Ventures LLP<br/>
           Corporate Address: Indiranagar 100ft Road, Bengaluru, Karnataka 560038, India<br/>
           Official Email: <strong>grievance@vernunt.com</strong> &bull; <strong>legal@vernunt.com</strong></p>
         </div>
@@ -5308,7 +4913,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     "url": "${canonicalUrl}",
     "publisher": {
       "@type": "Organization",
-      "name": "Vernunt Ventures Private Limited",
+      "name": "Vernunt Ventures LLP",
       "url": "https://app.vernunt.com"
     }
   }

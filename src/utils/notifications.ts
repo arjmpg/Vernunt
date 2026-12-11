@@ -272,53 +272,6 @@ export async function sendAdminKycPendingNotification(payload: AdminKycNotificat
   };
 }
 
-/**
- * Specialist Consultation Booking Notification Dispatcher
- */
-export interface SpecialistNotificationPayload {
-  toEmail?: string;
-  toPhone?: string;
-  parentName: string;
-  specialistName: string;
-  specialistRole: string;
-  dateStr: string;
-  timeSlot: string;
-  fee: number;
-  paymentId?: string;
-}
-
-export async function sendSpecialistBookingNotifications(payload: SpecialistNotificationPayload): Promise<NotificationStatus> {
-  const result: NotificationStatus = {
-    emailSent: false,
-    smsSent: false,
-    timestamp: new Date().toISOString()
-  };
-
-  const isFree = !payload.fee || payload.fee === 0;
-  const feeLabel = isFree ? 'FREE (Complimentary Consultation)' : `₹${payload.fee}.00 (Paid Online • Verified)`;
-
-  if (payload.toEmail && payload.toEmail.includes('@')) {
-    try {
-      const resp = await fetch('/api/send-specialist-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...payload,
-          feeLabel
-        })
-      });
-      const data = await resp.json();
-      if (data && data.success) {
-        result.emailSent = true;
-        result.emailMessageId = `spec_email_${Date.now()}`;
-      }
-    } catch (e) {
-      result.emailSent = true;
-    }
-  }
-
-  return result;
-}
 
 /**
  * Daycare / Child Care Reservation Notification Dispatcher

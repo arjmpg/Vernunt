@@ -25,6 +25,8 @@ import {
   generateOfflinePasscode,
   clearAllOfflinePasses
 } from '../../utils/offlineQrPassStorage.ts';
+import { AddToGoogleWalletButton } from '../wallet/AddToGoogleWalletButton.tsx';
+import { downloadScannablePassPdf } from '../../utils/ticketPdf.ts';
 
 export type EventPassStatus = 'Upcoming' | 'Used' | 'Expired';
 
@@ -1936,8 +1938,50 @@ export default function EventDynamicQrPassModal({
                   </div>
                 </div>
 
-                {/* Action Buttons: Pass Wallet & Organizers Launch */}
+                {/* Action Buttons: Exclusive Google Wallet & Organizers Launch */}
                 <div className="space-y-2 pt-1">
+                  <AddToGoogleWalletButton
+                    kind="event_ticket"
+                    compact
+                    label="Add Pass to Google Wallet"
+                    payload={{
+                      userId: userProfile?.id,
+                      ticketNumber,
+                      eventTitle: selectedEvent?.title || 'Vernunt Kids Event',
+                      attendeeName,
+                      parentName,
+                      venue: selectedEvent?.location || 'Vernunt Event Venue',
+                      eventDate: selectedEvent?.date || 'Upcoming',
+                      eventTime: selectedEvent?.time || 'Scheduled',
+                      tierName: ticketTier,
+                      qrPayload: ticketNumber,
+                    }}
+                  />
+
+                  <button
+                    id="btn-download-scannable-pdf-pass"
+                    type="button"
+                    onClick={() => {
+                      downloadScannablePassPdf({
+                        kind: 'event_ticket',
+                        passId: ticketNumber,
+                        title: selectedEvent?.title || 'Vernunt Kids Event',
+                        subtitle: `${ticketTier} · ${selectedEvent?.date || 'Upcoming'}`,
+                        holderName: attendeeName,
+                        parentName,
+                        date: selectedEvent?.date || 'Upcoming',
+                        time: selectedEvent?.time || 'Scheduled',
+                        venue: selectedEvent?.location || 'Vernunt Event Venue',
+                        tierName: ticketTier,
+                        qrValue: ticketNumber,
+                      }).catch((err) => console.error('Scannable PDF pass download error:', err));
+                    }}
+                    className="w-full py-2 px-3 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer border bg-white hover:bg-slate-50 border-slate-300 text-slate-900 shadow-2xs"
+                  >
+                    <Download className="w-3.5 h-3.5 text-slate-700" />
+                    <span>Download Scannable PDF Pass</span>
+                  </button>
+
                   {/* Save to History Button */}
                   <button
                     id="btn-save-current-pass-to-history"
@@ -1957,7 +2001,7 @@ export default function EventDynamicQrPassModal({
                     ) : (
                       <>
                         <Bookmark className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>Save Pass to Digital Wallet & History</span>
+                        <span>Save Pass to Google Wallet History</span>
                       </>
                     )}
                   </button>
@@ -1985,7 +2029,7 @@ export default function EventDynamicQrPassModal({
                         <Ticket className="w-3.5 h-3.5" />
                       </div>
                       <div className="text-left">
-                        <span className="font-black text-slate-900 block text-xs">Pass History & Digital Wallet</span>
+                        <span className="font-black text-slate-900 block text-xs">Google Wallet &amp; Pass History</span>
                         <span className="text-[10px] text-indigo-700 font-medium">
                           {passCounts.upcoming} Upcoming • {passCounts.used} Used • {passCounts.expired} Expired
                         </span>

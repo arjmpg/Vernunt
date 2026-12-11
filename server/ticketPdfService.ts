@@ -277,7 +277,7 @@ export async function generateEventTicketPdfAndQr(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
   doc.text(
-    `Issued by Vernunt Ventures Pvt. Ltd.  |  Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`,
+    `Issued by Vernunt Ventures LLP  |  Generated: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`,
     marginX + 10,
     256
   );

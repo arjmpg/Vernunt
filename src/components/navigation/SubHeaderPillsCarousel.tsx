@@ -1,5 +1,5 @@
 import React from 'react';
-import { Calendar, BookOpen, Users, Shield } from 'lucide-react';
+import { Calendar, Users, Shield } from 'lucide-react';
 
 interface SubHeaderPillsCarouselProps {
   activeTab: string;
@@ -19,8 +19,8 @@ export const SubHeaderPillsCarousel: React.FC<SubHeaderPillsCarouselProps> = ({
     // Admin Dashboard link: Display ONLY to admin (arjunmpgupta@gmail.com) and hide from all others
     ...(isAdmin ? [{
       id: 'admin',
-      label: 'Admin Dashboard',
-      badge: 'Admin',
+      label: 'Vernunt Console',
+      badge: 'Vernunt',
       icon: Shield,
       iconColor: 'text-amber-500',
       bgColor: 'bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 hover:from-purple-100 hover:to-indigo-100 border-purple-300 text-purple-950 font-black ring-1 ring-purple-300/60',
@@ -35,15 +35,6 @@ export const SubHeaderPillsCarousel: React.FC<SubHeaderPillsCarouselProps> = ({
       bgColor: 'bg-rose-50/80 hover:bg-rose-100/80 border-rose-200/90 text-slate-800',
       activeColor: 'bg-rose-50 border-rose-300 text-rose-900 ring-2 ring-rose-400/30',
       action: () => onNavigateToTab('community')
-    },
-    {
-      id: 'kid_stories',
-      label: 'Kids Stories',
-      icon: BookOpen,
-      iconColor: 'text-rose-600',
-      bgColor: 'bg-white hover:bg-slate-50 border-slate-200/90 text-slate-800',
-      activeColor: 'bg-rose-50 border-rose-300 text-rose-900 ring-2 ring-rose-400/30',
-      action: () => onNavigateToTab('kid_stories')
     },
     {
       id: 'groups',
@@ -81,7 +72,7 @@ export const SubHeaderPillsCarousel: React.FC<SubHeaderPillsCarouselProps> = ({
                 <span className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded-md ${
                   isActive ? 'bg-purple-800 text-purple-200' : 'bg-purple-200/70 text-purple-900'
                 }`}>
-                  Admin
+                  Vernunt
                 </span>
               )}
             </button>

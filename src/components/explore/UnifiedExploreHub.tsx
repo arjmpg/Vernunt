@@ -3,23 +3,19 @@ import {
   Compass, Users, ShoppingBag, BookOpen, Search, 
   Sparkles, Star, MapPin, ArrowRight, ShieldCheck, Filter
 } from 'lucide-react';
-import type { ChildProfile, SpecialistProfile, Booking } from '../../types.ts';
+import type { ChildProfile, Booking } from '../../types.ts';
 import { INITIAL_STORE_PRODUCTS } from '../../data/storeProducts.ts';
-import SpecialistsTab from '../SpecialistsTab.tsx';
 import { VernuntStore } from '../store/VernuntStore.tsx';
 import { KnowledgeHub } from '../KnowledgeHub.tsx';
 
 export interface UnifiedExploreHubProps {
   currentProfile: ChildProfile | null;
-  initialSubTab?: 'all' | 'specialists' | 'store' | 'guides';
-  specialistsList: SpecialistProfile[];
-  bookingsList: Booking[];
-  onAddBooking: (booking: Booking) => void;
-  onUpdateRole: (role: any) => void;
-  onAddNewSpecialist: (specialist: SpecialistProfile) => void;
-  globalCommissionRate: number;
+  initialSubTab?: 'all' | 'store' | 'guides';
+  bookingsList?: Booking[];
+  onAddBooking?: (booking: Booking) => void;
+  onUpdateRole?: (role: any) => void;
+  globalCommissionRate?: number;
   onUpdateUserProfile?: (profile: ChildProfile) => void;
-  onUpdateSpecialist?: (specialist: SpecialistProfile) => void;
   onNavigateToTab: (tabId: string) => void;
   onContactSupport?: () => void;
   onOpenGoogleMerchantModal?: () => void;
@@ -27,15 +23,6 @@ export interface UnifiedExploreHubProps {
 
 export const UnifiedExploreHub: React.FC<UnifiedExploreHubProps> = ({
   currentProfile,
-  initialSubTab = 'all',
-  specialistsList,
-  bookingsList,
-  onAddBooking,
-  onUpdateRole,
-  onAddNewSpecialist,
-  globalCommissionRate,
-  onUpdateUserProfile,
-  onUpdateSpecialist,
   onNavigateToTab,
   onContactSupport,
   onOpenGoogleMerchantModal
@@ -110,7 +97,7 @@ export const UnifiedExploreHub: React.FC<UnifiedExploreHubProps> = ({
         </div>
 
         <div className="text-[11px] text-slate-500 font-medium px-2 hidden md:block">
-          Explore verified healthcare, Montessori learning essentials &amp; expert guides
+          Explore Montessori learning essentials, toys &amp; parenting guides
         </div>
       </div>
 
@@ -125,7 +112,7 @@ export const UnifiedExploreHub: React.FC<UnifiedExploreHubProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search pediatricians, clinic specialties, Montessori toys, books..."
+              placeholder="Search Montessori toys, kids books, snacks, parenting guides..."
               className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200/90 rounded-xl text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition shadow-2xs"
             />
             {searchQuery && (
@@ -193,7 +180,7 @@ export const UnifiedExploreHub: React.FC<UnifiedExploreHubProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="space-y-1">
               <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                1,000+ Doctor-Reviewed Child Growth Guides
+                1,000+ Child Growth &amp; Parenting Guides
               </h3>
               <p className="text-xs text-slate-500">
                 Evidence-based answers on nutrition, teething, sleep routines, speech milestones &amp; behavior.

@@ -141,7 +141,7 @@ export const RazorpayCheckoutButton: React.FC<RazorpayCheckoutButtonProps> = ({
 
       <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
         <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-        <span>Google Pay · PhonePe · Paytm · UPI · Verified via Razorpay</span>
+        <span>Google Pay · Google Wallet · UPI &amp; Cards · Verified via Razorpay</span>
       </div>
 
       {statusMessage && (

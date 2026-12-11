@@ -71,7 +71,7 @@ export function generateCrecheMasterAgreementText(
     `--------------------------------------------------------------------`,
     `4. 12-MONTH FIXED COMMERCIAL RATE LOCK-IN`,
     `--------------------------------------------------------------------`,
-    `4.1 All commercial payout rates set out in Schedule A (as submitted by Partner and confirmed by Vernunt Admin prior to final activation) shall remain strictly fixed and locked for an initial period of twelve (12) consecutive months from the Effective Date ("Lock-In Period").`,
+    `4.1 All commercial payout rates set out in Schedule A (as submitted by Partner and confirmed by Vernunt prior to final activation) shall remain strictly fixed and locked for an initial period of twelve (12) consecutive months from the Effective Date ("Lock-In Period").`,
     `4.2 Partner Crèche shall not impose hidden admission fees, registration surcharges, security deposits, or unapproved mid-term tariff revisions on Vernunt or Vernunt-referred corporate families during the Lock-In Period.`,
     `4.3 Any rate revision post the initial 12-month Lock-In Period requires at least sixty (60) days prior written notice and mutual written addendum executed by both Parties.`,
     ``,
@@ -127,8 +127,8 @@ export function generateCrecheMasterAgreementText(
       : `Authorized Signatory    : ${data.signatoryName.trim()} (${data.signatoryDesignation.trim()})`,
     signedAtIso
       ? `Execution Timestamp     : ${new Date(signedAtIso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
-      : `Execution Status        : Pending Digital Signature & Admin Approval`,
-    `Note: Electronic acceptance under the Information Technology Act, 2000 constitutes a legally binding contract subject to Vernunt Admin verification and counter-activation.`,
+      : `Execution Status        : Pending Digital Signature & Vernunt Verification`,
+    `Note: Electronic acceptance under the Information Technology Act, 2000 constitutes a legally binding contract subject to Vernunt verification and counter-activation.`,
   ].join('\n');
 }
 
@@ -183,9 +183,9 @@ export function generateCorporateMsaText(
     `Initial Active Seats / Credits: ${seats} child credit seat(s) / month`,
     `Monthly Seat Fee (per Child)  : ${formatInrOrPending(data.monthlySeatFee)}`,
     `Corporate SaaS & Compliance   : ${formatInrOrPending(data.saasComplianceRetainer)} / month`,
-    `Estimated Monthly Billing     : ${estTotal !== null ? `₹${estTotal.toLocaleString('en-IN')} + applicable GST` : 'To be confirmed by Vernunt Admin prior to activation'}`,
+    `Estimated Monthly Billing     : ${estTotal !== null ? `₹${estTotal.toLocaleString('en-IN')} + applicable GST` : 'To be confirmed by Vernunt prior to activation'}`,
     ``,
-    `3.1 Any blank or indicative commercial rate fields above shall be finalized and confirmed in writing by Vernunt Admin during onboarding approval prior to invoicing.`,
+    `3.1 Any blank or indicative commercial rate fields above shall be finalized and confirmed in writing by Vernunt during onboarding verification prior to invoicing.`,
     ``,
     `--------------------------------------------------------------------`,
     `4. DIRECT B2B GST INVOICING, TAX DEDUCTION & COMPLIANCE DELIVERABLES`,
@@ -215,8 +215,8 @@ export function generateCorporateMsaText(
       : `Authorized Corporate POC: ${data.pocName.trim()} (${data.pocDesignation.trim()})`,
     signedAtIso
       ? `Execution Timestamp     : ${new Date(signedAtIso).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
-      : `Execution Status        : Pending Digital Signature & Admin Approval`,
-    `Note: Electronic execution under the Information Technology Act, 2000 constitutes binding corporate acceptance subject to Vernunt Admin review and activation.`,
+      : `Execution Status        : Pending Digital Signature & Vernunt Verification`,
+    `Note: Electronic execution under the Information Technology Act, 2000 constitutes binding corporate acceptance subject to Vernunt review and activation.`,
   ].join('\n');
 }
 

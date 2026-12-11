@@ -401,7 +401,6 @@ export function installSecurityShield(app: Express) {
       '/api/send-ticket-email',
       '/api/send-vendor-agreement-email',
       '/api/store/send-order-email',
-      '/api/send-specialist-email',
       '/api/send-care-email',
       '/api/send-event-published-email',
       '/api/admin/kyc-submitted-alert'

@@ -89,6 +89,7 @@ interface VernuntStoreProps {
   onOpenGoogleMerchantModal?: () => void;
   initialAction?: string;
   onClearInitialAction?: () => void;
+  onRequireAuth?: () => void;
 }
 
 const STORAGE_KEY_CART = 'vernunt_store_cart_v1';
@@ -102,7 +103,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   onContactSupport,
   onOpenGoogleMerchantModal,
   initialAction,
-  onClearInitialAction
+  onClearInitialAction,
+  onRequireAuth
 }) => {
   // Google Merchant Center & Search Console Modal state
   const [showLocalMerchantModal, setShowLocalMerchantModal] = useState<boolean>(false);
@@ -362,7 +364,17 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('all');
+  const [selectedBrand, setSelectedBrand] = useState<string>('all');
   const [selectedAgeGroup, setSelectedAgeGroup] = useState<string>('all');
+
+  const availableBrands = useMemo(() => {
+    const set = new Set<string>();
+    products.forEach((p) => {
+      const b = (p.brand || '').trim();
+      if (b) set.add(b);
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [products]);
   const [sortBy, setSortBy] = useState<'featured' | 'bestselling' | 'price-low' | 'price-high' | 'rating'>('featured');
   const [filterOnlyInStock, setFilterOnlyInStock] = useState<boolean>(false);
   const [filterOnlyDeals, setFilterOnlyDeals] = useState<boolean>(false);
@@ -1829,6 +1841,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         }
       }
 
+      // Brand
+      if (selectedBrand !== 'all') {
+        if (!p.brand || p.brand.trim().toLowerCase() !== selectedBrand.toLowerCase()) {
+          return false;
+        }
+      }
+
       // Age Group
       if (selectedAgeGroup !== 'all') {
         if (p.ageGroup !== 'all-ages' && p.ageGroup !== selectedAgeGroup) return false;
@@ -1881,7 +1900,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       }
       return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
     });
-  }, [products, categories, searchQuery, selectedCategory, selectedSubcategory, selectedAgeGroup, sortBy, filterOnlyInStock, filterOnlyDeals, filterCertifiedSafe, filterOnlyFeatured, filterOnlyHighlighted, selectedLocality, visualSearchResult, aiSemanticMatch, semanticSearchEvaluation]);
+  }, [products, categories, searchQuery, selectedCategory, selectedSubcategory, selectedBrand, selectedAgeGroup, sortBy, filterOnlyInStock, filterOnlyDeals, filterCertifiedSafe, filterOnlyFeatured, filterOnlyHighlighted, selectedLocality, visualSearchResult, aiSemanticMatch, semanticSearchEvaluation]);
 
   return (
     <div className="w-full bg-slate-50 text-slate-900 pb-4 relative" id="vernunt-store-container">
@@ -2060,6 +2079,32 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 </button>
               );
             })}
+
+            {/* Brand Quick Filter Dropdown in Top Store Bar */}
+            {availableBrands.length > 0 && (
+              <div className="shrink-0 flex items-center gap-1.5 pl-2 ml-auto border-l border-slate-200">
+                <Tag className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <select
+                  aria-label="Filter shop by brand"
+                  value={selectedBrand}
+                  onChange={(e) => {
+                    setSelectedBrand(e.target.value);
+                    setActiveView('shop');
+                    if (e.target.value !== 'all') {
+                      setCategoryViewMode('grid');
+                    }
+                  }}
+                  className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-600 cursor-pointer"
+                >
+                  <option value="all">All Brands ({availableBrands.length})</option>
+                  {availableBrands.map((brand) => (
+                    <option key={brand} value={brand}>
+                      {brand}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -2234,8 +2279,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               </div>
             )}
 
-            {/* When in Showcase mode (selectedCategory === 'all' && !searchQuery && !visualSearchResult && storeLayoutMode === 'showcase') */}
-            {selectedCategory === 'all' && !searchQuery && !visualSearchResult && storeLayoutMode === 'showcase' ? (
+            {/* When in Showcase mode (selectedCategory === 'all' && selectedBrand === 'all' && !searchQuery && !visualSearchResult && storeLayoutMode === 'showcase') */}
+            {selectedCategory === 'all' && selectedBrand === 'all' && !searchQuery && !visualSearchResult && storeLayoutMode === 'showcase' ? (
               <div className="space-y-8 animate-fade-in">
                 {/* 0. Lifecycle-Based Next Stage Product Recommendations (Strictly Parent Account Only) */}
                 {lifecycleRecs.recommendations.length > 0 && (
@@ -2721,8 +2766,26 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       ))}
                     </div>
 
-                    {/* Sort Dropdown & Quick Toggles */}
-                    <div className="flex items-center gap-2 ml-auto">
+                    {/* Brand Filter + Sort Dropdown */}
+                    <div className="flex flex-wrap items-center gap-2 ml-auto">
+                      {availableBrands.length > 0 && (
+                        <div className="flex items-center gap-1.5">
+                          <label className="text-[11px] text-slate-500 font-bold">Brand:</label>
+                          <select
+                            aria-label="Filter products by brand"
+                            value={selectedBrand}
+                            onChange={(e) => setSelectedBrand(e.target.value)}
+                            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-hidden focus:border-rose-500 cursor-pointer"
+                          >
+                            <option value="all">All Brands</option>
+                            {availableBrands.map((brand) => (
+                              <option key={brand} value={brand}>
+                                {brand}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                       <label className="text-[11px] text-slate-500 font-bold hidden sm:inline">Sort By:</label>
                       <select
                         value={sortBy}
@@ -2781,13 +2844,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       <span>In Stock Only</span>
                     </button>
 
-                    {(searchQuery || selectedCategory !== 'all' || selectedSubcategory !== 'all' || selectedAgeGroup !== 'all' || filterOnlyDeals || filterCertifiedSafe || filterOnlyInStock) && (
+                    {(searchQuery || selectedCategory !== 'all' || selectedSubcategory !== 'all' || selectedBrand !== 'all' || selectedAgeGroup !== 'all' || filterOnlyDeals || filterCertifiedSafe || filterOnlyInStock) && (
                       <button
                         type="button"
                         onClick={() => {
                           setSearchQuery('');
                           setSelectedCategory('all');
                           setSelectedSubcategory('all');
+                          setSelectedBrand('all');
                           setSelectedAgeGroup('all');
                           setFilterOnlyDeals(false);
                           setFilterCertifiedSafe(false);
@@ -3130,31 +3194,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         {/* Card Info Body */}
                         <div className="p-4 flex-1 flex flex-col justify-between space-y-2.5">
                           <div>
-                            {/* Age & Vernunt Vendor Pill */}
-                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold mb-1 gap-1">
+                            {/* Brand & Age Metadata */}
+                            <div className="flex items-center justify-between text-[10px] text-slate-500 font-semibold mb-1 gap-1.5">
+                              <span className="uppercase tracking-wider font-extrabold text-slate-700 truncate">
+                                {product.brand || 'Vernunt'}
+                              </span>
                               <span className="text-rose-700 font-bold shrink-0">{product.ageLabel}</span>
-                              {(() => {
-                                const matchingVendor = vendors.find(v => v.id === product.vendorId || v.slug === product.vendorSlug || v.storeName === product.brand);
-                                return (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (matchingVendor) {
-                                        setSelectedVendor(matchingVendor);
-                                        setActiveView('vendor_store');
-                                      } else {
-                                        setActiveView('vendors');
-                                      }
-                                    }}
-                                    className="truncate text-slate-600 hover:text-rose-700 hover:underline flex items-center gap-1 font-bold text-[10px] bg-slate-100/80 px-1.5 py-0.5 rounded cursor-pointer"
-                                    title={`Visit seller store: ${product.brand || 'Verified Maker'}`}
-                                  >
-                                    <Store className="w-2.5 h-2.5 text-rose-600 shrink-0" />
-                                    <span className="truncate">{product.brand || 'Verified Seller'}</span>
-                                  </button>
-                                );
-                              })()}
                             </div>
 
                             {/* Title */}
@@ -3517,7 +3562,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 </div>
                 <h3 className="font-bold text-slate-800 text-base">No orders placed yet</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  When you purchase verified toys, books, or activity kits, they will appear here with live courier tracking.
+                  When you purchase verified kids products or activity kits, they will appear here with live courier tracking.
                 </p>
                 <button
                   type="button"
@@ -3907,6 +3952,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 {/* Right: Details & Purchase Actions */}
                 <div className="space-y-4">
                   <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Brand: <span className="text-slate-900">{selectedProduct.brand || 'Vernunt'}</span>
+                    </p>
                     <h2 className="text-xl font-black text-slate-900 leading-snug">{selectedProduct.name}</h2>
                     <p className="text-xs text-slate-500 mt-1">{selectedProduct.shortDescription}</p>
                     
@@ -4791,6 +4839,25 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${checkoutStep >= 3 ? 'bg-rose-700 text-white' : 'bg-slate-200'}`}>3</span>
                   <span>Payment</span>
                 </div>
+              </div>
+            )}
+
+            {/* Quick Mobile / Email OTP Login Banner for Shop Checkout (No KYC Required) */}
+            {checkoutStep === 1 && !userProfile && onRequireAuth && (
+              <div className="bg-indigo-50/80 border-b border-indigo-200 px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-950">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-indigo-700 shrink-0" />
+                  <span>
+                    <strong>No KYC needed to shop:</strong> Sign up or log in with Mobile or Email OTP to save orders &amp; track delivery.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer shrink-0"
+                >
+                  Login / Sign Up (OTP)
+                </button>
               </div>
             )}
 

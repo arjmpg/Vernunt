@@ -2438,7 +2438,6 @@ export default function RegistrationHub({
               <option value="Parent">👪 Parent &amp; Kid Profile (Family Playmates, Sitters, Daycare)</option>
               <option value="Daycare Center">🏫 Daycare Center / Creche (Pre-schools &amp; Care Facilities)</option>
               <option value="Event Organizer">🎪 Event Organizer / Activity Host (Workshops &amp; Classes)</option>
-              <option value="Portfolio Professional">🩺 Kids Specialist &amp; Pediatrician (Doctors &amp; Therapists)</option>
               <option value="Influencer">⭐ Community Creator &amp; Ambassador (VIP Spotlight)</option>
             </select>
             <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">

@@ -296,7 +296,7 @@ export default function LegalPolicyModal({
                   <span>Statutory Intermediary Safe Harbor &bull; Section 79 Information Technology Act, 2000</span>
                 </div>
                 <p className="text-xs text-amber-950 leading-relaxed">
-                  <strong>VERNUNT VENTURES PRIVATE LIMITED</strong> ("Vernunt", "Platform", "We", "Us") operates strictly as an <strong>Intermediary Telecommunications &amp; Software Platform</strong> under Section 79 of the Information Technology Act, 2000 (India) and the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021. Vernunt provides a peer-to-peer digital discovery technology connecting independent parents, activity organizers, daycare operators, and merchant vendors.
+                  <strong>VERNUNT VENTURES LLP</strong> ("Vernunt", "Platform", "We", "Us") operates strictly as an <strong>Intermediary Telecommunications &amp; Software Platform</strong> under Section 79 of the Information Technology Act, 2000 (India) and the Information Technology (Intermediary Guidelines and Digital Media Ethics Code) Rules, 2021. Vernunt provides a peer-to-peer digital discovery technology connecting independent parents, activity organizers, daycare operators, and merchant vendors.
                 </p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-1 text-[11.5px]">
                   <div className="bg-white/80 p-3 rounded-xl border border-amber-200 space-y-1">
@@ -321,7 +321,7 @@ export default function LegalPolicyModal({
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-sm font-serif">2. Absolute Release &amp; Limitation of Liability</h4>
                   <p className="mt-1">
-                    To the maximum extent permissible under applicable law, in no event shall Vernunt Ventures Pvt. Ltd., its founders, directors, officers, employees, affiliates, investors, or licensors be liable for any direct, indirect, punitive, incidental, special, consequential, or exemplary damages, including but not limited to damages for personal injury, pain and suffering, emotional distress, loss of child supervision, illness, accident, loss of profits, goodwill, data, or other intangible losses arising from:
+                    To the maximum extent permissible under applicable law, in no event shall Vernunt Ventures LLP, its founders, designated partners, officers, employees, affiliates, investors, or licensors be liable for any direct, indirect, punitive, incidental, special, consequential, or exemplary damages, including but not limited to damages for personal injury, pain and suffering, emotional distress, loss of child supervision, illness, accident, loss of profits, goodwill, data, or other intangible losses arising from:
                   </p>
                   <ul className="list-disc list-inside space-y-1.5 pl-2 mt-2 text-slate-600">
                     <li>Any in-person interactions, meetings, playdates, neighborhood groups, rides, or travel arranged via the platform.</li>
@@ -382,38 +382,59 @@ export default function LegalPolicyModal({
 
               <div className="space-y-4">
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">1. Verifiable Parental Consent (VPC)</h4>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">1. Section 5 Itemized Notice &amp; Purpose Limitation</h4>
                   <p className="mt-1">
-                    Under Section 9 of the DPDP Act 2023, processing of any child's data is carried out strictly upon obtaining verifiable consent from the parent via authenticated multi-factor mobile OTP and government credentials.
+                    Under Section 5 of India&apos;s DPDP Act, 2023, Vernunt collects only specific, minimal personal data required for stated purposes: Parent account contact details (authentication &amp; safety), masked Aadhaar/DigiLocker identity proof (18+ guardian verification), neighborhood locality (approximate 1.5–2 km playmate &amp; event discovery), and child first name/age/interests (strictly private by default). Our Section 5 notice is available in English and 7 Eighth-Schedule Indian languages inside the DPDP Privacy &amp; Data Rights Center.
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">2. Zero Biometric &amp; Zero Aadhaar Number Storage</h4>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">2. Section 6 Unbundled Opt-In &amp; Equal-Ease Withdrawal</h4>
                   <p className="mt-1">
-                    Vernunt utilizes Government-approved DigiLocker / UIDAI verification gateways via tokenized cryptography. <strong>Vernunt NEVER stores raw Aadhaar numbers, biometric fingerprints, or iris scans on its servers.</strong> Verification generates a transient cryptographic hash that affirms government identity match without retaining sensitive citizen credentials.
+                    All non-essential processing (analytics, personalization, email updates, optional community recommendations) is <strong>OFF by default</strong>. Parents can withdraw any consent with a single click at any time via the DPDP Privacy &amp; Data Rights Center with the exact same ease as granting it, and every consent change is recorded in a verifiable timestamped audit log.
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">3. Zero Third-Party Advertising &amp; No Sale of Data</h4>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">3. Section 9 Verifiable Parental Consent &amp; Child Safety</h4>
                   <p className="mt-1">
-                    Vernunt enforces a strict, unconditional <strong>Zero-Ad-Network Policy</strong>. Children's activities, names, ages, milestones, health notes, and locations are <strong>NEVER sold, rented, leased, or licensed</strong> to any commercial advertisers, data brokers, or profiling agencies.
+                    Only verified adults (18+) may hold Vernunt accounts. Processing of any child&apos;s data requires explicit Verifiable Parental Consent (VPC). In strict compliance with Section 9(3), Vernunt enforces a <strong>zero behavioral monitoring, zero cross-site tracking, and zero targeted advertising</strong> rule for children, keeps child profiles strictly private by default, and masks raw Aadhaar numbers immediately upon submission.
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">4. Vernunt Groups Confidentiality Shield</h4>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">4. Section 8(5)–8(7) Safeguards, Breach Protocol &amp; 3-Year Retention</h4>
                   <p className="mt-1">
-                    Group chat messages, member rosters, shared media, and parent discussions are strictly confidential. <strong>Group chat contents and member personal numbers are permanently blocked from search engines via robots.txt, noindex headers, and cryptographic session tokens.</strong> Google Search and Googlebot are permitted to index only public group names and categories in the search directory.
+                    Sensitive KYC identifiers, raw Aadhaar numbers, home addresses, and phone numbers are stripped from public directory responses and restricted strictly to authorized verification workflows. Under <strong>Section 8(6)</strong>, in the event of any personal data breach, Vernunt notifies the Data Protection Board of India (DPBI) and affected Data Principals promptly with impact scope and remediation steps. Under <strong>Section 8(7)</strong>, inactive accounts and associated personal data are scheduled for automatic purge after three (3) years of continuous inactivity (with prior 48-hour notice), unless statutory billing retention applies.
                   </p>
                 </div>
 
                 <div>
-                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">5. Right to Erasure &amp; The Right to be Forgotten</h4>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">5. Sections 11–14 Rights: Access, Correction, Erasure, Grievance &amp; Nomination</h4>
                   <p className="mt-1">
-                    Parents hold the unconditional legal right under Section 12 of the DPDP Act to access, correct, export, or permanently erase all child profiles, chat history, and uploaded images. Deletion requests are processed and irreversibly purged across all active clusters within forty-eight (48) hours upon request to <code>privacy@vernunt.com</code> or via Account Settings &gt; Privacy &amp; Data.
+                    Data Principals hold enforceable rights to: (a) <strong>Access &amp; Export</strong> all stored personal data plus our complete list of Third-Party Data Processors (Section 11); (b) <strong>Correct &amp; Permanently Erase</strong> child profiles or full parent accounts across active storage and uploaded KYC documents (Section 12); (c) submit a statutory <strong>Grievance</strong> to our Nodal Data Protection &amp; Grievance Officer (<code>grievance@vernunt.com</code> — 24h acknowledgement, 15-day resolution) with escalation right to the <strong>Data Protection Board of India (DPBI)</strong> (Section 13); and (d) <strong>Nominate</strong> a trusted adult to exercise data rights in the event of death or incapacity (Section 14).
                   </p>
+                </div>
+
+                <div>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">6. Section 15 Duties of Data Principal &amp; Confidentiality</h4>
+                  <p className="mt-1">
+                    Under Section 15 of the DPDP Act, users must furnish authentic verifiable identity details, refrain from impersonating another parent or registering false grievances, and respect group chat confidentiality. Group chat messages and member phone numbers remain blocked from search engines via <code>robots.txt</code>, <code>noindex</code> headers, and authenticated session controls.
+                  </p>
+                </div>
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      window.dispatchEvent(new CustomEvent('vernunt_open_privacy_center', { detail: { tab: 'consents' } }));
+                    }}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Open DPDP Privacy &amp; Data Rights Center</span>
+                  </button>
                 </div>
               </div>
             </div>
@@ -708,7 +729,7 @@ export default function LegalPolicyModal({
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
                 <h4 className="font-bold text-slate-900 text-sm">Designated Grievance &amp; Compliance Officer</h4>
                 <div className="space-y-1.5 text-xs text-slate-700">
-                  <p><strong>Name / Designation:</strong> Nodal Grievance Redressal Officer, Vernunt Ventures Pvt. Ltd.</p>
+                  <p><strong>Name / Designation:</strong> Nodal Grievance Redressal Officer, Vernunt Ventures LLP</p>
                   <p><strong>Corporate Address:</strong> Indiranagar 100ft Road, Bengaluru, Karnataka 560038, India</p>
                   <p><strong>Customer Care Support:</strong> <a href="mailto:support@vernunt.com" className="text-rose-600 font-bold underline">support@vernunt.com</a></p>
                   <p><strong>Grievance Redressal Contact:</strong> <a href="mailto:grievance@vernunt.com" className="text-indigo-600 font-bold underline">grievance@vernunt.com</a> &bull; <a href="mailto:legal@vernunt.com" className="text-indigo-600 font-bold underline">legal@vernunt.com</a></p>
@@ -783,7 +804,7 @@ export default function LegalPolicyModal({
                   <span>Marketplace Intermediary Safe Harbor &bull; Consumer Protection Rules, 2020</span>
                 </div>
                 <p className="text-xs text-teal-950 leading-relaxed">
-                  Vernunt operates as an independent marketplace platform. All developmental kits, Montessori toys, apparel, and baby products are sold, packaged, and fulfilled by independent vetted third-party sellers, merchants, and brands.
+                  Vernunt operates as an independent marketplace platform. All developmental kits, Montessori toys, apparel, and kids products are sold, packaged, and fulfilled by independent vetted third-party sellers, merchants, and brands.
                 </p>
               </div>
 

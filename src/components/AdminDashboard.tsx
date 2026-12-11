@@ -12,7 +12,7 @@ import {
   ShoppingCart, ShoppingBag, HelpCircle, MoreHorizontal, ExternalLink, Settings,
   CreditCard, Key, Server, CheckSquare, Square, Filter, ChevronLeft,
   ChevronRight, ArrowUpRight, Copy, Share2, Plus, X, ArrowUp, ArrowDown,
-  Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail
+  Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail, ArrowLeftRight
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, auth } from '../utils/firebase.ts';
 import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc } from 'firebase/firestore';
@@ -49,12 +49,11 @@ import { AdminVernuntCommerceDesk } from './admin/AdminVernuntCommerceDesk.tsx';
 import { AdminProductSearchesDesk } from './admin/AdminProductSearchesDesk.tsx';
 import { AdminCommerceEngineDesk } from './admin/AdminCommerceEngineDesk.tsx';
 import GoogleIndexingInspectorModal from './admin/GoogleIndexingInspectorModal.tsx';
-import SpecialistClaimsAdminModal from './SpecialistClaimsAdminModal.tsx';
-import AdminKidStoriesDesk from './admin/AdminKidStoriesDesk.tsx';
 import AdminVisualCmsDesk from './admin/AdminVisualCmsDesk.tsx';
 import AdminMerchantHubDesk from './admin/AdminMerchantHubDesk.tsx';
 import AdminEmailLogsDesk from './admin/AdminEmailLogsDesk.tsx';
 import AdminPartnerApprovalsDesk from './partner/AdminPartnerApprovalsDesk.tsx';
+import AdminSwapRentDesk from './swap/AdminSwapRentDesk.tsx';
 import WordPressHeadlessManagerModal from './admin/WordPressHeadlessManagerModal.tsx';
 import { 
   isAuthorizedSystemAdmin, 
@@ -89,12 +88,11 @@ export default function AdminDashboard({
   const isSuperAdminAuthorized = isAuthorizedSystemAdmin(auth.currentUser?.email, userProfile?.userRole);
   
   // Navigation Menu States
-  // Main Sections: dashboard | users | child-safety | events | woocommerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | kid-stories | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners
-  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'woocommerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'kid-stories' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners'>(initialMenu);
+  // Main Sections: dashboard | users | child-safety | events | woocommerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners | swap-rent
+  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'woocommerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners' | 'swap-rent'>(initialMenu);
   const [activeSubTab, setActiveSubTab] = useState<string>('all');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
-  const [showClaimsModal, setShowClaimsModal] = useState<boolean>(false);
 
   // =========================================================================
   // COUPON CODES MANAGEMENT STATES
@@ -281,7 +279,7 @@ export default function AdminDashboard({
   const [updateLoading, setUpdateLoading] = useState<boolean>(false);
   const [wpNotice, setWpNotice] = useState<{ type: 'success' | 'warning' | 'error' | 'info'; message: string } | null>({
     type: 'info',
-    message: 'Welcome to the Vernunt Administrator Control Center. All system databases are synchronized.'
+    message: 'Welcome to the Vernunt Control Center. All system databases are synchronized.'
   });
 
   // Events & Classes management states
@@ -404,7 +402,6 @@ export default function AdminDashboard({
     radar: 'header',
     chat: 'header',
     events: 'header',
-    specialists: 'header',
     affiliate: 'side',
     knowledge: 'header',
     billing: 'side',
@@ -422,9 +419,7 @@ export default function AdminDashboard({
 
   // Custom Categories & Schemas state
   const [customEventCats, setCustomEventCats] = useState<any[]>([]);
-  const [customSpecCats, setCustomSpecCats] = useState<any[]>([]);
   const [newEventCatName, setNewEventCatName] = useState('');
-  const [newSpecCatName, setNewSpecCatName] = useState('');
 
   // Self Profile Phone update
   const [adminPhone, setAdminPhone] = useState<string>(userProfile?.phoneNumber || '8073749074');
@@ -544,14 +539,8 @@ export default function AdminDashboard({
       snap.forEach(d => list.push({ id: d.id, ...d.data() }));
       setCustomEventCats(list);
     }, (err) => console.warn("Event categories note:", err));
-    const unsubS = onSnapshot(collection(db, 'custom_specialist_categories'), (snap) => {
-      const list: any[] = [];
-      snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-      setCustomSpecCats(list);
-    }, (err) => console.warn("Specialist categories note:", err));
     return () => {
       unsubE();
-      unsubS();
     };
   }, []);
 
@@ -859,7 +848,7 @@ export default function AdminDashboard({
         body: quickNoticeBody.trim(),
         imageUrl: quickNoticeImage.trim() || '',
         createdAt: Date.now(),
-        senderName: userProfile?.parentName || 'Vernunt Administrator',
+        senderName: userProfile?.parentName || 'Vernunt Team',
         senderId: userProfile?.id || 'root_admin'
       });
       setQuickNoticeTitle('');
@@ -1289,7 +1278,7 @@ export default function AdminDashboard({
   const fetchServerUsers = React.useCallback(async () => {
     setIsRefreshingUsers(true);
     try {
-      const res = await fetch('/api/users');
+      const res = await authFetch('/api/users');
       const data = await res.json();
       if (data?.success && Array.isArray(data.users)) {
         setServerUsers(data.users);
@@ -1373,7 +1362,6 @@ export default function AdminDashboard({
   const pendingCount = allUsers.filter(isPendingKycUser).length;
   const skippedCount = allUsers.filter(isSkippedKycUser).length;
   const organizerCount = allUsers.filter(u => u.userRole === 'Event Organizer').length;
-  const specialistCount = allUsers.filter(u => u.userRole === 'Portfolio Professional').length;
   const influencerCount = allUsers.filter(u => u.userRole === 'Influencer').length;
   const adminCount = allUsers.filter(u => u.userRole === 'Admin').length;
 
@@ -1401,7 +1389,6 @@ export default function AdminDashboard({
     if (activeSubTab === 'pending') return matchesSearch && isPendingKycUser(u);
     if (activeSubTab === 'skipped') return matchesSearch && isSkippedKycUser(u);
     if (activeSubTab === 'organizers') return matchesSearch && u.userRole === 'Event Organizer';
-    if (activeSubTab === 'specialists') return matchesSearch && u.userRole === 'Portfolio Professional';
     if (activeSubTab === 'admins') return matchesSearch && u.userRole === 'Admin';
 
     return matchesSearch && matchesRole && matchesVerification;
@@ -1543,17 +1530,6 @@ export default function AdminDashboard({
               </button>
             </div>
           </div>
-
-          {/* Doctor Portfolio Claims Desk Quick Access */}
-          <button
-            type="button"
-            onClick={() => setShowClaimsModal(true)}
-            className="flex items-center gap-1.5 px-2.5 py-1 bg-[#135e96] hover:bg-[#2271b1] text-white rounded-xs text-xs font-semibold transition cursor-pointer shadow-2xs"
-            title="Review doctor and specialist ID cards submitted to claim public directory portfolios"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-            <span className="hidden md:inline">Doctor Claims Desk</span>
-          </button>
 
         </div>
 
@@ -1853,26 +1829,6 @@ export default function AdminDashboard({
               )}
             </button>
 
-            {/* MENU ITEM: Kid Stories (YourStory for Kids) */}
-            <button
-              type="button"
-              onClick={() => { setActiveMenu('kid-stories'); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
-                activeMenu === 'kid-stories'
-                  ? 'bg-[#2271b1] text-white font-bold border-l-4 border-white'
-                  : 'hover:bg-[#135e96] hover:text-white'
-              }`}
-              title="Kid Stories & Achievers Review (YourStory for Kids)"
-            >
-              <Sparkles className="w-4 h-4 shrink-0 text-amber-400" />
-              {(isMobileMenuOpen || !isSidebarCollapsed) && (
-                <div className="flex items-center justify-between w-full">
-                  <span>Kid Stories</span>
-                  <span className="text-[10px] bg-amber-500/30 text-amber-200 px-1.5 py-0.2 rounded font-mono font-bold">Review</span>
-                </div>
-              )}
-            </button>
-
             {/* MENU ITEM: Broadcast & Push Notices */}
             <button
               type="button"
@@ -2043,6 +1999,28 @@ export default function AdminDashboard({
               )}
             </button>
 
+            {/* MENU ITEM: Swap & Rent Toys/Books Approvals & Vernunt Logistics */}
+            <button
+              type="button"
+              onClick={() => { setActiveMenu('swap-rent'); setIsMobileMenuOpen(false); }}
+              className={`w-full flex items-center gap-2.5 px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
+                activeMenu === 'swap-rent'
+                  ? 'bg-[#2271b1] text-white font-bold border-l-4 border-amber-300 shadow-md'
+                  : 'hover:bg-[#135e96] hover:text-white'
+              }`}
+              title="Swap & Rent Kids Products — Vernunt Verification & Logistics Desk"
+            >
+              <ArrowLeftRight className="w-4 h-4 shrink-0 text-amber-300" />
+              {(isMobileMenuOpen || !isSidebarCollapsed) && (
+                <div className="flex items-center justify-between w-full">
+                  <span>Swap &amp; Rent</span>
+                  <span className="bg-amber-300 text-slate-950 text-[9px] font-black px-1.5 py-0.2 rounded-full uppercase">
+                    Products
+                  </span>
+                </div>
+              )}
+            </button>
+
             {/* MENU ITEM: Settings & Tabs */}
             <button
               type="button"
@@ -2193,6 +2171,15 @@ export default function AdminDashboard({
             >
               B2B Partners
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveMenu('swap-rent')}
+              className={`px-2.5 py-1.5 rounded text-xs font-medium shrink-0 transition cursor-pointer ${
+                activeMenu === 'swap-rent' ? 'bg-[#2271b1] text-white font-bold' : 'bg-white text-slate-700 border border-slate-200 shadow-2xs'
+              }`}
+            >
+              Swap &amp; Rent
+            </button>
           </div>
           
           {/* Top Screen Options & Help Bar */}
@@ -2288,7 +2275,7 @@ export default function AdminDashboard({
             <div className="bg-white border border-[#c3c4c7] p-4 rounded-xs shadow-xs space-y-2 text-xs animate-fadeIn">
               <h4 className="font-bold text-[#1d2327]">Overview & Documentation</h4>
               <p className="text-[#50575e] leading-relaxed">
-                The Vernunt Administrator Console provides full operational authority over all community playdate records, KYC identity validations, Aadhaar correlations, class & event ticket passes, affiliate commissions, and emergency system protocols.
+                The Vernunt Control Center provides full operational authority over all community playdate records, KYC identity validations, Aadhaar correlations, class & event ticket passes, affiliate commissions, and emergency system protocols.
               </p>
               <p className="text-[#50575e]">
                 For emergency security freezes or suspicious IP mitigations, visit the <strong>Security & Tools</strong> tab.
@@ -2359,7 +2346,7 @@ export default function AdminDashboard({
                   <div className="flex items-start justify-between">
                     <div>
                       <h2 className="text-lg font-bold text-[#1d2327]">
-                        Welcome to Vernunt Admin Control Center
+                        Welcome to Vernunt Control Center
                       </h2>
                       <p className="text-xs text-[#646970] mt-0.5">
                         Operational console for managing playdate companions, community safety verifications, and event tickets.
@@ -2957,16 +2944,6 @@ export default function AdminDashboard({
                 <li>
                   <button 
                     type="button" 
-                    onClick={() => setActiveSubTab('specialists')}
-                    className={`hover:text-[#2271b1] ${activeSubTab === 'specialists' ? 'text-[#1d2327] font-bold' : 'text-[#2271b1]'}`}
-                  >
-                    Specialists <span className="text-[#646970]">({specialistCount})</span>
-                  </button>
-                  <span className="mx-1 text-[#dcdcde]">|</span>
-                </li>
-                <li>
-                  <button 
-                    type="button" 
                     onClick={() => setActiveSubTab('admins')}
                     className={`hover:text-[#2271b1] ${activeSubTab === 'admins' ? 'text-[#1d2327] font-bold' : 'text-[#2271b1]'}`}
                   >
@@ -3009,7 +2986,6 @@ export default function AdminDashboard({
                     <option value="all">All Roles</option>
                     <option value="Parent">Parents</option>
                     <option value="Event Organizer">Event Organizers</option>
-                    <option value="Portfolio Professional">Specialists</option>
                     <option value="Admin">Administrators</option>
                   </select>
 
@@ -3880,23 +3856,23 @@ export default function AdminDashboard({
                     type="button"
                     onClick={() => handleOpenAddPlan({
                       id: 'free-host-6mo',
-                      title: 'Host & Specialist 6-Month Free Pass',
+                      title: 'Event Host 6-Month Free Pass',
                       price: 0,
                       period: '6 Months Free',
                       durationDays: 180,
                       color: 'border-indigo-400',
                       saving: '100% Free',
-                      description: 'Exclusive 6-Month zero-cost listing & hosting access for organizers and portfolio specialists.',
+                      description: 'Exclusive 6-Month zero-cost listing & hosting access for event organizers and workshop hosts.',
                       capabilities: [
-                        '🎁 100% FREE Host & Portfolio Listing for 6 Months',
+                        '🎁 100% FREE Host & Event Listing for 6 Months',
                         'Create & publish unlimited community classes/events',
-                        'Collect verified registrations & client appointment requests',
+                        'Collect verified registrations & ticket check-ins',
                         '🥇 Bonus: 10 Decrypt Credits included'
                       ]
                     })}
                     className="px-2.5 py-1 bg-indigo-50 border border-indigo-300 text-indigo-900 text-[11px] font-bold rounded-full hover:bg-indigo-100 transition-all cursor-pointer flex items-center gap-1"
                   >
-                    🎁 Host/Specialist 6-Mo Free (₹0)
+                    🎁 Host 6-Mo Free (₹0)
                   </button>
 
                   <button
@@ -5821,15 +5797,6 @@ export default function AdminDashboard({
           />
 
           {/* ========================================================================= */}
-          {/* VIEW: KID STORIES & LITTLE ACHIEVERS EDITORIAL DESK                        */}
-          {/* ========================================================================= */}
-          {activeMenu === 'kid-stories' && (
-            <div className="space-y-6 animate-fadeIn">
-              <AdminKidStoriesDesk />
-            </div>
-          )}
-
-          {/* ========================================================================= */}
           {/* VIEW G: BROADCAST & BANNER ADS                                            */}
           {/* ========================================================================= */}
           {activeMenu === 'broadcast' && (
@@ -6223,6 +6190,15 @@ export default function AdminDashboard({
           {activeMenu === 'b2b-partners' && (
             <div className="space-y-4 animate-fadeIn">
               <AdminPartnerApprovalsDesk userProfile={userProfile} />
+            </div>
+          )}
+
+          {/* ========================================================= */}
+          {/* VIEW Q: SWAP & RENT TOYS/BOOKS APPROVAL & LOGISTICS DESK  */}
+          {/* ========================================================= */}
+          {activeMenu === 'swap-rent' && (
+            <div className="space-y-4 animate-fadeIn">
+              <AdminSwapRentDesk />
             </div>
           )}
 
@@ -6767,7 +6743,6 @@ export default function AdminDashboard({
                 >
                   <option value="Parent">Parent</option>
                   <option value="Event Organizer">Event Organizer</option>
-                  <option value="Portfolio Professional">Portfolio Professional (Doctor/Tutor)</option>
                   <option value="Admin">Administrator</option>
                 </select>
               </div>
@@ -6873,18 +6848,6 @@ export default function AdminDashboard({
           sitemapStatus={indexingFeedbackModal.sitemapStatus}
           indexNowStatus={indexingFeedbackModal.indexNowStatus}
           timestamp={indexingFeedbackModal.timestamp}
-        />
-      )}
-
-      {/* Specialist Claims Admin Verification Modal */}
-      {showClaimsModal && (
-        <SpecialistClaimsAdminModal
-          isOpen={showClaimsModal}
-          onClose={() => setShowClaimsModal(false)}
-          adminEmail={userProfile?.email || 'admin@vernunt.com'}
-          onClaimApproved={(specId, applicantEmail) => {
-            showNotification('success', `Specialist claim approved for doctor (${specId}) and linked to account: ${applicantEmail}`);
-          }}
         />
       )}
 

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Search, MapPin, Bell, User, Heart, Star, Sparkles, ShieldCheck,
-  ChevronRight, ChevronLeft, ArrowRight, Lock, Calendar, Clock,
+  ChevronRight, ChevronLeft, ArrowRight, ArrowLeftRight, Lock, Calendar, Clock,
   Tag, ShoppingBag, Baby, Users, BookOpen, Compass, CheckCircle2,
   X, Filter, Play, Check, ChevronDown, SlidersHorizontal, Eye,
   Sparkle, ShieldAlert, AlertCircle, Phone, Mail, Award, Navigation
@@ -29,11 +29,11 @@ export interface VernuntHomepageProps {
   onGoogleSignIn?: () => void;
   onSelectGoogleAccount?: (account: { email: string; displayName: string; photoURL?: string; role?: string }) => void;
   onOpenStore?: (categoryOrProductId?: string) => void;
+  onOpenSwapRent?: () => void;
   onOpenEvents?: (eventIdOrCategory?: string) => void;
   onOpenPlaymates?: (playmateId?: string) => void;
   onOpenParks?: () => void;
   onOpenCreches?: () => void;
-  onOpenKidStories?: () => void;
   onOpenGroups?: () => void;
   onOpenTracker?: () => void;
   onOpenCommunity?: () => void;
@@ -114,11 +114,11 @@ export default function VernuntHomepage({
   onGoogleSignIn,
   onSelectGoogleAccount,
   onOpenStore,
+  onOpenSwapRent,
   onOpenEvents,
   onOpenPlaymates,
   onOpenParks,
   onOpenCreches,
-  onOpenKidStories,
   onOpenGroups,
   onOpenTracker,
   onOpenCommunity,
@@ -970,7 +970,7 @@ export default function VernuntHomepage({
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 text-xs font-bold">
               {[
                 { id: 'all', label: 'All Categories' },
-                { id: 'products', label: 'Baby Products' },
+                { id: 'products', label: 'Kids Products' },
                 { id: 'playmates', label: 'Play Partners' },
                 { id: 'events', label: 'Events' },
                 { id: 'classes', label: 'Classes' },
@@ -1155,55 +1155,67 @@ export default function VernuntHomepage({
         </section>
 
         {/* ============================================================ */}
-        {/* CATEGORY TILES (MATCHING SCREENSHOT 2: PLAYDATE, SHOP, EVENTS, GROUPS) */}
+        {/* CATEGORY TILES: PLAY TIME, SWAP/RENT, SHOP, EVENTS, GROUPS   */}
         {/* ============================================================ */}
         <section id="section-hero-categories" className="py-2">
-          <div className="grid grid-cols-4 gap-3 sm:gap-6 max-w-2xl mx-auto">
+          <div className="grid grid-cols-5 gap-2 sm:gap-5 max-w-3xl mx-auto">
             
             {/* 1. Play Time */}
-            <div className="flex flex-col items-center gap-2 group cursor-pointer" onClick={() => onOpenPlaymates && onOpenPlaymates()}>
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[22px] sm:rounded-[26px] bg-gradient-to-br from-[#FFE4D6] via-[#FFD7C5] to-[#FFC4AA] shadow-sm flex items-center justify-center p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#FFD2BE]">
+            <div className="flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer" onClick={() => onOpenPlaymates && onOpenPlaymates()}>
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-[18px] sm:rounded-[26px] bg-gradient-to-br from-[#FFE4D6] via-[#FFD7C5] to-[#FFC4AA] shadow-sm flex items-center justify-center p-2 sm:p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#FFD2BE]">
                 <div className="flex items-center justify-center text-rose-600">
-                  <Baby className="w-8 h-8 sm:w-9 sm:h-9 stroke-[2.2] fill-rose-300/40 text-rose-600 drop-shadow-xs" />
+                  <Baby className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.2] fill-rose-300/40 text-rose-600 drop-shadow-xs" />
                 </div>
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight text-center">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-900 tracking-tight text-center leading-tight">
                 Play Time
               </span>
             </div>
 
-            {/* 2. Shop */}
-            <div className="flex flex-col items-center gap-2 group cursor-pointer" onClick={() => onOpenStore && onOpenStore()}>
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[22px] sm:rounded-[26px] bg-gradient-to-br from-[#FFF5C8] via-[#FFE899] to-[#FFD868] shadow-sm flex items-center justify-center p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#FFE28A]">
-                <div className="flex items-center justify-center text-pink-500">
-                  <ShoppingBag className="w-8 h-8 sm:w-9 sm:h-9 stroke-[2.2] fill-pink-300/40 text-pink-500 drop-shadow-xs" />
+            {/* 2. Swap/Rent */}
+            <div className="flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer" onClick={() => onOpenSwapRent && onOpenSwapRent()}>
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-[18px] sm:rounded-[26px] bg-gradient-to-br from-[#D5F7EC] via-[#B4F0DC] to-[#8EE3C7] shadow-sm flex items-center justify-center p-2 sm:p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#9EE7D0]">
+                <div className="flex items-center justify-center text-emerald-700">
+                  <ArrowLeftRight className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.3] text-emerald-700 drop-shadow-xs" />
                 </div>
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight text-center">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-900 tracking-tight text-center leading-tight">
+                Swap/Rent
+              </span>
+            </div>
+
+            {/* 3. Shop */}
+            <div className="flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer" onClick={() => onOpenStore && onOpenStore()}>
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-[18px] sm:rounded-[26px] bg-gradient-to-br from-[#FFF5C8] via-[#FFE899] to-[#FFD868] shadow-sm flex items-center justify-center p-2 sm:p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#FFE28A]">
+                <div className="flex items-center justify-center text-pink-500">
+                  <ShoppingBag className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.2] fill-pink-300/40 text-pink-500 drop-shadow-xs" />
+                </div>
+              </div>
+              <span className="text-[11px] sm:text-sm font-bold text-slate-900 tracking-tight text-center leading-tight">
                 Shop
               </span>
             </div>
 
-            {/* 3. Events */}
-            <div className="flex flex-col items-center gap-2 group cursor-pointer" onClick={() => onOpenEvents && onOpenEvents()}>
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[22px] sm:rounded-[26px] bg-gradient-to-br from-[#EBD9FF] via-[#DAC0FF] to-[#C7A3FF] shadow-sm flex items-center justify-center p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#D5B7FF]">
+            {/* 4. Events */}
+            <div className="flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer" onClick={() => onOpenEvents && onOpenEvents()}>
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-[18px] sm:rounded-[26px] bg-gradient-to-br from-[#EBD9FF] via-[#DAC0FF] to-[#C7A3FF] shadow-sm flex items-center justify-center p-2 sm:p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#D5B7FF]">
                 <div className="flex items-center justify-center text-rose-500">
-                  <Tag className="w-8 h-8 sm:w-9 sm:h-9 stroke-[2.2] fill-rose-300/40 text-rose-500 -rotate-12 drop-shadow-xs" />
+                  <Tag className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.2] fill-rose-300/40 text-rose-500 -rotate-12 drop-shadow-xs" />
                 </div>
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight text-center">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-900 tracking-tight text-center leading-tight">
                 Events
               </span>
             </div>
 
-            {/* 4. Groups */}
-            <div className="flex flex-col items-center gap-2 group cursor-pointer" onClick={() => onOpenGroups && onOpenGroups()}>
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-[22px] sm:rounded-[26px] bg-gradient-to-br from-[#D4ECFF] via-[#BCDDFF] to-[#9ECBFF] shadow-sm flex items-center justify-center p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#B1D7FF]">
+            {/* 5. Groups */}
+            <div className="flex flex-col items-center gap-1.5 sm:gap-2 group cursor-pointer" onClick={() => onOpenGroups && onOpenGroups()}>
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-[18px] sm:rounded-[26px] bg-gradient-to-br from-[#D4ECFF] via-[#BCDDFF] to-[#9ECBFF] shadow-sm flex items-center justify-center p-2 sm:p-2.5 transition-all duration-200 group-hover:scale-105 group-hover:shadow-md border border-[#B1D7FF]">
                 <div className="flex items-center justify-center text-orange-500">
-                  <Users className="w-8 h-8 sm:w-9 sm:h-9 stroke-[2.2] fill-orange-300/40 text-orange-600 drop-shadow-xs" />
+                  <Users className="w-7 h-7 sm:w-9 sm:h-9 stroke-[2.2] fill-orange-300/40 text-orange-600 drop-shadow-xs" />
                 </div>
               </div>
-              <span className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight text-center">
+              <span className="text-[11px] sm:text-sm font-bold text-slate-900 tracking-tight text-center leading-tight">
                 Groups
               </span>
             </div>
@@ -1212,7 +1224,7 @@ export default function VernuntHomepage({
         </section>
 
         {/* ============================================================ */}
-        {/* 4. BABY PRODUCTS CAROUSEL — "LITTLE ESSENTIALS"              */}
+        {/* 4. KIDS PRODUCTS CAROUSEL — "LITTLE ESSENTIALS"              */}
         {/* ============================================================ */}
         <section id="section-products" className="space-y-4">
           <div className="flex items-end justify-between">
@@ -1427,7 +1439,7 @@ export default function VernuntHomepage({
                 <ShieldCheck className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>
                   {userProfile.aadhaarDocName || userProfile.kycStatus === 'pending'
-                    ? <strong>KYC Verification Under Admin Review: Profiles unlock once approved.</strong>
+                    ? <strong>KYC Verification Under Vernunt Review: Profiles unlock once verified.</strong>
                     : <strong>KYC Verification Required: You skipped KYC at signup. Upload documents to unlock child profiles.</strong>
                   }
                 </span>
@@ -1846,7 +1858,7 @@ export default function VernuntHomepage({
             <div className="flex items-center gap-1 text-xs font-bold">
               {[
                 { id: 'all', label: 'All Offers' },
-                { id: 'products', label: 'Baby Products' },
+                { id: 'products', label: 'Kids Products' },
                 { id: 'classes', label: 'Free Classes' }
               ].map(d => (
                 <button
@@ -2092,7 +2104,7 @@ export default function VernuntHomepage({
             </div>
             <div>
               <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-rose-600 transition">Vernunt Shop</h5>
-              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Montessori toys, gear &amp; learning kits</p>
+              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Montessori kids products, gear &amp; learning kits</p>
             </div>
           </button>
 
@@ -2107,20 +2119,6 @@ export default function VernuntHomepage({
             <div>
               <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-emerald-700 transition">Bangalore Parks &amp; Play</h5>
               <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">140+ verified neighborhood parks &amp; live playmates</p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onOpenKidStories && onOpenKidStories()}
-            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-purple-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
-          >
-            <div className="w-10 h-10 rounded-2xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl group-hover:scale-105 transition">
-              📖
-            </div>
-            <div>
-              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-purple-600 transition">Kids Stories Hub</h5>
-              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Illustrated moral tales &amp; bedtime flipbooks</p>
             </div>
           </button>
 
@@ -2176,14 +2174,16 @@ export default function VernuntHomepage({
           <span className="text-[10px] mt-0.5">Playtime</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onOpenCreches && onOpenCreches()}
-          className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
-        >
-          <span className="text-lg">🏫</span>
-          <span className="text-[10px] mt-0.5">Crèches</span>
-        </button>
+        {onOpenCreches && (
+          <button
+            type="button"
+            onClick={() => onOpenCreches()}
+            className="flex flex-col items-center justify-center py-1 px-2 text-slate-600 hover:text-slate-900 font-bold min-h-[44px] cursor-pointer"
+          >
+            <span className="text-lg">🏫</span>
+            <span className="text-[10px] mt-0.5">Crèches</span>
+          </button>
+        )}
 
         <button
           type="button"

@@ -447,7 +447,7 @@ export function buildGoogleEventsTicketingFeed(events: CommunityEvent[], baseUrl
     feedVersion: '1.0',
     program: 'Google Events Ticketing Partner Program & Event Rich Results Feed',
     specReference: 'https://developers.google.com/search/docs/appearance/structured-data/event',
-    partnerName: 'Vernunt Ventures Pvt. Ltd.',
+    partnerName: 'Vernunt Ventures LLP',
     partnerDomain: cleanBase,
     generatedAt: nowIso,
     cronSchedule: '15 2 * * * (Asia/Kolkata)',

@@ -9,7 +9,6 @@ export function getGeneratedSitemapXml(): string {
     { path: 'events', changefreq: 'daily', priority: '0.9' },
     { path: 'playdates', changefreq: 'daily', priority: '0.9' },
     { path: 'planner', changefreq: 'weekly', priority: '0.8' },
-    { path: 'specialists', changefreq: 'daily', priority: '0.8' },
     { path: 'community', changefreq: 'daily', priority: '0.8' },
     { path: 'parenting-copilot', changefreq: 'weekly', priority: '0.8' },
     { path: 'safety-matrix', changefreq: 'monthly', priority: '0.7' },
@@ -25,10 +24,7 @@ export function getGeneratedSitemapXml(): string {
     'sports-playdates',
     'creative-arts-crafts',
     'lego-building-clubs',
-    'music-dance-classes',
-    'speech-therapy-consults',
-    'child-psychology',
-    'pediatric-specialists'
+    'music-dance-classes'
   ];
 
   const knowledgePillars = [

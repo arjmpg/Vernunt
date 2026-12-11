@@ -706,13 +706,13 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
                 </div>
               </div>
             ) : (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs text-slate-600">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-center justify-between text-xs text-slate-700">
                 <div className="flex items-center gap-2">
-                  <Wallet className="w-4 h-4 text-slate-400" />
-                  <span>Vernunt Wallet balance: <strong>₹{wallet.balance}</strong></span>
+                  <Wallet className="w-4 h-4 text-slate-900" />
+                  <span><strong>Google Wallet</strong> pass issued automatically on confirmation</span>
                 </div>
-                <span className="text-[10px] text-slate-400 font-medium">
-                  Standard OTP registration below
+                <span className="text-[10px] text-slate-500 font-medium">
+                  Standard OTP registration
                 </span>
               </div>
             )}

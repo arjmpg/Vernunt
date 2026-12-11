@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
-  Search, X, User, Stethoscope, Calendar, Home, ShoppingBag,
+  Search, X, User, Calendar, Home, ShoppingBag,
   Sparkles, ChevronRight, Filter, Trees, BookOpen, Tag
 } from 'lucide-react';
 import { ChildProfile, CommunityEvent, DaycarePlayhomeProfile, MarketItem } from '../types.ts';
@@ -20,7 +20,7 @@ import {
 
 export interface GlobalUniversalSearchResult {
   id: string;
-  type: 'category' | 'store' | 'event' | 'specialist' | 'daycare' | 'park' | 'guide' | 'playmate';
+  type: 'category' | 'store' | 'event' | 'daycare' | 'park' | 'guide' | 'playmate';
   title: string;
   subtitle: string;
   badge: string;
@@ -35,7 +35,6 @@ export interface GlobalUniversalSearchResult {
 interface GlobalUniversalSearchProps {
   userProfile?: ChildProfile | null;
   playmates: ChildProfile[];
-  specialists?: any[];
   events: CommunityEvent[];
   daycares?: DaycarePlayhomeProfile[];
   storeProducts?: MarketItem[];
@@ -55,7 +54,6 @@ function getLocationLabel(loc: any): string {
 export default function GlobalUniversalSearch({
   userProfile,
   playmates = [],
-  specialists = [],
   events = [],
   daycares = [],
   storeProducts = [],
@@ -65,7 +63,7 @@ export default function GlobalUniversalSearch({
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState<
-    'all' | 'store' | 'events' | 'specialists' | 'parks' | 'daycares' | 'guides' | 'playmates'
+    'all' | 'store' | 'events' | 'parks' | 'daycares' | 'guides' | 'playmates'
   >('all');
   const [aiMatchedProductIds, setAiMatchedProductIds] = useState<string[]>([]);
   const [aiIntentHint, setAiIntentHint] = useState<string>('');
@@ -305,32 +303,7 @@ export default function GlobalUniversalSearch({
       allMatches.push(...eventHits);
     }
 
-    // 4. Specialists & Doctors (Pediatricians, Nutritionists, Coaches)
-    if (activeFilter === 'all' || activeFilter === 'specialists') {
-      const specHits: GlobalUniversalSearchResult[] = [];
-      for (const s of specialists) {
-        const secondary = `${s.specialty || ''} ${s.role || ''} ${getLocationLabel(s.location)} ${s.bio || ''} ${(s.languages || []).join(' ')}`;
-        const { score } = semanticTextMatchScore(clean, s.name || '', secondary);
-        if (score > 0) {
-          specHits.push({
-            id: s.id,
-            type: 'specialist',
-            title: s.name,
-            subtitle: `${s.specialty || s.role || 'Specialist'} • ${getLocationLabel(s.location) || 'Bengaluru'}`,
-            badge: 'Doctor / Specialist',
-            badgeColor: 'bg-sky-100 text-sky-800 border-sky-200',
-            icon: Stethoscope,
-            tabId: 'specialists',
-            extraInfo: s.consultationFee ? `₹${s.consultationFee} Consult` : undefined,
-            score,
-            meta: s
-          });
-        }
-      }
-      allMatches.push(...specHits.sort((a, b) => b.score - a.score).slice(0, perCategoryCap));
-    }
-
-    // 5. Daycares & Playhomes
+    // 4. Daycares & Playhomes
     if (activeFilter === 'all' || activeFilter === 'daycares') {
       const dcHits: GlobalUniversalSearchResult[] = [];
       for (const d of daycares) {
@@ -457,7 +430,6 @@ export default function GlobalUniversalSearch({
     aiMatchedProductIds,
     storeProducts,
     events,
-    specialists,
     daycares,
     allParks,
     allGuides,
@@ -493,7 +465,7 @@ export default function GlobalUniversalSearch({
             if (!isOpen) setIsOpen(true);
           }}
           onFocus={() => setIsOpen(true)}
-          placeholder="AI search everything: shop categories, food, toys, doctors, events, parks, guides..."
+          placeholder="Search everything: shop categories, food, toys, swap/rent, events, parks, guides..."
           className="w-full py-2.5 sm:py-3 pr-24 text-xs sm:text-sm font-semibold text-slate-800 placeholder-slate-400 bg-transparent outline-none"
         />
 
@@ -533,7 +505,6 @@ export default function GlobalUniversalSearch({
               { id: 'all', label: `All (${searchResults.length})` },
               { id: 'store', label: 'Shop & Categories' },
               { id: 'events', label: 'Events' },
-              { id: 'specialists', label: 'Doctors' },
               { id: 'parks', label: 'Parks' },
               { id: 'daycares', label: 'Daycares' },
               { id: 'guides', label: 'Guides' },
@@ -559,7 +530,7 @@ export default function GlobalUniversalSearch({
             <div className="px-3.5 py-1.5 bg-indigo-50/70 border-b border-indigo-100 text-[11px] text-indigo-900 flex items-center gap-1.5">
               <Sparkles className={`w-3 h-3 text-indigo-600 shrink-0 ${isAiLoading ? 'animate-spin' : ''}`} />
               <span className="truncate">
-                {isAiLoading ? 'Searching semantically across store, doctors, events & guides...' : aiIntentHint}
+                {isAiLoading ? 'Searching across store, events, parks & guides...' : aiIntentHint}
               </span>
             </div>
           )}
@@ -611,7 +582,7 @@ export default function GlobalUniversalSearch({
                 <Search className="w-8 h-8 text-slate-300" />
                 <p className="text-xs font-bold text-slate-700">No results found for &ldquo;{query}&rdquo;</p>
                 <p className="text-[11px] text-slate-400 max-w-xs">
-                  Try searching for kids food, Montessori toys, doctor specialty, BDA parks, or weekend events.
+                  Try searching for kids food, Montessori toys, BDA parks, daycares, or weekend events.
                 </p>
               </div>
             )}

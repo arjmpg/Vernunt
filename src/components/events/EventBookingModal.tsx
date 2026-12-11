@@ -1349,58 +1349,25 @@ export default function EventBookingModal({
                   <span className="font-black text-slate-900 text-base">₹{finalTotal.toLocaleString('en-IN')}</span>
                 </div>
 
-                {/* Prioritized Vernunt In-App Wallet Deduction */}
-                {finalTotal > 0 && (
-                  <div className="mt-2.5 pt-2.5 border-t border-slate-200/80 bg-rose-50/80 p-3 rounded-2xl border border-rose-200 space-y-1.5">
-                    <label className="flex items-center justify-between cursor-pointer select-none">
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={useWalletFunds}
-                          onChange={(e) => setUseWalletFunds(e.target.checked)}
-                          className="w-4 h-4 rounded text-rose-600 focus:ring-rose-500 cursor-pointer"
-                        />
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="font-extrabold text-rose-950 flex items-center gap-1 text-xs">
-                              <Wallet className="w-3.5 h-3.5 text-rose-700" />
-                              Prioritize In-App Wallet
-                            </span>
-                            <span className="text-[9px] font-bold uppercase tracking-wider bg-rose-200/80 text-rose-900 px-1.5 py-0.5 rounded">
-                              Priority 1
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-rose-700 block">
-                            Available Balance: <strong>₹{walletAvailable}</strong>
-                          </span>
-                        </div>
-                      </div>
-                      <span className="text-xs font-mono font-black text-rose-800">
-                        {useWalletFunds && walletDeduction > 0 ? `-₹${walletDeduction}` : '₹0'}
-                      </span>
-                    </label>
-
-                    {useWalletFunds && walletDeduction > 0 && remainingOnlinePayable === 0 && (
-                      <div className="text-[11px] text-emerald-800 bg-emerald-100/70 p-2 rounded-xl font-medium flex items-center gap-1.5 border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Full amount covered by your Vernunt Wallet! No online payment checkout needed.</span>
-                      </div>
-                    )}
-
-                    {useWalletFunds && walletDeduction > 0 && remainingOnlinePayable > 0 && (
-                      <div className="text-[10px] text-amber-900 bg-amber-100/80 px-2.5 py-1 rounded-xl font-medium border border-amber-200">
-                        ⚡ Priority Deduction: <strong>₹{walletDeduction}</strong> deducted from wallet first. Remaining balance of <strong>₹{remainingOnlinePayable}</strong> defaults to online payment gateway.
-                      </div>
-                    )}
+                {/* Exclusive Google Wallet Pass Notice */}
+                <div className="mt-2.5 pt-2.5 border-t border-slate-200/80 bg-slate-50 p-3 rounded-2xl border border-slate-200 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-slate-800">
+                    <Wallet className="w-4 h-4 text-slate-900 shrink-0" />
+                    <span className="font-semibold">
+                      Google Wallet pass ready immediately after booking
+                    </span>
                   </div>
-                )}
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-900 text-white px-2 py-0.5 rounded-full shrink-0">
+                    Google Wallet
+                  </span>
+                </div>
 
                 {/* Final Net Payable Online */}
                 <div className="pt-2 flex justify-between items-center text-sm font-bold border-t border-slate-100">
                   <div>
-                    <span className="text-slate-900 block">Remaining Online Payable:</span>
+                    <span className="text-slate-900 block">Total Payable:</span>
                     <span className="text-[10px] text-slate-400 font-normal">
-                      {walletDeduction > 0 ? `After ₹${walletDeduction} wallet deduction` : 'Instant UPI, Cards & NetBanking'}
+                      Google Pay / UPI, Cards &amp; NetBanking
                     </span>
                   </div>
                   <span className="font-black text-orange-600 text-lg">

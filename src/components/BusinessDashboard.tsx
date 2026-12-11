@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CommunityEvent, SpecialistProfile, Booking, ChildProfile } from '../types.ts';
+import { CommunityEvent, Booking, ChildProfile } from '../types.ts';
 import { Award, ShieldCheck, TrendingUp, DollarSign, Percent, Settings, Edit3, Save, Users, CreditCard, Layers, ArrowRight, Sparkles, Check, FileText, Trash2, ShieldAlert, CheckCircle, XCircle, QrCode, UserCheck, Clock, FileSpreadsheet } from 'lucide-react';
 import confettiDefault from 'canvas-confetti';
 import { db, auth, handleFirestoreError, OperationType } from '../utils/firebase.ts';
@@ -14,8 +14,6 @@ interface BusinessDashboardProps {
   playmates?: ChildProfile[];
   eventsList: CommunityEvent[];
   setEventsList: React.Dispatch<React.SetStateAction<CommunityEvent[]>>;
-  specialistsList: SpecialistProfile[];
-  setSpecialistsList: React.Dispatch<React.SetStateAction<SpecialistProfile[]>>;
   bookingsList: Booking[];
   globalCommissionRate: number;
   setGlobalCommissionRate: (rate: number) => void;
@@ -29,8 +27,6 @@ export default function BusinessDashboard({
   playmates = [],
   eventsList,
   setEventsList,
-  specialistsList,
-  setSpecialistsList,
   bookingsList,
   globalCommissionRate,
   setGlobalCommissionRate,
@@ -42,13 +38,6 @@ export default function BusinessDashboard({
   const [editEventTitle, setEditEventTitle] = useState('');
   const [editEventLoc, setEditEventLoc] = useState('');
   const [editEventPrice, setEditEventPrice] = useState(0);
-
-  // Editing state for specialist portfolio
-  const [editingSpecId, setEditingSpecId] = useState<string | null>(null);
-  const [editSpecTitle, setEditSpecTitle] = useState('');
-  const [editSpecBio, setEditSpecBio] = useState('');
-  const [editSpecFee, setEditSpecFee] = useState(499);
-  const [editSpecPhone, setEditSpecPhone] = useState('');
 
   // Bulk set override value
   const [bulkCommissionValue, setBulkCommissionValue] = useState<number>(globalCommissionRate);
@@ -127,7 +116,7 @@ export default function BusinessDashboard({
   // Real persistent custom roles and capabilities loaded from Firestore
   const [customRoles, setCustomRoles] = useState<{name: string, description: string, capabilities: string[]}[]>([
     { name: 'Community Manager', description: 'Moderates standard playmate chats & approves public events.', capabilities: ['Can Propose Event', 'Can Moderate Chats'] },
-    { name: 'Gold Specialist Member', description: 'Receives special discounted commission rates and premium search badge.', capabilities: ['Can Edit Specialist Fees', 'Receive Commission Waive'] }
+    { name: 'Gold Organizer Member', description: 'Receives priority event placement and verified host badge.', capabilities: ['Can Propose Event', 'Receive Commission Waive'] }
   ]);
 
   const [newRoleName, setNewRoleName] = useState('');
@@ -137,8 +126,6 @@ export default function BusinessDashboard({
   const CAPABILITY_OPTIONS = [
     'Can Propose Event',
     'Can Moderate Chats',
-    'Can Edit Specialist Fees',
-    'Can Approve Portfolios',
     'Receive Commission Waive',
     'Full Platform Access'
   ];
@@ -281,9 +268,8 @@ export default function BusinessDashboard({
   const handleApplyBulkCommission = () => {
     setGlobalCommissionRate(bulkCommissionValue);
     
-    // Bulk overrides commissionPercentage of all events and specialists!
+    // Bulk overrides commissionPercentage of all events
     setEventsList(prev => prev.map(e => ({ ...e, commissionPercentage: bulkCommissionValue })));
-    setSpecialistsList(prev => prev.map(s => ({ ...s, commissionPercentage: bulkCommissionValue })));
 
     triggerToast(`Bulk override applied! Updated global commission rate to ${bulkCommissionValue}% for all users.`);
     confettiDefault({
@@ -309,22 +295,6 @@ export default function BusinessDashboard({
     triggerToast('Event premium pricing and parameters saved successfully!');
   };
 
-  const handleSaveSpecEdits = (id: string) => {
-    setSpecialistsList(prev => prev.map(s => {
-      if (s.id === id) {
-        return {
-          ...s,
-          title: editSpecTitle,
-          bio: editSpecBio,
-          sessionFee: editSpecFee,
-          phone: editSpecPhone
-        };
-      }
-      return s;
-    }));
-    setEditingSpecId(null);
-    triggerToast('Specialist Portfolio professional credentials saved successfully!');
-  };
 
   // Safe commission calculations
   const totalAmountBooked = bookingsList.reduce((acc, curr) => acc + curr.amountPaid, 0);
@@ -350,9 +320,6 @@ export default function BusinessDashboard({
         );
       });
 
-  const visibleSpecialists = userProfile?.userRole === 'Admin'
-    ? specialistsList
-    : specialistsList.filter(spec => userProfile && (spec.email === userProfile.email || spec.name === userProfile.parentName || spec.id === userProfile.id || (userProfile.id && spec.id.includes(userProfile.id))));
 
   return (
     <div id="business-dashboard-container" className="space-y-6">
@@ -382,7 +349,7 @@ export default function BusinessDashboard({
 
         {/* Workspace switch controls */}
         <div className="bg-white/10 backdrop-blur-xs p-1.5 rounded-2xl border border-white/10 self-start lg:self-auto space-x-1 flex flex-wrap gap-1">
-          {['Parent', 'Daycare Center', 'Event Organizer', 'Portfolio Professional', 'Admin']
+          {['Parent', 'Daycare Center', 'Event Organizer', 'Admin']
             .filter((role) => role !== 'Admin' || userProfile?.userRole === 'Admin')
             .map((role) => {
               const isSelected = userRole === role;
@@ -408,7 +375,7 @@ export default function BusinessDashboard({
                       : 'text-slate-300 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  {role === 'Admin' ? '⚖️ Admin Panel' : role === 'Daycare Center' ? '🏫 Daycare Hub' : role}
+                  {role === 'Admin' ? '⚖️ Vernunt Console' : role === 'Daycare Center' ? '🏫 Daycare Hub' : role}
                 </button>
               );
             })}
@@ -422,7 +389,7 @@ export default function BusinessDashboard({
           <div className="max-w-md mx-auto space-y-2">
             <h4 className="font-bold text-slate-800 font-serif text-sm">Standard Parent View</h4>
             <p className="text-xs text-slate-400 leading-relaxed">
-              You are currently registered as a Standard Parent. Elevate your presence by proposing classes, daily outdoor matches or listing specialist bio portfolios.
+              You are currently registered as a Standard Parent. Elevate your presence by hosting kids classes, workshops, or outdoor community events.
             </p>
             <div className="pt-2 flex justify-center gap-2 flex-wrap">
               <button
@@ -433,15 +400,6 @@ export default function BusinessDashboard({
                 className="py-2 px-4 bg-slate-900 text-white hover:bg-slate-800 rounded-xl text-xs font-bold transition"
               >
                 Become Organizer
-              </button>
-              <button
-                onClick={() => {
-                  onUpdateRole('Portfolio Professional');
-                  triggerToast('Elevated to Child Consultant Portfolio owner!');
-                }}
-                className="py-2 px-4 bg-orange-500 text-white hover:bg-orange-600 rounded-xl text-xs font-bold transition"
-              >
-                Become Specialist Portfolio Owner
               </button>
             </div>
           </div>
@@ -689,147 +647,6 @@ export default function BusinessDashboard({
         </div>
       )}
 
-      {userRole === 'Portfolio Professional' && (
-        <div className="space-y-6">
-          {/* STATS */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            <div className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] uppercase text-slate-400 font-extrabold block">Portfolio Status</span>
-                <span className="text-sm font-black text-emerald-600 flex items-center gap-1 mt-0.5">
-                  <Check className="w-3.5 h-3.5 text-emerald-500" /> Active Verified Profile
-                </span>
-              </div>
-              <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-xl">✓</div>
-            </div>
-
-            <div className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] uppercase text-slate-400 font-extrabold block">Scheduled Appointments</span>
-                <span className="text-lg font-black text-slate-800">
-                  {bookingsList.filter(b => b.type === 'SpecialistAppointment').length} Conslt
-                </span>
-              </div>
-              <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">📅</div>
-            </div>
-
-            <div className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] uppercase text-slate-400 font-extrabold block">Gross Booking Revenue</span>
-                <span className="text-lg font-black text-rose-600">
-                  ₹{bookingsList.filter(b => b.type === 'SpecialistAppointment').reduce((a, b) => a + b.amountPaid, 0)}
-                </span>
-              </div>
-              <div className="p-2.5 bg-rose-50 text-rose-600 rounded-xl">₹</div>
-            </div>
-
-            <div className="bg-white border border-slate-100 rounded-2xl p-4 flex items-center justify-between">
-              <div>
-                <span className="text-[10px] uppercase text-slate-400 font-extrabold block">Deducted Admin Commission</span>
-                <span className="text-xs font-black text-slate-500">
-                  ₹{bookingsList.filter(b => b.type === 'SpecialistAppointment').reduce((a, b) => a + b.commissionEarned, 0)}
-                </span>
-              </div>
-              <div className="p-2.5 bg-amber-50 text-amber-600 rounded-xl">⚖️</div>
-            </div>
-          </div>
-
-          {/* EDIT SPEC PORTFOLIO DETAILS */}
-          <div className="bg-white border border-slate-100 rounded-3xl p-6 space-y-4">
-            <h4 className="font-bold text-sm uppercase tracking-wider text-slate-400 font-serif">
-              🧬 Manage Specialist Clinic Portfolios & Fees
-            </h4>
-
-            <div className="space-y-4">
-              {visibleSpecialists.length === 0 ? (
-                <div className="p-8 text-center text-slate-400 italic text-xs bg-slate-50 rounded-2xl border border-dashed border-slate-200">
-                  No Specialist Portfolios registered under your account yet. Apply under the Specialists tab to launch one!
-                </div>
-              ) : (
-                visibleSpecialists.map((spec) => {
-                  const isEditing = editingSpecId === spec.id;
-                  return (
-                    <div key={spec.id} className="p-4 bg-slate-50 rounded-2xl border border-slate-150 relative space-y-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <img
-                            src={spec.photoUrl}
-                            alt="spec"
-                            className="w-10 h-10 rounded-xl object-cover bg-slate-200"
-                          />
-                          <div>
-                            <strong className="text-sm font-bold text-slate-800">{spec.name}</strong>
-                            <span className="text-[10px] block font-mono text-slate-400">ID: {spec.id}</span>
-                          </div>
-                        </div>
-
-                        <button
-                          onClick={() => {
-                            if (isEditing) {
-                              handleSaveSpecEdits(spec.id);
-                            } else {
-                              setEditingSpecId(spec.id);
-                              setEditSpecTitle(spec.title);
-                              setEditSpecBio(spec.bio);
-                              setEditSpecFee(spec.sessionFee);
-                              setEditSpecPhone(spec.phone || '9876543210');
-                            }
-                          }}
-                          className="px-3 py-1.5 bg-slate-900 text-white rounded-lg text-xs font-bold transition flex items-center gap-1.5 hover:bg-slate-800 cursor-pointer"
-                        >
-                          {isEditing ? <Save className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
-                          <span>{isEditing ? 'Save Portf' : 'Edit Credentials'}</span>
-                        </button>
-                      </div>
-
-                      {isEditing ? (
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs pt-2">
-                          <div className="space-y-1">
-                            <label className="block text-[10px] font-black uppercase text-slate-400">Professional title</label>
-                            <input
-                              type="text"
-                              value={editSpecTitle}
-                              onChange={(e) => setEditSpecTitle(e.target.value)}
-                              className="w-full p-2 bg-white border border-slate-205 rounded-xl block font-bold"
-                            />
-                          </div>
-                          <div className="space-y-1">
-                            <label className="block text-[10px] font-black uppercase text-slate-400">Consultation Session Fee (₹ INR)</label>
-                            <input
-                              type="number"
-                              value={editSpecFee}
-                              onChange={(e) => setEditSpecFee(Number(e.target.value))}
-                              className="w-full p-2 bg-white border border-slate-205 rounded-xl block font-black text-rose-600 text-sm"
-                            />
-                          </div>
-                          <div className="space-y-1 md:col-span-2">
-                            <label className="block text-[10px] font-black uppercase text-slate-400">Qualifying credential Bio text</label>
-                            <textarea
-                              rows={2}
-                              value={editSpecBio}
-                              onChange={(e) => setEditSpecBio(e.target.value)}
-                              className="w-full p-2 bg-white border border-slate-205 rounded-xl block resize-none leading-relaxed"
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="space-y-2 text-xs">
-                          <p className="text-slate-600 font-medium">Title: <strong className="text-orange-500 font-bold">{spec.title}</strong></p>
-                          <p className="text-slate-500 font-normal leading-relaxed">{spec.bio}</p>
-                          <div className="pt-2 border-t border-slate-200 flex justify-between items-center text-[11px] font-bold text-slate-450">
-                            <span>Session Fee: <strong className="text-rose-600 text-xs">₹{spec.sessionFee} / consultation</strong></span>
-                            <span>Commission Overrides rate: <strong className="text-slate-800">{spec.commissionPercentage ?? globalCommissionRate}%</strong></span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {userRole === 'Admin' && (
         userProfile?.userRole !== 'Admin' ? (
@@ -935,7 +752,6 @@ export default function BusinessDashboard({
                           >
                             <option value="Parent">Parent</option>
                             <option value="Event Organizer">Event Organizer (Host)</option>
-                            <option value="Portfolio Professional">Portfolio Professional</option>
                             <option value="Admin">Admin</option>
                             {customRoles.map((cr) => (
                               <option key={cr.name} value={cr.name}>
@@ -1000,7 +816,6 @@ export default function BusinessDashboard({
                               >
                                 <option value="Parent">Parent</option>
                                 <option value="Event Organizer">Event Organizer (Host)</option>
-                                <option value="Portfolio Professional">Portfolio Professional</option>
                                 <option value="Admin">Admin</option>
                                 {customRoles.map((cr) => (
                                   <option key={cr.name} value={cr.name}>
@@ -1013,11 +828,9 @@ export default function BusinessDashboard({
                             {/* Show active system capabilities */}
                             <div className="pt-1 flex flex-wrap gap-1">
                               {(p.userRole === 'Admin' 
-                                ? ['Full Platform Access', 'Can Propose Event', 'Can Moderate Chats', 'Can Approve Portfolios']
+                                ? ['Full Platform Access', 'Can Propose Event', 'Can Moderate Chats']
                                 : p.userRole === 'Event Organizer'
                                 ? ['Can Propose Event', 'Can Moderate Chats']
-                                : p.userRole === 'Portfolio Professional'
-                                ? ['Can Edit Specialist Fees', 'Can Approve Portfolios']
                                 : customRoles.find(cr => cr.name === p.userRole)?.capabilities || ['Can Search Families']
                               ).map(cap => (
                                 <span key={cap} className="text-[8.5px] bg-slate-900 hover:bg-slate-850 text-indigo-300 font-bold border border-slate-800 px-1.5 py-0.5 rounded transition">🛡️ {cap}</span>
@@ -1122,7 +935,7 @@ export default function BusinessDashboard({
                   <label className="text-[10px] text-slate-400 font-bold font-sans">Role Name</label>
                   <input
                     type="text"
-                    placeholder="e.g. Senior Specialist"
+                    placeholder="e.g. Community Host"
                     value={newRoleName}
                     onChange={(e) => setNewRoleName(e.target.value)}
                     className="bg-slate-900 border border-slate-800 text-xs text-white rounded-lg p-2 outline-none font-semibold font-sans animate-fade-in"
@@ -1210,20 +1023,6 @@ export default function BusinessDashboard({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-950/30 border border-indigo-800 flex flex-col justify-between">
-                    <div>
-                      <div className="flex justify-between items-center">
-                        <strong className="text-sm font-bold text-white font-serif">Portfolio Professional</strong>
-                        <span className="text-[8px] bg-indigo-500/20 text-indigo-300 font-extrabold px-1.5 rounded uppercase leading-none border border-indigo-500/10">Portfolio</span>
-                      </div>
-                      <p className="text-[11px] text-slate-400 leading-relaxed mt-1">Register child specialties, configure consult rates, and manage customer queues.</p>
-                    </div>
-                    <div className="pt-2.5 border-t border-slate-900 mt-2 flex flex-wrap gap-1">
-                      {['Can Edit Specialist Fees', 'Can Approve Portfolios'].map(cap => (
-                        <span key={cap} className="text-[8px] bg-slate-900 text-slate-400 px-1 rounded">🛡️ {cap}</span>
-                      ))}
-                    </div>
-                  </div>
 
                   {/* Custom Roles */}
                   {customRoles.map(cr => (
@@ -1263,7 +1062,7 @@ export default function BusinessDashboard({
                 ⚙️ Global Commissions Overrides Manager
               </h4>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Configure percentage commission debits applied globally across ALL newly registered child specialists portfolios & neighborhood events bookings standard payment split routines.
+                Configure percentage commission debits applied globally across ALL neighborhood events and workshops standard payment split routines.
               </p>
 
               <div className="pt-2 flex items-center gap-3">
@@ -1356,38 +1155,6 @@ export default function BusinessDashboard({
                 </div>
               </div>
 
-              {/* Specialists individual override column */}
-              <div className="space-y-3">
-                <span className="text-[10px] font-black uppercase text-indigo-600 block">Individual Specialists setup</span>
-                <div className="space-y-2 border-t border-slate-100 pt-3">
-                  {specialistsList.map((spec) => (
-                    <div key={spec.id} className="p-3 bg-slate-50 rounded-xl flex items-center justify-between text-xs">
-                      <div>
-                        <span className="font-semibold block text-slate-800">{spec.name}</span>
-                        <span className="text-[10px] text-slate-405">{spec.title} • Fee: ₹{spec.sessionFee}</span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-bold text-slate-400">Rate:</span>
-                        <input
-                          type="number"
-                          min={0}
-                          max={100}
-                          value={spec.commissionPercentage ?? globalCommissionRate}
-                          onChange={(e) => {
-                            const newRate = Number(e.target.value);
-                            setSpecialistsList(prev => prev.map(item => item.id === spec.id ? { ...item, commissionPercentage: newRate } : item));
-                            triggerToast(`Updated individual override rate to ${newRate}% for specialist "${spec.name}"`);
-                          }}
-                          className="w-14 p-1 bg-white border border-slate-200 rounded font-black text-center"
-                        />
-                        <span className="font-bold text-slate-500">%</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
             </div>
           </div>
 
@@ -1401,7 +1168,7 @@ export default function BusinessDashboard({
               <div className="p-12 text-center text-slate-400 bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
                 <CreditCard className="w-8 h-8 text-slate-300 mx-auto" />
                 <p className="text-xs font-bold">No validated booking transactions present yet.</p>
-                <p className="text-[11px] text-slate-400 font-sans">Bookings done on events or specialist calendars populate standard ledger automatically.</p>
+                <p className="text-[11px] text-slate-400 font-sans">Bookings done on events and workshops populate the standard ledger automatically.</p>
               </div>
             ) : (
               <div className="overflow-x-auto">

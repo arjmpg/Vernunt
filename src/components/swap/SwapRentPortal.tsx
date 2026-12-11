@@ -1,0 +1,2904 @@
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  Award,
+  BookOpen,
+  Box,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  ChevronRight,
+  Clock,
+  CreditCard,
+  HandCoins,
+  ImagePlus,
+  Inbox,
+  Lock,
+  Mail,
+  MessageSquare,
+  Package,
+  Plus,
+  RotateCcw,
+  Search,
+  ShieldCheck,
+  ShoppingBag,
+  SlidersHorizontal,
+  Truck,
+  X,
+  AlertCircle,
+  Sparkles,
+  MapPin,
+  Store,
+  BellRing,
+  ArrowLeft,
+} from 'lucide-react';
+import type { ChildProfile } from '../../types';
+import {
+  isBangaloreLocation,
+  reportNonBangaloreVisit,
+  type LocalityItem,
+} from '../../utils/geolocation';
+import {
+  completeRentPayment,
+  fetchMySwapRentRequests,
+  fetchSwapRentCatalog,
+  resolveStage2Discrepancy,
+  respondToSwapRentRequest,
+  submitBuyRequest,
+  submitRentRequest,
+  submitSwapRequest,
+  type PublicSwapRentListing,
+  type PublicSwapRentRequest,
+  type SwapRentCategory,
+  type SwapRentCondition,
+  type SwapRentGender,
+  type VernuntLogisticsStatus,
+} from '../../utils/swapRentApi';
+import {
+  CONDITION_OPTIONS,
+  SwapRentProductPage,
+  formatAvailabilityLabel,
+  getConditionBadgeStyle,
+  groupListingsByProduct,
+  isQuoteBuyable,
+  isQuoteRentable,
+  isQuoteSwappable,
+  normalizeConditionLabel,
+} from './SwapRentProductPage';
+import { SellerVerificationWizard } from './SellerVerificationWizard';
+
+interface SwapRentPortalProps {
+  userProfile: ChildProfile | null;
+  onRequireAuth: () => void;
+  selectedLocality?: LocalityItem | null;
+  onExploreShop?: () => void;
+  onOpenLocationPicker?: () => void;
+}
+
+const LOGISTICS_STEPS: { key: VernuntLogisticsStatus; label: string }[] = [
+  { key: 'PICKUP_SCHEDULED', label: 'Pickup Scheduled' },
+  { key: 'PICKED_UP', label: 'Picked Up' },
+  { key: 'QUALITY_CHECKED', label: 'Sanitized & Checked' },
+  { key: 'SHIPPED_TO_USER', label: 'Out for Delivery' },
+  { key: 'DELIVERED', label: 'Delivered' },
+];
+
+function formatInr(amount: number): string {
+  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+}
+
+function matchesAgeBucket(ageGroupStr: string, bucket: string): boolean {
+  if (bucket === 'All') return true;
+  const nums = (String(ageGroupStr || '').match(/\d+/g) || []).map((n) => Number(n));
+  if (nums.length === 0) return true;
+  const itemMin = nums[0];
+  const itemMax = nums.length > 1 ? nums[1] : itemMin + 3;
+  if (bucket === '0-2') return itemMin <= 2 && itemMax >= 0;
+  if (bucket === '2-5') return itemMin <= 5 && itemMax >= 2;
+  if (bucket === '5-8') return itemMin <= 8 && itemMax >= 5;
+  if (bucket === '8+') return itemMax >= 8;
+  return true;
+}
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      reject(new Error('Please select a JPG, PNG, or WebP photo.'));
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      reject(new Error('Each photo must be under 2 MB.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatRemainingTime(expiresAtIso: string | undefined, nowMs: number): string | null {
+  if (!expiresAtIso) return null;
+  const diffMs = new Date(expiresAtIso).getTime() - nowMs;
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Expired';
+  const totalSec = Math.floor(diffMs / 1000);
+  const hours = Math.floor(totalSec / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  if (hours > 0) {
+    return `${hours}h ${String(mins).padStart(2, '0')}m left`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} left`;
+}
+
+function getRequestStatusMeta(req: PublicSwapRentRequest): { label: string; tone: string } {
+  switch (req.status) {
+    case 'PENDING':
+      return { label: 'Awaiting Owner Decision', tone: 'text-amber-700 bg-amber-50 border-amber-200' };
+    case 'AWAITING_PAYMENT':
+      return { label: 'Approved · Pay Within 30m', tone: 'text-indigo-700 bg-indigo-50 border-indigo-200' };
+    case 'ACCEPTED':
+      return {
+        label: req.type === 'rent' || req.type === 'buy' ? 'Confirmed & Paid' : 'Approved',
+        tone: 'text-emerald-700 bg-emerald-50 border-emerald-200',
+      };
+    case 'REJECTED':
+      return { label: 'Declined', tone: 'text-rose-700 bg-rose-50 border-rose-200' };
+    case 'EXPIRED':
+      return { label: 'Expired (24h Reset)', tone: 'text-stone-600 bg-stone-100 border-stone-200' };
+    case 'PAYMENT_EXPIRED':
+      return { label: 'Payment Window Expired', tone: 'text-stone-600 bg-stone-100 border-stone-200' };
+    case 'CLOSED_ITEM_TAKEN':
+      return { label: 'Item Taken (First-to-Pay)', tone: 'text-stone-600 bg-stone-100 border-stone-200' };
+    default:
+      return { label: req.status, tone: 'text-stone-600 bg-stone-100 border-stone-200' };
+  }
+}
+
+function getListingStatusMeta(status: PublicSwapRentListing['status']): {
+  label: string;
+  tone: string;
+} {
+  switch (status) {
+    case 'APPROVED':
+      return { label: 'Vernunt Verified & Live', tone: 'text-emerald-700 bg-emerald-50 border-emerald-200' };
+    case 'PENDING_ADMIN_APPROVAL':
+      return { label: 'Pending Vernunt Review', tone: 'text-amber-700 bg-amber-50 border-amber-200' };
+    case 'INFO_REQUESTED':
+      return { label: 'Vernunt Requested Details', tone: 'text-indigo-700 bg-indigo-50 border-indigo-200' };
+    case 'SWAPPED':
+      return { label: 'Swapped via Vernunt', tone: 'text-slate-700 bg-slate-100 border-slate-200' };
+    case 'RENTED':
+      return { label: 'Rented via Vernunt', tone: 'text-slate-700 bg-slate-100 border-slate-200' };
+    case 'SOLD':
+      return { label: 'Sold via Vernunt', tone: 'text-emerald-800 bg-emerald-50 border-emerald-200' };
+    case 'REJECTED':
+      return { label: 'Not Approved', tone: 'text-rose-700 bg-rose-50 border-rose-200' };
+    default:
+      return { label: status, tone: 'text-slate-700 bg-slate-100 border-slate-200' };
+  }
+}
+
+export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
+  userProfile,
+  onRequireAuth,
+  selectedLocality,
+  onExploreShop,
+  onOpenLocationPicker,
+}) => {
+  const [activeSubTab, setActiveSubTab] = useState<'browse' | 'my-listings' | 'requests'>('browse');
+  const [categoryFilter, setCategoryFilter] = useState<'All' | SwapRentCategory>('All');
+  const [modeFilter, setModeFilter] = useState<'all' | 'swap' | 'rent' | 'buy'>('all');
+  const [brandFilter, setBrandFilter] = useState<string>('All');
+  const [ageFilter, setAgeFilter] = useState<string>('All');
+  const [genderFilter, setGenderFilter] = useState<'All' | SwapRentGender>('All');
+  const [priceFilter, setPriceFilter] = useState<'All' | 'under-400' | '400-700' | 'above-700'>('All');
+  const [sortBy, setSortBy] = useState<'quotes' | 'price-low' | 'price-high' | 'mrp-low' | 'newest'>('quotes');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [availableBrands, setAvailableBrands] = useState<string[]>([]);
+  const [activeProductGroupKey, setActiveProductGroupKey] = useState<string | null>(null);
+  const [waitlistNotifiedCity, setWaitlistNotifiedCity] = useState<string | null>(null);
+  const subTabContentRef = useRef<HTMLDivElement | null>(null);
+
+  const isInBangalore = useMemo(() => isBangaloreLocation(selectedLocality), [selectedLocality]);
+
+  const [listings, setListings] = useState<PublicSwapRentListing[]>([]);
+  const [myListings, setMyListings] = useState<PublicSwapRentListing[]>([]);
+  const [requests, setRequests] = useState<PublicSwapRentRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [bannerMessage, setBannerMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  // Modals
+  const [showListModal, setShowListModal] = useState(false);
+  const [swapTarget, setSwapTarget] = useState<PublicSwapRentListing | null>(null);
+  const [rentTarget, setRentTarget] = useState<PublicSwapRentListing | null>(null);
+  const [buyTarget, setBuyTarget] = useState<PublicSwapRentListing | null>(null);
+
+  // Swap Modal State
+  const [swapSourceMode, setSwapSourceMode] = useState<'existing' | 'upload'>('existing');
+  const [selectedOwnListingId, setSelectedOwnListingId] = useState<string>('');
+  const [swapOfferTitle, setSwapOfferTitle] = useState('');
+  const [swapOfferCategory, setSwapOfferCategory] = useState<SwapRentCategory>('Kids Gear');
+  const [swapOfferCondition, setSwapOfferCondition] = useState<SwapRentCondition>('Likely New');
+  const [swapOfferMrp, setSwapOfferMrp] = useState('');
+  const [swapOfferDescription, setSwapOfferDescription] = useState('');
+  const [swapOfferImage, setSwapOfferImage] = useState('');
+  const [swapNote, setSwapNote] = useState('');
+  const [swapSubmitting, setSwapSubmitting] = useState(false);
+  const [swapError, setSwapError] = useState('');
+  const swapFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Rent Modal State (always asks user whether to proceed with listed price or negotiate)
+  const [rentChoice, setRentChoice] = useState<'choose' | 'listed' | 'negotiate'>('choose');
+  const [proposedRentInput, setProposedRentInput] = useState('');
+  const [rentNote, setRentNote] = useState('');
+  const [rentSubmitting, setRentSubmitting] = useState(false);
+  const [rentError, setRentError] = useState('');
+
+  // Buy Pre-Owned Modal State (Buy Now at listed selling price OR Make Offer)
+  const [buyChoice, setBuyChoice] = useState<'choose' | 'listed' | 'negotiate'>('choose');
+  const [proposedBuyInput, setProposedBuyInput] = useState('');
+  const [buyNote, setBuyNote] = useState('');
+  const [buySubmitting, setBuySubmitting] = useState(false);
+  const [buyError, setBuyError] = useState('');
+
+  // Rent & Buy Payment Modal State (30-minute first-to-pay checkout)
+  const [paymentTargetReq, setPaymentTargetReq] = useState<PublicSwapRentRequest | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState<string>('UPI (GPay / PhonePe / Paytm)');
+  const [payingId, setPayingId] = useState<string | null>(null);
+  const [paymentError, setPaymentError] = useState('');
+
+  // Live 1-second clock for 24h approval & 30m payment countdowns
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  // Respond inline note per request & Stage 2 discrepancy resolution busy state
+  const [decisionNotes, setDecisionNotes] = useState<Record<string, string>>({});
+  const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [resolvingDiscrepancyId, setResolvingDiscrepancyId] = useState<string | null>(null);
+
+  const currentUserId = userProfile?.id || '';
+  const currentUserName = userProfile?.parentName || 'Vernunt Parent';
+  const currentUserEmail = userProfile?.email || '';
+  const currentUserPhone = userProfile?.phoneNumber || userProfile?.phone || '';
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [catalogRes, reqRes] = await Promise.all([
+        fetchSwapRentCatalog({
+          userId: currentUserId || undefined,
+          category: categoryFilter,
+          mode: modeFilter,
+          brand: brandFilter,
+          q: searchQuery,
+        }),
+        currentUserId ? fetchMySwapRentRequests(currentUserId) : Promise.resolve([]),
+      ]);
+      setListings(catalogRes.listings);
+      setMyListings(catalogRes.myListings);
+      if (Array.isArray(catalogRes.availableBrands) && catalogRes.availableBrands.length > 0) {
+        setAvailableBrands(catalogRes.availableBrands);
+      }
+      setRequests(reqRes);
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Unable to load Swap & Rent catalog.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [currentUserId, categoryFilter, modeFilter, brandFilter, searchQuery]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  // Log when a visitor from outside Bangalore opens Swap / Rent / Buy Pre-Owned
+  useEffect(() => {
+    if (!isInBangalore && selectedLocality) {
+      void reportNonBangaloreVisit(selectedLocality, {
+        source: 'swap_rent_buy_click',
+        userId: currentUserId || undefined,
+        userName: userProfile?.parentName || undefined,
+        userEmail: currentUserEmail || undefined,
+        userPhone: currentUserPhone || undefined,
+      });
+    }
+  }, [isInBangalore, selectedLocality, currentUserId, userProfile?.parentName, currentUserEmail, currentUserPhone]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const navigateToSubTab = useCallback(
+    (tab: 'browse' | 'my-listings' | 'requests', shouldScroll = true) => {
+      setActiveProductGroupKey(null);
+      setActiveSubTab(tab);
+      if (shouldScroll) {
+        window.requestAnimationFrame(() => {
+          window.setTimeout(() => {
+            subTabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 40);
+        });
+      }
+    },
+    []
+  );
+
+  const actionableRequestCount = useMemo(
+    () =>
+      requests.filter(
+        (r) =>
+          (r.direction === 'incoming' && r.status === 'PENDING') ||
+          (r.direction === 'outgoing' && r.status === 'AWAITING_PAYMENT' && r.canPay)
+      ).length,
+    [requests]
+  );
+
+  // Track how many active incoming rent/buy quotes exist per listing so owner sees simultaneous-quote notice
+  const incomingRentQuoteCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const r of requests) {
+      if (
+        r.direction === 'incoming' &&
+        (r.type === 'rent' || r.type === 'buy') &&
+        (r.status === 'PENDING' || r.status === 'AWAITING_PAYMENT')
+      ) {
+        counts[r.targetListingId] = (counts[r.targetListingId] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [requests]);
+
+  // Eligible own listings for swap modal (all user's active listings, with flag for ₹500 range)
+  const ownSwappablePool = useMemo(() => {
+    return myListings.filter(
+      (item) =>
+        item.status !== 'SWAPPED' &&
+        item.status !== 'RENTED' &&
+        item.status !== 'SOLD' &&
+        item.status !== 'REJECTED'
+    );
+  }, [myListings]);
+
+  // Group identical Brand + Product listings so e.g. 8 R for Rabbit Car Seat quotes show as ONE card
+  const allProductGroups = useMemo(() => groupListingsByProduct(listings), [listings]);
+
+  const filteredAndSortedGroups = useMemo(() => {
+    const filtered = allProductGroups.filter((group) => {
+      if (ageFilter !== 'All' && !matchesAgeBucket(group.ageGroup, ageFilter)) {
+        return false;
+      }
+      if (genderFilter !== 'All') {
+        const g = (group.gender || 'Unisex').toLowerCase();
+        if (genderFilter === 'Unisex') {
+          if (g !== 'unisex') return false;
+        } else {
+          if (g !== genderFilter.toLowerCase() && g !== 'unisex') return false;
+        }
+      }
+      if (priceFilter !== 'All') {
+        const refPrice = group.lowestRentPrice ?? group.minMrp;
+        if (priceFilter === 'under-400' && refPrice >= 400) return false;
+        if (priceFilter === '400-700' && (refPrice < 400 || refPrice > 700)) return false;
+        if (priceFilter === 'above-700' && refPrice <= 700) return false;
+      }
+      return true;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'price-low') {
+        return (a.lowestRentPrice ?? a.minMrp) - (b.lowestRentPrice ?? b.minMrp);
+      }
+      if (sortBy === 'price-high') {
+        return (b.lowestRentPrice ?? b.minMrp) - (a.lowestRentPrice ?? a.minMrp);
+      }
+      if (sortBy === 'mrp-low') {
+        return a.minMrp - b.minMrp;
+      }
+      if (sortBy === 'newest') {
+        const aTime = Math.max(...a.quotes.map((q) => new Date(q.createdAt).getTime() || 0));
+        const bTime = Math.max(...b.quotes.map((q) => new Date(q.createdAt).getTime() || 0));
+        return bTime - aTime;
+      }
+      // Default 'quotes': multi-quote popular products first, then lowest starting price
+      if (b.quotes.length !== a.quotes.length) return b.quotes.length - a.quotes.length;
+      return (a.lowestRentPrice ?? a.minMrp) - (b.lowestRentPrice ?? b.minMrp);
+    });
+  }, [allProductGroups, ageFilter, genderFilter, priceFilter, sortBy]);
+
+  const activeProductGroup = useMemo(
+    () => allProductGroups.find((g) => g.groupKey === activeProductGroupKey) || null,
+    [allProductGroups, activeProductGroupKey]
+  );
+
+  const hasActiveFilters =
+    categoryFilter !== 'All' ||
+    modeFilter !== 'all' ||
+    brandFilter !== 'All' ||
+    ageFilter !== 'All' ||
+    genderFilter !== 'All' ||
+    priceFilter !== 'All' ||
+    searchQuery.trim() !== '';
+
+  const resetAllFilters = () => {
+    setCategoryFilter('All');
+    setModeFilter('all');
+    setBrandFilter('All');
+    setAgeFilter('All');
+    setGenderFilter('All');
+    setPriceFilter('All');
+    setSearchQuery('');
+    setSortBy('quotes');
+  };
+
+  const openListItemModal = () => {
+    if (!userProfile) {
+      onRequireAuth();
+      return;
+    }
+    setShowListModal(true);
+  };
+
+  const openSwapModal = (item: PublicSwapRentListing) => {
+    if (!userProfile) {
+      onRequireAuth();
+      return;
+    }
+    setSwapTarget(item);
+    setSwapError('');
+    setSwapNote('');
+    setSwapOfferMrp(String(item.mrp));
+    setSwapOfferTitle('');
+    setSwapOfferDescription('');
+    setSwapOfferImage('');
+    const firstEligible = ownSwappablePool.find(
+      (own) => own.id !== item.id && own.mrp >= item.mrp && own.mrp <= item.mrp + 500
+    );
+    if (ownSwappablePool.length > 0) {
+      setSwapSourceMode('existing');
+      setSelectedOwnListingId(firstEligible?.id || '');
+    } else {
+      setSwapSourceMode('upload');
+      setSelectedOwnListingId('');
+    }
+  };
+
+  const openRentModal = (item: PublicSwapRentListing, initialChoice: 'choose' | 'negotiate' = 'choose') => {
+    if (!userProfile) {
+      onRequireAuth();
+      return;
+    }
+    setRentTarget(item);
+    setRentError('');
+    setRentNote('');
+    setRentChoice(initialChoice);
+    setProposedRentInput('');
+  };
+
+  const openBuyModal = (item: PublicSwapRentListing, initialChoice: 'choose' | 'negotiate' = 'choose') => {
+    if (!userProfile) {
+      onRequireAuth();
+      return;
+    }
+    setBuyTarget(item);
+    setBuyError('');
+    setBuyNote('');
+    setBuyChoice(initialChoice);
+    setProposedBuyInput('');
+  };
+
+  const handleSwapPhotoPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      setSwapError('');
+      const dataUrl = await readFileAsDataUrl(file);
+      setSwapOfferImage(dataUrl);
+    } catch (err) {
+      setSwapError(err instanceof Error ? err.message : 'Invalid image.');
+    }
+  };
+
+  const handleResolveBuyerDiscrepancy = async (
+    reqId: string,
+    choice: 'CANCEL_FULL_REFUND' | 'ACCEPT_ADJUSTMENT'
+  ) => {
+    if (!userProfile) return;
+    setResolvingDiscrepancyId(reqId);
+    try {
+      const res = await resolveStage2Discrepancy({
+        requestId: reqId,
+        requesterId: currentUserId,
+        choice,
+      });
+      setBannerMessage({ type: 'success', text: res.message });
+      await loadData();
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not submit your choice.',
+      });
+    } finally {
+      setResolvingDiscrepancyId(null);
+    }
+  };
+
+  const handleSubmitSwap = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile || !swapTarget) return;
+    setSwapError('');
+
+    if (swapSourceMode === 'existing') {
+      if (!selectedOwnListingId) {
+        setSwapError(
+          `Please select one of your listed products priced between ${formatInr(swapTarget.mrp)} and ${formatInr(swapTarget.mrp + 500)}, or switch to uploading a new item.`
+        );
+        return;
+      }
+    } else {
+      const parsedOfferMrp = Math.round(Number(swapOfferMrp));
+      if (!swapOfferTitle.trim()) {
+        setSwapError('Please enter the title of the item you are offering.');
+        return;
+      }
+      if (!swapOfferImage) {
+        setSwapError('Please upload a photo of the item you want to swap.');
+        return;
+      }
+      if (
+        !Number.isFinite(parsedOfferMrp) ||
+        parsedOfferMrp % 500 !== 0 ||
+        parsedOfferMrp < swapTarget.mrp ||
+        parsedOfferMrp > swapTarget.mrp + 500
+      ) {
+        setSwapError(
+          `Swap items must be in multiples of ₹500 between ${formatInr(swapTarget.mrp)} and ${formatInr(swapTarget.mrp + 500)}.`
+        );
+        return;
+      }
+    }
+
+    setSwapSubmitting(true);
+    try {
+      const res = await submitSwapRequest(
+        swapSourceMode === 'existing'
+          ? {
+              targetListingId: swapTarget.id,
+              requesterId: currentUserId,
+              requesterName: currentUserName,
+              requesterEmail: currentUserEmail,
+              requesterPhone: currentUserPhone,
+              offeredListingId: selectedOwnListingId,
+              note: swapNote.trim(),
+            }
+          : {
+              targetListingId: swapTarget.id,
+              requesterId: currentUserId,
+              requesterName: currentUserName,
+              requesterEmail: currentUserEmail,
+              requesterPhone: currentUserPhone,
+              offeredTitle: swapOfferTitle.trim(),
+              offeredCategory: swapOfferCategory,
+              offeredCondition: swapOfferCondition,
+              offeredDescription: swapOfferDescription.trim(),
+              offeredImageDataUrl: swapOfferImage,
+              offeredMrp: Math.round(Number(swapOfferMrp)),
+              note: swapNote.trim(),
+            }
+      );
+
+      setSwapTarget(null);
+      setBannerMessage({ type: 'success', text: res.message });
+      navigateToSubTab('requests', true);
+      await loadData();
+    } catch (err) {
+      setSwapError(err instanceof Error ? err.message : 'Could not send swap request.');
+    } finally {
+      setSwapSubmitting(false);
+    }
+  };
+
+  const executeRentRequest = async (mode: 'listed' | 'negotiate') => {
+    if (!userProfile || !rentTarget) return;
+    setRentError('');
+
+    const finalAmount =
+      mode === 'listed' ? rentTarget.rentPrice : Math.round(Number(proposedRentInput));
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+      setRentError('Please enter a valid rent amount.');
+      return;
+    }
+
+    setRentSubmitting(true);
+    try {
+      const res = await submitRentRequest({
+        targetListingId: rentTarget.id,
+        requesterId: currentUserId,
+        requesterName: currentUserName,
+        requesterEmail: currentUserEmail,
+        requesterPhone: currentUserPhone,
+        rentMode: mode,
+        proposedRentPrice: finalAmount,
+        note: rentNote.trim(),
+      });
+      setRentTarget(null);
+      setBannerMessage({ type: 'success', text: res.message });
+      navigateToSubTab('requests', true);
+      await loadData();
+      if (res.request && res.request.status === 'AWAITING_PAYMENT' && res.request.canPay) {
+        setPaymentError('');
+        setPaymentTargetReq(res.request);
+      }
+    } catch (err) {
+      // Server validates negotiation floor secretly and returns a neutral prompt if too low
+      setRentError(err instanceof Error ? err.message : 'Could not submit rent request.');
+    } finally {
+      setRentSubmitting(false);
+    }
+  };
+
+  const handleSubmitRent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (rentChoice === 'choose') {
+      setRentError('Please choose Rent Now or Make Offer.');
+      return;
+    }
+    await executeRentRequest(rentChoice);
+  };
+
+  const executeBuyRequest = async (mode: 'listed' | 'negotiate') => {
+    if (!userProfile || !buyTarget) return;
+    setBuyError('');
+
+    const listedBuy = buyTarget.buyPrice || 0;
+    const finalAmount =
+      mode === 'listed' ? listedBuy : Math.round(Number(proposedBuyInput));
+    if (!Number.isFinite(finalAmount) || finalAmount <= 0) {
+      setBuyError('Please enter a valid offer amount.');
+      return;
+    }
+
+    setBuySubmitting(true);
+    try {
+      const res = await submitBuyRequest({
+        targetListingId: buyTarget.id,
+        requesterId: currentUserId,
+        requesterName: currentUserName,
+        requesterEmail: currentUserEmail,
+        requesterPhone: currentUserPhone,
+        buyMode: mode,
+        proposedBuyPrice: finalAmount,
+        note: buyNote.trim(),
+      });
+      setBuyTarget(null);
+      setBannerMessage({ type: 'success', text: res.message });
+      navigateToSubTab('requests', true);
+      await loadData();
+      if (res.request && res.request.status === 'AWAITING_PAYMENT' && res.request.canPay) {
+        setPaymentError('');
+        setPaymentTargetReq(res.request);
+      }
+    } catch (err) {
+      setBuyError(err instanceof Error ? err.message : 'Could not submit buy request.');
+    } finally {
+      setBuySubmitting(false);
+    }
+  };
+
+  const handleSubmitBuy = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (buyChoice === 'choose') {
+      setBuyError('Please choose Buy Now or Make Offer.');
+      return;
+    }
+    await executeBuyRequest(buyChoice);
+  };
+
+  const handleCompleteRentPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile || !paymentTargetReq) return;
+    setPaymentError('');
+    setPayingId(paymentTargetReq.id);
+    try {
+      const res = await completeRentPayment({
+        requestId: paymentTargetReq.id,
+        requesterId: currentUserId,
+        paymentMethod,
+      });
+      setPaymentTargetReq(null);
+      setBannerMessage({ type: 'success', text: res.message });
+      setActiveSubTab('requests');
+      await loadData();
+    } catch (err) {
+      setPaymentError(err instanceof Error ? err.message : 'Could not complete payment.');
+      await loadData();
+    } finally {
+      setPayingId(null);
+    }
+  };
+
+  const handleOwnerDecision = async (reqId: string, decision: 'ACCEPTED' | 'REJECTED') => {
+    if (!userProfile) return;
+    setRespondingId(reqId);
+    try {
+      const res = await respondToSwapRentRequest({
+        requestId: reqId,
+        ownerId: currentUserId,
+        decision,
+        note: decisionNotes[reqId]?.trim() || undefined,
+      });
+      setBannerMessage({ type: 'success', text: res.message });
+      await loadData();
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not update request.',
+      });
+    } finally {
+      setRespondingId(null);
+    }
+  };
+
+  // Non-Bangalore Service Area Gate: Show coming-soon message + Explore Shop (New Products)
+  if (!isInBangalore && selectedLocality) {
+    const detectedCityLabel = selectedLocality.city || selectedLocality.name || 'your city';
+    const detectedLocationDisplay =
+      selectedLocality.name &&
+      selectedLocality.city &&
+      selectedLocality.name.toLowerCase() !== selectedLocality.city.toLowerCase()
+        ? `${selectedLocality.name}, ${selectedLocality.city}`
+        : detectedCityLabel;
+
+    return (
+      <div className="min-h-[82vh] bg-[#FAFAF9] pb-28 px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12">
+        <div className="max-w-2xl mx-auto">
+          <div className="bg-white rounded-3xl border border-stone-200 shadow-xs overflow-hidden">
+            <div className="px-6 sm:px-8 pt-8 pb-6 bg-gradient-to-b from-amber-50/70 via-white to-white border-b border-stone-100 text-center">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold mb-4">
+                <MapPin className="w-3.5 h-3.5 text-rose-600" />
+                <span>Detected Location: {detectedLocationDisplay}</span>
+              </div>
+
+              <div className="w-14 h-14 rounded-2xl bg-stone-900 text-white flex items-center justify-center mx-auto mb-4 shadow-sm">
+                <ArrowLeftRight className="w-7 h-7" />
+              </div>
+
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-900">
+                Pre-Owned Swap, Rent &amp; Buy Is Coming Soon to {detectedCityLabel}
+              </h1>
+
+              <p className="mt-3 text-sm sm:text-base text-stone-600 leading-relaxed max-w-lg mx-auto">
+                Currently we operate pre-owned items only in <strong className="text-stone-900">Bangalore (Bengaluru)</strong> and soon will come to your city as well.
+              </p>
+            </div>
+
+            <div className="p-6 sm:p-8 space-y-5">
+              <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 flex items-start gap-3 text-left">
+                <Store className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm font-extrabold text-emerald-950">
+                    Shop Brand-New Kids Products Nationwide
+                  </p>
+                  <p className="text-xs text-emerald-900 mt-1 leading-relaxed">
+                    While pre-owned Swap, Rent &amp; Buy expands to {detectedCityLabel}, you can explore Vernunt Shop for brand-new baby gear, Montessori toys, books, and kids essentials delivered to {detectedCityLabel}.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => onExploreShop?.()}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>Explore Shop (New Products)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await reportNonBangaloreVisit(selectedLocality, {
+                      source: 'notify_waitlist',
+                      userId: currentUserId || undefined,
+                      userName: userProfile?.parentName || undefined,
+                      userEmail: currentUserEmail || undefined,
+                      userPhone: currentUserPhone || undefined,
+                      force: true,
+                    });
+                    setWaitlistNotifiedCity(detectedCityLabel);
+                  }}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-stone-50 border border-stone-300 text-stone-900 text-sm font-bold transition-colors cursor-pointer"
+                >
+                  <BellRing className="w-4 h-4 text-indigo-600" />
+                  <span>
+                    {waitlistNotifiedCity === detectedCityLabel
+                      ? `Waitlist Logged for ${detectedCityLabel}`
+                      : `Notify Me in ${detectedCityLabel}`}
+                  </span>
+                </button>
+              </div>
+
+              {waitlistNotifiedCity === detectedCityLabel && (
+                <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-semibold text-indigo-900 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-indigo-700 shrink-0" />
+                  <span>
+                    Thanks! Your visit from {detectedCityLabel} is logged so Vernunt prioritizes launching pre-owned Swap, Rent &amp; Buy in your city next.
+                  </span>
+                </div>
+              )}
+
+              <div className="pt-4 border-t border-stone-100 flex flex-wrap items-center justify-between gap-3 text-xs text-stone-500">
+                <span>Ordering for a family address in Bengaluru?</span>
+                {onOpenLocationPicker && (
+                  <button
+                    type="button"
+                    onClick={onOpenLocationPicker}
+                    className="inline-flex items-center gap-1.5 font-bold text-indigo-700 hover:text-indigo-900 cursor-pointer"
+                  >
+                    <MapPin className="w-3.5 h-3.5" />
+                    Switch Location to Bangalore
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAFAF9] pb-28">
+      {/* Editorial Top Header */}
+      <section className="bg-white border-b border-stone-200">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+            <div className="max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-700">
+                  Vernunt Circular Family Exchange
+                </p>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">
+                  <MapPin className="w-3 h-3 text-emerald-700" />
+                  Live in Bengaluru{selectedLocality?.name ? ` · ${selectedLocality.name}` : ''}
+                </span>
+              </div>
+              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-stone-900">
+                Swap, Rent or Buy Kids Products
+              </h1>
+              <p className="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed">
+                Vernunt-verified pre-owned car seats, strollers, Montessori toys, books, and kids products in Bengaluru. Swap, Rent, or Buy Pre-Owned—Vernunt verifies, sanitizes, and delivers every order.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={openListItemModal}
+                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                List Products
+              </button>
+              <button
+                type="button"
+                onClick={() => navigateToSubTab('requests', true)}
+                className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl border text-sm font-semibold transition-colors cursor-pointer ${
+                  activeSubTab === 'requests'
+                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
+                    : 'bg-white border-stone-300 hover:bg-stone-50 text-stone-800'
+                }`}
+              >
+                <Inbox className={`w-4 h-4 ${activeSubTab === 'requests' ? 'text-white' : 'text-indigo-600'}`} />
+                My Requests
+                {actionableRequestCount > 0 && (
+                  <span className="ml-0.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold tabular-nums">
+                    {actionableRequestCount}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Assurance Strip */}
+          <div className="mt-6 pt-5 border-t border-stone-200 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-stone-600">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-stone-900 font-semibold">Vernunt Verified:</strong> Every kids product is checked and verified by Vernunt before going live.
+              </span>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <Truck className="w-4 h-4 text-stone-800 shrink-0 mt-0.5" />
+              <span>
+                <strong className="text-stone-900 font-semibold">Vernunt Verify, Sanitize &amp; Deliver:</strong> Vernunt will verify, sanitize, and deliver it straight to your doorstep across Bengaluru.
+              </span>
+            </div>
+          </div>
+
+          {/* Sub-Tab Bar */}
+          <div className="mt-6 flex items-center gap-6 border-b border-stone-200 -mb-px overflow-x-auto no-scrollbar">
+            {[
+              { id: 'browse', label: `Browse Catalog (${filteredAndSortedGroups.length})` },
+              { id: 'my-listings', label: `My Listings (${myListings.length})` },
+              { id: 'requests', label: `My Requests (${requests.length})` },
+            ].map((tab) => {
+              const active = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => navigateToSubTab(tab.id as typeof activeSubTab, tab.id !== 'browse')}
+                  className={`pb-3 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    active
+                      ? 'border-stone-900 text-stone-900'
+                      : 'border-transparent text-stone-500 hover:text-stone-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      <div ref={subTabContentRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 scroll-mt-24">
+        {/* Status Toast / Feedback Banner */}
+        {bannerMessage && (
+          <div
+            className={`mb-6 flex items-start justify-between gap-3 px-4 py-3.5 rounded-xl border text-sm ${
+              bannerMessage.type === 'success'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : 'bg-rose-50 border-rose-200 text-rose-900'
+            }`}
+          >
+            <div className="flex items-start gap-2.5">
+              {bannerMessage.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+              )}
+              <p className="font-medium leading-snug">{bannerMessage.text}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setBannerMessage(null)}
+              className="text-current opacity-60 hover:opacity-100 p-0.5 cursor-pointer"
+              aria-label="Dismiss message"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* TAB 1: BROWSE CATALOG (GROUPED PRODUCTS + MULTI-QUOTE PRODUCT PAGE) */}
+        {activeSubTab === 'browse' && (
+          <div>
+            {activeProductGroup ? (
+              <SwapRentProductPage
+                group={activeProductGroup}
+                onBack={() => setActiveProductGroupKey(null)}
+                onRentNow={(quote) => openRentModal(quote, 'choose')}
+                onMakeOffer={(quote) => openRentModal(quote, 'negotiate')}
+                onBuyNow={(quote) => openBuyModal(quote, 'choose')}
+                onMakeBuyOffer={(quote) => openBuyModal(quote, 'negotiate')}
+                onSwapQuote={(quote) => openSwapModal(quote)}
+              />
+            ) : (
+              <>
+                {/* Top Category, Mode & Search Row */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(['All', 'Toys', 'Books', 'Consumables', 'Kids Gear'] as const).map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setCategoryFilter(cat)}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          categoryFilter === cat
+                            ? 'bg-stone-900 text-white'
+                            : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                    <span className="text-stone-300 mx-1 hidden sm:inline">|</span>
+                    {(
+                      [
+                        { id: 'all', label: 'All Modes' },
+                        { id: 'swap', label: 'Swap Eligible' },
+                        { id: 'rent', label: 'Available to Rent' },
+                        { id: 'buy', label: 'Buy Pre-Owned' },
+                      ] as const
+                    ).map((mode) => (
+                      <button
+                        key={mode.id}
+                        type="button"
+                        onClick={() => setModeFilter(mode.id)}
+                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                          modeFilter === mode.id
+                            ? mode.id === 'buy'
+                              ? 'bg-emerald-700 text-white'
+                              : 'bg-indigo-600 text-white'
+                            : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="relative w-full lg:w-72">
+                    <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search brand, car seat, toys..."
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+                </div>
+
+                {/* Filters & Sort Bar (Brand, Age, Gender, Price, Sort) */}
+                <div className="bg-white border border-stone-200 rounded-2xl p-3.5 mb-6 flex flex-wrap items-center gap-2.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 pr-1">
+                    <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
+                    <span>Filters</span>
+                  </div>
+
+                  {/* Brand Filter */}
+                  <select
+                    aria-label="Filter by Brand"
+                    value={brandFilter}
+                    onChange={(e) => setBrandFilter(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                  >
+                    <option value="All">Brand: All</option>
+                    {availableBrands.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+
+                  {/* Age Filter */}
+                  <select
+                    aria-label="Filter by Age"
+                    value={ageFilter}
+                    onChange={(e) => setAgeFilter(e.target.value)}
+                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                  >
+                    <option value="All">Age: All</option>
+                    <option value="0-2">0 - 2 yrs</option>
+                    <option value="2-5">2 - 5 yrs</option>
+                    <option value="5-8">5 - 8 yrs</option>
+                    <option value="8+">8+ yrs</option>
+                  </select>
+
+                  {/* Gender Filter */}
+                  <select
+                    aria-label="Filter by Gender"
+                    value={genderFilter}
+                    onChange={(e) => setGenderFilter(e.target.value as 'All' | SwapRentGender)}
+                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                  >
+                    <option value="All">Gender: All</option>
+                    <option value="Unisex">Unisex</option>
+                    <option value="Boys">Boys</option>
+                    <option value="Girls">Girls</option>
+                  </select>
+
+                  {/* Price Filter */}
+                  <select
+                    aria-label="Filter by Price"
+                    value={priceFilter}
+                    onChange={(e) =>
+                      setPriceFilter(e.target.value as 'All' | 'under-400' | '400-700' | 'above-700')
+                    }
+                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                  >
+                    <option value="All">Price: All</option>
+                    <option value="under-400">Under ₹400 / mo</option>
+                    <option value="400-700">₹400 – ₹700 / mo</option>
+                    <option value="above-700">Above ₹700 / mo</option>
+                  </select>
+
+                  {/* Sort By */}
+                  <div className="sm:ml-auto flex items-center gap-2">
+                    <select
+                      aria-label="Sort Products"
+                      value={sortBy}
+                      onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                      className="px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-bold text-stone-900 focus:outline-none focus:border-stone-900 cursor-pointer"
+                    >
+                      <option value="quotes">Sort: Most Quotes</option>
+                      <option value="price-low">Price: Low to High</option>
+                      <option value="price-high">Price: High to Low</option>
+                      <option value="mrp-low">MRP: Low to High</option>
+                      <option value="newest">Newest First</option>
+                    </select>
+
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={resetAllFilters}
+                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {loading ? (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {[1, 2, 3].map((n) => (
+                      <div key={n} className="bg-white rounded-2xl border border-stone-200 overflow-hidden animate-pulse">
+                        <div className="aspect-[4/3] bg-stone-100" />
+                        <div className="p-5 space-y-3">
+                          <div className="h-3 bg-stone-100 rounded w-1/3" />
+                          <div className="h-5 bg-stone-100 rounded w-4/5" />
+                          <div className="h-4 bg-stone-100 rounded w-2/3" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredAndSortedGroups.length === 0 ? (
+                  <div className="bg-white border border-stone-200 rounded-2xl p-12 text-center">
+                    <Package className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                    <h3 className="text-base font-bold text-stone-900">No matching kids products yet</h3>
+                    <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+                      Try adjusting your brand, age, gender, or price filters—or list your family’s gently used kids products to start swapping and renting.
+                    </p>
+                    <div className="mt-5 flex items-center justify-center gap-3">
+                      {hasActiveFilters && (
+                        <button
+                          type="button"
+                          onClick={resetAllFilters}
+                          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-stone-300 text-stone-800 text-sm font-semibold hover:bg-stone-50 cursor-pointer"
+                        >
+                          <RotateCcw className="w-4 h-4" /> Clear Filters
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={openListItemModal}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold hover:bg-stone-800 cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" /> List Products
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {filteredAndSortedGroups.map((group) => {
+                      const quoteCount = group.quotes.length;
+                      const lead = group.leadQuote;
+                      const modeLabel = formatAvailabilityLabel(
+                        group.hasSwap,
+                        group.hasRent,
+                        group.hasBuy
+                      );
+
+                      return (
+                        <article
+                          key={group.groupKey}
+                          onClick={() => {
+                            setActiveProductGroupKey(group.groupKey);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className="bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col hover:border-stone-400 hover:shadow-md transition-all cursor-pointer group"
+                        >
+                          {/* Uniform 4:3 Studio Image Frame */}
+                          <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
+                            <img
+                              src={lead.imageUrl}
+                              alt={`${group.brand} ${group.title}`}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover object-center group-hover:scale-[1.03] transition-transform duration-300"
+                              onError={(e) => {
+                                (e.currentTarget as HTMLImageElement).style.display = 'none';
+                              }}
+                            />
+                            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-stone-200/80 text-[11px] font-bold text-stone-800">
+                              {modeLabel}
+                            </div>
+                            <div className="absolute top-3 right-3 px-2 py-1 rounded-md bg-emerald-50/95 backdrop-blur-sm border border-emerald-200/80 text-[10px] font-bold text-emerald-800 inline-flex items-center gap-1">
+                              <ShieldCheck className="w-3 h-3" />
+                              Vernunt Verified
+                            </div>
+                            {quoteCount > 1 && (
+                              <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-stone-900/90 backdrop-blur-sm text-white text-[11px] font-bold tabular-nums">
+                                {quoteCount} User Quotes Available
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="p-5 flex-1 flex flex-col">
+                            {/* Brand Kicker & Metadata */}
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-indigo-700 truncate">
+                                {group.brand}
+                              </span>
+                              <span className="text-[11px] font-medium text-stone-500 shrink-0">
+                                {group.category} · {group.gender}
+                              </span>
+                            </div>
+
+                            <h3 className="mt-1.5 text-base font-bold text-stone-900 leading-snug line-clamp-2 group-hover:text-indigo-800 transition-colors">
+                              {group.title}
+                            </h3>
+
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
+                              <span>Ages {group.ageGroup}</span>
+                              {lead.ecdAgeBracket && (
+                                <span className="font-semibold text-indigo-700">
+                                  · ECD {lead.ecdAgeBracket}
+                                </span>
+                              )}
+                              {lead.aiPreScreened && (
+                                <span className="font-semibold text-emerald-700">
+                                  · AI Pre-Screened
+                                </span>
+                              )}
+                            </div>
+
+                            {group.category === 'Consumables' && lead.expiryDate && (
+                              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700">
+                                <CalendarClock className="w-3.5 h-3.5" />
+                                Factory Sealed · Exp {lead.expiryDate}
+                              </p>
+                            )}
+
+                            {/* Condition Tags Available */}
+                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                              {group.availableConditions.map((cond) => {
+                                const style = getConditionBadgeStyle(cond);
+                                return (
+                                  <span
+                                    key={`${group.groupKey}-${cond}`}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${style.badgeClass}`}
+                                  >
+                                    <span className={`w-1.5 h-1.5 rounded-full ${style.dotColor}`} />
+                                    {cond}
+                                  </span>
+                                );
+                              })}
+                            </div>
+
+                            {/* Pricing Grid: Buy Pre-Owned & Rent + MRP */}
+                            <div className="mt-4 pt-3.5 border-t border-stone-100 grid grid-cols-2 gap-3">
+                              <div>
+                                {group.hasBuy && group.lowestBuyPrice !== null ? (
+                                  <>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
+                                      Buy Pre-Owned
+                                    </p>
+                                    <p className="text-base font-extrabold text-emerald-800 tabular-nums">
+                                      {quoteCount > 1
+                                        ? `From ${formatInr(group.lowestBuyPrice)}`
+                                        : formatInr(group.lowestBuyPrice)}
+                                    </p>
+                                    <p className="text-[11px] text-stone-400 tabular-nums">
+                                      <span className="line-through">MRP {formatInr(group.minMrp)}</span>
+                                      {group.hasSwap ? ' · Swap' : ''}
+                                    </p>
+                                  </>
+                                ) : (
+                                  <>
+                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                                      Listed MRP
+                                    </p>
+                                    <p className="text-base font-extrabold text-stone-900 tabular-nums">
+                                      {formatInr(group.minMrp)}
+                                    </p>
+                                    {group.hasSwap && (
+                                      <p className="text-[11px] text-stone-500 tabular-nums">
+                                        Swap eligible
+                                      </p>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+
+                              <div className="text-right">
+                                <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                                  {group.hasRent
+                                    ? quoteCount > 1
+                                      ? `Rent (${group.lowestRentPeriod})`
+                                      : `Rent (${group.lowestRentPeriod})`
+                                    : 'Availability'}
+                                </p>
+                                {group.hasRent && group.lowestRentPrice !== null ? (
+                                  <>
+                                    <p className="text-lg font-extrabold text-indigo-700 tabular-nums">
+                                      {quoteCount > 1 ? `From ${formatInr(group.lowestRentPrice)}` : formatInr(group.lowestRentPrice)}
+                                    </p>
+                                    {quoteCount > 1 && group.highestRentPrice && group.highestRentPrice > group.lowestRentPrice ? (
+                                      <p className="text-[11px] text-stone-500 tabular-nums">
+                                        Up to {formatInr(group.highestRentPrice)}/{group.lowestRentPeriod.toLowerCase()}
+                                      </p>
+                                    ) : (
+                                      <p className="text-[11px] text-stone-500">
+                                        Per {group.lowestRentPeriod.toLowerCase()}
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  <p className="text-xs font-semibold text-stone-600 mt-1">
+                                    {group.hasSwap && group.hasBuy
+                                      ? 'Swap or Buy'
+                                      : group.hasBuy
+                                      ? 'Buy Pre-Owned'
+                                      : 'Swap Only'}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Action Button — Opens Product Page with All Quotes & Photos */}
+                            <div className="mt-auto pt-4">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveProductGroupKey(group.groupKey);
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }}
+                                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                              >
+                                <span>
+                                  {quoteCount > 1
+                                    ? `Compare ${quoteCount} Quotes & Photos`
+                                    : 'View Details · Swap, Rent or Buy'}
+                                </span>
+                                <ChevronRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* TAB 2: MY LISTINGS */}
+        {activeSubTab === 'my-listings' && (
+          <div>
+            {!userProfile ? (
+              <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center">
+                <h3 className="text-base font-bold text-stone-900">Sign in to manage your listed products</h3>
+                <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+                  No KYC verification required — sign up or log in with Mobile Number or Email OTP to list kids products for Swap or Rent.
+                </p>
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="mt-4 px-5 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold cursor-pointer"
+                >
+                  Sign In / Sign Up with OTP
+                </button>
+              </div>
+            ) : myListings.length === 0 ? (
+              <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center">
+                <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                <h3 className="text-base font-bold text-stone-900">You haven’t listed any products yet</h3>
+                <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+                  Upload photos (1 main + up to 3 additional), set the MRP in multiples of ₹500, and choose Swap, Rent, or Both. Vernunt verifies and approves it before going live.
+                </p>
+                <button
+                  type="button"
+                  onClick={openListItemModal}
+                  className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-bold cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" /> List Products
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {myListings.map((item) => {
+                  const statusMeta = getListingStatusMeta(item.status);
+                  const photoCount = 1 + (item.additionalImages?.length || 0);
+                  return (
+                    <div
+                      key={item.id}
+                      className="bg-white rounded-2xl border border-stone-200 p-4 flex gap-4 items-start"
+                    >
+                      <div className="relative w-28 h-24 rounded-xl bg-stone-100 overflow-hidden shrink-0">
+                        <img
+                          src={item.imageUrl}
+                          alt={item.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover"
+                        />
+                        {photoCount > 1 && (
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-stone-900/80 text-white text-[10px] font-bold">
+                            {photoCount} photos
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                          {item.brand || item.brandOrAuthor}
+                        </p>
+                        <div className="flex items-start justify-between gap-2">
+                          <h3 className="text-sm font-bold text-stone-900 leading-snug">{item.title}</h3>
+                          <span
+                            className={`shrink-0 px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${statusMeta.tone}`}
+                          >
+                            {statusMeta.label}
+                          </span>
+                        </div>
+                        <p className="text-xs text-stone-500 mt-1">
+                          {item.category} · {normalizeConditionLabel(item.condition)} · {item.gender || 'Unisex'} · MRP{' '}
+                          <strong className="text-stone-800 tabular-nums">{formatInr(item.mrp)}</strong>
+                          {isQuoteRentable(item) && (
+                            <>
+                              {' '}
+                              · Rent{' '}
+                              <strong className="text-indigo-700 tabular-nums">
+                                {formatInr(item.rentPrice)}/{item.rentPeriod}
+                              </strong>
+                            </>
+                          )}
+                          {isQuoteBuyable(item) && (item.buyPrice || 0) > 0 && (
+                            <>
+                              {' '}
+                              · Buy{' '}
+                              <strong className="text-emerald-700 tabular-nums">
+                                {formatInr(item.buyPrice || 0)}
+                              </strong>
+                            </>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-stone-500 mt-1 tabular-nums">
+                          <span className="font-semibold text-stone-700">
+                            {formatAvailabilityLabel(
+                              isQuoteSwappable(item),
+                              isQuoteRentable(item),
+                              isQuoteBuyable(item)
+                            )}
+                          </span>
+                          {' · '}
+                          <span>
+                            Shipping:{' '}
+                            <strong className="text-stone-700">
+                              {item.rentShippingCharge > 0
+                                ? formatInr(item.rentShippingCharge)
+                                : 'Free'}
+                            </strong>
+                          </span>
+                        </p>
+                        {item.adminNote && (
+                          <div className="mt-2.5 p-2.5 rounded-lg bg-indigo-50 border border-indigo-100 text-xs text-indigo-900">
+                            <strong className="font-semibold">Vernunt Note:</strong> {item.adminNote}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: MY REQUESTS (INCOMING + OUTGOING + VERNUNT LOGISTICS) */}
+        {activeSubTab === 'requests' && (
+          <div className="space-y-4">
+            {/* Dedicated My Requests Navigation Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-white rounded-2xl border border-stone-200 px-5 py-4">
+              <div>
+                <h2 className="text-lg font-extrabold text-stone-900 flex items-center gap-2">
+                  <Inbox className="w-5 h-5 text-indigo-600" />
+                  My Requests ({requests.length})
+                </h2>
+                <p className="text-xs text-stone-500 mt-0.5">
+                  Manage your incoming &amp; sent Swap, Rent, and Buy Pre-Owned orders, escrow payments, and Vernunt doorstep delivery.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigateToSubTab('browse', false)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 bg-stone-50 hover:bg-stone-100 text-xs font-bold text-stone-800 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Back to Catalog
+              </button>
+            </div>
+
+            {!userProfile ? (
+              <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center">
+                <h3 className="text-base font-bold text-stone-900">Sign in to view your Swap, Rent &amp; Buy requests</h3>
+                <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
+                  No KYC verification required — sign up or log in with Mobile Number or Email OTP to manage requests and track Vernunt doorstep pickup &amp; delivery.
+                </p>
+                <button
+                  type="button"
+                  onClick={onRequireAuth}
+                  className="mt-4 px-5 py-2.5 rounded-xl bg-stone-900 text-white text-sm font-semibold cursor-pointer"
+                >
+                  Sign In / Sign Up with OTP
+                </button>
+              </div>
+            ) : requests.length === 0 ? (
+              <div className="bg-white border border-stone-200 rounded-2xl p-10 text-center">
+                <Inbox className="w-10 h-10 text-stone-300 mx-auto mb-3" />
+                <h3 className="text-base font-bold text-stone-900">No swap, rent, or buy requests yet</h3>
+                <p className="text-sm text-stone-500 mt-1">
+                  When you send a swap, rent, or buy pre-owned request—or another family requests your listed kids product—it appears here with SMS &amp; Email updates.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {requests.map((req) => {
+                  const isPaidFlow = req.type === 'rent' || req.type === 'buy';
+                  const activeStepIdx = LOGISTICS_STEPS.findIndex((s) => s.key === req.logisticsStatus);
+                  const statusMeta = getRequestStatusMeta(req);
+                  const decisionRemaining =
+                    isPaidFlow && req.status === 'PENDING'
+                      ? formatRemainingTime(req.decisionExpiresAt, nowMs)
+                      : null;
+                  const paymentRemaining =
+                    isPaidFlow && req.status === 'AWAITING_PAYMENT'
+                      ? formatRemainingTime(req.paymentExpiresAt, nowMs)
+                      : null;
+                  const hasCompetingIncomingQuotes =
+                    req.direction === 'incoming' &&
+                    isPaidFlow &&
+                    (incomingRentQuoteCounts[req.targetListingId] || 0) >= 2;
+                  const basePriceAmount =
+                    req.type === 'buy'
+                      ? req.proposedBuyPrice || req.listedBuyPrice || 0
+                      : req.proposedRentPrice || req.listedRentPrice || 0;
+
+                  return (
+                    <div
+                      key={req.id}
+                      className="bg-white rounded-2xl border border-stone-200 p-5 sm:p-6"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-700">
+                            {req.direction === 'incoming' ? 'Incoming Request' : 'Sent Request'} ·{' '}
+                            {req.type === 'swap'
+                              ? 'Product Swap'
+                              : req.type === 'buy'
+                              ? req.isNegotiated
+                                ? 'Negotiated Buy Pre-Owned Offer'
+                                : 'Buy Pre-Owned'
+                              : req.isNegotiated
+                              ? 'Negotiated Rent'
+                              : 'Rent'}
+                          </p>
+                          <h3 className="text-base font-bold text-stone-900 mt-0.5">
+                            {req.targetTitle}
+                          </h3>
+                          <p className="text-xs text-stone-500 mt-0.5">
+                            {req.direction === 'incoming' ? (
+                              <>
+                                Requested by <strong className="text-stone-800">{req.requesterDisplayName}</strong>
+                              </>
+                            ) : (
+                              <>
+                                Listed by <strong className="text-stone-800">{req.targetOwnerDisplayName}</strong>
+                              </>
+                            )}
+                            {' · '}Vernunt Verified &amp; Managed
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className={`px-3 py-1 rounded-md border text-xs font-bold ${statusMeta.tone}`}>
+                            {statusMeta.label}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Details Comparison */}
+                      <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200/70 flex gap-3.5">
+                          <img
+                            src={req.targetImageUrl}
+                            alt={req.targetTitle}
+                            referrerPolicy="no-referrer"
+                            className="w-20 h-20 rounded-lg object-cover bg-stone-200 shrink-0"
+                          />
+                          <div className="text-xs">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">
+                              Listed Item
+                            </p>
+                            <p className="font-bold text-stone-900 mt-0.5">{req.targetTitle}</p>
+                            <p className="text-stone-600 mt-1 tabular-nums">
+                              MRP {formatInr(req.targetMrp)}
+                              {req.type === 'rent' && req.listedRentPrice
+                                ? ` · Listed Rent ${formatInr(req.listedRentPrice)}/${req.targetRentPeriod}`
+                                : ''}
+                              {req.type === 'buy' && req.listedBuyPrice
+                                ? ` · Listed Buy ${formatInr(req.listedBuyPrice)}`
+                                : ''}
+                            </p>
+                          </div>
+                        </div>
+
+                        {req.type === 'swap' ? (
+                          <div className="p-3.5 rounded-xl bg-indigo-50/50 border border-indigo-100 flex gap-3.5">
+                            {req.offeredImageUrl && (
+                              <img
+                                src={req.offeredImageUrl}
+                                alt={req.offeredTitle || 'Offered swap item'}
+                                referrerPolicy="no-referrer"
+                                className="w-20 h-20 rounded-lg object-cover bg-stone-200 shrink-0"
+                              />
+                            )}
+                            <div className="text-xs">
+                              <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                                Offered in Swap
+                              </p>
+                              <p className="font-bold text-stone-900 mt-0.5">{req.offeredTitle}</p>
+                              <p className="text-stone-600 mt-1 tabular-nums">
+                                MRP {formatInr(req.offeredMrp || 0)} · {req.offeredCondition}
+                              </p>
+                              <p className="text-[11px] text-indigo-800 font-semibold mt-1 tabular-nums">
+                                Vernunt Shipping Charge:{' '}
+                                {req.shippingCharge > 0 ? formatInr(req.shippingCharge) : 'Free'}
+                              </p>
+                              {req.offeredDescription && (
+                                <p className="text-stone-500 mt-1 line-clamp-2">{req.offeredDescription}</p>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div className={`p-3.5 rounded-xl border flex flex-col justify-center ${
+                            req.type === 'buy'
+                              ? 'bg-emerald-50/50 border-emerald-200/80'
+                              : 'bg-indigo-50/50 border-indigo-100'
+                          }`}>
+                            <p className={`text-[10px] font-bold uppercase tracking-wider ${
+                              req.type === 'buy' ? 'text-emerald-700' : 'text-indigo-600'
+                            }`}>
+                              {req.type === 'buy'
+                                ? req.isNegotiated
+                                  ? 'Negotiated Buy Pre-Owned Offer'
+                                  : 'Buy Pre-Owned Price'
+                                : req.isNegotiated
+                                ? 'Negotiated Rent Quote'
+                                : 'Listed Rent Price'}
+                            </p>
+                            <p className="text-xl font-extrabold text-stone-900 mt-1 tabular-nums">
+                              {formatInr(basePriceAmount)}
+                              {req.type === 'rent' ? (
+                                <span className="text-xs font-medium text-stone-500">
+                                  {' '}
+                                  / {req.rentDurationLabel || req.targetRentPeriod}
+                                </span>
+                              ) : (
+                                <span className="text-xs font-medium text-emerald-700">
+                                  {' '}
+                                  · One-Time Purchase
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-[11px] text-stone-600 mt-1 tabular-nums">
+                              Shipping Charge:{' '}
+                              <strong className="text-stone-800">
+                                {req.shippingCharge > 0 ? formatInr(req.shippingCharge) : 'Free'}
+                              </strong>
+                              {' · '}Total Payable:{' '}
+                              <strong className="text-indigo-800">
+                                {formatInr(req.totalPayable ?? basePriceAmount + (req.shippingCharge || 0))}
+                              </strong>
+                            </p>
+                            {req.paymentStatus === 'PAID' && req.paymentReference && (
+                              <p className="text-[11px] font-semibold text-emerald-700 mt-1">
+                                Paid via {req.paymentMethod || 'Vernunt Checkout'} · Ref {req.paymentReference}
+                              </p>
+                            )}
+                            {req.note && (
+                              <p className="text-xs text-stone-600 mt-1.5">Note: “{req.note}”</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 24-Hour Approval Countdown & Hourly Reminder Status (for pending rent/buy offers) */}
+                      {isPaidFlow && req.status === 'PENDING' && (
+                        <div className="mt-3.5 p-3 rounded-xl bg-amber-50/80 border border-amber-200/80 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                          <div className="flex items-center gap-2">
+                            <Clock className="w-4 h-4 text-amber-700 shrink-0" />
+                            <span>
+                              <strong>24-Hour Approval Window:</strong>{' '}
+                              {decisionRemaining || '24h window active'} (auto-resets if no decision within 24 hrs)
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-semibold text-amber-800 tabular-nums">
+                            Reminders sent: {req.remindersSent || 0}/{req.maxReminders || 24}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Simultaneous Multi-Quote Notice for Owner */}
+                      {hasCompetingIncomingQuotes &&
+                        (req.status === 'PENDING' || req.status === 'AWAITING_PAYMENT') && (
+                          <div className="mt-3 p-3 rounded-xl bg-indigo-50 border border-indigo-200/80 text-xs text-indigo-950 flex items-start gap-2">
+                            <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                            <span>
+                              <strong>Multiple quotes received for this item:</strong> You can approve more than one quote (or reject them). Once approved, whoever completes payment first within 30 minutes receives the item.
+                            </span>
+                          </div>
+                        )}
+
+                      {/* 30-Minute Payment Window Action Banner (Buyer / Renter View) */}
+                      {isPaidFlow && req.status === 'AWAITING_PAYMENT' && req.canPay && (() => {
+                        const shipPart = req.shippingCharge || 0;
+                        const totalDue = req.totalPayable ?? basePriceAmount + shipPart;
+                        return (
+                          <div className="mt-4 p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                                <Clock className="w-4 h-4 text-indigo-700" />
+                                Complete payment within 30 mins ({paymentRemaining || '30:00 left'})
+                              </p>
+                              <p className="text-[11px] text-indigo-800 mt-0.5">
+                                {req.type === 'buy' ? 'Buy Price' : 'Rent'}{' '}
+                                <strong>{formatInr(basePriceAmount)}</strong> + Shipping{' '}
+                                <strong>{shipPart > 0 ? formatInr(shipPart) : 'Free'}</strong> ={' '}
+                                <strong>{formatInr(totalDue)}</strong>. Held safely in Vernunt Escrow until physical QA &amp; delivery.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={paymentRemaining === 'Expired'}
+                              onClick={() => {
+                                setPaymentError('');
+                                setPaymentTargetReq(req);
+                              }}
+                              className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                            >
+                              <CreditCard className="w-4 h-4" />
+                              Pay {formatInr(totalDue)} Now
+                            </button>
+                          </div>
+                        );
+                      })()}
+
+                      {/* 30-Minute Payment Window Status (Owner View) */}
+                      {isPaidFlow && req.status === 'AWAITING_PAYMENT' && req.direction === 'incoming' && (
+                        <div className="mt-4 p-3.5 rounded-xl bg-indigo-50/70 border border-indigo-200/80 text-xs text-indigo-950 flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            <strong>Offer Approved!</strong> Waiting for{' '}
+                            <strong>{req.requesterDisplayName}</strong> to complete payment within 30 minutes. First approved buyer/renter to pay secures the item.
+                          </span>
+                          <span className="font-bold text-indigo-700 tabular-nums">
+                            {paymentRemaining || '30:00 left'}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Terminal Expiry / Outbid Notes */}
+                      {(req.status === 'EXPIRED' ||
+                        req.status === 'PAYMENT_EXPIRED' ||
+                        req.status === 'CLOSED_ITEM_TAKEN') &&
+                        req.ownerDecisionNote && (
+                          <div className="mt-3 p-3 rounded-xl bg-stone-100 border border-stone-200 text-xs text-stone-700">
+                            {req.ownerDecisionNote}
+                          </div>
+                        )}
+
+                      {/* Dual Notification Confirmation */}
+                      <div className="mt-3.5 flex flex-wrap items-center gap-4 text-[11px] text-stone-500">
+                        <span className="inline-flex items-center gap-1">
+                          <Mail className="w-3.5 h-3.5 text-emerald-700" />
+                          Email notification dispatched
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MessageSquare className="w-3.5 h-3.5 text-emerald-700" />
+                          SMS notification dispatched
+                        </span>
+                      </div>
+
+                      {/* Owner Accept / Reject Controls */}
+                      {req.canRespond && (
+                        <div className="mt-4 pt-4 border-t border-stone-100 flex flex-col sm:flex-row sm:items-center gap-3">
+                          <input
+                            type="text"
+                            value={decisionNotes[req.id] || ''}
+                            onChange={(e) =>
+                              setDecisionNotes((prev) => ({ ...prev, [req.id]: e.target.value }))
+                            }
+                            placeholder={
+                              isPaidFlow
+                                ? 'Optional note (buyer/renter gets 30 mins to complete payment once approved)'
+                                : 'Optional note (e.g., Ready for pickup tomorrow morning)'
+                            }
+                            className="flex-1 px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                          />
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={respondingId === req.id}
+                              onClick={() => handleOwnerDecision(req.id, 'ACCEPTED')}
+                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                              {respondingId === req.id
+                                ? 'Processing...'
+                                : req.type === 'buy'
+                                ? 'Approve Buy Offer (30m Pay)'
+                                : req.type === 'rent'
+                                ? 'Approve Quote (30m Pay)'
+                                : 'Approve & Schedule Pickup'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={respondingId === req.id}
+                              onClick={() => handleOwnerDecision(req.id, 'REJECTED')}
+                              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold disabled:opacity-50 cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              Reject
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Stage 2 Physical QA, Escrow Status, Digital Certificate & Buyer Discrepancy Resolution */}
+                      {(req.escrowStatus && req.escrowStatus !== 'NOT_APPLICABLE') || req.stage2Inspection ? (
+                        <div className="mt-4 pt-4 border-t border-stone-100 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-stone-900">
+                              <Lock className="w-3.5 h-3.5 text-emerald-700" />
+                              Stage 2 Escrow &amp; Physical QA
+                            </span>
+                            {req.escrowStatus && req.escrowStatus !== 'NOT_APPLICABLE' && (
+                              <span
+                                className={`px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold ${
+                                  req.escrowStatus === 'RELEASED_TO_SELLER'
+                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                    : req.escrowStatus === 'DISCREPANCY_HOLD'
+                                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                    : req.escrowStatus === 'REFUNDED_TO_BUYER'
+                                    ? 'bg-rose-50 border-rose-200 text-rose-800'
+                                    : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                                }`}
+                              >
+                                {req.escrowStatus === 'HELD_IN_ESCROW'
+                                  ? `Held in Escrow (${formatInr(req.escrowAmount || req.totalPayable || 0)})`
+                                  : req.escrowStatus === 'DISCREPANCY_HOLD'
+                                  ? 'Discrepancy Found · Buyer Action Required'
+                                  : req.escrowStatus === 'PARTIAL_ADJUSTMENT_APPROVED'
+                                  ? `Adjusted to ${formatInr(req.escrowAdjustedAmount || 0)}`
+                                  : req.escrowStatus === 'RELEASED_TO_SELLER'
+                                  ? 'Delivered · Escrow Released'
+                                  : `100% Refunded (${formatInr(req.escrowRefundAmount || req.escrowAmount || 0)})`}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Digital Verification Certificate when Stage 2 Passed */}
+                          {req.stage2Inspection?.certificate && (
+                            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950">
+                              <div className="flex items-start gap-2.5">
+                                <Award className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+                                <div>
+                                  <p className="font-extrabold text-emerald-900">
+                                    Vernunt Verified · Digital Certificate {req.stage2Inspection.certificate.certificateId}
+                                  </p>
+                                  <p className="text-[11px] text-emerald-800 mt-0.5">
+                                    Verified by {req.stage2Inspection.certificate.verifiedBy} ({req.stage2Inspection.certificate.hubOrAgent}) · Grade: {req.stage2Inspection.certificate.verifiedGrade}
+                                    {req.stage2Inspection.certificate.expiryVerified
+                                      ? ` · Expiry Confirmed: ${req.stage2Inspection.certificate.expiryVerified}`
+                                      : ''}
+                                  </p>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Failed Consumable Auto-Cancelled Card */}
+                          {req.stage2Inspection?.status === 'AUTO_CANCELLED_CONSUMABLE' && (
+                            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2.5">
+                              <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                              <div>
+                                <p className="font-extrabold">
+                                  Consumable Failed Physical Inspection — Auto-Cancelled &amp; 100% Refunded
+                                </p>
+                                <p className="mt-0.5 text-[11px]">
+                                  {req.stage2Inspection.discrepancySummary ||
+                                    'Broken tamper seal or expiry mismatch detected during Stage 2 physical check.'}{' '}
+                                  Full escrow refund of {formatInr(req.escrowRefundAmount || req.escrowAmount || 0)} has been triggered automatically.
+                                </p>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Buyer Discrepancy Action Card (Toys & Books only) */}
+                          {req.escrowStatus === 'DISCREPANCY_HOLD' &&
+                            req.stage2Inspection?.status === 'FAILED_DISCREPANCY' && (
+                              <div className="p-4 rounded-xl bg-amber-50 border border-amber-300 space-y-3 text-xs text-amber-950">
+                                <div className="flex items-start gap-2">
+                                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                                  <div>
+                                    <p className="font-extrabold">
+                                      Delivery Paused — Inspector Found a Discrepancy
+                                    </p>
+                                    <p className="mt-0.5 text-amber-900">
+                                      {req.stage2Inspection.discrepancySummary ||
+                                        'Minor wear or discrepancy detected during Stage 2 Trust Hub check.'}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                {req.stage2Inspection.discrepancyPhotos &&
+                                  req.stage2Inspection.discrepancyPhotos.length > 0 && (
+                                    <div className="grid grid-cols-3 gap-2">
+                                      {req.stage2Inspection.discrepancyPhotos.map((pUrl, idx) => (
+                                        <img
+                                          key={`req-disc-${req.id}-${idx}`}
+                                          src={pUrl}
+                                          alt={`Inspector discrepancy ${idx + 1}`}
+                                          className="aspect-[4/3] w-full rounded-lg object-cover border border-amber-200 bg-white"
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
+
+                                {req.isRequester ? (
+                                  <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                                    <button
+                                      type="button"
+                                      disabled={resolvingDiscrepancyId === req.id}
+                                      onClick={() =>
+                                        handleResolveBuyerDiscrepancy(req.id, 'CANCEL_FULL_REFUND')
+                                      }
+                                      className="flex-1 py-2.5 px-3.5 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Cancel for Instant 100% Refund (
+                                      {formatInr(req.escrowAmount || req.totalPayable || 0)})
+                                    </button>
+                                    {req.stage2Inspection.category !== 'Consumables' && (
+                                      <button
+                                        type="button"
+                                        disabled={resolvingDiscrepancyId === req.id}
+                                        onClick={() =>
+                                          handleResolveBuyerDiscrepancy(req.id, 'ACCEPT_ADJUSTMENT')
+                                        }
+                                        className="flex-1 py-2.5 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                                      >
+                                        Accept{' '}
+                                        {formatInr(
+                                          req.stage2Inspection.suggestedPriceAdjustment || 100
+                                        )}{' '}
+                                        Price Adjustment &amp; Deliver
+                                      </button>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <p className="text-[11px] font-semibold text-amber-800">
+                                    Waiting for buyer to either cancel for a 100% escrow refund or accept the partial price adjustment.
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                        </div>
+                      ) : null}
+
+                      {/* Vernunt Pickup & Shipping Progress Tracker */}
+                      {req.status === 'ACCEPTED' && (
+                        <div className="mt-4 pt-4 border-t border-stone-100">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <div className="flex items-center gap-2 text-xs font-bold text-stone-900">
+                              <Truck className="w-4 h-4 text-emerald-700" />
+                              Vernunt Doorstep Pickup &amp; Shipping
+                            </div>
+                            {req.logisticsTrackingId && (
+                              <span className="text-xs font-mono font-semibold text-stone-600">
+                                Tracking: {req.logisticsTrackingId}
+                              </span>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            {LOGISTICS_STEPS.map((step, idx) => {
+                              const done = activeStepIdx >= idx;
+                              return (
+                                <div
+                                  key={step.key}
+                                  className={`px-2.5 py-2 rounded-lg border text-[11px] font-semibold flex items-center gap-1.5 ${
+                                    done
+                                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                      : 'bg-stone-50 border-stone-200 text-stone-400'
+                                  }`}
+                                >
+                                  {done ? (
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                  ) : (
+                                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                                  )}
+                                  <span className="truncate">{step.label}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {req.logisticsNote && (
+                            <p className="mt-2.5 text-xs text-stone-600">{req.logisticsNote}</p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* MODAL 1: STAGE 1 AI PRE-SCREENING SELLER LISTING WIZARD */}
+      {showListModal && userProfile && (
+        <SellerVerificationWizard
+          ownerId={currentUserId}
+          ownerName={currentUserName}
+          ownerEmail={currentUserEmail}
+          ownerPhone={currentUserPhone}
+          onClose={() => setShowListModal(false)}
+          onCreated={async (message) => {
+            setShowListModal(false);
+            setBannerMessage({ type: 'success', text: message });
+            setActiveProductGroupKey(null);
+            setActiveSubTab('my-listings');
+            await loadData();
+          }}
+        />
+      )}
+
+      {/* MODAL 2: PROPOSE A SWAP (PICK FROM OWN LISTINGS OR UPLOAD NEW ITEM) */}
+      {swapTarget && (
+        <div className="fixed inset-0 z-[80] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="sticky top-0 bg-white px-6 py-4 border-b border-stone-200 flex items-center justify-between z-10">
+              <div>
+                <h2 className="text-lg font-extrabold text-stone-900">Propose a Swap</h2>
+                <p className="text-xs text-stone-500">
+                  Target: <strong className="text-stone-800">{swapTarget.title}</strong> · Listed by{' '}
+                  {swapTarget.ownerDisplayName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSwapTarget(null)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitSwap} className="p-6 space-y-5">
+              {/* Eligible MRP Range & Shipping Charge Summary */}
+              <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-xs text-indigo-950 space-y-2">
+                <div className="flex items-start gap-2.5">
+                  <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-bold">
+                      Eligible Swap MRP Range: {formatInr(swapTarget.mrp)} – {formatInr(swapTarget.mrp + 500)}
+                    </p>
+                    <p className="text-indigo-800 mt-0.5">
+                      Your offered product must match {formatInr(swapTarget.mrp)} or be ₹500 higher ({formatInr(swapTarget.mrp + 500)}). Vernunt will verify, sanitize, and deliver it once confirmed.
+                    </p>
+                  </div>
+                </div>
+                <div className="pt-2 border-t border-indigo-200/70 flex items-center justify-between text-xs">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-indigo-900">
+                    <Truck className="w-3.5 h-3.5 text-indigo-700" />
+                    Vernunt Swap Shipping Charge
+                  </span>
+                  <span className="font-extrabold text-stone-900 tabular-nums">
+                    {swapTarget.swapShippingCharge > 0
+                      ? formatInr(swapTarget.swapShippingCharge)
+                      : 'Free'}
+                  </span>
+                </div>
+              </div>
+
+              {swapError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+                  {swapError}
+                </div>
+              )}
+
+              {/* Switch between Choosing from User's Listed Products vs Uploading a New Product */}
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setSwapSourceMode('existing')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    swapSourceMode === 'existing'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Choose From My Listings ({ownSwappablePool.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSwapSourceMode('upload')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    swapSourceMode === 'upload'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  Upload New Item to Swap
+                </button>
+              </div>
+
+              {swapSourceMode === 'existing' ? (
+                <div className="space-y-2.5">
+                  {ownSwappablePool.length === 0 ? (
+                    <div className="p-6 rounded-xl border border-dashed border-stone-300 text-center text-xs text-stone-600">
+                      <Box className="w-7 h-7 text-stone-300 mx-auto mb-2" />
+                      <p className="font-semibold text-stone-800">No listed products in your account yet.</p>
+                      <p className="mt-1">
+                        Switch to <strong>Upload New Item to Swap</strong> above to upload a photo and details right now.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-xs font-semibold text-stone-700">
+                        Select which of your listed products you want to swap:
+                      </p>
+                      <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                        {ownSwappablePool.map((own) => {
+                          const isEligible = own.mrp >= swapTarget.mrp && own.mrp <= swapTarget.mrp + 500;
+                          const isSelected = selectedOwnListingId === own.id;
+                          return (
+                            <button
+                              key={own.id}
+                              type="button"
+                              disabled={!isEligible}
+                              onClick={() => isEligible && setSelectedOwnListingId(own.id)}
+                              className={`w-full p-3 rounded-xl border text-left flex items-center gap-3 transition-colors ${
+                                !isEligible
+                                  ? 'border-stone-200 bg-stone-50 opacity-55 cursor-not-allowed'
+                                  : isSelected
+                                  ? 'border-stone-900 bg-stone-50 ring-1 ring-stone-900 cursor-pointer'
+                                  : 'border-stone-200 bg-white hover:border-stone-400 cursor-pointer'
+                              }`}
+                            >
+                              <img
+                                src={own.imageUrl}
+                                alt={own.title}
+                                referrerPolicy="no-referrer"
+                                className="w-14 h-14 rounded-lg object-cover bg-stone-200 shrink-0"
+                              />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-bold text-stone-900 truncate">{own.title}</p>
+                                <p className="text-[11px] text-stone-600 mt-0.5 tabular-nums">
+                                  MRP {formatInr(own.mrp)} · {own.condition} · {own.category}
+                                </p>
+                                {!isEligible && (
+                                  <p className="text-[10px] font-semibold text-rose-700 mt-0.5">
+                                    Outside eligible ₹500 swap range ({formatInr(swapTarget.mrp)}–
+                                    {formatInr(swapTarget.mrp + 500)})
+                                  </p>
+                                )}
+                              </div>
+                              {isEligible && (
+                                <div
+                                  className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 ${
+                                    isSelected
+                                      ? 'bg-stone-900 border-stone-900 text-white'
+                                      : 'border-stone-300'
+                                  }`}
+                                >
+                                  {isSelected && <Check className="w-3 h-3" />}
+                                </div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {/* Upload photo for new swap item */}
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                      Photo of Your Product (JPG, PNG, WebP · Max 2 MB) *
+                    </label>
+                    <input
+                      ref={swapFileInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleSwapPhotoPick}
+                      className="hidden"
+                    />
+                    {swapOfferImage ? (
+                      <div className="relative rounded-xl overflow-hidden border border-stone-200 aspect-[16/9] bg-stone-100">
+                        <img
+                          src={swapOfferImage}
+                          alt="Swap offer preview"
+                          className="w-full h-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => swapFileInputRef.current?.click()}
+                          className="absolute bottom-3 right-3 px-3 py-1.5 rounded-lg bg-white/95 border border-stone-200 text-xs font-bold text-stone-800 cursor-pointer"
+                        >
+                          Change Photo
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => swapFileInputRef.current?.click()}
+                        className="w-full py-6 px-4 rounded-xl border-2 border-dashed border-stone-300 hover:border-stone-400 bg-stone-50 flex flex-col items-center justify-center text-stone-600 cursor-pointer"
+                      >
+                        <ImagePlus className="w-6 h-6 text-stone-400 mb-1.5" />
+                        <span className="text-xs font-bold text-stone-800">Upload Photo of Swap Item</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Your Product Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={swapOfferTitle}
+                      onChange={(e) => setSwapOfferTitle(e.target.value)}
+                      placeholder="e.g., Lego Duplo Deluxe Brick Box"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Category</label>
+                      <select
+                        value={swapOfferCategory}
+                        onChange={(e) => setSwapOfferCategory(e.target.value as SwapRentCategory)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-medium text-stone-900"
+                      >
+                        <option value="Kids Gear">Kids Gear</option>
+                        <option value="Toys">Toys</option>
+                        <option value="Books">Books</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">Condition</label>
+                      <select
+                        value={swapOfferCondition}
+                        onChange={(e) => setSwapOfferCondition(e.target.value as SwapRentCondition)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-medium text-stone-900"
+                      >
+                        {CONDITION_OPTIONS.map((cond) => (
+                          <option key={cond} value={cond}>
+                            {cond}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-stone-700 mb-1">
+                        Your MRP *
+                      </label>
+                      <select
+                        value={swapOfferMrp}
+                        onChange={(e) => setSwapOfferMrp(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-bold text-stone-900 tabular-nums"
+                      >
+                        <option value={String(swapTarget.mrp)}>
+                          {formatInr(swapTarget.mrp)}
+                        </option>
+                        <option value={String(swapTarget.mrp + 500)}>
+                          {formatInr(swapTarget.mrp + 500)}
+                        </option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Product Details</label>
+                    <textarea
+                      rows={2}
+                      value={swapOfferDescription}
+                      onChange={(e) => setSwapOfferDescription(e.target.value)}
+                      placeholder="Condition, age range, missing pieces (if any)..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold text-stone-700 mb-1">
+                  Optional Pickup Note for Vernunt
+                </label>
+                <input
+                  type="text"
+                  value={swapNote}
+                  onChange={(e) => setSwapNote(e.target.value)}
+                  placeholder="Do not share phone numbers or addresses here—Vernunt handles logistics."
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 focus:outline-none focus:border-stone-900"
+                />
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => setSwapTarget(null)}
+                  className="px-4 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={swapSubmitting}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5" />
+                  {swapSubmitting ? 'Sending...' : 'Send Swap Request (SMS & Email)'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3: RENT (ASKS USER TO PROCEED WITH CURRENT PRICE OR NEGOTIATE; ZERO PERCENTAGE DISCLOSURE) */}
+      {rentTarget && (
+        <div className="fixed inset-0 z-[80] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="sticky top-0 bg-white px-6 py-4 border-b border-stone-200 flex items-center justify-between z-10">
+              <div>
+                <h2 className="text-lg font-extrabold text-stone-900">Rent This Item</h2>
+                <p className="text-xs text-stone-500">
+                  {rentTarget.title} · Listed by {rentTarget.ownerDisplayName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRentTarget(null)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitRent} className="p-6 space-y-4">
+              <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+                      Current Mentioned Price ({rentTarget.rentPeriod})
+                    </p>
+                    <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
+                      {formatInr(rentTarget.rentPrice)}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs text-stone-500">
+                    <p className="font-semibold text-stone-700">Vernunt Shipped</p>
+                    <p>Verify, sanitize &amp; deliver</p>
+                  </div>
+                </div>
+                <div className="pt-2.5 border-t border-stone-200/80 space-y-1 text-xs">
+                  <div className="flex items-center justify-between text-stone-600">
+                    <span>Vernunt Shipping Charge</span>
+                    <span className="font-bold text-stone-800 tabular-nums">
+                      {rentTarget.rentShippingCharge > 0
+                        ? formatInr(rentTarget.rentShippingCharge)
+                        : 'Free'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-stone-900 font-extrabold">
+                    <span>Total with Current Price</span>
+                    <span className="tabular-nums">
+                      {formatInr(rentTarget.rentPrice + (rentTarget.rentShippingCharge || 0))}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 flex items-start gap-2">
+                <Truck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <span>
+                  Vernunt will verify, sanitize, and deliver it straight to your doorstep. Complete payment within 30 minutes to secure the item.
+                </span>
+              </div>
+
+              {rentChoice !== 'negotiate' ? (
+                <div className="space-y-3 pt-1">
+                  {rentError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{rentError}</span>
+                    </div>
+                  )}
+
+                  {/* Side-by-Side Primary Action Buttons: Rent Now & Make Offer */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      disabled={rentSubmitting}
+                      onClick={() => {
+                        setRentChoice('listed');
+                        setProposedRentInput(String(rentTarget.rentPrice));
+                        void executeRentRequest('listed');
+                      }}
+                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#6EE200] hover:bg-[#5FD000] active:bg-[#52B800] text-[#0A2536] text-sm font-extrabold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <ShoppingBag className="w-4 h-4 shrink-0" />
+                      <span>{rentSubmitting ? 'Opening...' : 'Rent Now'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={rentSubmitting}
+                      onClick={() => {
+                        setRentChoice('negotiate');
+                        setProposedRentInput('');
+                        setRentError('');
+                      }}
+                      className="inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] active:bg-[#061E33] text-white text-sm font-extrabold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                    >
+                      <HandCoins className="w-4 h-4 shrink-0" />
+                      <span>Make Offer</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Enter the rent amount you are willing to pay (₹ / {rentTarget.rentPeriod}) *
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={rentTarget.rentPrice}
+                      required
+                      autoFocus
+                      value={proposedRentInput}
+                      onChange={(e) => {
+                        setProposedRentInput(e.target.value);
+                        if (rentError) setRentError('');
+                      }}
+                      placeholder={`Enter amount up to ₹${rentTarget.rentPrice}`}
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-base font-bold text-stone-900 tabular-nums focus:outline-none ${
+                        rentError
+                          ? 'border-rose-400 bg-rose-50/30 focus:border-rose-600'
+                          : 'border-stone-300 focus:border-[#0B3558]'
+                      }`}
+                    />
+                    {rentError && (
+                      <div
+                        role="alert"
+                        className="mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+                      >
+                        <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                        <span>{rentError}</span>
+                      </div>
+                    )}
+                    {Number(proposedRentInput) > 0 && (
+                      <div className="mt-2 px-3 py-2 rounded-lg bg-stone-50 border border-stone-200 flex items-center justify-between text-[11px] text-stone-700 tabular-nums">
+                        <span>
+                          Offer {formatInr(Math.round(Number(proposedRentInput)))} + Shipping{' '}
+                          {rentTarget.rentShippingCharge > 0
+                            ? formatInr(rentTarget.rentShippingCharge)
+                            : 'Free'}
+                        </span>
+                        <strong className="text-stone-900">
+                          Total{' '}
+                          {formatInr(
+                            Math.round(Number(proposedRentInput)) +
+                              (rentTarget.rentShippingCharge || 0)
+                          )}
+                        </strong>
+                      </div>
+                    )}
+                    <p className="text-[11px] text-stone-500 mt-1.5 leading-relaxed">
+                      {rentTarget.ownerDisplayName} has <strong>24 hours</strong> to approve or reject (resets automatically after 24 hours). Once approved, you get <strong>30 minutes</strong> to pay—if multiple quotes are approved, whoever pays first gets the item.
+                    </p>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">
+                      Optional Note (No personal contact details)
+                    </label>
+                    <input
+                      type="text"
+                      value={rentNote}
+                      onChange={(e) => setRentNote(e.target.value)}
+                      placeholder="e.g., Needed for a 1-month school break"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <button
+                      type="button"
+                      disabled={rentSubmitting}
+                      onClick={() => {
+                        setRentChoice('choose');
+                        setRentError('');
+                      }}
+                      className="py-3 px-4 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    >
+                      Back
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={rentSubmitting}
+                      className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                    >
+                      <HandCoins className="w-4 h-4 shrink-0" />
+                      <span>{rentSubmitting ? 'Sending...' : 'Submit Offer'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 3B: BUY PRE-OWNED (BUY NOW AT LISTED PRICE OR MAKE OFFER) */}
+      {buyTarget && (
+        <div className="fixed inset-0 z-[80] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full max-h-[90vh] overflow-y-auto shadow-xl">
+            <div className="sticky top-0 bg-white px-6 py-4 border-b border-stone-200 flex items-center justify-between z-10">
+              <div>
+                <h2 className="text-lg font-extrabold text-stone-900">Buy Pre-Owned</h2>
+                <p className="text-xs text-stone-500">
+                  {buyTarget.title} · Listed by {buyTarget.ownerDisplayName}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBuyTarget(null)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Close modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const listedBuy = buyTarget.buyPrice || 0;
+              const buyShip = buyTarget.buyShippingCharge ?? buyTarget.rentShippingCharge ?? 0;
+              return (
+                <form onSubmit={handleSubmitBuy} className="p-6 space-y-4">
+                  <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
+                          Pre-Owned Selling Price
+                        </p>
+                        <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
+                          {formatInr(listedBuy)}
+                        </p>
+                        <p className="text-[11px] text-stone-500 line-through tabular-nums">
+                          Retail MRP {formatInr(buyTarget.mrp)}
+                        </p>
+                      </div>
+                      <div className="text-right text-xs text-stone-600">
+                        <p className="font-bold text-emerald-800">2-Step Vernunt QA</p>
+                        <p>Escrow protected</p>
+                      </div>
+                    </div>
+                    <div className="pt-2.5 border-t border-emerald-200/80 space-y-1 text-xs">
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Vernunt Shipping Charge</span>
+                        <span className="font-bold text-stone-800 tabular-nums">
+                          {buyShip > 0 ? formatInr(buyShip) : 'Free'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-900 font-extrabold">
+                        <span>Total with Listed Price</span>
+                        <span className="tabular-nums">{formatInr(listedBuy + buyShip)}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-stone-50 border border-stone-200 text-[11px] text-stone-700 flex items-start gap-2">
+                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <span>
+                      Your payment stays in Vernunt Escrow while our team physically inspects, sanitizes, and delivers this item in Bengaluru.
+                    </span>
+                  </div>
+
+                  {buyChoice !== 'negotiate' ? (
+                    <div className="space-y-3 pt-1">
+                      {buyError && (
+                        <div
+                          role="alert"
+                          className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+                        >
+                          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                          <span>{buyError}</span>
+                        </div>
+                      )}
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          disabled={buySubmitting}
+                          onClick={() => {
+                            setBuyChoice('listed');
+                            setProposedBuyInput(String(listedBuy));
+                            void executeBuyRequest('listed');
+                          }}
+                          className="inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-extrabold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <ShoppingBag className="w-4 h-4 shrink-0" />
+                          <span>{buySubmitting ? 'Opening...' : 'Buy Now'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={buySubmitting}
+                          onClick={() => {
+                            setBuyChoice('negotiate');
+                            setProposedBuyInput('');
+                            setBuyError('');
+                          }}
+                          className="inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] text-white text-sm font-extrabold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          <HandCoins className="w-4 h-4 shrink-0" />
+                          <span>Make Offer</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Enter the amount you want to offer to buy (₹) *
+                        </label>
+                        <input
+                          type="number"
+                          min={50}
+                          max={listedBuy}
+                          required
+                          autoFocus
+                          value={proposedBuyInput}
+                          onChange={(e) => {
+                            setProposedBuyInput(e.target.value);
+                            if (buyError) setBuyError('');
+                          }}
+                          placeholder={`Enter offer up to ₹${listedBuy}`}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-base font-bold text-stone-900 tabular-nums focus:outline-none ${
+                            buyError
+                              ? 'border-rose-400 bg-rose-50/30 focus:border-rose-600'
+                              : 'border-stone-300 focus:border-[#0B3558]'
+                          }`}
+                        />
+                        {buyError && (
+                          <div
+                            role="alert"
+                            className="mt-2 p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2"
+                          >
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            <span>{buyError}</span>
+                          </div>
+                        )}
+                        {Number(proposedBuyInput) > 0 && (
+                          <div className="mt-2 px-3 py-2 rounded-lg bg-stone-50 border border-stone-200 flex items-center justify-between text-[11px] text-stone-700 tabular-nums">
+                            <span>
+                              Offer {formatInr(Math.round(Number(proposedBuyInput)))} + Shipping{' '}
+                              {buyShip > 0 ? formatInr(buyShip) : 'Free'}
+                            </span>
+                            <strong className="text-stone-900">
+                              Total {formatInr(Math.round(Number(proposedBuyInput)) + buyShip)}
+                            </strong>
+                          </div>
+                        )}
+                        <p className="text-[11px] text-stone-500 mt-1.5 leading-relaxed">
+                          {buyTarget.ownerDisplayName} has <strong>24 hours</strong> to approve or decline your offer. Once approved, you get <strong>30 minutes</strong> to complete escrow checkout.
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1">
+                          Optional Note (No personal contact details)
+                        </label>
+                        <input
+                          type="text"
+                          value={buyNote}
+                          onChange={(e) => setBuyNote(e.target.value)}
+                          placeholder="e.g., Looking to buy for my 2-year-old"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-xs text-stone-900 focus:outline-none focus:border-stone-900"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 pt-1">
+                        <button
+                          type="button"
+                          disabled={buySubmitting}
+                          onClick={() => {
+                            setBuyChoice('choose');
+                            setBuyError('');
+                          }}
+                          className="py-3 px-4 rounded-xl border border-stone-300 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={buySubmitting}
+                          className="inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] text-white text-xs font-extrabold disabled:opacity-50 cursor-pointer"
+                        >
+                          <HandCoins className="w-4 h-4 shrink-0" />
+                          <span>{buySubmitting ? 'Sending...' : 'Submit Offer'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </form>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: RENT / BUY PRE-OWNED PAYMENT CHECKOUT (30-MINUTE FIRST-TO-PAY ESCROW WINDOW) */}
+      {paymentTargetReq && (
+        <div className="fixed inset-0 z-[85] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl border border-stone-200 max-w-md w-full shadow-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-stone-200 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-extrabold text-stone-900">
+                  {paymentTargetReq.type === 'buy'
+                    ? 'Complete Buy Pre-Owned Checkout'
+                    : 'Complete Rent Payment'}
+                </h2>
+                <p className="text-xs text-stone-500">
+                  {paymentTargetReq.targetTitle}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPaymentTargetReq(null)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Close payment modal"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {(() => {
+              const isBuy = paymentTargetReq.type === 'buy';
+              const itemBase = isBuy
+                ? paymentTargetReq.proposedBuyPrice || paymentTargetReq.listedBuyPrice || 0
+                : paymentTargetReq.proposedRentPrice || paymentTargetReq.listedRentPrice || 0;
+              const shipCharge = paymentTargetReq.shippingCharge || 0;
+              const totalDue = paymentTargetReq.totalPayable ?? itemBase + shipCharge;
+              return (
+                <form onSubmit={handleCompleteRentPayment} className="p-6 space-y-4">
+                  <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                          Total Payable (Vernunt Escrow)
+                        </p>
+                        <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
+                          {formatInr(totalDue)}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                          30-Min Timer
+                        </p>
+                        <p className="text-sm font-extrabold text-indigo-900 tabular-nums mt-0.5 inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {formatRemainingTime(paymentTargetReq.paymentExpiresAt, nowMs) || '30:00 left'}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="pt-2 border-t border-indigo-200/80 text-xs text-indigo-950 space-y-1 tabular-nums">
+                      <div className="flex items-center justify-between">
+                        <span>
+                          {isBuy
+                            ? 'Pre-Owned Purchase Price'
+                            : `Rent (${paymentTargetReq.rentDurationLabel || paymentTargetReq.targetRentPeriod})`}
+                        </span>
+                        <span className="font-semibold">{formatInr(itemBase)}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Vernunt Shipping Charge</span>
+                        <span className="font-semibold">
+                          {shipCharge > 0 ? formatInr(shipCharge) : 'Free'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-stone-600 leading-relaxed">
+                    Complete payment before the 30-minute timer expires. Your payment is held safely in <strong>Vernunt Escrow</strong> until our team completes Stage 2 Physical QA, sanitizes the item, and delivers it.
+                  </p>
+
+                  {paymentError && (
+                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
+                      {paymentError}
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-2">
+                      Select Payment Method
+                    </label>
+                    <div className="space-y-2">
+                      {[
+                        'UPI (GPay / PhonePe / Paytm)',
+                        'Debit / Credit Card',
+                        'NetBanking',
+                      ].map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => setPaymentMethod(method)}
+                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                            paymentMethod === method
+                              ? 'border-stone-900 bg-stone-900 text-white'
+                              : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
+                          }`}
+                        >
+                          <span>{method}</span>
+                          {paymentMethod === method && <Check className="w-4 h-4" />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 flex items-center justify-end gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setPaymentTargetReq(null)}
+                      className="px-4 py-2.5 rounded-xl border border-stone-200 text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                    >
+                      Pay Later (30m Limit)
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={payingId === paymentTargetReq.id}
+                      className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      <CreditCard className="w-3.5 h-3.5" />
+                      {payingId === paymentTargetReq.id
+                        ? 'Confirming Payment...'
+                        : `Pay ${formatInr(totalDue)} & Confirm`}
+                    </button>
+                  </div>
+                </form>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default SwapRentPortal;

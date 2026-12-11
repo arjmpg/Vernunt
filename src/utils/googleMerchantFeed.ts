@@ -375,32 +375,6 @@ export function getFullAppPublicIndexingAudit(): {
       instructions: 'Indexed under sitemap-events.xml with weekly schedules, monthly batches, and curriculum details.'
     },
     {
-      id: 'area-doctors',
-      sectionName: '🩺 Pan-India Verified Pediatricians & Specialists',
-      publicUrl: 'https://app.vernunt.com/specialists',
-      sitemapUrl: 'https://app.vernunt.com/sitemap-doctors.xml',
-      schemaType: 'Physician, MedicalBusiness, MedicalSpecialty',
-      isPubliclyViewable: true,
-      indexingStatus: 'Ready to Index',
-      estimatedUrlsCount: 1000,
-      description: '1,000+ verified pediatricians, gynecologists, child nutritionists, and psychologists across 20+ Indian cities with zero booking fees.',
-      safetyCompliance: 'Public Safe',
-      instructions: 'Indexed under sitemap-doctors.xml with clinic hours, locations, and doctor credentials.'
-    },
-    {
-      id: 'area-stories',
-      sectionName: '📖 Kid Achiever Stories & Web Stories',
-      publicUrl: 'https://app.vernunt.com/kid-stories',
-      sitemapUrl: 'https://app.vernunt.com/sitemap-kid-stories.xml',
-      schemaType: 'Article, CreativeWork, ImageObject',
-      isPubliclyViewable: true,
-      indexingStatus: 'Ready to Index',
-      estimatedUrlsCount: 45,
-      description: 'Inspirational parent-submitted stories celebrating young creators, robotics inventors, young athletes, and artists with AMP Google Web Stories format.',
-      safetyCompliance: 'Public Safe',
-      instructions: 'Indexed under sitemap-kid-stories.xml and sitemap-webstories.xml with Google image extensions.'
-    },
-    {
       id: 'area-knowledge',
       sectionName: '📚 1,000+ Evidence-Based Growth Guides',
       publicUrl: 'https://app.vernunt.com/knowledge',

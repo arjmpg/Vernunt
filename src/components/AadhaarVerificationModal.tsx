@@ -190,10 +190,10 @@ export default function AadhaarVerificationModal({
                   Aadhaar Verification &amp; Address Proof
                 </h3>
                 <span className="text-[9.5px] uppercase font-black tracking-wider px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 rounded-full">
-                  Admin Review
+                  Vernunt Review
                 </span>
               </div>
-              <p className="text-[11px] text-slate-300">Manual Document Upload &amp; Administrative Safety Approval</p>
+              <p className="text-[11px] text-slate-300">Document Upload &amp; Vernunt Safety Verification</p>
             </div>
           </div>
           <button
@@ -209,9 +209,9 @@ export default function AadhaarVerificationModal({
         <div className="bg-amber-50/80 px-5 py-2.5 border-b border-amber-200/60 flex items-center justify-between text-xs text-amber-950">
           <div className="flex items-center gap-2">
             <UserCheck className="w-4 h-4 text-amber-700 shrink-0" />
-            <span className="font-bold text-[11px]">Manual Document Verification Flow</span>
+            <span className="font-bold text-[11px]">Vernunt Document Verification Flow</span>
           </div>
-          <span className="text-[10px] text-amber-800 font-semibold">Reviewed by Vernunt System Admins</span>
+          <span className="text-[10px] text-amber-800 font-semibold">Reviewed by Vernunt</span>
         </div>
 
         {/* Content Form */}
@@ -276,7 +276,7 @@ export default function AadhaarVerificationModal({
                     Attach Aadhaar Card (Front / Back Photo or PDF)
                   </span>
                   <span className="text-[10.5px] text-slate-400 mt-0.5">
-                    Clear scan or photo up to 3 MB • Submitted to Admin for Review
+                    Clear scan or photo up to 3 MB • Submitted to Vernunt for Review
                   </span>
                 </label>
               ) : (
@@ -289,7 +289,7 @@ export default function AadhaarVerificationModal({
                       <div className="min-w-0">
                         <p className="font-bold text-xs text-slate-900 truncate">{aadhaarDocName}</p>
                         <p className="text-[10px] text-emerald-700 font-semibold">
-                          {aadhaarDocSize ? `${(aadhaarDocSize / (1024 * 1024)).toFixed(2)} MB • ` : ''}Aadhaar Attached • Ready for Admin Review
+                          {aadhaarDocSize ? `${(aadhaarDocSize / (1024 * 1024)).toFixed(2)} MB • ` : ''}Aadhaar Attached • Ready for Vernunt Review
                         </p>
                       </div>
                     </div>
@@ -437,7 +437,7 @@ export default function AadhaarVerificationModal({
             <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl text-[11px] text-slate-600 flex items-start gap-2">
               <Lock className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Your Aadhaar card and address proof are encrypted and solely inspected by verified Vernunt System Administrators. After admin approval, your profile receives the official Verified trust badge across all search and community listings.
+                Your Aadhaar card and address proof are encrypted and solely inspected by Vernunt. After Vernunt verification, your profile receives the official Vernunt Verified trust badge across all search and community listings.
               </p>
             </div>
 
@@ -451,12 +451,12 @@ export default function AadhaarVerificationModal({
                   className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-50 hover:bg-emerald-100 px-3 py-2 rounded-xl border border-emerald-300 transition flex items-center gap-1.5 cursor-pointer w-full sm:w-auto justify-center"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>✓ Instant Admin Approval</span>
+                  <span>✓ Instant Vernunt Verification</span>
                 </button>
               ) : (
                 <div className="text-[11px] text-slate-500 font-medium flex items-center gap-1">
                   <UserCheck className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Awaiting Admin Verification</span>
+                  <span>Awaiting Vernunt Verification</span>
                 </div>
               )}
 
@@ -482,7 +482,7 @@ export default function AadhaarVerificationModal({
                   ) : (
                     <>
                       <ShieldCheck className="w-4 h-4" />
-                      <span>Submit for Admin Approval</span>
+                      <span>Submit for Vernunt Verification</span>
                     </>
                   )}
                 </button>

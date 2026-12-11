@@ -279,10 +279,191 @@ export async function generateTicketPdfDoc({ booking, event, qrCodeDataUrl }: Ti
   doc.setTextColor(148, 163, 184);
   doc.setFontSize(7);
   doc.setFont('helvetica', 'normal');
-  doc.text('Vernunt Verified Community Playdate & Development Network • https://app.vernunt.com', pageWidth / 2, 276, { align: 'center' });
+  doc.text('Vernunt Ventures LLP • Verified Community Playdate & Development Network • https://app.vernunt.com', pageWidth / 2, 276, { align: 'center' });
   doc.text(`Generated on ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })} • Support: support@vernunt.com`, pageWidth / 2, 280, { align: 'center' });
 
   return doc;
+}
+
+export interface ScannablePassPdfOptions {
+  kind: 'event_ticket' | 'family_pass';
+  passId: string;
+  title: string;
+  holderName: string;
+  parentName?: string;
+  subtitle?: string;
+  date?: string;
+  time?: string;
+  venue?: string;
+  locality?: string;
+  tierName?: string;
+  verificationBadge?: string;
+  qrValue: string;
+}
+
+/**
+ * Generates and downloads a crisp, high-contrast scannable QR PDF pass
+ * for any Vernunt Event Ticket or Verified Family Pass (companion to Google Wallet).
+ */
+export async function downloadScannablePassPdf(options: ScannablePassPdfOptions): Promise<string> {
+  const isFamily = options.kind === 'family_pass';
+  const qrDataUrl = await QRCode.toDataURL(options.qrValue || options.passId, {
+    width: 480,
+    margin: 2,
+    color: { dark: '#0f172a', light: '#ffffff' },
+    errorCorrectionLevel: 'H',
+  });
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const pageWidth = 210;
+  const margin = 16;
+  const contentWidth = pageWidth - margin * 2;
+
+  // Soft background
+  doc.setFillColor(248, 250, 252);
+  doc.rect(0, 0, pageWidth, 297, 'F');
+
+  // Main pass card
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(203, 213, 225);
+  doc.roundedRect(margin, 16, contentWidth, 262, 6, 6, 'FD');
+
+  // Header band
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(margin, 16, contentWidth, 38, 6, 6, 'F');
+  doc.rect(margin, 44, contentWidth, 10, 'F');
+
+  doc.setTextColor(148, 163, 184);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('VERNUNT VENTURES LLP  •  SCANNABLE DIGITAL PASS', margin + 10, 27);
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(17);
+  doc.text(isFamily ? 'VERIFIED FAMILY MEMBER PASS' : 'OFFICIAL EVENT ADMISSION PASS', margin + 10, 38);
+
+  doc.setFontSize(8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(203, 213, 225);
+  doc.text('Compatible with Google Wallet & Touchless Gate QR Scanners', margin + 10, 46);
+
+  // Pass ID strip
+  let y = 62;
+  doc.setFillColor(241, 245, 249);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(margin + 10, y, contentWidth - 20, 14, 3, 3, 'FD');
+
+  doc.setTextColor(100, 116, 139);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.text(isFamily ? 'MEMBER PASS ID:' : 'TICKET PASS ID:', margin + 15, y + 9);
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(11.5);
+  doc.text(options.passId, margin + 48, y + 9);
+
+  doc.setTextColor(22, 163, 74);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.text('ACTIVE & SCANNABLE', pageWidth - margin - 46, y + 9);
+
+  // Title & details
+  y += 22;
+  doc.setTextColor(15, 23, 42);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(15);
+  const titleLines = doc.splitTextToSize(options.title, contentWidth - 20);
+  doc.text(titleLines, margin + 10, y);
+  y += titleLines.length * 6.5 + 2;
+
+  if (options.subtitle) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(options.subtitle, margin + 10, y);
+    y += 8;
+  }
+
+  // Details grid
+  const detailRows: Array<[string, string]> = isFamily
+    ? [
+        ['Guardian Holder', options.holderName],
+        ['Verification Status', options.verificationBadge || 'Verified Parent'],
+        ['Neighborhood Area', options.locality || 'Bengaluru'],
+        ['DPDP Privacy Shield', 'Active (Child PII omitted from printed/digital pass)'],
+      ]
+    : [
+        ['Attendee', options.holderName],
+        ['Verified Parent', options.parentName || options.holderName],
+        ['Ticket Tier', options.tierName || 'Standard Admission'],
+        ['Date & Time', `${options.date || 'Upcoming'} · ${options.time || 'Scheduled'}`],
+        ['Venue', options.venue || 'Vernunt Event Venue'],
+      ];
+
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  const boxHeight = detailRows.length * 9 + 8;
+  doc.roundedRect(margin + 10, y, contentWidth - 20, boxHeight, 3, 3, 'FD');
+
+  let rowY = y + 8;
+  for (const [label, value] of detailRows) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(`${label}:`, margin + 15, rowY);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    const valLines = doc.splitTextToSize(value, contentWidth - 72);
+    doc.text(valLines[0] || '', margin + 56, rowY);
+    rowY += 9;
+  }
+
+  y += boxHeight + 10;
+
+  // High-contrast Scannable QR Box
+  doc.setFillColor(255, 255, 255);
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.5);
+  doc.roundedRect(margin + 10, y, contentWidth - 20, 82, 4, 4, 'FD');
+
+  const qrSize = 62;
+  const qrX = (pageWidth - qrSize) / 2;
+  doc.addImage(qrDataUrl, 'PNG', qrX, y + 6, qrSize, qrSize);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text('SCAN QR CODE AT CHECK-IN GATE', pageWidth / 2, y + 73, { align: 'center' });
+
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text(options.passId, pageWidth / 2, y + 78.5, { align: 'center' });
+
+  // Footer
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text(
+    'Issued by Vernunt Ventures LLP  •  Keep this PDF or your Google Wallet pass ready for instant QR scanning.',
+    pageWidth / 2,
+    266,
+    { align: 'center' }
+  );
+  doc.text(
+    `Generated ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST  •  support@vernunt.com`,
+    pageWidth / 2,
+    271,
+    { align: 'center' }
+  );
+
+  const safeId = options.passId.replace(/[^A-Za-z0-9._-]/g, '_');
+  const fileName = isFamily ? `Vernunt-Family-Pass-${safeId}.pdf` : `Vernunt-Event-Pass-${safeId}.pdf`;
+  doc.save(fileName);
+  return fileName;
 }
 
 /**

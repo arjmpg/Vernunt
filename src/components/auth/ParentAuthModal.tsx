@@ -9,12 +9,17 @@ import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAut
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
 import VernuntLogo from '../VernuntLogo.tsx';
 import OtpVerificationFallbackCard from './OtpVerificationFallbackCard.tsx';
+import {
+  DPDP_NOTICE_TRANSLATIONS,
+  DpdpNoticeLanguageCode,
+} from '../../data/dpdpComplianceData.ts';
 
 interface ParentAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccessLogin: (userProfile: any) => void;
   onStartSignup: (details: { phone?: string; email?: string; phoneVerified?: boolean; emailVerified?: boolean; password?: string }) => void;
+  quickOtpMode?: boolean;
 }
 
 type AuthMethod = 'phone' | 'email';
@@ -24,10 +29,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
   isOpen,
   onClose,
   onSuccessLogin,
-  onStartSignup
+  onStartSignup,
+  quickOtpMode = false
 }) => {
   const [method, setMethod] = useState<AuthMethod>('phone');
   const [mode, setMode] = useState<Mode>('otp');
+  const [quickFullName, setQuickFullName] = useState<string>('');
   
   // Inputs
   const [phone, setPhone] = useState<string>('');
@@ -45,6 +52,23 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [infoMessage, setInfoMessage] = useState<string>('');
+  const [dpdpConsentAccepted, setDpdpConsentAccepted] = useState<boolean>(false);
+  const [dpdpNoticeLang, setDpdpNoticeLang] = useState<DpdpNoticeLanguageCode>('en');
+
+  const logPreSignupDpdpConsent = (identifier: string) => {
+    fetch('/api/privacy/record-consent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        userId: identifier || 'pre_signup_parent',
+        consentType: 'DPDP_PRIVACY',
+        policyVersion: '2.5.0-DPDP',
+        noticeLanguage: dpdpNoticeLang,
+        purpose: 'Section 5 & Section 9 verifiable parental consent granted during parent onboarding',
+        status: 'GRANTED'
+      })
+    }).catch(() => {});
+  };
 
 
   // Reset when modal opens/closes
@@ -252,7 +276,50 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
         // Existing User -> Immediate Login
         onSuccessLogin(registeredProfile);
         onClose();
+      } else if (quickOtpMode) {
+        // Quick Sign Up for Shop & Swap/Rent: Mobile/Email OTP verified, NO KYC required
+        const fallbackName =
+          quickFullName.trim() ||
+          (method === 'email'
+            ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+            : `Vernunt Member ${cleanPhone.slice(-4)}`);
+        const newQuickProfile = {
+          id: `otp_user_${method === 'phone' ? cleanPhone : cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`,
+          parentName: fallbackName,
+          childName: 'Family Member',
+          childAge: 3,
+          phoneNumber: method === 'phone' ? cleanPhone : '',
+          phone: method === 'phone' ? cleanPhone : '',
+          email: method === 'email' ? cleanEmail : '',
+          phoneVerified: method === 'phone',
+          emailVerified: method === 'email',
+          userRole: 'Parent',
+          verificationStatus: 'OTP_VERIFIED',
+          aadhaarVerified: false,
+          kycRequiredForShopOrSwap: false,
+          createdAt: new Date().toISOString(),
+        };
+        try {
+          const existingRaw = localStorage.getItem('vernunt_users_directory');
+          const list = existingRaw ? JSON.parse(existingRaw) : [];
+          if (Array.isArray(list)) {
+            list.unshift(newQuickProfile);
+            localStorage.setItem('vernunt_users_directory', JSON.stringify(list));
+          }
+        } catch {
+          // ignore local cache write errors
+        }
+        onSuccessLogin(newQuickProfile);
+        onClose();
       } else {
+        // New User -> Enforce explicit DPDP Section 5 & Section 9 consent before creating account
+        if (!dpdpConsentAccepted) {
+          setErrorMessage(
+            'Please review and tick the DPDP Act 2023 Privacy Notice & 18+ Parental Consent checkbox below before creating a new account.'
+          );
+          return;
+        }
+        logPreSignupDpdpConsent(method === 'email' ? cleanEmail : cleanPhone);
         // New User -> Redirect to Parent Registration Flow with verified credentials
         onStartSignup({
           phone: method === 'phone' ? cleanPhone : undefined,
@@ -309,7 +376,43 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
       if (profile) {
         onSuccessLogin(profile);
         onClose();
+      } else if (quickOtpMode) {
+        const newQuickGoogleProfile = {
+          id: `otp_user_${userEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`,
+          parentName: displayName,
+          childName: 'Family Member',
+          childAge: 3,
+          phoneNumber: cleanPhone || '',
+          phone: cleanPhone || '',
+          email: userEmail,
+          phoneVerified: false,
+          emailVerified: true,
+          userRole: 'Parent',
+          verificationStatus: 'OTP_VERIFIED',
+          aadhaarVerified: false,
+          kycRequiredForShopOrSwap: false,
+          createdAt: new Date().toISOString(),
+        };
+        try {
+          const existingRaw = localStorage.getItem('vernunt_users_directory');
+          const list = existingRaw ? JSON.parse(existingRaw) : [];
+          if (Array.isArray(list)) {
+            list.unshift(newQuickGoogleProfile);
+            localStorage.setItem('vernunt_users_directory', JSON.stringify(list));
+          }
+        } catch {
+          // ignore local cache write errors
+        }
+        onSuccessLogin(newQuickGoogleProfile);
+        onClose();
       } else {
+        if (!dpdpConsentAccepted) {
+          setErrorMessage(
+            'Please review and tick the DPDP Act 2023 Privacy Notice & 18+ Parental Consent checkbox below before creating a new account.'
+          );
+          return;
+        }
+        logPreSignupDpdpConsent(userEmail || cleanPhone);
         onStartSignup({
           email: userEmail,
           emailVerified: true,
@@ -377,7 +480,15 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
       onSuccessLogin(profile);
       onClose();
     } else {
-      // New user -> Start registration with set password
+      // New user -> Enforce explicit DPDP Section 5 & Section 9 consent before creating account
+      if (!dpdpConsentAccepted) {
+        setLoading(false);
+        setErrorMessage(
+          'Please review and tick the DPDP Act 2023 Privacy Notice & 18+ Parental Consent checkbox below before creating a new account.'
+        );
+        return;
+      }
+      logPreSignupDpdpConsent(method === 'email' ? cleanEmail : cleanPhone);
       setLoading(false);
       onStartSignup({
         phone: method === 'phone' ? cleanPhone : undefined,
@@ -407,11 +518,13 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
                   <span className="text-amber-500">unt</span>
                 </span>
                 <span className="text-[10px] font-black uppercase tracking-wider bg-rose-600/10 text-rose-700 px-2 py-0.5 rounded-full">
-                  Parent Access
+                  {quickOtpMode ? 'Quick OTP Sign In' : 'Parent Access'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 font-medium">
-                India's 100% Verified Playmate &amp; Child Future Network
+                {quickOtpMode
+                  ? 'Sign up or log in with Mobile or Email OTP — no KYC verification required for Shop & Swap/Rent'
+                  : "India's 100% Verified Playmate & Child Future Network"}
               </p>
             </div>
           </div>
@@ -483,6 +596,30 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
               </button>
             </div>
           </div>
+
+          {/* Quick OTP Mode Notice & Optional Name for New Users */}
+          {quickOtpMode && (
+            <div className="space-y-2.5">
+              <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>No KYC required — verify your Mobile Number or Email with OTP to continue immediately.</span>
+              </div>
+              {otpSent && isRegistered === false && (
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    Your Name (for new account)
+                  </label>
+                  <input
+                    type="text"
+                    value={quickFullName}
+                    onChange={(e) => setQuickFullName(e.target.value)}
+                    placeholder="e.g., Priya Sharma"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-900"
+                  />
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Form Content */}
           <div className="space-y-3.5">
@@ -695,10 +832,63 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
               )}
             </div>
 
+            {/* DPDP Act 2023 Section 5 & Section 9 Itemized Notice & Unbundled Consent */}
+            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-left">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[11px] font-semibold text-slate-900">
+                  DPDP Act 2023 Notice (Sec 5 &amp; 9)
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {(['en', 'kn', 'hi', 'ta', 'te', 'mr'] as DpdpNoticeLanguageCode[]).map((code) => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => setDpdpNoticeLang(code)}
+                      className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors ${
+                        dpdpNoticeLang === code
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {DPDP_NOTICE_TRANSLATIONS[code].nativeLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].intro}
+              </p>
+              <label className="flex items-start gap-2 cursor-pointer pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={dpdpConsentAccepted}
+                  onChange={(e) => {
+                    setDpdpConsentAccepted(e.target.checked);
+                    if (e.target.checked) setErrorMessage('');
+                  }}
+                  className="mt-0.5 w-4 h-4 accent-emerald-700 shrink-0"
+                />
+                <span className="text-[11px] text-slate-700 leading-snug">
+                  {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].signupCheckboxLabel}{' '}
+                  <strong>{DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].parentalAttestationLabel}</strong>
+                </span>
+              </label>
+              <div className="flex items-center justify-between text-[10.5px] pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent('vernunt_open_privacy_center'))}
+                  className="text-emerald-700 hover:text-emerald-900 font-semibold underline"
+                >
+                  Open DPDP Privacy &amp; Data Rights Center
+                </button>
+                <span className="text-slate-500">Zero ads on minors</span>
+              </div>
+            </div>
+
             {/* Privacy Promise Footer */}
-            <div className="pt-2 text-center">
-              <p className="text-[10px] text-slate-400">
-                🔒 Protected by Vernunt Child Safety Protocol. No spam, 100% Aadhaar Verified Parents.
+            <div className="pt-1 text-center">
+              <p className="text-[10px] text-slate-500">
+                Protected under India DPDP Act, 2023 · Withdraw consent or erase data anytime.
               </p>
             </div>
           </div>

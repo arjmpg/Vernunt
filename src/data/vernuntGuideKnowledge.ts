@@ -8,11 +8,10 @@ export type GuideActionId =
   | 'open_planner'
   | 'open_events'
   | 'open_store'
+  | 'open_swap_rent'
   | 'open_daycare'
   | 'open_chat'
-  | 'open_stories'
   | 'open_knowledge'
-  | 'open_specialists'
   | 'open_vendor_portal'
   | 'open_host_portal'
   | 'open_care_portal'
@@ -21,7 +20,8 @@ export type GuideActionId =
   | 'open_referrals'
   | 'open_help_center'
   | 'open_contact_us'
-  | 'open_legal';
+  | 'open_legal'
+  | 'open_privacy_center';
 
 export interface GuideAction {
   id: GuideActionId;
@@ -61,6 +61,7 @@ export const QUICK_GUIDE_TOPICS: QuickTopic[] = [
   { id: 'playmates', label: 'Find playmates', query: 'How do I find nearby playmates and parks?' },
   { id: 'events', label: 'Events & QR pass', query: 'How do I book kids events and get my QR pass?' },
   { id: 'store', label: 'Vernunt Store', query: 'How does the Vernunt Store work?' },
+  { id: 'swap_rent', label: 'Swap / Rent Products', query: 'How do I swap or rent kids products?' },
   { id: 'partner', label: 'Vendor / Partner', query: 'How do I onboard as a vendor, host, or daycare partner?' },
 ];
 
@@ -324,43 +325,47 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
         { id: 'open_vendor_portal', label: 'Sell on Vernunt Store' },
       ],
       followUps: [
+        'How do I swap or rent kids products?',
         'How do I become a Store Vendor?',
         'How do coupons and referrals work?',
-        'How do payments and refunds work?',
       ],
     }),
   },
   {
-    id: 'daycare',
-    title: 'Daycare, Creches & Babysitting',
+    id: 'swap_rent',
+    title: 'Swap or Rent Kids Products',
     phrases: [
-      'find daycare',
-      'book daycare',
-      'babysitter',
-      'creche',
-      'child care',
-      'after school care',
+      'swap toys',
+      'rent toys',
+      'swap books',
+      'rent books',
+      'swap kids products',
+      'rent kids products',
+      'swap or rent',
+      'exchange kids products',
+      'negotiate rent',
+      'list my product',
     ],
     keywords: [
-      'daycare', 'creche', 'creches', 'babysitter', 'babysitting', 'sitter',
-      'nanny', 'care', 'childcare', 'hourly', 'monthly',
+      'swap', 'swapping', 'rent', 'renting', 'rental', 'exchange', 'kids', 'products', 'book', 'books', 'negotiate',
     ],
     buildReply: () => ({
-      topicId: 'daycare',
-      title: 'Verified Daycare & Care Services',
-      body: 'Browse neighborhood daycare centers, creches, and verified caregivers with transparent hourly/monthly rates, capacity details, and staff-to-child ratios.',
+      topicId: 'swap_rent',
+      title: 'Swap or Rent Kids Products (Vernunt Verified)',
+      body: 'Vernunt lets families swap or rent Vernunt-verified kids products without KYC—just verify with Mobile or Email OTP. Compare multiple quotes on one product page and Vernunt will verify, sanitize, and deliver it.',
       steps: [
-        'Open the Daycare & Care section to explore verified centers near your locality.',
-        'Review each center’s Aadhaar/license verification status, timings, and rates.',
-        'Submit a booking request or schedule a visit directly through Vernunt.',
+        'Upload photos (1 main + up to 3 additional, max 2 MB each), brand name, condition, and details of your kids product (MRP in multiples of ₹500) and choose Swap Only, Rent Only, or Both.',
+        'Vernunt reviews your submission (and contacts you if extra details are needed) before verifying it live on the portal.',
+        'Open any product to compare all user quotes sorted lowest first, inspect each seller’s photos, and choose Rent Now, Make Offer, or Swap Item.',
+        'Once confirmed, Vernunt will verify, sanitize, and deliver it straight to your doorstep.',
       ],
       actions: [
-        { id: 'open_daycare', label: 'Explore Daycare & Care', primary: true },
-        { id: 'open_care_portal', label: 'Register a Daycare Center' },
+        { id: 'open_swap_rent', label: 'Open Swap / Rent Portal', primary: true },
+        { id: 'open_store', label: 'Open Vernunt Store' },
       ],
       followUps: [
-        'How are daycare centers verified?',
-        'How do I onboard my daycare center?',
+        'How is my privacy protected on Vernunt?',
+        'How does the Vernunt Store work?',
         'How do I contact support?',
       ],
     }),
@@ -390,7 +395,7 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
       steps: [
         'Choose your partner portal below (Store Vendor, Event Host, Daycare Center, or Partner Onboarding).',
         'Verify your mobile number via SMS OTP or email and fill in your business details, locality, and license/GST info if applicable.',
-        'Upload your identity/business documents for Vernunt Admin approval.',
+        'Upload your identity/business documents for Vernunt verification.',
         'Once approved, you can list products, publish ticketed events with QR passes, or accept daycare bookings.',
       ],
       actions: [
@@ -424,31 +429,24 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
     }),
   },
   {
-    id: 'chat_stories_specialists',
-    title: 'Parent Chat, Specialists & Kid Stories',
+    id: 'chat_stories_knowledge',
+    title: 'Parent Chat & Knowledge Hub',
     phrases: [
       'parent chat',
       'message parent',
-      'kid stories',
-      'pediatrician',
-      'doctor',
-      'gynecologist',
-      'nutritionist',
       'knowledge hub',
     ],
     keywords: [
-      'chat', 'message', 'messaging', 'inbox', 'story', 'stories',
-      'pediatrician', 'pediatricians', 'doctor', 'doctors', 'gynecologist',
-      'nutritionist', 'specialist', 'specialists', 'knowledge', 'articles', 'blog',
+      'chat', 'message', 'messaging', 'inbox',
+      'knowledge', 'articles', 'blog',
     ],
     buildReply: (ctx) => ({
-      topicId: 'chat_stories_specialists',
-      title: 'Parent Chat, Specialists & Parenting Resources',
-      body: 'Beyond playmates and events, Vernunt includes direct Parent Chat for accepted connections, a verified directory of Pediatricians/Gynecologists/Nutritionists, a Knowledge Hub, and community Kid Stories.',
+      topicId: 'chat_stories_knowledge',
+      title: 'Parent Chat & Parenting Knowledge Hub',
+      body: 'Beyond playmates and events, Vernunt includes direct Parent Chat for accepted connections and a Knowledge Hub of vetted parenting guides.',
       steps: [
         'Parent Chat: Message accepted neighborhood connections to coordinate playdates.',
-        'Knowledge Hub & Specialists: Read vetted early childhood guides and explore pan-India pediatricians and coaches.',
-        'Kid Stories: Read family stories or publish your child’s creative stories in the Stories portal.',
+        'Knowledge Hub: Read vetted early childhood guides and parenting tips.',
       ],
       actions: [
         ctx.isSignedIn
@@ -457,28 +455,9 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
         { id: 'open_knowledge', label: 'Open Knowledge Hub' },
       ],
       followUps: [
-        'Open Kid Stories portal',
+        'How do I swap or rent kids products?',
         'How do I find nearby playmates?',
         'How is child privacy protected?',
-      ],
-    }),
-  },
-  {
-    id: 'stories_direct',
-    title: 'Kid Stories Portal',
-    phrases: ['open kid stories', 'write a story', 'kid stories portal'],
-    keywords: ['kid_stories', 'write', 'publish'],
-    buildReply: () => ({
-      topicId: 'stories_direct',
-      title: 'Kid Stories Portal',
-      body: 'Read age-appropriate stories created by families in the Vernunt community, or share your own story to unlock referral perks.',
-      actions: [
-        { id: 'open_stories', label: 'Open Kid Stories', primary: true },
-        { id: 'open_referrals', label: 'View Referrals' },
-      ],
-      followUps: [
-        'How do referrals work?',
-        'How do I browse events?',
       ],
     }),
   },
@@ -504,15 +483,15 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
     ],
     buildReply: () => ({
       topicId: 'billing_pricing',
-      title: 'Zero-Cost App Guide, Payments & Referrals',
-      body: 'Using this App Guide chat, creating a Parent account, and browsing neighborhood profiles are 100% free — there are zero API or chat charges. Payments only apply when you choose to purchase Store products, book paid event tickets, or book paid daycare sessions.',
+      title: 'Zero-Cost App Guide, Google Wallet & Payments',
+      body: 'Using this App Guide chat, creating a Parent account, browsing neighborhood profiles, and saving passes to Google Wallet are 100% free. Vernunt exclusively supports Google Wallet for digital event tickets and your Verified Family Pass.',
       steps: [
-        'Checkout uses Razorpay with UPI / Google Pay, Cards, NetBanking, and Vernunt Wallet.',
-        'View receipts, wallet balance, and order history anytime in the Billing Portal.',
-        'Invite fellow parents from the Referral Portal to earn rewards and discounts.',
+        'Save any confirmed Event Ticket or your Verified Family Pass straight to Google Wallet from your ticket view or Profile → Google Wallet.',
+        'Paid store orders, event tickets, and daycare bookings use bank-verified Razorpay checkout with Google Pay / UPI, Cards, and NetBanking.',
+        'View receipts and order history anytime in Billing, or invite parents from Referrals to earn discounts.',
       ],
       actions: [
-        { id: 'open_billing', label: 'Open Billing & Wallet', primary: true },
+        { id: 'open_billing', label: 'Open Billing & History', primary: true },
         { id: 'open_referrals', label: 'Open Referrals' },
       ],
       followUps: [
@@ -524,14 +503,23 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
   },
   {
     id: 'privacy_safety',
-    title: 'Child Safety, Privacy & Emergency SOS',
+    title: 'DPDP Act 2023 Rights, Privacy & Child Safety',
     phrases: [
       'child safety',
       'location privacy',
       'dpdp',
+      'dpdp act',
       'pocso',
       'data privacy',
       'delete account',
+      'erase data',
+      'withdraw consent',
+      'download my data',
+      'export data',
+      'add nominee',
+      'right to nominate',
+      'grievance officer',
+      'data protection',
       'report user',
       'emergency sos',
       'is vernunt safe',
@@ -539,22 +527,26 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
     keywords: [
       'safety', 'safe', 'privacy', 'private', 'dpdp', 'pocso', 'sos', 'emergency',
       'report', 'block', 'address', 'legal', 'policy', 'terms', 'cookie', 'delete',
+      'erasure', 'erase', 'consent', 'withdraw', 'nominee', 'nominate', 'grievance',
+      'dpo', 'dpbi', 'export', 'download', 'correct', 'correction',
     ],
     buildReply: () => ({
       topicId: 'privacy_safety',
-      title: 'Child Safety & Privacy Controls',
-      body: 'Vernunt is designed around strict child-safety and Indian DPDP Act 2023 / POCSO compliance standards.',
+      title: 'DPDP Act 2023 Privacy & Data Rights Center',
+      body: 'Vernunt is compliant with India’s Digital Personal Data Protection (DPDP) Act, 2023 (Sections 5–15). You can manage all privacy rights directly in our DPDP Privacy & Data Rights Center:',
       steps: [
-        'Exact home addresses and phone numbers are never exposed publicly on discovery cards — only safe locality names are displayed.',
-        'All parents, daycare centers, and organizers go through Aadhaar verification.',
-        'You can adjust privacy preferences, review legal policies, report suspicious activity, or trigger Emergency SOS inside the app.',
+        'Section 5 & 6: Read the itemized Privacy Notice in English + 7 Indian languages and toggle or withdraw optional consents in one click.',
+        'Section 9 (Child Safety): Child profiles stay private by default, locations are fuzzed (1.5–2 km), raw Aadhaar numbers are masked, and zero targeted ads or tracking apply to minors.',
+        'Section 11 & 12: Download your full personal data & processor disclosure JSON, correct profile details, or permanently erase a child profile or your full account.',
+        'Section 13 & 14: Register a family Nominee (Right to Nominate) or file a statutory Grievance with our Data Protection Officer (grievance@vernunt.com) with DPBI escalation notice.',
       ],
       actions: [
-        { id: 'open_legal', label: 'View Privacy & Legal Policy', primary: true },
-        { id: 'open_help_center', label: 'Open Safety & SOP Desk' },
+        { id: 'open_privacy_center', label: 'Open DPDP Privacy Center', primary: true },
+        { id: 'open_legal', label: 'Read Full Privacy Policy' },
       ],
       followUps: [
         'How does Aadhaar verification work?',
+        'How do I delete my account or child profile?',
         'How do I contact support?',
       ],
     }),

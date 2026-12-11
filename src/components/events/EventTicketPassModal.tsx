@@ -10,6 +10,7 @@ import QRCode from 'qrcode';
 import { sendEventBookingNotifications } from '../../utils/notifications.ts';
 import { downloadTicketPdf, printTicketPass, getTicketPdfBlob } from '../../utils/ticketPdf.ts';
 import { sendEventReminderPush } from '../../utils/fcmMessaging.ts';
+import { AddToGoogleWalletButton } from '../wallet/AddToGoogleWalletButton.tsx';
 
 interface EventTicketPassModalProps {
   booking: Booking;
@@ -589,6 +590,23 @@ END:VCALENDAR`;
               </button>
             </div>
           )}
+
+          {/* Exclusive Google Wallet Pass Integration */}
+          <AddToGoogleWalletButton
+            kind="event_ticket"
+            label="Add Ticket Pass to Google Wallet"
+            payload={{
+              ticketNumber,
+              eventTitle: booking.itemTitle,
+              attendeeName: booking.childName || booking.buyerName,
+              parentName: booking.buyerName,
+              venue: booking.eventVenue || event?.location || 'Vernunt Event Venue',
+              eventDate: booking.dateStr,
+              eventTime: booking.timeSelected || 'All Day',
+              tierName: booking.ticketTierName || 'Standard Admission',
+              qrPayload,
+            }}
+          />
 
           {/* Email & SMS Quick Dispatch Row */}
           <div className="grid grid-cols-2 gap-2">

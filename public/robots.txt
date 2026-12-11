@@ -23,12 +23,10 @@ Disallow: /groups/*/threads
 Disallow: /chat
 Disallow: /messages
 
-# Allow only public educational guides, pediatric directories, verified clinic services, store, events & kid stories
+# Allow only public educational guides, store, events & kid stories
 Allow: /
 Allow: /store
 Allow: /knowledge
-Allow: /specialists
-Allow: /doctors/
 Allow: /events
 Allow: /safety
 Allow: /terms
@@ -42,7 +40,6 @@ Allow: /stories/
 Sitemap: https://app.vernunt.com/sitemap.xml
 Sitemap: https://app.vernunt.com/sitemap-store.xml
 Sitemap: https://app.vernunt.com/sitemap-events.xml
-Sitemap: https://app.vernunt.com/sitemap-doctors.xml
 Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-stories.xml
 Sitemap: https://app.vernunt.com/sitemap-webstories.xml

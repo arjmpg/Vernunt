@@ -59,7 +59,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   const portalConfig = {
     vendor: {
       title: 'Vernunt Seller & Product Vendor Hub',
-      subtitle: 'Sell toys, books, organic baby foods & kids essentials',
+      subtitle: 'Sell kids products, organic baby foods & kids essentials',
       domainUrl: 'app.vernunt.com/vendor',
       badge: 'Vendor Registration & Station',
       icon: Store,

@@ -245,7 +245,7 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
                 className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 py-2 px-3.5 rounded-xl bg-purple-700 hover:bg-purple-800 text-white text-xs font-bold transition cursor-pointer shadow-xs"
               >
                 <Shield className="w-3.5 h-3.5 text-amber-300" />
-                <span>Admin Dashboard</span>
+                <span>Vernunt Console</span>
               </button>
             )}
             <button
@@ -296,10 +296,10 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
 
           <div 
             onClick={onOpenWallet}
-            className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-emerald-300 transition cursor-pointer"
+            className="p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-emerald-400 transition cursor-pointer text-white"
           >
-            <span className="block text-lg font-black text-emerald-600">₹{walletBalance}</span>
-            <span className="text-[11px] font-semibold text-slate-600">In-App Wallet</span>
+            <span className="block text-sm font-black text-white leading-6">Google Wallet</span>
+            <span className="text-[11px] font-medium text-slate-300">Event &amp; Family Passes</span>
           </div>
 
           <div 

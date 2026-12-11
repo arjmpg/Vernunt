@@ -359,9 +359,9 @@ export default function AdminPartnerApprovalsDesk({
           <div className="w-12 h-12 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center mx-auto">
             <Lock className="w-5 h-5 text-rose-600" />
           </div>
-          <h2 className="text-lg font-bold text-slate-900">Admin Access Required</h2>
+          <h2 className="text-lg font-bold text-slate-900">Vernunt Access Required</h2>
           <p className="text-sm text-slate-600 leading-relaxed">
-            The B2B Partner &amp; Corporate Onboarding Approval Console is strictly restricted to authorized Vernunt Administrators.
+            The B2B Partner &amp; Corporate Onboarding Approval Console is strictly restricted to authorized Vernunt team members.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
             {onRequestAdminSignIn && (
@@ -370,7 +370,7 @@ export default function AdminPartnerApprovalsDesk({
                 onClick={onRequestAdminSignIn}
                 className="inline-flex items-center justify-center px-4 py-2 text-xs font-semibold rounded-lg bg-blue-700 text-white hover:bg-blue-800 cursor-pointer"
               >
-                Admin Sign In
+                Vernunt Sign In
               </button>
             )}
             <a
@@ -394,7 +394,7 @@ export default function AdminPartnerApprovalsDesk({
               <ShieldCheck className="w-5 h-5 text-blue-700" />
               <div>
                 <div className="text-sm font-bold text-slate-900">
-                  Vernunt Admin · B2B Partner &amp; Corporate Approvals
+                  Vernunt · B2B Partner &amp; Corporate Approvals
                 </div>
                 <div className="text-[11px] text-slate-500 font-mono">
                   /admin/partners · Protected Operations Console
@@ -408,7 +408,7 @@ export default function AdminPartnerApprovalsDesk({
                   onClick={onNavigateFullAdmin}
                   className="px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
-                  Open Full Admin Dashboard
+                  Open Vernunt Console
                 </button>
               )}
             </div>

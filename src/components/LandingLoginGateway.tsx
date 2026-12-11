@@ -65,10 +65,8 @@ interface LandingLoginGatewayProps {
   onGoogleSignIn?: () => void;
   onSelectGoogleAccount?: (account: { email: string; displayName: string; photoURL?: string; role?: string }) => void;
   onOpenKnowledgeBase?: (slug?: string) => void;
-  onOpenSpecialists?: (category?: string) => void;
   onOpenKannadaVoice?: (language?: string) => void;
   onOpenContactUs?: () => void;
-  onOpenKidStories?: () => void;
   onOpenEvents?: (eventIdOrCategory?: string) => void;
   onOpenStore?: (categoryOrProductId?: string) => void;
   onOpenParks?: () => void;
@@ -96,10 +94,8 @@ export default function LandingLoginGateway({
   onGoogleSignIn,
   onSelectGoogleAccount,
   onOpenKnowledgeBase,
-  onOpenSpecialists,
   onOpenKannadaVoice,
   onOpenContactUs,
-  onOpenKidStories,
   onOpenEvents,
   onOpenStore,
   onOpenParks,
@@ -140,7 +136,6 @@ export default function LandingLoginGateway({
 
   // Modal for role selection on unregistered user verification
   const [showRoleSelectModal, setShowRoleSelectModal] = useState(false);
-  const [showSpecialistCategoriesModal, setShowSpecialistCategoriesModal] = useState(false);
   const [pendingVerifiedDetails, setPendingVerifiedDetails] = useState<{
     phone?: string;
     email?: string;
@@ -194,22 +189,13 @@ export default function LandingLoginGateway({
       ctaText: "Explore Playfest Passes ↗"
     },
     {
-      title: "Celebrate Young Creators: Publish Kids Stories & Flipbooks on YourStory!",
-      subtitle: "Share your child's drawings, poetry, creative stories & science trophies in an animated flipbook on Google.",
+      title: "Swap & Rent Vernunt-Verified Kids Products",
+      subtitle: "Exchange or rent kids products with doorstep pickup, sanitization, and Vernunt verification.",
       imageUrl: "https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&q=80&w=1200",
-      tag: "Kids Creative Hub",
-      badgeText: "100% Free",
+      tag: "Swap & Rent",
+      badgeText: "Vernunt Verified",
       linkUrl: "#",
-      ctaText: "Read & Write Stories ↗"
-    },
-    {
-      title: "Verified Neighborhood Daycare & Babysitting with 4-Digit Handshake PIN",
-      subtitle: "Safe home playhomes, certified daycares & trusted neighborhood babysitters right in your apartment community.",
-      imageUrl: "https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&q=80&w=1200",
-      tag: "Trusted Daycare",
-      badgeText: "Verified Aadhaar",
-      linkUrl: "#",
-      ctaText: "Find Neighborhood Care ↗"
+      ctaText: "Explore Swap & Rent ↗"
     }
   ];
 
@@ -947,8 +933,6 @@ export default function LandingLoginGateway({
         onOpenEvents={onOpenEvents}
         onOpenPlaymates={onOpenPlaymates}
         onOpenParks={onOpenParks}
-        onOpenSpecialists={onOpenSpecialists}
-        onOpenKidStories={onOpenKidStories}
         onOpenGroups={onOpenGroups}
         onOpenTracker={onOpenTracker}
         onOpenCommunity={onOpenCommunity}
@@ -1075,7 +1059,7 @@ export default function LandingLoginGateway({
               Vernunt<span className="text-rose-700">.com</span> Verified Playmate &amp; Family Network
             </h1>
             <p id="brand-tagline" className="text-sm md:text-base text-slate-700 max-w-2xl mx-auto leading-relaxed font-medium">
-              Connecting verified Indian parents, neighborhood kids, local playgroups, and specialists with 100% Aadhaar safety, localized matching, and safe daycares.
+              Connecting verified Indian parents, neighborhood kids, local playgroups, and verified daycares with 100% Aadhaar safety and localized matching.
             </p>
 
             {/* Quick Trust Pills */}
@@ -1168,7 +1152,7 @@ export default function LandingLoginGateway({
                     Vernunt Kids Store
                   </h3>
                   <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                    Montessori kits, STEM learning toys, books &amp; child essentials.
+                    Montessori kits, STEM learning kids products &amp; child essentials.
                   </p>
                 </div>
               </div>
@@ -1205,68 +1189,6 @@ export default function LandingLoginGateway({
               </div>
               <div className="pt-2.5 mt-2 border-t border-indigo-100 flex items-center justify-between text-[11px] font-extrabold text-indigo-600 group-hover:text-indigo-700">
                 <span>Browse Events 🎟️</span>
-                <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition" />
-              </div>
-            </button>
-
-            {/* 5. Kids Specialists */}
-            <button
-              id="feature-btn-specialists"
-              type="button"
-              onClick={() => setShowSpecialistCategoriesModal(true)}
-              className="group relative p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-purple-200 hover:border-purple-400 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between text-left active:scale-98 shadow-2xs hover:shadow-purple-100"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-1">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-600 to-pink-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
-                    <Award className="w-5 h-5" />
-                  </div>
-                  <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border bg-purple-100 text-purple-900 border-purple-200">
-                    Directory
-                  </span>
-                </div>
-                <div>
-                  <h3 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-purple-600 transition leading-snug">
-                    Kids Specialists
-                  </h3>
-                  <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                    Verified child doctors, developmental therapists, nutritionists &amp; coaches.
-                  </p>
-                </div>
-              </div>
-              <div className="pt-2.5 mt-2 border-t border-purple-100 flex items-center justify-between text-[11px] font-extrabold text-purple-600 group-hover:text-purple-700">
-                <span>View Categories 🩺</span>
-                <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition" />
-              </div>
-            </button>
-
-            {/* 6. Kids Stories Flipbooks */}
-            <button
-              id="feature-btn-kid-stories"
-              type="button"
-              onClick={() => onOpenKidStories && onOpenKidStories()}
-              className="group relative p-3.5 sm:p-4 rounded-2xl bg-white border-2 border-pink-200 hover:border-pink-400 hover:shadow-md transition-all duration-200 cursor-pointer flex flex-col justify-between text-left active:scale-98 shadow-2xs hover:shadow-pink-100"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-1">
-                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-pink-600 to-rose-500 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition">
-                    <BookOpen className="w-5 h-5" />
-                  </div>
-                  <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border bg-pink-100 text-pink-900 border-pink-200">
-                    YourStory
-                  </span>
-                </div>
-                <div>
-                  <h3 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-pink-600 transition leading-snug">
-                    Kids Stories &amp; Flipbooks
-                  </h3>
-                  <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                    Publish child achievements, awards, poetry &amp; creative tales in Google flipbooks.
-                  </p>
-                </div>
-              </div>
-              <div className="pt-2.5 mt-2 border-t border-pink-100 flex items-center justify-between text-[11px] font-extrabold text-pink-600 group-hover:text-pink-700">
-                <span>Read &amp; Publish 📖</span>
                 <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition" />
               </div>
             </button>
@@ -1463,10 +1385,8 @@ export default function LandingLoginGateway({
                       window.open(slide.linkUrl, '_blank');
                     } else if (currentSlideIndex === 0 && onOpenEvents) {
                       onOpenEvents();
-                    } else if (currentSlideIndex === 1 && onOpenKidStories) {
-                      onOpenKidStories();
-                    } else if (currentSlideIndex === 2) {
-                      onStartSignUp('Daycare Center');
+                    } else if (currentSlideIndex === 1 && onOpenStore) {
+                      onOpenStore();
                     } else if (onOpenEvents) {
                       onOpenEvents();
                     }
@@ -2111,7 +2031,6 @@ export default function LandingLoginGateway({
                           <option value="Parent">👪 Parent &amp; Kid Profile (Family Playmates, Sitters, Daycare)</option>
                           <option value="Daycare Center">🏫 Daycare Center / Creche (Pre-schools &amp; Care Facilities)</option>
                           <option value="Event Organizer">🎪 Events, Activity &amp; Classes Host (Workshops &amp; Camps)</option>
-                          <option value="Portfolio Professional">🩺 Kids Specialist, Doctor &amp; Pediatrician</option>
                           <option value="Influencer">⭐ Community Creator &amp; Influencer Ambassador (VIP Pass)</option>
                         </select>
                         <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-500">
@@ -2374,8 +2293,8 @@ export default function LandingLoginGateway({
 
               <div className="p-3 bg-white/90 rounded-2xl border border-slate-100">
                 <span className="text-base">🏅</span>
-                <h4 className="font-extrabold text-xs text-slate-800 mt-1">School &amp; Clinic Badges</h4>
-                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">Verified kids specialists, child clinics and parent peer reviews.</p>
+                <h4 className="font-extrabold text-xs text-slate-800 mt-1">Verified Family Badges</h4>
+                <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">Verified neighborhood parents, vetted daycares, and trusted parent reviews.</p>
               </div>
             </div>
           </div>
@@ -2415,37 +2334,6 @@ export default function LandingLoginGateway({
                   </div>
                   <p className="text-xs text-slate-600 mt-1 leading-snug">
                     Discover verified playmates, plan neighborhood playdates, and access local daycare sitters safely.
-                  </p>
-                </div>
-              </button>
-
-              {/* 2. Kids Story Publisher (YourStory style) */}
-              <button
-                type="button"
-                id="btn-quick-kids-stories"
-                onClick={() => {
-                  if (onOpenKidStories) {
-                    onOpenKidStories();
-                  } else {
-                    onStartSignUp('Parent');
-                  }
-                }}
-                className="p-4 rounded-2xl border border-rose-200/80 bg-gradient-to-r from-rose-50/80 to-pink-50/70 hover:from-rose-100 hover:to-pink-100 transition text-left flex items-start gap-3.5 group cursor-pointer shadow-2xs"
-              >
-                <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center text-lg shrink-0 mt-0.5 shadow-xs group-hover:scale-105 transition">
-                  📖
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-black text-xs text-slate-900 group-hover:text-rose-900">
-                      Write &amp; Read Kids Stories
-                    </span>
-                    <span className="text-[9px] font-black uppercase tracking-wider bg-rose-600 text-white px-1.5 py-0.5 rounded shrink-0">
-                      YourStory Style
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 mt-1 leading-snug">
-                    Publish child achievements, awards &amp; Instagram link. Read with animated flipbook and get indexed on Google!
                   </p>
                 </div>
               </button>
@@ -2531,259 +2419,6 @@ export default function LandingLoginGateway({
         phoneVerified={pendingVerifiedDetails.phoneVerified || false}
         language={language}
       />
-
-      {/* Kids Specialist Categories Modal */}
-      {showSpecialistCategoriesModal && (
-        <div 
-          id="specialist-categories-modal" 
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-fade-in"
-          onClick={() => setShowSpecialistCategoriesModal(false)}
-        >
-          <div 
-            className="bg-white rounded-3xl max-w-2xl w-full border-2 border-purple-200 shadow-2xl overflow-hidden animate-scale-up text-left max-h-[90vh] flex flex-col"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="bg-gradient-to-r from-purple-700 via-indigo-700 to-rose-600 text-white p-4 sm:p-5 flex items-center justify-between shrink-0 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center text-xl shrink-0 shadow-xs border border-white/20">
-                  🩺
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-200 bg-white/15 px-2.5 py-0.5 rounded-full">
-                      Kids Specialists Directory
-                    </span>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-300 bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-400/30">
-                      Verified
-                    </span>
-                  </div>
-                  <h3 className="text-base sm:text-lg font-black font-serif text-white mt-1">
-                    Select a Kids Specialist Category
-                  </h3>
-                </div>
-              </div>
-              <button
-                type="button"
-                id="close-specialist-categories-modal-btn"
-                onClick={() => setShowSpecialistCategoriesModal(false)}
-                className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white text-sm cursor-pointer transition active:scale-95"
-                title="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {/* Quick Context Subbar */}
-            <div className="px-5 py-2.5 bg-purple-50/60 border-b border-purple-100 flex items-center justify-between gap-3">
-              <p className="text-xs text-slate-600 font-medium">
-                Choose a verified medical, therapy, nutritional, or coaching specialty:
-              </p>
-              <button
-                type="button"
-                id="btn-modal-view-all-specialists-top"
-                onClick={() => {
-                  setShowSpecialistCategoriesModal(false);
-                  if (onOpenSpecialists) onOpenSpecialists('All');
-                }}
-                className="text-xs font-black text-purple-700 hover:text-purple-900 underline whitespace-nowrap cursor-pointer hover:opacity-80 transition"
-              >
-                View All Directory ↗
-              </button>
-            </div>
-
-            {/* Categories Grid */}
-            <div className="p-4 sm:p-5 overflow-y-auto space-y-3 flex-1 bg-slate-50/30">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3" id="kids-specialists-categories-list">
-                {/* 1. Pediatricians */}
-                <button
-                  id="cat-select-pediatrician"
-                  type="button"
-                  onClick={() => {
-                    setShowSpecialistCategoriesModal(false);
-                    if (onOpenSpecialists) onOpenSpecialists('Pediatrician');
-                  }}
-                  className="p-3.5 rounded-2xl border-2 border-rose-200 hover:border-rose-400 bg-rose-50/50 hover:bg-white hover:shadow-md transition-all duration-150 text-left flex items-start gap-3 cursor-pointer group active:scale-98 shadow-2xs"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white border border-rose-200 flex items-center justify-center text-xl shrink-0 shadow-2xs group-hover:scale-105 transition">
-                    🩺
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-rose-700 transition leading-snug">
-                        Pediatricians &amp; Child Doctors
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                      Infant care, fever, vaccinations, routine health &amp; pediatric sickness.
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-rose-200 text-rose-700">
-                        Child Doctors
-                      </span>
-                      <span className="text-[11px] font-bold text-rose-600 group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
-                        Consult <span>→</span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-                {/* 2. Therapists & Psychologists */}
-                <button
-                  id="cat-select-therapist"
-                  type="button"
-                  onClick={() => {
-                    setShowSpecialistCategoriesModal(false);
-                    if (onOpenSpecialists) onOpenSpecialists('Therapist');
-                  }}
-                  className="p-3.5 rounded-2xl border-2 border-purple-200 hover:border-purple-400 bg-purple-50/50 hover:bg-white hover:shadow-md transition-all duration-150 text-left flex items-start gap-3 cursor-pointer group active:scale-98 shadow-2xs"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white border border-purple-200 flex items-center justify-center text-xl shrink-0 shadow-2xs group-hover:scale-105 transition">
-                    🧠
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-purple-700 transition leading-snug">
-                        Child Psychologists &amp; Therapists
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                      Speech delay, occupational therapy, ADHD/autism support &amp; child counseling.
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-purple-200 text-purple-700">
-                        Therapy &amp; Speech
-                      </span>
-                      <span className="text-[11px] font-bold text-purple-600 group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
-                        Consult <span>→</span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-                {/* 3. Nutritionists */}
-                <button
-                  id="cat-select-nutritionist"
-                  type="button"
-                  onClick={() => {
-                    setShowSpecialistCategoriesModal(false);
-                    if (onOpenSpecialists) onOpenSpecialists('Nutritionist');
-                  }}
-                  className="p-3.5 rounded-2xl border-2 border-emerald-200 hover:border-emerald-400 bg-emerald-50/50 hover:bg-white hover:shadow-md transition-all duration-150 text-left flex items-start gap-3 cursor-pointer group active:scale-98 shadow-2xs"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white border border-emerald-200 flex items-center justify-center text-xl shrink-0 shadow-2xs group-hover:scale-105 transition">
-                    🥗
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-emerald-700 transition leading-snug">
-                        Child Nutritionists &amp; Dietitians
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                      Infant weaning, picky eater guides, food allergies &amp; growth meal plans.
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-emerald-700">
-                        Nutrition &amp; Diet
-                      </span>
-                      <span className="text-[11px] font-bold text-emerald-600 group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
-                        Consult <span>→</span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-                {/* 4. Gynecologists & OB/GYN */}
-                <button
-                  id="cat-select-gynecologist"
-                  type="button"
-                  onClick={() => {
-                    setShowSpecialistCategoriesModal(false);
-                    if (onOpenSpecialists) onOpenSpecialists('Gynecologist');
-                  }}
-                  className="p-3.5 rounded-2xl border-2 border-fuchsia-200 hover:border-fuchsia-400 bg-fuchsia-50/50 hover:bg-white hover:shadow-md transition-all duration-150 text-left flex items-start gap-3 cursor-pointer group active:scale-98 shadow-2xs"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white border border-fuchsia-200 flex items-center justify-center text-xl shrink-0 shadow-2xs group-hover:scale-105 transition">
-                    🤱
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-fuchsia-700 transition leading-snug">
-                        Gynecologists &amp; OB/GYN
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                      Maternal wellness, prenatal care, lactation support &amp; postpartum healing.
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-fuchsia-200 text-fuchsia-700">
-                        Maternal Care
-                      </span>
-                      <span className="text-[11px] font-bold text-fuchsia-600 group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
-                        Consult <span>→</span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-                {/* 5. Sports Coaches & Mentors */}
-                <button
-                  id="cat-select-coach"
-                  type="button"
-                  onClick={() => {
-                    setShowSpecialistCategoriesModal(false);
-                    if (onOpenSpecialists) onOpenSpecialists('Coach');
-                  }}
-                  className="p-3.5 rounded-2xl border-2 border-amber-200 hover:border-amber-400 bg-amber-50/50 hover:bg-white hover:shadow-md transition-all duration-150 text-left flex items-start gap-3 cursor-pointer group active:scale-98 shadow-2xs"
-                >
-                  <div className="w-10 h-10 rounded-xl bg-white border border-amber-200 flex items-center justify-center text-xl shrink-0 shadow-2xs group-hover:scale-105 transition">
-                    🏆
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-1">
-                      <h4 className="text-xs sm:text-sm font-black text-slate-900 group-hover:text-amber-700 transition leading-snug">
-                        Sports Coaches &amp; Skill Mentors
-                      </h4>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1 leading-snug line-clamp-2">
-                      Swimming, martial arts, chess, gymnastics, athletics &amp; youth sports camps.
-                    </p>
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-white border border-amber-200 text-amber-700">
-                        Sports &amp; Skills
-                      </span>
-                      <span className="text-[11px] font-bold text-amber-600 group-hover:translate-x-0.5 transition inline-flex items-center gap-0.5">
-                        Consult <span>→</span>
-                      </span>
-                    </div>
-                  </div>
-                </button>
-
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0">
-              <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>All specialists are verified with registration &amp; clinic credentials</span>
-              </div>
-              <button
-                type="button"
-                id="btn-browse-all-specialists-modal"
-                onClick={() => {
-                  setShowSpecialistCategoriesModal(false);
-                  if (onOpenSpecialists) onOpenSpecialists('All');
-                }}
-                className="w-full sm:w-auto px-5 py-2.5 bg-gradient-to-r from-purple-700 via-indigo-700 to-rose-600 hover:opacity-95 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer active:scale-98"
-              >
-                Browse All Kids Specialists Directory
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

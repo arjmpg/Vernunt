@@ -1,0 +1,77 @@
+[
+  {
+    "id": "sr_ntf_1796988782012_172",
+    "channels": [
+      "SMS",
+      "EMAIL"
+    ],
+    "recipientName": "Smoke Tester",
+    "recipientRole": "OWNER",
+    "eventType": "LISTING_RECEIVED",
+    "subject": "Listing Received for Vernunt Verification: Test Stroller Smoke",
+    "smsPreview": "Vernunt: Your listing \"Test Stroller Smoke\" (MRP Rs.5000) is received for Vernunt verification. We will notify you once verified.",
+    "emailDispatched": true,
+    "smsDispatched": true,
+    "createdAt": "2026-12-11T11:33:02.012Z"
+  },
+  {
+    "id": "sr_ntf_1796988779981_490",
+    "channels": [
+      "SMS",
+      "EMAIL"
+    ],
+    "recipientName": "Vernunt Team",
+    "recipientRole": "ADMIN",
+    "eventType": "LISTING_SUBMITTED",
+    "subject": "[Vernunt Verification Needed] New Kids Product Listed for BOTH: Test Stroller Smoke",
+    "smsPreview": "Vernunt: Smoke Tester submitted \"Test Stroller Smoke\" (Chicco, MRP Rs.5000) for Swap/Rent verification.",
+    "emailDispatched": true,
+    "smsDispatched": true,
+    "createdAt": "2026-12-11T11:32:59.982Z"
+  },
+  {
+    "id": "sr_ntf_1796987651932_887",
+    "channels": [
+      "SMS",
+      "EMAIL"
+    ],
+    "recipientName": "Vernunt Parent",
+    "recipientRole": "REQUESTER",
+    "eventType": "RENT_DIRECT_AWAITING_PAYMENT",
+    "subject": "Complete Rent Payment within 30 Mins: Montessori Beechwood Rainbow Arch & Block Set (28 Pieces)",
+    "smsPreview": "Vernunt Rent: Complete payment of Rs.499 (Rent Rs.400 + Shipping Rs.99) for \"Montessori Beechwood Rainbow Arch & Block Set (28 Pieces)\" within 30 mins to secure the item.",
+    "emailDispatched": true,
+    "smsDispatched": false,
+    "createdAt": "2026-12-11T11:14:11.932Z"
+  },
+  {
+    "id": "sr_ntf_1796987535896_363",
+    "channels": [
+      "SMS",
+      "EMAIL"
+    ],
+    "recipientName": "Vernunt Parent",
+    "recipientRole": "OWNER",
+    "eventType": "LISTING_RECEIVED",
+    "subject": "Listing Received for Vernunt Verification: Test Baby Stroller Organizer",
+    "smsPreview": "Vernunt: Your listing \"Test Baby Stroller Organizer\" (MRP Rs.1500) is received for Vernunt verification. We will notify you once verified.",
+    "emailDispatched": true,
+    "smsDispatched": false,
+    "createdAt": "2026-12-11T11:12:15.896Z"
+  },
+  {
+    "id": "sr_ntf_1796987533807_302",
+    "channels": [
+      "SMS",
+      "EMAIL"
+    ],
+    "recipientName": "Vernunt Team",
+    "recipientRole": "ADMIN",
+    "eventType": "LISTING_SUBMITTED",
+    "subject": "[Vernunt Verification Needed] New Baby Product Listed for BOTH: Test Baby Stroller Organizer",
+    "smsPreview": "Vernunt: Vernunt Parent submitted \"Test Baby Stroller Organizer\" (MRP Rs.1500) for Swap/Rent verification.",
+    "emailDispatched": true,
+    "smsDispatched": true,
+    "createdAt": "2026-12-11T11:12:13.808Z"
+  }
+]

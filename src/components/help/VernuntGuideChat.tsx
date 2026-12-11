@@ -72,9 +72,23 @@ export const VernuntGuideChat: React.FC<VernuntGuideChatProps> = ({
     buildWelcomeEntry(context),
   ]);
   const [showOnboardingChecklist, setShowOnboardingChecklist] = useState(true);
+  const [hasBottomActionBar, setHasBottomActionBar] = useState<boolean>(() =>
+    typeof document !== 'undefined'
+      ? Boolean(document.getElementById('multi-quote-fixed-action-bar'))
+      : false
+  );
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    const onBarToggle = (e: Event) => {
+      const customEvent = e as CustomEvent<boolean>;
+      setHasBottomActionBar(Boolean(customEvent.detail));
+    };
+    window.addEventListener('vernunt-action-bar-visible', onBarToggle);
+    return () => window.removeEventListener('vernunt-action-bar-visible', onBarToggle);
+  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -153,7 +167,11 @@ export const VernuntGuideChat: React.FC<VernuntGuideChatProps> = ({
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label="Open Vernunt App Guide Chat"
-          className="fixed bottom-20 md:bottom-6 right-4 md:right-6 z-[60] inline-flex items-center gap-2.5 min-h-[44px] px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-semibold shadow-lg hover:bg-slate-800 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 whitespace-nowrap shrink-0"
+          className={`fixed right-3 md:right-6 z-[60] inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full bg-slate-900/95 text-white text-xs sm:text-sm font-semibold shadow-lg hover:bg-slate-800 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
+            hasBottomActionBar
+              ? 'bottom-[138px] sm:bottom-[142px]'
+              : 'bottom-20 md:bottom-6'
+          }`}
         >
           <MessageSquareText className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>App Guide</span>
@@ -163,7 +181,11 @@ export const VernuntGuideChat: React.FC<VernuntGuideChatProps> = ({
       {isOpen && (
         <aside
           aria-label="Vernunt Onboarding and App Guide Chat"
-          className="fixed bottom-20 md:bottom-6 right-3 sm:right-6 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] max-h-[min(620px,80vh)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden"
+          className={`fixed right-3 sm:right-6 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] max-h-[min(620px,74vh)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden ${
+            hasBottomActionBar
+              ? 'bottom-[138px] sm:bottom-[142px]'
+              : 'bottom-20 md:bottom-6'
+          }`}
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-slate-200 bg-white shrink-0">
