@@ -1,13 +1,13 @@
 {
   "merchantCenterId": "5909118279",
   "feedName": "Vernunt Store Official Product Catalog",
-  "generatedAt": "2026-12-06T10:51:53.116Z",
+  "generatedAt": "2026-12-11T12:28:11.351Z",
   "cronSchedule": "0 2 * * * (Asia/Kolkata)",
   "currency": "INR",
   "targetCountry": "IN",
   "contentLanguage": "en",
   "totalProducts": 45,
-  "xmlFeedUrl": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/google-merchant-feed.xml",
+  "xmlFeedUrl": "https://app.vernunt.com/google-merchant-feed.xml",
   "products": [
     {
       "merchantCenterId": "5909118279",
@@ -19,7 +19,7 @@
       "attributes": {
         "title": "Wooden Teether",
         "description": "100% organic beechwood teether with food-grade pastel silicone beads. Chemical-free, splinter-free, soothing for tender gums.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/natural-wooden-teether-ring",
+        "link": "https://app.vernunt.com/store/natural-wooden-teether-ring",
         "imageLink": "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80"
@@ -74,7 +74,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/natural-wooden-teether-ring",
+          "url": "https://app.vernunt.com/store/natural-wooden-teether-ring",
           "priceCurrency": "INR",
           "price": 299,
           "priceValidUntil": "2027-12-31",
@@ -128,7 +128,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -140,7 +140,7 @@
       "attributes": {
         "title": "Baby Clothing Set",
         "description": "100% breathable organic combed cotton 3-piece daily wear set with nickel-free snaps and tagless comfort.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-organic-cotton-baby-clothing-set",
+        "link": "https://app.vernunt.com/store/pure-organic-cotton-baby-clothing-set",
         "imageLink": "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -192,7 +192,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-organic-cotton-baby-clothing-set",
+          "url": "https://app.vernunt.com/store/pure-organic-cotton-baby-clothing-set",
           "priceCurrency": "INR",
           "price": 799,
           "priceValidUntil": "2027-12-31",
@@ -246,7 +246,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -258,7 +258,7 @@
       "attributes": {
         "title": "Learning Stacking Toy",
         "description": "Montessori-inspired color gradient stacking tower supporting fine motor coordination, spatial logic, and color recognition.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/rainbow-developmental-stacking-rings",
+        "link": "https://app.vernunt.com/store/rainbow-developmental-stacking-rings",
         "imageLink": "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -310,7 +310,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/rainbow-developmental-stacking-rings",
+          "url": "https://app.vernunt.com/store/rainbow-developmental-stacking-rings",
           "priceCurrency": "INR",
           "price": 649,
           "priceValidUntil": "2027-12-31",
@@ -364,7 +364,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -376,7 +376,7 @@
       "attributes": {
         "title": "Organic Baby Wash & Lotion",
         "description": "Dermatologist-tested tear-free foaming cleanser paired with ultra-hydrating calendula and shea butter lotion.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/gentle-calendula-baby-wash-lotion-duo",
+        "link": "https://app.vernunt.com/store/gentle-calendula-baby-wash-lotion-duo",
         "imageLink": "https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -428,7 +428,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/gentle-calendula-baby-wash-lotion-duo",
+          "url": "https://app.vernunt.com/store/gentle-calendula-baby-wash-lotion-duo",
           "priceCurrency": "INR",
           "price": 499,
           "priceValidUntil": "2027-12-31",
@@ -482,7 +482,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -494,7 +494,7 @@
       "attributes": {
         "title": "Baby High Chair",
         "description": "Multi-stage convertible high chair with 5-point safety harness, removable dishwasher-safe food tray, and wipe-clean leatherette cushion.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/ergonomic-convertible-baby-high-chair",
+        "link": "https://app.vernunt.com/store/ergonomic-convertible-baby-high-chair",
         "imageLink": "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -546,7 +546,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/ergonomic-convertible-baby-high-chair",
+          "url": "https://app.vernunt.com/store/ergonomic-convertible-baby-high-chair",
           "priceCurrency": "INR",
           "price": 4499,
           "priceValidUntil": "2027-12-31",
@@ -600,7 +600,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -612,7 +612,7 @@
       "attributes": {
         "title": "Stroller",
         "description": "One-hand compact folding stroller with multi-recline backrest, all-wheel suspension, and UPF 50+ extendable canopy.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/lightweight-compact-fold-travel-stroller",
+        "link": "https://app.vernunt.com/store/lightweight-compact-fold-travel-stroller",
         "imageLink": "https://images.unsplash.com/photo-1591088398332-8a7791972843?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -664,7 +664,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/lightweight-compact-fold-travel-stroller",
+          "url": "https://app.vernunt.com/store/lightweight-compact-fold-travel-stroller",
           "priceCurrency": "INR",
           "price": 8999,
           "priceValidUntil": "2027-12-31",
@@ -718,7 +718,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -730,7 +730,7 @@
       "attributes": {
         "title": "Rattle Set",
         "description": "Set of 3 soothing auditory rattles made of natural neem wood with melodic gentle chimes that nurture hearing development.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/montessori-auditory-wooden-rattle-set",
+        "link": "https://app.vernunt.com/store/montessori-auditory-wooden-rattle-set",
         "imageLink": "https://images.unsplash.com/photo-1516627145497-ae6968895b74?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -782,7 +782,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/montessori-auditory-wooden-rattle-set",
+          "url": "https://app.vernunt.com/store/montessori-auditory-wooden-rattle-set",
           "priceCurrency": "INR",
           "price": 399,
           "priceValidUntil": "2027-12-31",
@@ -836,7 +836,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -848,7 +848,7 @@
       "attributes": {
         "title": "Muslin Swaddle",
         "description": "Super-soft pre-washed organic bamboo muslin swaddle blanket (120x120cm) that gets softer with every wash.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-organic-bamboo-muslin-swaddle",
+        "link": "https://app.vernunt.com/store/pure-organic-bamboo-muslin-swaddle",
         "imageLink": "https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -900,7 +900,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-organic-bamboo-muslin-swaddle",
+          "url": "https://app.vernunt.com/store/pure-organic-bamboo-muslin-swaddle",
           "priceCurrency": "INR",
           "price": 699,
           "priceValidUntil": "2027-12-31",
@@ -954,7 +954,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -966,7 +966,7 @@
       "attributes": {
         "title": "Baby Carrier",
         "description": "Hip-healthy certified M-position baby carrier with padded crossover shoulder straps and breathable 3D mesh airflow panel.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/ergonomic-lumbar-support-baby-carrier",
+        "link": "https://app.vernunt.com/store/ergonomic-lumbar-support-baby-carrier",
         "imageLink": "https://images.unsplash.com/photo-1544717305-2782549b5136?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -1018,7 +1018,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/ergonomic-lumbar-support-baby-carrier",
+          "url": "https://app.vernunt.com/store/ergonomic-lumbar-support-baby-carrier",
           "priceCurrency": "INR",
           "price": 2999,
           "priceValidUntil": "2027-12-31",
@@ -1072,7 +1072,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1084,7 +1084,7 @@
       "attributes": {
         "title": "Teething Mitts",
         "description": "Food-grade textured silicone teething mitt with crinkle sound sensory fabric and adjustable stay-on velcro strap.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/stay-on-sensory-silicone-teething-mitten",
+        "link": "https://app.vernunt.com/store/stay-on-sensory-silicone-teething-mitten",
         "imageLink": "https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -1136,7 +1136,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/stay-on-sensory-silicone-teething-mitten",
+          "url": "https://app.vernunt.com/store/stay-on-sensory-silicone-teething-mitten",
           "priceCurrency": "INR",
           "price": 449,
           "priceValidUntil": "2027-12-31",
@@ -1190,7 +1190,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1202,7 +1202,7 @@
       "attributes": {
         "title": "Baby Blanket",
         "description": "Heirloom quality 100% combed cotton cable-knit blanket with breathable thermal warmth and silky bound edges.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-cotton-cable-knit-baby-blanket",
+        "link": "https://app.vernunt.com/store/organic-cotton-cable-knit-baby-blanket",
         "imageLink": "https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -1254,7 +1254,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-cotton-cable-knit-baby-blanket",
+          "url": "https://app.vernunt.com/store/organic-cotton-cable-knit-baby-blanket",
           "priceCurrency": "INR",
           "price": 1299,
           "priceValidUntil": "2027-12-31",
@@ -1308,7 +1308,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.117Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1320,7 +1320,7 @@
       "attributes": {
         "title": "Wooden Blocks",
         "description": "Classic 50-piece solid hardwood building block set with smooth sanded beveled edges in a canvas storage sack.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/solid-hardwood-geometric-building-blocks",
+        "link": "https://app.vernunt.com/store/solid-hardwood-geometric-building-blocks",
         "imageLink": "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -1372,7 +1372,7 @@
         "category": "Toys & Games",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/solid-hardwood-geometric-building-blocks",
+          "url": "https://app.vernunt.com/store/solid-hardwood-geometric-building-blocks",
           "priceCurrency": "INR",
           "price": 799,
           "priceValidUntil": "2027-12-31",
@@ -1426,7 +1426,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1438,7 +1438,7 @@
       "attributes": {
         "title": "Cotton Romper",
         "description": "Breathable lightweight organic cotton one-piece romper with two-way easy diaper change zip and chin guard.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-cotton-printed-infant-romper",
+        "link": "https://app.vernunt.com/store/pure-cotton-printed-infant-romper",
         "imageLink": "https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -1490,7 +1490,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-cotton-printed-infant-romper",
+          "url": "https://app.vernunt.com/store/pure-cotton-printed-infant-romper",
           "priceCurrency": "INR",
           "price": 999,
           "priceValidUntil": "2027-12-31",
@@ -1544,7 +1544,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1556,7 +1556,7 @@
       "attributes": {
         "title": "Organic Sprouted Ragi & Almond Baby Porridge Mix (Stage 1 & 2)",
         "description": "100% whole sprouted ragi with Californian almonds and cardamom. No added sugar, no milk solids, pediatrician approved.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-sprouted-ragi-almond-baby-porridge",
+        "link": "https://app.vernunt.com/store/organic-sprouted-ragi-almond-baby-porridge",
         "imageLink": "https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80",
@@ -1613,7 +1613,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-sprouted-ragi-almond-baby-porridge",
+          "url": "https://app.vernunt.com/store/organic-sprouted-ragi-almond-baby-porridge",
           "priceCurrency": "INR",
           "price": 349,
           "priceValidUntil": "2027-12-31",
@@ -1667,7 +1667,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1679,7 +1679,7 @@
       "attributes": {
         "title": "Freeze-Dried 100% Real Strawberry & Alphonso Mango Toddler Melts",
         "description": "Melt-in-mouth real fruit cubes retaining 98% raw vitamins. No added sugar or preservatives. Great for pincer grasp development.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/freeze-dried-strawberry-mango-melts",
+        "link": "https://app.vernunt.com/store/freeze-dried-strawberry-mango-melts",
         "imageLink": "https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&auto=format&fit=crop&q=80"
@@ -1734,7 +1734,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/freeze-dried-strawberry-mango-melts",
+          "url": "https://app.vernunt.com/store/freeze-dried-strawberry-mango-melts",
           "priceCurrency": "INR",
           "price": 228,
           "priceValidUntil": "2027-12-31",
@@ -1788,7 +1788,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1800,7 +1800,7 @@
       "attributes": {
         "title": "Organic Foxtail Millet & Palm Jaggery Teething Rusks with Cardamom",
         "description": "Gentle on sore gums during teething. Baked whole grain millet sweetened mildly with iron-rich organic palm jaggery.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/foxtail-millet-teething-rusks",
+        "link": "https://app.vernunt.com/store/foxtail-millet-teething-rusks",
         "imageLink": "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&auto=format&fit=crop&q=80"
@@ -1855,7 +1855,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/foxtail-millet-teething-rusks",
+          "url": "https://app.vernunt.com/store/foxtail-millet-teething-rusks",
           "priceCurrency": "INR",
           "price": 249,
           "priceValidUntil": "2027-12-31",
@@ -1909,7 +1909,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1921,7 +1921,7 @@
       "attributes": {
         "title": "Sprouted Nut, Seed & Raw Cacao Brain Growth Superfood Powder (1y - 10y)",
         "description": "Rich in plant DHA, Omega-3, Calcium & Protein. Mix 1 spoon in daily warm milk or smoothie. 100% natural, no maltodextrin.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/sprouted-nut-seed-cacao-brain-superfood",
+        "link": "https://app.vernunt.com/store/sprouted-nut-seed-cacao-brain-superfood",
         "imageLink": "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80"
@@ -1976,7 +1976,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/sprouted-nut-seed-cacao-brain-superfood",
+          "url": "https://app.vernunt.com/store/sprouted-nut-seed-cacao-brain-superfood",
           "priceCurrency": "INR",
           "price": 499,
           "priceValidUntil": "2027-12-31",
@@ -2030,7 +2030,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2042,7 +2042,7 @@
       "attributes": {
         "title": "Crispy Little Millet & Beetroot Star Puffs (Creamy Tomato & Herb)",
         "description": "100% roasted organic millet stars dusted with freeze-dried tomato and basil. Zero maida, zero palm oil, school snack safe.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/crispy-little-millet-star-puffs",
+        "link": "https://app.vernunt.com/store/crispy-little-millet-star-puffs",
         "imageLink": "https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -2094,7 +2094,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/crispy-little-millet-star-puffs",
+          "url": "https://app.vernunt.com/store/crispy-little-millet-star-puffs",
           "priceCurrency": "INR",
           "price": 199,
           "priceValidUntil": "2027-12-31",
@@ -2148,7 +2148,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2160,7 +2160,7 @@
       "attributes": {
         "title": "Natural Pectin Real Fruit Jellies with Vitamin C & Zinc (Berry Burst)",
         "description": "100% vegan gummy bites made with citrus pectin and real apple-strawberry juice. Immunity booster for kids 3y+.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/natural-pectin-real-fruit-jellies-immunity",
+        "link": "https://app.vernunt.com/store/natural-pectin-real-fruit-jellies-immunity",
         "imageLink": "https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -2212,7 +2212,7 @@
         "category": "Kids Food & Organic Nutrition",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/natural-pectin-real-fruit-jellies-immunity",
+          "url": "https://app.vernunt.com/store/natural-pectin-real-fruit-jellies-immunity",
           "priceCurrency": "INR",
           "price": 329,
           "priceValidUntil": "2027-12-31",
@@ -2266,7 +2266,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2278,7 +2278,7 @@
       "attributes": {
         "title": "Vernunt STEM Explorer: 6-in-1 Solar Robotics & Logic Kit",
         "description": "Hands-on DIY solar & battery dual-power robotic set teaching mechanical gears and clean energy.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/stem-explorer-solar-robotics-kit",
+        "link": "https://app.vernunt.com/store/stem-explorer-solar-robotics-kit",
         "imageLink": "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&q=80&w=800",
@@ -2335,7 +2335,7 @@
         "category": "Montessori & STEM",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/stem-explorer-solar-robotics-kit",
+          "url": "https://app.vernunt.com/store/stem-explorer-solar-robotics-kit",
           "priceCurrency": "INR",
           "price": 1275,
           "priceValidUntil": "2027-12-31",
@@ -2389,7 +2389,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2401,7 +2401,7 @@
       "attributes": {
         "title": "Organic Neem Wood Sensory Balancing Stones & Rainbow Blocks (18 Pcs)",
         "description": "Handcrafted smooth non-toxic wooden tactile blocks for motor skill precision and spatial balance.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-wooden-sensory-balancing-stones",
+        "link": "https://app.vernunt.com/store/organic-wooden-sensory-balancing-stones",
         "imageLink": "https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&q=80&w=800"
@@ -2456,7 +2456,7 @@
         "category": "Montessori & STEM",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-wooden-sensory-balancing-stones",
+          "url": "https://app.vernunt.com/store/organic-wooden-sensory-balancing-stones",
           "priceCurrency": "INR",
           "price": 899,
           "priceValidUntil": "2027-12-31",
@@ -2510,7 +2510,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2522,7 +2522,7 @@
       "attributes": {
         "title": "Mess-Free Sensory Modeling Clay & Pottery Sculpting Studio",
         "description": "Air-dry wheat-based modeling clay with 24 vibrant hues, 10 sculpting tools, and ceramic varnish.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/mess-free-modeling-clay-sculpting-studio",
+        "link": "https://app.vernunt.com/store/mess-free-modeling-clay-sculpting-studio",
         "imageLink": "https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1560421683-680b9c814e52?auto=format&fit=crop&q=80&w=800"
@@ -2577,7 +2577,7 @@
         "category": "Art & Creative Craft",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/mess-free-modeling-clay-sculpting-studio",
+          "url": "https://app.vernunt.com/store/mess-free-modeling-clay-sculpting-studio",
           "priceCurrency": "INR",
           "price": 649,
           "priceValidUntil": "2027-12-31",
@@ -2631,7 +2631,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2643,7 +2643,7 @@
       "attributes": {
         "title": "Indian Wildlife & Moral Tales Bilingual Hardcover Library (Set of 6 Books)",
         "description": "Vibrantly illustrated bilingual stories celebrating Indian flora, fauna, kindness, and courage.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/indian-wildlife-moral-tales-bilingual-library",
+        "link": "https://app.vernunt.com/store/indian-wildlife-moral-tales-bilingual-library",
         "imageLink": "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800"
@@ -2698,7 +2698,7 @@
         "category": "Books & Story Sets",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/indian-wildlife-moral-tales-bilingual-library",
+          "url": "https://app.vernunt.com/store/indian-wildlife-moral-tales-bilingual-library",
           "priceCurrency": "INR",
           "price": 1199,
           "priceValidUntil": "2027-12-31",
@@ -2752,7 +2752,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2764,7 +2764,7 @@
       "attributes": {
         "title": "Complete Toddler Home Childproofing & Corner Safety Suite (36 Pcs)",
         "description": "High-density transparent corner cushions, multi-surface strap locks, and socket cover shields with 3M VHB tape.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/complete-toddler-childproofing-corner-safety-suite",
+        "link": "https://app.vernunt.com/store/complete-toddler-childproofing-corner-safety-suite",
         "imageLink": "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=800"
@@ -2819,7 +2819,7 @@
         "category": "Child Safety & Care",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/complete-toddler-childproofing-corner-safety-suite",
+          "url": "https://app.vernunt.com/store/complete-toddler-childproofing-corner-safety-suite",
           "priceCurrency": "INR",
           "price": 749,
           "priceValidUntil": "2027-12-31",
@@ -2873,7 +2873,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2885,7 +2885,7 @@
       "attributes": {
         "title": "Vernunt Junior Agility & Playmate Sports Cone & Goal Set",
         "description": "Pop-up foldable football goal, 10 soft training cones, mini ball with pump, and agility ladder.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/junior-agility-playmate-sports-set",
+        "link": "https://app.vernunt.com/store/junior-agility-playmate-sports-set",
         "imageLink": "https://images.unsplash.com/photo-1516567727-459e4558f8cf?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1502086223501-7ea6ecd79368?auto=format&fit=crop&q=80&w=800"
@@ -2940,7 +2940,7 @@
         "category": "Playdate & Outdoor Gear",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/junior-agility-playmate-sports-set",
+          "url": "https://app.vernunt.com/store/junior-agility-playmate-sports-set",
           "priceCurrency": "INR",
           "price": 1299,
           "priceValidUntil": "2027-12-31",
@@ -2994,7 +2994,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3006,7 +3006,7 @@
       "attributes": {
         "title": "1000+ Screen-Free Developmental Play & Sensory Activity Mega Bundle (Digital Download)",
         "description": "Instant high-resolution PDF printables, milestone journals, chore charts, and flashcards across all age groups.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/screen-free-developmental-play-sensory-activity-bundle",
+        "link": "https://app.vernunt.com/store/screen-free-developmental-play-sensory-activity-bundle",
         "imageLink": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=800"
@@ -3061,7 +3061,7 @@
         "category": "Digital Activity Kits",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/screen-free-developmental-play-sensory-activity-bundle",
+          "url": "https://app.vernunt.com/store/screen-free-developmental-play-sensory-activity-bundle",
           "priceCurrency": "INR",
           "price": 349,
           "priceValidUntil": "2027-12-31",
@@ -3115,7 +3115,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3127,7 +3127,7 @@
       "attributes": {
         "title": "Organic Bamboo & Food-Grade Silicone Baby Weaning Suction Bowl & Cutlery Set",
         "description": "Super-grip anti-spill suction base with soft ergonomic gum-friendly silicone training spoon and fork.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-bamboo-silicone-baby-weaning-bowl-set",
+        "link": "https://app.vernunt.com/store/organic-bamboo-silicone-baby-weaning-bowl-set",
         "imageLink": "https://images.unsplash.com/photo-1596464716127-f2a82984de30?auto=format&fit=crop&q=80&w=800",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -3179,7 +3179,7 @@
         "category": "Child Safety & Care",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-bamboo-silicone-baby-weaning-bowl-set",
+          "url": "https://app.vernunt.com/store/organic-bamboo-silicone-baby-weaning-bowl-set",
           "priceCurrency": "INR",
           "price": 799,
           "priceValidUntil": "2027-12-31",
@@ -3233,7 +3233,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3245,7 +3245,7 @@
       "attributes": {
         "title": "Boys 100% Organic Cotton Dino Adventure T-Shirt & Shorts Set",
         "description": "Certified GOTS organic cotton combo with playful dinosaur screen-print and elasticated drawstring shorts.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-organic-cotton-dino-tshirt-shorts-set",
+        "link": "https://app.vernunt.com/store/boys-organic-cotton-dino-tshirt-shorts-set",
         "imageLink": "https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&auto=format&fit=crop&q=80"
@@ -3300,7 +3300,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-organic-cotton-dino-tshirt-shorts-set",
+          "url": "https://app.vernunt.com/store/boys-organic-cotton-dino-tshirt-shorts-set",
           "priceCurrency": "INR",
           "price": 699,
           "priceValidUntil": "2027-12-31",
@@ -3354,7 +3354,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3366,7 +3366,7 @@
       "attributes": {
         "title": "Boys Handwoven Linen Festive Kurta & Dhoti Pants Set",
         "description": "Traditional Indian festive wear woven in breathable organic linen-cotton blend with malmal inner lining.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-handwoven-linen-festive-kurta-dhoti",
+        "link": "https://app.vernunt.com/store/boys-handwoven-linen-festive-kurta-dhoti",
         "imageLink": "https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [
           "https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80"
@@ -3421,7 +3421,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-handwoven-linen-festive-kurta-dhoti",
+          "url": "https://app.vernunt.com/store/boys-handwoven-linen-festive-kurta-dhoti",
           "priceCurrency": "INR",
           "price": 1199,
           "priceValidUntil": "2027-12-31",
@@ -3475,7 +3475,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3487,7 +3487,7 @@
       "attributes": {
         "title": "Boys Polar-Fleece Zip Hoodie & Joggers Winter Tracksuit",
         "description": "Thermal double-brushed cotton-fleece tracksuit with chin-guard zip protector and deep pockets.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-polar-fleece-zip-hoodie-joggers-tracksuit",
+        "link": "https://app.vernunt.com/store/boys-polar-fleece-zip-hoodie-joggers-tracksuit",
         "imageLink": "https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -3539,7 +3539,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-polar-fleece-zip-hoodie-joggers-tracksuit",
+          "url": "https://app.vernunt.com/store/boys-polar-fleece-zip-hoodie-joggers-tracksuit",
           "priceCurrency": "INR",
           "price": 949,
           "priceValidUntil": "2027-12-31",
@@ -3593,7 +3593,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3605,7 +3605,7 @@
       "attributes": {
         "title": "Boys Active Play Pique Cotton Polo & Cargo Shorts Set",
         "description": "Smart collar polo with pure cotton multi-pocket cargo shorts for playgrounds and playdates.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-active-play-cotton-polo-cargo-shorts",
+        "link": "https://app.vernunt.com/store/boys-active-play-cotton-polo-cargo-shorts",
         "imageLink": "https://images.unsplash.com/photo-1471286174890-9c112ffca564?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -3657,7 +3657,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/boys-active-play-cotton-polo-cargo-shorts",
+          "url": "https://app.vernunt.com/store/boys-active-play-cotton-polo-cargo-shorts",
           "priceCurrency": "INR",
           "price": 799,
           "priceValidUntil": "2027-12-31",
@@ -3711,7 +3711,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3723,7 +3723,7 @@
       "attributes": {
         "title": "Girls Botanical Floral Pure Organic Cotton Twirl Dress with Ribbon Sash",
         "description": "A-line flared twirl dress with hand-drawn botanical floral print and featherweight malmal cotton lining.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-botanical-floral-organic-cotton-twirl-dress",
+        "link": "https://app.vernunt.com/store/girls-botanical-floral-organic-cotton-twirl-dress",
         "imageLink": "https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -3775,7 +3775,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-botanical-floral-organic-cotton-twirl-dress",
+          "url": "https://app.vernunt.com/store/girls-botanical-floral-organic-cotton-twirl-dress",
           "priceCurrency": "INR",
           "price": 849,
           "priceValidUntil": "2027-12-31",
@@ -3829,7 +3829,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3841,7 +3841,7 @@
       "attributes": {
         "title": "Girls Festive Handloom Chanderi Anarkali & Dupatta Set (Soft Cotton Lining)",
         "description": "Royal festive attire featuring gold gota patti work with 100% cotton voile lining for complete itch-free comfort.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-festive-chanderi-anarkali-dupatta-set",
+        "link": "https://app.vernunt.com/store/girls-festive-chanderi-anarkali-dupatta-set",
         "imageLink": "https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -3893,7 +3893,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-festive-chanderi-anarkali-dupatta-set",
+          "url": "https://app.vernunt.com/store/girls-festive-chanderi-anarkali-dupatta-set",
           "priceCurrency": "INR",
           "price": 1449,
           "priceValidUntil": "2027-12-31",
@@ -3947,7 +3947,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3959,7 +3959,7 @@
       "attributes": {
         "title": "Girls Pastel Butterfly Knit Romper Dungarees & Striped Tee 2-Piece Set",
         "description": "Cute pastel overalls with delicate butterfly embroidery and button strap adjustment.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-pastel-butterfly-romper-dungarees-set",
+        "link": "https://app.vernunt.com/store/girls-pastel-butterfly-romper-dungarees-set",
         "imageLink": "https://images.unsplash.com/photo-1596870230751-ebdfce98ec42?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4011,7 +4011,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-pastel-butterfly-romper-dungarees-set",
+          "url": "https://app.vernunt.com/store/girls-pastel-butterfly-romper-dungarees-set",
           "priceCurrency": "INR",
           "price": 899,
           "priceValidUntil": "2027-12-31",
@@ -4065,7 +4065,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4077,7 +4077,7 @@
       "attributes": {
         "title": "Girls Ruffled Peplum Top & Wide-Leg Culottes Co-ord Set",
         "description": "Modern vacation and playdate co-ord set in breathable slub cotton with flutter ruffle sleeves.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-ruffled-peplum-culottes-coord-set",
+        "link": "https://app.vernunt.com/store/girls-ruffled-peplum-culottes-coord-set",
         "imageLink": "https://images.unsplash.com/photo-1543332164-6e82f355badc?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4129,7 +4129,7 @@
         "category": "Kids Clothing",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/girls-ruffled-peplum-culottes-coord-set",
+          "url": "https://app.vernunt.com/store/girls-ruffled-peplum-culottes-coord-set",
           "priceCurrency": "INR",
           "price": 749,
           "priceValidUntil": "2027-12-31",
@@ -4183,7 +4183,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4195,7 +4195,7 @@
       "attributes": {
         "title": "925 Pure Sterling Silver Baby Nazariya Anklet & Bracelet Set (Black Beads)",
         "description": "Traditional 925 hallmarked sterling silver protection evil-eye nazariya with hand-strung black glass beads and smooth rounded ball ends.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/925-pure-sterling-silver-baby-nazariya-set",
+        "link": "https://app.vernunt.com/store/925-pure-sterling-silver-baby-nazariya-set",
         "imageLink": "https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4247,7 +4247,7 @@
         "category": "Kids Jewellery",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/925-pure-sterling-silver-baby-nazariya-set",
+          "url": "https://app.vernunt.com/store/925-pure-sterling-silver-baby-nazariya-set",
           "priceCurrency": "INR",
           "price": 899,
           "priceValidUntil": "2027-12-31",
@@ -4301,7 +4301,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4313,7 +4313,7 @@
       "attributes": {
         "title": "Hypoallergenic 925 Silver Enamel Butterfly Safety Screw-Back Baby Studs",
         "description": "Flat-backed covered screw safety studs in 925 silver with non-toxic pastel enamel butterfly.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/hypoallergenic-925-silver-butterfly-safety-studs",
+        "link": "https://app.vernunt.com/store/hypoallergenic-925-silver-butterfly-safety-studs",
         "imageLink": "https://images.unsplash.com/photo-1630019852942-f89202989a59?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4365,7 +4365,7 @@
         "category": "Kids Jewellery",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/hypoallergenic-925-silver-butterfly-safety-studs",
+          "url": "https://app.vernunt.com/store/hypoallergenic-925-silver-butterfly-safety-studs",
           "priceCurrency": "INR",
           "price": 749,
           "priceValidUntil": "2027-12-31",
@@ -4419,7 +4419,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4431,7 +4431,7 @@
       "attributes": {
         "title": "Pure Silver Melodic Ghungroo Baby Payal with Soft Tinkling Bells (Pair)",
         "description": "Traditional pair of handcrafted 925 silver payal with soothing chime bells and secure child-safe clasp.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-silver-melodic-ghungroo-baby-payal-pair",
+        "link": "https://app.vernunt.com/store/pure-silver-melodic-ghungroo-baby-payal-pair",
         "imageLink": "https://images.unsplash.com/photo-1611591475880-92815124b426?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4483,7 +4483,7 @@
         "category": "Kids Jewellery",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/pure-silver-melodic-ghungroo-baby-payal-pair",
+          "url": "https://app.vernunt.com/store/pure-silver-melodic-ghungroo-baby-payal-pair",
           "priceCurrency": "INR",
           "price": 1299,
           "priceValidUntil": "2027-12-31",
@@ -4537,7 +4537,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4549,7 +4549,7 @@
       "attributes": {
         "title": "18K Gold Plated Little Star & Moon Adjustable Baby Charm Bracelet",
         "description": "Anti-tarnish 18K micron gold-plated chain bracelet with smooth miniature star and crescent moon charms.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/18k-gold-plated-star-moon-baby-charm-bracelet",
+        "link": "https://app.vernunt.com/store/18k-gold-plated-star-moon-baby-charm-bracelet",
         "imageLink": "https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4601,7 +4601,7 @@
         "category": "Kids Jewellery",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/18k-gold-plated-star-moon-baby-charm-bracelet",
+          "url": "https://app.vernunt.com/store/18k-gold-plated-star-moon-baby-charm-bracelet",
           "priceCurrency": "INR",
           "price": 649,
           "priceValidUntil": "2027-12-31",
@@ -4655,7 +4655,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4667,7 +4667,7 @@
       "attributes": {
         "title": "Organic Bamboo Plant-Based Baby Diaper Pants (Zero Chlorine, 48 Pcs)",
         "description": "12-Hour leak-lock protection crafted with 100% unbleached organic bamboo fiber. Ultra-breathable, silky soft, zero rash guarantee.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-bamboo-plant-based-baby-diaper-pants",
+        "link": "https://app.vernunt.com/store/organic-bamboo-plant-based-baby-diaper-pants",
         "imageLink": "https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4719,7 +4719,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-bamboo-plant-based-baby-diaper-pants",
+          "url": "https://app.vernunt.com/store/organic-bamboo-plant-based-baby-diaper-pants",
           "priceCurrency": "INR",
           "price": 799,
           "priceValidUntil": "2027-12-31",
@@ -4773,7 +4773,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4785,7 +4785,7 @@
       "attributes": {
         "title": "99% Pure Water Biodegradable Baby Wipes with Organic Aloe (72 Wipes x 3 Packs)",
         "description": "Thick embossed plant fiber wipes soaked in 99% pure EDI water and organic aloe vera. 0% alcohol, fragrance, or parabens.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/99-percent-pure-water-biodegradable-baby-wipes",
+        "link": "https://app.vernunt.com/store/99-percent-pure-water-biodegradable-baby-wipes",
         "imageLink": "https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4837,7 +4837,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/99-percent-pure-water-biodegradable-baby-wipes",
+          "url": "https://app.vernunt.com/store/99-percent-pure-water-biodegradable-baby-wipes",
           "priceCurrency": "INR",
           "price": 399,
           "priceValidUntil": "2027-12-31",
@@ -4891,7 +4891,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4903,7 +4903,7 @@
       "attributes": {
         "title": "Deep Nourishing Cold-Pressed Virgin Coconut & Shea Butter Baby Lotion (300ml)",
         "description": "24-Hour moisture lock formula with certified organic cold-pressed coconut oil, oat milk, and chamomile extract.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/cold-pressed-virgin-coconut-shea-butter-baby-lotion",
+        "link": "https://app.vernunt.com/store/cold-pressed-virgin-coconut-shea-butter-baby-lotion",
         "imageLink": "https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -4955,7 +4955,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/cold-pressed-virgin-coconut-shea-butter-baby-lotion",
+          "url": "https://app.vernunt.com/store/cold-pressed-virgin-coconut-shea-butter-baby-lotion",
           "priceCurrency": "INR",
           "price": 449,
           "priceValidUntil": "2027-12-31",
@@ -5009,7 +5009,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5021,7 +5021,7 @@
       "attributes": {
         "title": "Calming Organic Goat Milk & Oatmeal Baby Bath Bar (Pack of 3 x 100g, Tear-Free)",
         "description": "Handcrafted cold-processed moisturizing bath soap bar with fresh organic goat milk and finely ground colloidal oatmeal.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-goat-milk-oatmeal-baby-soap-pack",
+        "link": "https://app.vernunt.com/store/organic-goat-milk-oatmeal-baby-soap-pack",
         "imageLink": "https://images.unsplash.com/photo-1607006411601-775c8cc632dc?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -5073,7 +5073,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/organic-goat-milk-oatmeal-baby-soap-pack",
+          "url": "https://app.vernunt.com/store/organic-goat-milk-oatmeal-baby-soap-pack",
           "priceCurrency": "INR",
           "price": 429,
           "priceValidUntil": "2027-12-31",
@@ -5127,7 +5127,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5139,7 +5139,7 @@
       "attributes": {
         "title": "Fast-Acting 15% Zinc Oxide & Organic Calendula Diaper Rash Relief Cream (100g)",
         "description": "Forms an immediate breathable protective moisture shield that calms redness, diaper chafing, and friction within 4-6 hours.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/fast-acting-zinc-oxide-calendula-diaper-rash-cream",
+        "link": "https://app.vernunt.com/store/fast-acting-zinc-oxide-calendula-diaper-rash-cream",
         "imageLink": "https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -5191,7 +5191,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/fast-acting-zinc-oxide-calendula-diaper-rash-cream",
+          "url": "https://app.vernunt.com/store/fast-acting-zinc-oxide-calendula-diaper-rash-cream",
           "priceCurrency": "INR",
           "price": 349,
           "priceValidUntil": "2027-12-31",
@@ -5245,7 +5245,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5257,7 +5257,7 @@
       "attributes": {
         "title": "Tear-Free Avocado & Sweet Almond Head-to-Toe Baby Wash & Shampoo (400ml Pump)",
         "description": "Ultra-mild 2-in-1 foaming liquid wash designed for soft baby hair, sensitive scalp, and delicate body skin.",
-        "link": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/tear-free-avocado-sweet-almond-baby-wash-shampoo",
+        "link": "https://app.vernunt.com/store/tear-free-avocado-sweet-almond-baby-wash-shampoo",
         "imageLink": "https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=800&auto=format&fit=crop&q=80",
         "additionalImageLinks": [],
         "availability": "in_stock",
@@ -5309,7 +5309,7 @@
         "category": "Baby Care Products",
         "offers": {
           "@type": "Offer",
-          "url": "https://ais-dev-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app/store/tear-free-avocado-sweet-almond-baby-wash-shampoo",
+          "url": "https://app.vernunt.com/store/tear-free-avocado-sweet-almond-baby-wash-shampoo",
           "priceCurrency": "INR",
           "price": 479,
           "priceValidUntil": "2027-12-31",
@@ -5363,7 +5363,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-06T10:51:53.118Z"
+      "updatedAt": "2026-12-11T12:28:11.352Z"
     }
   ]
 }

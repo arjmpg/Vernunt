@@ -591,6 +591,103 @@ export async function openRazorpayCheckout(options: RazorpayCheckoutOptions): Pr
   }
 }
 
+export interface RazorpaySubscriptionSuccessResponse {
+  razorpay_payment_id: string;
+  razorpay_subscription_id: string;
+  razorpay_signature: string;
+}
+
+export interface RazorpaySubscriptionCheckoutOptions {
+  keyId: string;
+  subscriptionId: string;
+  name?: string;
+  description: string;
+  customer?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  themeColor?: string;
+  notes?: Record<string, string>;
+  onSuccess: (response: RazorpaySubscriptionSuccessResponse) => Promise<void> | void;
+  onError?: (error: Error | { code?: string; description?: string; reason?: string; message?: string }) => void;
+  onDismiss?: () => void;
+}
+
+/**
+ * Opens Razorpay Standard Web Checkout in Monthly Auto-Pay Subscription mode (`subscription_id`).
+ * Supports UPI AutoPay (Google Pay / PhonePe / Paytm), Cards Auto-Pay, and NetBanking eMandate.
+ */
+export async function openRazorpaySubscriptionCheckout(
+  options: RazorpaySubscriptionCheckoutOptions
+): Promise<void> {
+  try {
+    const scriptLoaded = await loadRazorpayScript();
+    if (!scriptLoaded || !window.Razorpay) {
+      throw new Error('Unable to load Razorpay Checkout. Please check your internet connection and retry.');
+    }
+    if (!options.keyId || !options.subscriptionId) {
+      throw new Error('Missing Razorpay subscription details.');
+    }
+
+    let handled = false;
+    const rzpOptions: Record<string, any> = {
+      key: options.keyId,
+      subscription_id: options.subscriptionId,
+      name: options.name || 'Vernunt',
+      description: options.description,
+      recurring: true,
+      prefill: {
+        name: options.customer?.name || '',
+        email: options.customer?.email || '',
+        contact: options.customer?.contact || '',
+      },
+      notes: options.notes || {},
+      theme: {
+        color: options.themeColor || '#047857',
+      },
+      modal: {
+        confirm_close: true,
+        ondismiss: () => {
+          if (!handled && options.onDismiss) {
+            options.onDismiss();
+          }
+        },
+      },
+      handler: async (response: RazorpaySubscriptionSuccessResponse) => {
+        handled = true;
+        try {
+          await options.onSuccess(response);
+        } catch (err: any) {
+          if (options.onError) {
+            options.onError(
+              err instanceof Error ? err : new Error(err?.message || 'Subscription verification failed.')
+            );
+          }
+        }
+      },
+    };
+
+    const rzpInstance = new window.Razorpay(rzpOptions);
+    rzpInstance.on('payment.failed', (failureResp: any) => {
+      handled = true;
+      const reason =
+        failureResp?.error?.description ||
+        failureResp?.error?.reason ||
+        'Monthly auto-pay authorization failed at the bank. Please try another UPI app or card.';
+      if (options.onError) {
+        options.onError(failureResp?.error || new Error(reason));
+      }
+    });
+    rzpInstance.open();
+  } catch (err: any) {
+    console.error('[Razorpay Subscription] Checkout launch error:', err);
+    if (options.onError) {
+      options.onError(err instanceof Error ? err : new Error(err?.message || 'Unable to launch subscription checkout.'));
+    }
+  }
+}
+
 export async function fetchAdminRazorpaySettlements(): Promise<AdminRazorpaySettlementsData> {
   const res = await authFetch('/api/payments/admin/settlements');
   const data = await res.json();

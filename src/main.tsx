@@ -5,30 +5,50 @@ import ErrorBoundary from './components/ErrorBoundary.tsx';
 import './index.css';
 import { getGeneratedSitemapXml } from './utils/sitemapXml.ts';
 import { installAuthenticatedApiInterceptor } from './utils/adminAuthHeaders.ts';
+import {
+  enforcePrivateHostNoIndexMeta,
+  isRestrictedPrivateHostname
+} from './utils/domainAccess.ts';
+import { PrivateDomainAdminGate } from './components/security/PrivateDomainAdminGate.tsx';
 
 installAuthenticatedApiInterceptor();
+enforcePrivateHostNoIndexMeta();
 
 // Direct browser render for search crawlers and raw sitemap/robots views
 const pathname = typeof window !== 'undefined' ? window.location.pathname : '';
+const isRestrictedHost = isRestrictedPrivateHostname();
 
 if (pathname === '/sitemap.xml') {
-  const xml = getGeneratedSitemapXml();
-  try {
-    document.open('text/xml');
-    document.write(xml);
-    document.close();
-  } catch {
+  if (isRestrictedHost) {
+    const blockedText = '404 Not Found';
     try {
-      const xmlDoc = new DOMParser().parseFromString(xml, 'text/xml');
-      if (xmlDoc.documentElement) {
-        document.replaceChild(document.importNode(xmlDoc.documentElement, true), document.documentElement);
-      }
+      document.open('text/plain');
+      document.write(blockedText);
+      document.close();
     } catch {
-      document.documentElement.innerText = xml;
+      document.documentElement.innerText = blockedText;
+    }
+  } else {
+    const xml = getGeneratedSitemapXml();
+    try {
+      document.open('text/xml');
+      document.write(xml);
+      document.close();
+    } catch {
+      try {
+        const xmlDoc = new DOMParser().parseFromString(xml, 'text/xml');
+        if (xmlDoc.documentElement) {
+          document.replaceChild(document.importNode(xmlDoc.documentElement, true), document.documentElement);
+        }
+      } catch {
+        document.documentElement.innerText = xml;
+      }
     }
   }
 } else if (pathname === '/robots.txt') {
-  const robotsText = `User-agent: *\nAllow: /\n\nSitemap: https://app.vernunt.com/sitemap.xml\n`;
+  const robotsText = isRestrictedHost
+    ? `User-agent: *\nDisallow: /\n`
+    : `User-agent: *\nAllow: /\n\nSitemap: https://app.vernunt.com/sitemap.xml\n`;
   try {
     document.open('text/plain');
     document.write(robotsText);
@@ -64,12 +84,13 @@ if (pathname === '/sitemap.xml') {
     // Non-blocking
   }
 
-  // Service Worker Management: In development/preview sandboxes, purge stale workers and caches
+  // Service Worker Management: In development/preview/private sandboxes, purge stale workers and caches
   const isDevOrPreview = 
     import.meta.env.DEV || 
     window.location.hostname.includes('localhost') || 
     window.location.hostname.includes('127.0.0.1') ||
-    window.location.hostname.includes('run.app');
+    window.location.hostname.includes('run.app') ||
+    isRestrictedHost;
 
   if ('serviceWorker' in navigator) {
     if (isDevOrPreview) {
@@ -118,16 +139,18 @@ if (pathname === '/sitemap.xml') {
     ReactDOM.createRoot(rootElement).render(
       <React.StrictMode>
         <ErrorBoundary>
-          <React.Suspense fallback={
-            <div className="min-h-screen bg-slate-900 text-slate-100 flex items-center justify-center p-4">
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-9 h-9 border-3 border-orange-500 border-t-transparent rounded-full animate-spin" />
-                <span className="text-xs font-bold text-slate-400">Loading Vernunt...</span>
+          <PrivateDomainAdminGate>
+            <React.Suspense fallback={
+              <div className="min-h-screen bg-slate-900 text-slate-100 flex items-center justify-center p-4">
+                <div className="flex flex-col items-center gap-3">
+                  <div className="w-9 h-9 border-3 border-orange-500 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-xs font-bold text-slate-400">Loading Vernunt...</span>
+                </div>
               </div>
-            </div>
-          }>
-            <App />
-          </React.Suspense>
+            }>
+              <App />
+            </React.Suspense>
+          </PrivateDomainAdminGate>
         </ErrorBoundary>
       </React.StrictMode>
     );

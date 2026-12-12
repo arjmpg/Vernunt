@@ -31,9 +31,107 @@ export interface RazorpayLedgerOrder {
   capturedAt?: string;
 }
 
+export interface RazorpayLedgerPlan {
+  plan_id: string;
+  planKey: string;
+  name: string;
+  period: 'monthly';
+  interval: 1;
+  amount: number; // in paise
+  amountRupees: number;
+  currency: 'INR';
+  createdAt: string;
+}
+
+export interface RazorpaySubscriptionChargeEntry {
+  payment_id: string;
+  amount: number; // paise
+  amountRupees: number;
+  method?: string;
+  upiApp?: string;
+  bankRrn?: string;
+  chargedAt: string;
+  cycleNumber: number;
+}
+
+export type RazorpaySubscriptionLifecycleStatus =
+  | 'created'
+  | 'authenticated'
+  | 'active'
+  | 'pending'
+  | 'halted'
+  | 'cancelled'
+  | 'completed'
+  | 'expired'
+  | 'paused';
+
+export interface RazorpayLedgerSubscription {
+  subscription_id: string;
+  plan_id: string;
+  referenceId: string; // e.g., swapRentRequestId
+  channel: string;
+  description: string;
+  monthlyAmount: number; // paise (recurring every month)
+  monthlyAmountRupees: number;
+  upfrontAddonsAmount: number; // paise (Month 1 only: optional inspection + shipping)
+  upfrontAddonsRupees: number;
+  firstMonthTotalRupees: number;
+  currency: 'INR';
+  totalCount: number;
+  paidCount: number;
+  remainingCount?: number;
+  status: RazorpaySubscriptionLifecycleStatus;
+  shortUrl?: string;
+  customer?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  notes?: Record<string, string>;
+  payment_id?: string;
+  method?: string;
+  upiApp?: string;
+  bankRrn?: string;
+  verifiedVia?: 'checkout_verify' | 'razorpay_webhook' | 'razorpay_status_sync';
+  currentStart?: string;
+  currentEnd?: string;
+  nextChargeAt?: string;
+  lastChargedAt?: string;
+  cancelledAt?: string;
+  chargeHistory: RazorpaySubscriptionChargeEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RazorpaySubscriptionWebhookEvent {
+  event: string;
+  subscription: RazorpayLedgerSubscription;
+  paymentId?: string;
+  amountRupees?: number;
+}
+
+type SubscriptionEventListener = (payload: RazorpaySubscriptionWebhookEvent) => void;
+const subscriptionListeners: SubscriptionEventListener[] = [];
+
+export function registerRazorpaySubscriptionListener(listener: SubscriptionEventListener): void {
+  subscriptionListeners.push(listener);
+}
+
+function notifySubscriptionListeners(payload: RazorpaySubscriptionWebhookEvent): void {
+  for (const listener of subscriptionListeners) {
+    try {
+      listener(payload);
+    } catch (err) {
+      console.error('[Razorpay Subscription Listener] Error:', err);
+    }
+  }
+}
+
 interface RazorpayLedgerFile {
   version: number;
   orders: RazorpayLedgerOrder[];
+  plans: RazorpayLedgerPlan[];
+  subscriptions: RazorpayLedgerSubscription[];
   processedPaymentIds: string[];
 }
 
@@ -98,6 +196,16 @@ function getRazorpayCredentials(): {
   return { keyId, keySecret, webhookSecret };
 }
 
+export function isRazorpayConfigured(): boolean {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  return Boolean(keyId && keySecret);
+}
+
+export function getRazorpayPublicKeyId(): string {
+  const { keyId, keySecret } = getRazorpayCredentials();
+  return keyId && keySecret ? keyId : '';
+}
+
 function getRazorpayClient(): Razorpay | null {
   const { keyId, keySecret } = getRazorpayCredentials();
   if (!keyId || !keySecret) {
@@ -119,8 +227,10 @@ function readLedger(): RazorpayLedgerFile {
   ensureDataDir();
   if (!fs.existsSync(LEDGER_PATH)) {
     const initial: RazorpayLedgerFile = {
-      version: 1,
+      version: 2,
       orders: [],
+      plans: [],
+      subscriptions: [],
       processedPaymentIds: [],
     };
     fs.writeFileSync(LEDGER_PATH, JSON.stringify(initial, null, 2), 'utf-8');
@@ -130,15 +240,19 @@ function readLedger(): RazorpayLedgerFile {
   try {
     const parsed = JSON.parse(fs.readFileSync(LEDGER_PATH, 'utf-8')) as Partial<RazorpayLedgerFile>;
     return {
-      version: 1,
+      version: 2,
       orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+      plans: Array.isArray(parsed.plans) ? parsed.plans : [],
+      subscriptions: Array.isArray(parsed.subscriptions) ? parsed.subscriptions : [],
       processedPaymentIds: Array.isArray(parsed.processedPaymentIds) ? parsed.processedPaymentIds : [],
     };
   } catch (err) {
     console.warn('[Razorpay] Ledger parse fallback:', err);
     return {
-      version: 1,
+      version: 2,
       orders: [],
+      plans: [],
+      subscriptions: [],
       processedPaymentIds: [],
     };
   }
@@ -147,9 +261,11 @@ function readLedger(): RazorpayLedgerFile {
 function writeLedger(ledger: RazorpayLedgerFile) {
   ensureDataDir();
   const bounded: RazorpayLedgerFile = {
-    version: 1,
+    version: 2,
     orders: ledger.orders.slice(-1000),
-    processedPaymentIds: ledger.processedPaymentIds.slice(-2000),
+    plans: ledger.plans.slice(-500),
+    subscriptions: ledger.subscriptions.slice(-1000),
+    processedPaymentIds: ledger.processedPaymentIds.slice(-3000),
   };
   fs.writeFileSync(LEDGER_PATH, JSON.stringify(bounded, null, 2), 'utf-8');
 }
@@ -157,6 +273,12 @@ function writeLedger(ledger: RazorpayLedgerFile) {
 function sanitizeText(value: unknown, maxLen: number): string {
   if (typeof value !== 'string') return '';
   return value.replace(/[\r\n\t<>]/g, ' ').trim().slice(0, maxLen);
+}
+
+function unixSecToIso(sec: unknown): string | undefined {
+  const num = Number(sec);
+  if (!Number.isFinite(num) || num <= 0) return undefined;
+  return new Date(num * 1000).toISOString();
 }
 
 function extractBankRrn(payment: any): string | undefined {
@@ -200,6 +322,443 @@ function markOrderCaptured(
   if (!ledger.processedPaymentIds.includes(paymentId)) {
     ledger.processedPaymentIds.push(paymentId);
   }
+}
+
+export interface CreateMonthlySubscriptionParams {
+  referenceId: string;
+  itemTitle: string;
+  monthlyAmountRupees: number; // Recurring monthly amount (Rent + 10% Fulfilment)
+  upfrontAddons?: Array<{ name: string; amountRupees: number; description?: string }>; // Month 1 only (Inspection + Shipping)
+  totalCount?: number; // Number of monthly billing cycles (default 12)
+  channel?: string;
+  customer?: { name?: string; email?: string; contact?: string };
+  notes?: Record<string, string>;
+}
+
+/**
+ * Creates a live Razorpay Monthly Plan (cached per amount) + Subscription with
+ * Month-1 one-time addons (optional inspection & shipping). Always uses
+ * server-authoritative amounts.
+ */
+export async function createRazorpayMonthlySubscription(
+  params: CreateMonthlySubscriptionParams
+): Promise<{
+  key_id: string;
+  plan_id: string;
+  subscription_id: string;
+  monthlyAmountRupees: number;
+  upfrontAddonsRupees: number;
+  firstMonthTotalRupees: number;
+  totalCount: number;
+  shortUrl?: string;
+}> {
+  const razorpay = getRazorpayClient();
+  const { keyId } = getRazorpayCredentials();
+  if (!razorpay || !keyId) {
+    const err = new Error(
+      'Razorpay live credentials (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET) are not configured on the server yet.'
+    ) as Error & { code?: string; statusCode?: number };
+    err.code = 'RAZORPAY_NOT_CONFIGURED';
+    err.statusCode = 503;
+    throw err;
+  }
+
+  const monthlyRupees = Math.round(Number(params.monthlyAmountRupees) || 0);
+  const monthlyPaise = monthlyRupees * 100;
+  if (!Number.isFinite(monthlyPaise) || monthlyPaise < 100 || monthlyPaise > 50_000_000) {
+    throw new Error('Monthly rental subscription amount must be between ₹1 and ₹5,00,000.');
+  }
+
+  const totalCount = Math.min(60, Math.max(1, Math.round(Number(params.totalCount) || 12)));
+  const cleanTitle = sanitizeText(params.itemTitle, 80) || 'Kids Product Rental';
+  const cleanRef = sanitizeText(params.referenceId, 64);
+  const cleanChannel = sanitizeText(params.channel || 'swap_rent_subscription', 40);
+
+  const cleanNotes: Record<string, string> = {
+    reference_id: cleanRef,
+    channel: cleanChannel,
+    source: 'vernunt_monthly_rental_autopay',
+  };
+  if (params.notes) {
+    Object.entries(params.notes)
+      .slice(0, 10)
+      .forEach(([k, v]) => {
+        const key = sanitizeText(k, 40);
+        if (key) cleanNotes[key] = sanitizeText(String(v ?? ''), 120);
+      });
+  }
+
+  const ledger = readLedger();
+  const planKey = `monthly_inr_${monthlyPaise}`;
+  let plan = ledger.plans.find((p) => p.planKey === planKey);
+
+  if (!plan) {
+    const createdPlan: any = await (razorpay.plans as any).create({
+      period: 'monthly',
+      interval: 1,
+      item: {
+        name: `Vernunt Monthly Rental (₹${monthlyRupees}/mo)`,
+        amount: monthlyPaise,
+        currency: 'INR',
+        description: `Automatic monthly rental billing via Vernunt (₹${monthlyRupees}/month)`,
+      },
+      notes: {
+        plan_key: planKey,
+        channel: cleanChannel,
+      },
+    });
+    plan = {
+      plan_id: String(createdPlan.id),
+      planKey,
+      name: `Vernunt Monthly Rental (₹${monthlyRupees}/mo)`,
+      period: 'monthly',
+      interval: 1,
+      amount: monthlyPaise,
+      amountRupees: monthlyRupees,
+      currency: 'INR',
+      createdAt: new Date().toISOString(),
+    };
+    ledger.plans.push(plan);
+    writeLedger(ledger);
+  }
+
+  // Upfront one-time Month-1 addons (optional inspection + shipping)
+  const sanitizedAddons: Array<{ item: { name: string; amount: number; currency: 'INR'; description?: string } }> = [];
+  let upfrontAddonsRupees = 0;
+  for (const addon of params.upfrontAddons || []) {
+    const amtRupees = Math.round(Number(addon.amountRupees) || 0);
+    if (amtRupees >= 1) {
+      upfrontAddonsRupees += amtRupees;
+      sanitizedAddons.push({
+        item: {
+          name: sanitizeText(addon.name, 64) || 'One-Time Charge',
+          amount: amtRupees * 100,
+          currency: 'INR',
+          description: sanitizeText(addon.description || addon.name, 120),
+        },
+      });
+    }
+  }
+
+  const subPayload: Record<string, any> = {
+    plan_id: plan.plan_id,
+    total_count: totalCount,
+    quantity: 1,
+    customer_notify: 1,
+    notes: cleanNotes,
+  };
+  if (sanitizedAddons.length > 0) {
+    subPayload.addons = sanitizedAddons;
+  }
+
+  const createdSub: any = await (razorpay.subscriptions as any).create(subPayload);
+  const now = new Date().toISOString();
+  const firstMonthTotalRupees = monthlyRupees + upfrontAddonsRupees;
+
+  const subRecord: RazorpayLedgerSubscription = {
+    subscription_id: String(createdSub.id),
+    plan_id: plan.plan_id,
+    referenceId: cleanRef,
+    channel: cleanChannel,
+    description: `Monthly Rental Auto-Pay: ${cleanTitle}`,
+    monthlyAmount: monthlyPaise,
+    monthlyAmountRupees: monthlyRupees,
+    upfrontAddonsAmount: upfrontAddonsRupees * 100,
+    upfrontAddonsRupees,
+    firstMonthTotalRupees,
+    currency: 'INR',
+    totalCount,
+    paidCount: Number(createdSub.paid_count || 0),
+    remainingCount: Number(createdSub.remaining_count ?? totalCount),
+    status: (createdSub.status as RazorpaySubscriptionLifecycleStatus) || 'created',
+    shortUrl: typeof createdSub.short_url === 'string' ? createdSub.short_url : undefined,
+    customer: params.customer
+      ? {
+          name: sanitizeText(params.customer.name, 80),
+          email: sanitizeText(params.customer.email, 120),
+          contact: sanitizeText(params.customer.contact, 24),
+        }
+      : undefined,
+    notes: cleanNotes,
+    nextChargeAt: unixSecToIso(createdSub.charge_at),
+    chargeHistory: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  ledger.subscriptions.push(subRecord);
+  writeLedger(ledger);
+
+  return {
+    key_id: keyId,
+    plan_id: plan.plan_id,
+    subscription_id: subRecord.subscription_id,
+    monthlyAmountRupees: monthlyRupees,
+    upfrontAddonsRupees,
+    firstMonthTotalRupees,
+    totalCount,
+    shortUrl: subRecord.shortUrl,
+  };
+}
+
+/**
+ * Cryptographic HMAC-SHA256 verification for Razorpay Subscriptions:
+ * Official spec: HMAC_SHA256(razorpay_payment_id + "|" + razorpay_subscription_id, key_secret)
+ * Followed by authoritative server-to-server Razorpay Subscriptions & Payments fetch.
+ */
+export async function verifyRazorpaySubscriptionSignatureAndCapture(params: {
+  subscriptionId: string;
+  paymentId: string;
+  signature: string;
+}): Promise<{
+  verified: boolean;
+  subscription_id: string;
+  payment_id: string;
+  status: RazorpaySubscriptionLifecycleStatus;
+  method?: string;
+  upi_app?: string;
+  bank_rrn?: string;
+  paid_count: number;
+  next_charge_at?: string;
+  current_end?: string;
+}> {
+  const { keySecret } = getRazorpayCredentials();
+  const razorpay = getRazorpayClient();
+  if (!keySecret || !razorpay) {
+    throw new Error('Razorpay credentials are not configured on the server.');
+  }
+
+  const subscriptionId = sanitizeText(params.subscriptionId, 80);
+  const paymentId = sanitizeText(params.paymentId, 80);
+  const signature = sanitizeText(params.signature, 160);
+  if (!subscriptionId || !paymentId || !signature) {
+    throw new Error('Missing required Razorpay subscription verification fields.');
+  }
+
+  // Official Razorpay Subscriptions HMAC formula: payment_id | subscription_id
+  const expectedSig = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${paymentId}|${subscriptionId}`)
+    .digest('hex');
+
+  const sigMatches =
+    expectedSig.length === signature.length &&
+    crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(signature));
+
+  if (!sigMatches) {
+    throw new Error('Razorpay subscription signature verification failed.');
+  }
+
+  const ledger = readLedger();
+  let sub = ledger.subscriptions.find((s) => s.subscription_id === subscriptionId);
+
+  // Prevent payment_id reuse across different subscriptions/orders
+  if (ledger.processedPaymentIds.includes(paymentId) && sub?.payment_id !== paymentId) {
+    throw new Error('This payment reference has already been used.');
+  }
+
+  const [fetchedSub, initialPayment]: [any, any] = await Promise.all([
+    (razorpay.subscriptions as any).fetch(subscriptionId),
+    razorpay.payments.fetch(paymentId),
+  ]);
+
+  let fetchedPayment = initialPayment;
+  if (!fetchedSub || String(fetchedSub.id) !== subscriptionId) {
+    throw new Error('Subscription could not be verified on Razorpay.');
+  }
+  if (!fetchedPayment || String(fetchedPayment.id) !== paymentId) {
+    throw new Error('Payment could not be verified on Razorpay.');
+  }
+
+  if (fetchedPayment.status === 'authorized') {
+    try {
+      fetchedPayment = await razorpay.payments.capture(
+        paymentId,
+        Number(fetchedPayment.amount),
+        'INR'
+      );
+    } catch {
+      fetchedPayment = await razorpay.payments.fetch(paymentId);
+    }
+  }
+
+  const validSubStates = new Set(['authenticated', 'active', 'completed']);
+  const subStatus = String(fetchedSub.status || '') as RazorpaySubscriptionLifecycleStatus;
+  if (!validSubStates.has(subStatus) && fetchedPayment.status !== 'captured') {
+    throw new Error(
+      `Subscription mandate is not active yet (status: ${subStatus || fetchedPayment.status}).`
+    );
+  }
+
+  const now = new Date().toISOString();
+  if (!sub) {
+    sub = {
+      subscription_id: subscriptionId,
+      plan_id: String(fetchedSub.plan_id || ''),
+      referenceId: String(fetchedSub.notes?.reference_id || ''),
+      channel: String(fetchedSub.notes?.channel || 'swap_rent_subscription'),
+      description: 'Vernunt Monthly Rental Auto-Pay',
+      monthlyAmount: Number(fetchedPayment.amount || 0),
+      monthlyAmountRupees: Number((Number(fetchedPayment.amount || 0) / 100).toFixed(2)),
+      upfrontAddonsAmount: 0,
+      upfrontAddonsRupees: 0,
+      firstMonthTotalRupees: Number((Number(fetchedPayment.amount || 0) / 100).toFixed(2)),
+      currency: 'INR',
+      totalCount: Number(fetchedSub.total_count || 12),
+      paidCount: Math.max(1, Number(fetchedSub.paid_count || 1)),
+      remainingCount: Number(fetchedSub.remaining_count ?? 11),
+      status: subStatus || 'active',
+      shortUrl: typeof fetchedSub.short_url === 'string' ? fetchedSub.short_url : undefined,
+      chargeHistory: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    ledger.subscriptions.push(sub);
+  }
+
+  sub.status = subStatus || 'active';
+  sub.payment_id = paymentId;
+  sub.method = typeof fetchedPayment.method === 'string' ? fetchedPayment.method : sub.method || 'upi';
+  sub.upiApp = detectUpiApp(fetchedPayment) || sub.upiApp;
+  sub.bankRrn = extractBankRrn(fetchedPayment) || sub.bankRrn;
+  sub.verifiedVia = 'checkout_verify';
+  sub.paidCount = Math.max(1, Number(fetchedSub.paid_count || sub.paidCount || 1));
+  sub.remainingCount =
+    fetchedSub.remaining_count !== undefined ? Number(fetchedSub.remaining_count) : sub.remainingCount;
+  sub.currentStart = unixSecToIso(fetchedSub.current_start) || sub.currentStart || now;
+  sub.currentEnd = unixSecToIso(fetchedSub.current_end) || sub.currentEnd;
+  sub.nextChargeAt = unixSecToIso(fetchedSub.charge_at) || sub.nextChargeAt;
+  sub.lastChargedAt = now;
+  sub.updatedAt = now;
+
+  if (!sub.chargeHistory.some((c) => c.payment_id === paymentId)) {
+    sub.chargeHistory.push({
+      payment_id: paymentId,
+      amount: Number(fetchedPayment.amount || sub.monthlyAmount),
+      amountRupees: Number((Number(fetchedPayment.amount || sub.monthlyAmount) / 100).toFixed(2)),
+      method: sub.method,
+      upiApp: sub.upiApp,
+      bankRrn: sub.bankRrn,
+      chargedAt: now,
+      cycleNumber: sub.paidCount,
+    });
+  }
+
+  if (!ledger.processedPaymentIds.includes(paymentId)) {
+    ledger.processedPaymentIds.push(paymentId);
+  }
+  writeLedger(ledger);
+
+  return {
+    verified: true,
+    subscription_id: sub.subscription_id,
+    payment_id: paymentId,
+    status: sub.status,
+    method: sub.method,
+    upi_app: sub.upiApp,
+    bank_rrn: sub.bankRrn,
+    paid_count: sub.paidCount,
+    next_charge_at: sub.nextChargeAt,
+    current_end: sub.currentEnd,
+  };
+}
+
+/**
+ * Cancels an active Razorpay monthly rental subscription on the server.
+ */
+export async function cancelRazorpayMonthlySubscription(
+  subscriptionId: string,
+  cancelAtCycleEnd = false
+): Promise<{ subscription_id: string; status: RazorpaySubscriptionLifecycleStatus }> {
+  const razorpay = getRazorpayClient();
+  if (!razorpay) {
+    throw new Error('Razorpay credentials are not configured on the server.');
+  }
+  const cleanId = sanitizeText(subscriptionId, 80);
+  if (!cleanId) {
+    throw new Error('Subscription ID is required.');
+  }
+
+  const cancelled: any = await (razorpay.subscriptions as any).cancel(cleanId, Boolean(cancelAtCycleEnd));
+  const status = (cancelled?.status as RazorpaySubscriptionLifecycleStatus) || 'cancelled';
+  const ledger = readLedger();
+  const sub = ledger.subscriptions.find((s) => s.subscription_id === cleanId);
+  if (sub) {
+    sub.status = status;
+    sub.cancelledAt = new Date().toISOString();
+    sub.updatedAt = sub.cancelledAt;
+    writeLedger(ledger);
+  }
+  return { subscription_id: cleanId, status };
+}
+
+/**
+ * Verifies a one-time Razorpay order payment (used for Buy Pre-Owned checkouts).
+ */
+export async function verifyRazorpayOneTimeOrderPayment(params: {
+  orderId: string;
+  paymentId: string;
+  signature: string;
+  expectedAmountRupees?: number;
+}): Promise<{
+  verified: boolean;
+  order_id: string;
+  payment_id: string;
+  method?: string;
+  upi_app?: string;
+  bank_rrn?: string;
+}> {
+  const { keySecret } = getRazorpayCredentials();
+  const razorpay = getRazorpayClient();
+  if (!keySecret || !razorpay) {
+    throw new Error('Razorpay credentials are not configured on the server.');
+  }
+
+  const orderId = sanitizeText(params.orderId, 80);
+  const paymentId = sanitizeText(params.paymentId, 80);
+  const signature = sanitizeText(params.signature, 160);
+  if (!orderId || !paymentId || !signature) {
+    throw new Error('Missing Razorpay order verification parameters.');
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', keySecret)
+    .update(`${orderId}|${paymentId}`)
+    .digest('hex');
+
+  const sigMatches =
+    expectedSig.length === signature.length &&
+    crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(signature));
+
+  if (!sigMatches) {
+    throw new Error('Razorpay payment signature verification failed.');
+  }
+
+  let fetchedPayment: any = await razorpay.payments.fetch(paymentId);
+  if (!fetchedPayment || fetchedPayment.order_id !== orderId) {
+    throw new Error('Payment does not match the Razorpay order.');
+  }
+  if (
+    typeof params.expectedAmountRupees === 'number' &&
+    Math.abs(Number(fetchedPayment.amount) - Math.round(params.expectedAmountRupees * 100)) > 100
+  ) {
+    throw new Error('Paid amount does not match the order total.');
+  }
+  if (fetchedPayment.status === 'authorized') {
+    fetchedPayment = await razorpay.payments.capture(paymentId, Number(fetchedPayment.amount), 'INR');
+  }
+  if (fetchedPayment.status !== 'captured') {
+    throw new Error('Payment has not been captured by Razorpay yet.');
+  }
+
+  return {
+    verified: true,
+    order_id: orderId,
+    payment_id: paymentId,
+    method: fetchedPayment.method,
+    upi_app: detectUpiApp(fetchedPayment),
+    bank_rrn: extractBankRrn(fetchedPayment),
+  };
 }
 
 /**
@@ -666,6 +1225,113 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
       const event = String(req.body?.event || '');
       const paymentEntity = req.body?.payload?.payment?.entity;
       const orderEntity = req.body?.payload?.order?.entity;
+      const subscriptionEntity = req.body?.payload?.subscription?.entity;
+
+      // 4A. Handle Razorpay Monthly Subscription Lifecycle Events
+      if (event.startsWith('subscription.') && subscriptionEntity?.id) {
+        const subId = sanitizeText(subscriptionEntity.id, 80);
+        const ledger = readLedger();
+        const now = new Date().toISOString();
+        let sub = ledger.subscriptions.find((s) => s.subscription_id === subId);
+
+        if (!sub) {
+          const amountPaise = Number(paymentEntity?.amount || 0);
+          sub = {
+            subscription_id: subId,
+            plan_id: sanitizeText(subscriptionEntity.plan_id, 80),
+            referenceId: sanitizeText(subscriptionEntity.notes?.reference_id, 64),
+            channel: sanitizeText(subscriptionEntity.notes?.channel, 40) || 'swap_rent_subscription',
+            description: 'Vernunt Monthly Rental Auto-Pay',
+            monthlyAmount: amountPaise,
+            monthlyAmountRupees: Number((amountPaise / 100).toFixed(2)),
+            upfrontAddonsAmount: 0,
+            upfrontAddonsRupees: 0,
+            firstMonthTotalRupees: Number((amountPaise / 100).toFixed(2)),
+            currency: 'INR',
+            totalCount: Number(subscriptionEntity.total_count || 12),
+            paidCount: Number(subscriptionEntity.paid_count || 0),
+            remainingCount: Number(subscriptionEntity.remaining_count ?? 0),
+            status: (subscriptionEntity.status as RazorpaySubscriptionLifecycleStatus) || 'created',
+            shortUrl: typeof subscriptionEntity.short_url === 'string' ? subscriptionEntity.short_url : undefined,
+            chargeHistory: [],
+            createdAt: now,
+            updatedAt: now,
+          };
+          ledger.subscriptions.push(sub);
+        }
+
+        if (subscriptionEntity.status) {
+          sub.status = subscriptionEntity.status as RazorpaySubscriptionLifecycleStatus;
+        }
+        if (subscriptionEntity.paid_count !== undefined) {
+          sub.paidCount = Number(subscriptionEntity.paid_count);
+        }
+        if (subscriptionEntity.remaining_count !== undefined) {
+          sub.remainingCount = Number(subscriptionEntity.remaining_count);
+        }
+        sub.currentStart = unixSecToIso(subscriptionEntity.current_start) || sub.currentStart;
+        sub.currentEnd = unixSecToIso(subscriptionEntity.current_end) || sub.currentEnd;
+        sub.nextChargeAt = unixSecToIso(subscriptionEntity.charge_at) || sub.nextChargeAt;
+        sub.verifiedVia = 'razorpay_webhook';
+        sub.updatedAt = now;
+
+        let chargedPaymentId: string | undefined;
+        let chargedAmountRupees: number | undefined;
+
+        if (event === 'subscription.charged' && paymentEntity?.id) {
+          chargedPaymentId = sanitizeText(paymentEntity.id, 80);
+          const amtPaise = Number(paymentEntity.amount || sub.monthlyAmount || 0);
+          chargedAmountRupees = Number((amtPaise / 100).toFixed(2));
+          sub.payment_id = chargedPaymentId;
+          sub.method = typeof paymentEntity.method === 'string' ? paymentEntity.method : sub.method;
+          sub.upiApp = detectUpiApp(paymentEntity) || sub.upiApp;
+          sub.bankRrn = extractBankRrn(paymentEntity) || sub.bankRrn;
+          sub.lastChargedAt = now;
+
+          if (!sub.chargeHistory.some((c) => c.payment_id === chargedPaymentId)) {
+            sub.chargeHistory.push({
+              payment_id: chargedPaymentId,
+              amount: amtPaise,
+              amountRupees: chargedAmountRupees,
+              method: sub.method,
+              upiApp: sub.upiApp,
+              bankRrn: sub.bankRrn,
+              chargedAt: now,
+              cycleNumber: Math.max(1, sub.paidCount || sub.chargeHistory.length + 1),
+            });
+          }
+          if (!ledger.processedPaymentIds.includes(chargedPaymentId)) {
+            ledger.processedPaymentIds.push(chargedPaymentId);
+          }
+        } else if (event === 'subscription.cancelled') {
+          sub.status = 'cancelled';
+          sub.cancelledAt = sub.cancelledAt || now;
+        } else if (event === 'subscription.halted') {
+          sub.status = 'halted';
+        } else if (event === 'subscription.paused') {
+          sub.status = 'paused';
+        } else if (event === 'subscription.completed') {
+          sub.status = 'completed';
+        }
+
+        writeLedger(ledger);
+        notifySubscriptionListeners({
+          event,
+          subscription: sub,
+          paymentId: chargedPaymentId,
+          amountRupees: chargedAmountRupees,
+        });
+
+        return res.status(200).json({
+          success: true,
+          event,
+          subscription_id: sub.subscription_id,
+          status: sub.status,
+          paid_count: sub.paidCount,
+        });
+      }
+
+      // 4B. Handle One-Time Order Payment Events
       const orderId = sanitizeText(paymentEntity?.order_id || orderEntity?.id, 80);
 
       if (!orderId) {
@@ -737,6 +1403,10 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
     const pendingOrders = ledger.orders.filter((o) => o.status === 'pending_bank_confirmation');
     const failedOrders = ledger.orders.filter((o) => o.status === 'failed');
     const totalCapturedPaise = capturedOrders.reduce((sum, o) => sum + (o.amount || 0), 0);
+    const activeSubs = ledger.subscriptions.filter(
+      (s) => s.status === 'active' || s.status === 'authenticated'
+    );
+    const monthlyRecurringRupees = activeSubs.reduce((sum, s) => sum + (s.monthlyAmountRupees || 0), 0);
 
     return res.json({
       success: true,
@@ -754,13 +1424,17 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         pendingOrders: pendingOrders.length,
         failedOrders: failedOrders.length,
         totalSettledRupees: Number((totalCapturedPaise / 100).toFixed(2)),
+        totalSubscriptions: ledger.subscriptions.length,
+        activeSubscriptions: activeSubs.length,
+        monthlyRecurringRupees: Number(monthlyRecurringRupees.toFixed(2)),
       },
       recentOrders: [...ledger.orders].reverse().slice(0, 50),
+      recentSubscriptions: [...ledger.subscriptions].reverse().slice(0, 50),
     });
   });
 
   const { keyId, keySecret } = getRazorpayCredentials();
   console.log(
-    `[Razorpay] Live bank-verified payment routes initialized (/api/payments/config, /create-order, /verify, /status, /webhook) — Configured: ${Boolean(keyId && keySecret)}`
+    `[Razorpay] Live bank-verified payment & monthly subscription routes initialized — Configured: ${Boolean(keyId && keySecret)}`
   );
 }

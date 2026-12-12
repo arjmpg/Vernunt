@@ -35,6 +35,30 @@
     <meta name="keywords" content="early childhood development, ecd framework, early childhood education, reduce kids screen time, peer co-regulation, gross motor skills, find play time partner, who screen time guidelines, child development, cognitive development, pediatric play, bangalore parks, kids products, montessori toys, child safety, vernunt, app.vernunt.com" />
     <meta name="author" content="Vernunt" />
     <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+    <script>
+      (function () {
+        var h = (window.location.hostname || '').toLowerCase();
+        var isPublic =
+          h === 'app.vernunt.com' ||
+          h === 'www.app.vernunt.com' ||
+          h === 'vernunt.com' ||
+          h === 'www.vernunt.com' ||
+          h === 'localhost' ||
+          h === '127.0.0.1';
+        if (!isPublic) {
+          var m = document.querySelector('meta[name="robots"]');
+          if (m) m.setAttribute('content', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
+          var g = document.createElement('meta');
+          g.name = 'googlebot';
+          g.content = 'noindex, nofollow, noarchive, nosnippet, noimageindex';
+          document.head.appendChild(g);
+          var r = document.createElement('meta');
+          r.name = 'referrer';
+          r.content = 'no-referrer';
+          document.head.appendChild(r);
+        }
+      })();
+    </script>
     <meta name="google-site-verification" content="vernunt-gmc-verify-2026-prod" />
     <link rel="canonical" href="https://app.vernunt.com" />
     <link rel="sitemap" type="application/xml" title="Sitemap Index" href="/sitemap.xml" />

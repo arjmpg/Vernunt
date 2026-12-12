@@ -114,9 +114,31 @@ const TRANSPARENT_PIXEL_GIF = Buffer.from(
   'base64'
 );
 
-let observedPublicOrigin =
-  (process.env.APP_URL || process.env.PUBLIC_APP_URL || '').replace(/\/$/, '') ||
-  'https://ais-pre-4clczmui7ahhbseqcspodh-548716619253.asia-east1.run.app';
+const PUBLIC_PRODUCTION_ORIGIN = 'https://app.vernunt.com';
+
+function sanitizePublicOrigin(candidate?: string): string {
+  const cleaned = String(candidate || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return PUBLIC_PRODUCTION_ORIGIN;
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'app.vernunt.com' ||
+      host === 'www.app.vernunt.com' ||
+      host === 'vernunt.com' ||
+      host === 'www.vernunt.com'
+    ) {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+  } catch {
+    // Fallback to production origin
+  }
+  return PUBLIC_PRODUCTION_ORIGIN;
+}
+
+let observedPublicOrigin = sanitizePublicOrigin(
+  process.env.PUBLIC_APP_URL || process.env.APP_URL
+);
 
 function loadEmailLogsFromDisk(): EmailLogEntry[] {
   try {
@@ -1591,11 +1613,17 @@ export async function sendUserKycRejectedEmail(options: {
  */
 export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) {
 
-  // Capture live public HTTPS origin automatically so read-tracking pixels always resolve externally
+  // Only capture verified public production origins (never vernunt.ai.studio or *.run.app)
   app.use((req, _res, next) => {
     const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
     const rawProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
-    if (rawHost && !rawHost.startsWith('localhost') && !rawHost.startsWith('127.0.0.1')) {
+    const hostOnly = rawHost.toLowerCase().split(':')[0];
+    if (
+      hostOnly === 'app.vernunt.com' ||
+      hostOnly === 'www.app.vernunt.com' ||
+      hostOnly === 'vernunt.com' ||
+      hostOnly === 'www.vernunt.com'
+    ) {
       observedPublicOrigin = `${rawProto}://${rawHost}`;
     }
     next();

@@ -4,6 +4,15 @@ import path from "path";
 import crypto from "crypto";
 import { authenticateRequest, requireAdmin } from "./securityShield.ts";
 import { sendEmailMessage, buildVernuntEmailTemplate } from "./emailService.ts";
+import {
+  cancelRazorpayMonthlySubscription,
+  createRazorpayMonthlySubscription,
+  isRazorpayConfigured,
+  registerRazorpaySubscriptionListener,
+  verifyRazorpayOneTimeOrderPayment,
+  verifyRazorpaySubscriptionSignatureAndCapture,
+  type RazorpaySubscriptionLifecycleStatus,
+} from "./razorpayCheckoutService.ts";
 
 import {
   calculateRemainingShelfLifeMonths,
@@ -167,14 +176,19 @@ export interface SwapRentRequestRecord {
   offeredImageUrl?: string;
   offeredMrp?: number;
 
-  // Rent / Buy offer details
+  // Rent / Buy offer details & transparent fee breakdown (0% seller fee)
   listedRentPrice?: number;
   proposedRentPrice?: number;
   listedBuyPrice?: number;
   proposedBuyPrice?: number;
   isNegotiated?: boolean;
   rentDurationLabel?: string;
+  includeInspection?: boolean;
+  inspectionCharge?: number;
+  fulfilmentCharge?: number;
   shippingCharge?: number;
+  sellerFee?: number;
+  sellerPayout?: number;
   totalPayable?: number;
   note?: string;
 
@@ -196,6 +210,28 @@ export interface SwapRentRequestRecord {
   paidAt?: string;
   paymentMethod?: string;
   paymentReference?: string;
+
+  // Automatic Monthly Subscription via Razorpay (for Product Rentals)
+  billingMode?: "MONTHLY_SUBSCRIPTION" | "ONE_TIME";
+  monthlyRecurringAmount?: number; // Monthly Rent + 10% Fulfilment (auto-debited every month)
+  upfrontOneTimeCharges?: number; // Month-1 only: Optional 10% Inspection + Shipping
+  subscriptionTotalCycles?: number;
+  razorpayPlanId?: string;
+  razorpaySubscriptionId?: string;
+  razorpaySubscriptionStatus?: RazorpaySubscriptionLifecycleStatus;
+  razorpaySubscriptionShortUrl?: string;
+  razorpayPaymentId?: string;
+  subscriptionPaidCycles?: number;
+  subscriptionNextChargeAt?: string;
+  subscriptionLastChargedAt?: string;
+  subscriptionCancelledAt?: string;
+  subscriptionChargeHistory?: Array<{
+    paymentId: string;
+    amount: number;
+    sellerPayout: number;
+    chargedAt: string;
+    cycleNumber: number;
+  }>;
 
   // Vernunt-managed pickup & shipping
   logisticsStatus: VernuntLogisticsStatus;
@@ -1009,13 +1045,35 @@ function toPublicRequest(reqRecord: SwapRentRequestRecord, viewerId: string) {
   const priceBase =
     reqRecord.type === "buy"
       ? reqRecord.proposedBuyPrice ?? reqRecord.listedBuyPrice ?? 0
-      : reqRecord.proposedRentPrice ?? reqRecord.listedRentPrice ?? reqRecord.targetRentPrice ?? 0;
+      : reqRecord.type === "rent"
+      ? reqRecord.proposedRentPrice ?? reqRecord.listedRentPrice ?? reqRecord.targetRentPrice ?? 0
+      : reqRecord.targetRentPrice > 0
+      ? reqRecord.targetRentPrice
+      : Math.round((reqRecord.targetMrp || 0) * 0.1);
+
+  const includeInspection = reqRecord.includeInspection !== false;
+  const computedInspection = includeInspection ? Math.round(priceBase * 0.1) : 0;
+  const computedFulfilment = Math.round(priceBase * 0.1);
+  const effectiveInspection =
+    typeof reqRecord.inspectionCharge === "number" && Number.isFinite(reqRecord.inspectionCharge)
+      ? reqRecord.inspectionCharge
+      : computedInspection;
+  const effectiveFulfilment =
+    typeof reqRecord.fulfilmentCharge === "number" && Number.isFinite(reqRecord.fulfilmentCharge)
+      ? reqRecord.fulfilmentCharge
+      : computedFulfilment;
+  const effectiveSellerPayout =
+    typeof reqRecord.sellerPayout === "number" && Number.isFinite(reqRecord.sellerPayout)
+      ? reqRecord.sellerPayout
+      : reqRecord.type === "swap"
+      ? 0
+      : priceBase;
   const effectiveTotalPayable =
     typeof reqRecord.totalPayable === "number" && Number.isFinite(reqRecord.totalPayable)
       ? reqRecord.totalPayable
       : reqRecord.type === "rent" || reqRecord.type === "buy"
-      ? priceBase + effectiveShipping
-      : effectiveShipping;
+      ? priceBase + effectiveInspection + effectiveFulfilment + effectiveShipping
+      : effectiveInspection + effectiveFulfilment + effectiveShipping;
 
   return {
     id: reqRecord.id,
@@ -1050,7 +1108,12 @@ function toPublicRequest(reqRecord: SwapRentRequestRecord, viewerId: string) {
     proposedBuyPrice: reqRecord.proposedBuyPrice,
     isNegotiated: reqRecord.isNegotiated,
     rentDurationLabel: reqRecord.rentDurationLabel,
+    includeInspection,
+    inspectionCharge: effectiveInspection,
+    fulfilmentCharge: effectiveFulfilment,
     shippingCharge: effectiveShipping,
+    sellerFee: 0,
+    sellerPayout: effectiveSellerPayout,
     totalPayable: effectiveTotalPayable,
     note: reqRecord.note,
     status: reqRecord.status,
@@ -1067,6 +1130,28 @@ function toPublicRequest(reqRecord: SwapRentRequestRecord, viewerId: string) {
     paidAt: reqRecord.paidAt,
     paymentMethod: reqRecord.paymentMethod,
     paymentReference: reqRecord.paymentReference,
+    billingMode:
+      reqRecord.billingMode ??
+      (reqRecord.type === "rent" ? "MONTHLY_SUBSCRIPTION" : "ONE_TIME"),
+    monthlyRecurringAmount:
+      reqRecord.type === "rent"
+        ? reqRecord.monthlyRecurringAmount ?? priceBase + effectiveFulfilment
+        : undefined,
+    upfrontOneTimeCharges:
+      reqRecord.type === "rent"
+        ? reqRecord.upfrontOneTimeCharges ?? effectiveInspection + effectiveShipping
+        : undefined,
+    subscriptionTotalCycles: reqRecord.subscriptionTotalCycles ?? (reqRecord.type === "rent" ? 12 : undefined),
+    razorpayPlanId: reqRecord.razorpayPlanId,
+    razorpaySubscriptionId: reqRecord.razorpaySubscriptionId,
+    razorpaySubscriptionStatus: reqRecord.razorpaySubscriptionStatus,
+    razorpaySubscriptionShortUrl: reqRecord.razorpaySubscriptionShortUrl,
+    razorpayPaymentId: reqRecord.razorpayPaymentId,
+    subscriptionPaidCycles: reqRecord.subscriptionPaidCycles ?? 0,
+    subscriptionNextChargeAt: reqRecord.subscriptionNextChargeAt,
+    subscriptionLastChargedAt: reqRecord.subscriptionLastChargedAt,
+    subscriptionCancelledAt: reqRecord.subscriptionCancelledAt,
+    subscriptionChargeHistory: reqRecord.subscriptionChargeHistory ?? [],
     logisticsStatus: reqRecord.logisticsStatus,
     logisticsTrackingId: reqRecord.logisticsTrackingId,
     logisticsNote: reqRecord.logisticsNote,
@@ -1403,6 +1488,85 @@ export function registerSwapRentRoutes(app: Express): void {
     if (typeof interval.unref === "function") {
       interval.unref();
     }
+
+    // Listen for signed Razorpay Monthly Subscription webhook lifecycle events
+    registerRazorpaySubscriptionListener(({ event, subscription, paymentId, amountRupees }) => {
+      try {
+        const requests = readJson<SwapRentRequestRecord[]>(REQUESTS_FILE, []);
+        const idx = requests.findIndex(
+          (r) =>
+            r.razorpaySubscriptionId === subscription.subscription_id ||
+            (subscription.referenceId && r.id === subscription.referenceId)
+        );
+        if (idx < 0) return;
+
+        const targetReq = requests[idx];
+        const now = new Date().toISOString();
+        targetReq.razorpaySubscriptionId = subscription.subscription_id;
+        targetReq.razorpayPlanId = subscription.plan_id || targetReq.razorpayPlanId;
+        targetReq.razorpaySubscriptionStatus = subscription.status;
+        targetReq.subscriptionPaidCycles = subscription.paidCount || targetReq.subscriptionPaidCycles || 0;
+        targetReq.subscriptionNextChargeAt = subscription.nextChargeAt || targetReq.subscriptionNextChargeAt;
+        targetReq.updatedAt = now;
+
+        if (event === "subscription.charged" && paymentId) {
+          targetReq.subscriptionLastChargedAt = now;
+          targetReq.razorpayPaymentId = paymentId;
+          const rentBase =
+            targetReq.proposedRentPrice || targetReq.listedRentPrice || targetReq.targetRentPrice || 0;
+          const chargedAmt = amountRupees ?? targetReq.monthlyRecurringAmount ?? rentBase;
+          const history = Array.isArray(targetReq.subscriptionChargeHistory)
+            ? targetReq.subscriptionChargeHistory
+            : [];
+          if (!history.some((h) => h.paymentId === paymentId)) {
+            const cycleNum = Math.max(1, subscription.paidCount || history.length + 1);
+            history.push({
+              paymentId,
+              amount: chargedAmt,
+              sellerPayout: rentBase, // 0% seller fee -> 100% monthly rent payout
+              chargedAt: now,
+              cycleNumber: cycleNum,
+            });
+            targetReq.subscriptionChargeHistory = history.slice(-60);
+
+            // Send automatic monthly renewal receipt (for Month 2+)
+            if (cycleNum >= 2) {
+              void Promise.allSettled([
+                dispatchDualSmsAndEmail({
+                  recipientName: targetReq.requesterDisplayName,
+                  recipientEmail: targetReq.requesterEmail,
+                  recipientPhone: targetReq.requesterPhone,
+                  recipientRole: "REQUESTER",
+                  eventType: "RENT_MONTHLY_SUBSCRIPTION_CHARGED",
+                  subject: `Monthly Rental Auto-Pay Receipt (Month ${cycleNum}): ₹${chargedAmt.toLocaleString("en-IN")} — ${targetReq.targetTitle}`,
+                  headline: `Month ${cycleNum} Rental Subscription Renewed`,
+                  bodyHtml: `<p>Hi <strong>${targetReq.requesterDisplayName}</strong>,</p><p>Your automatic monthly Razorpay subscription (<strong>${subscription.subscription_id}</strong>) for <strong>${targetReq.targetTitle}</strong> was renewed for <strong>₹${chargedAmt.toLocaleString("en-IN")}</strong> (Payment ID: <strong>${paymentId}</strong>).</p>`,
+                  smsMessage: `Vernunt Auto-Pay: Month ${cycleNum} rental of Rs.${chargedAmt} charged for "${targetReq.targetTitle}" (${paymentId}).`,
+                }),
+                dispatchDualSmsAndEmail({
+                  recipientName: targetReq.targetOwnerDisplayName,
+                  recipientEmail: targetReq.targetOwnerEmail,
+                  recipientPhone: targetReq.targetOwnerPhone,
+                  recipientRole: "OWNER",
+                  eventType: "RENT_MONTHLY_SELLER_PAYOUT",
+                  subject: `Month ${cycleNum} Rental Payout ₹${rentBase.toLocaleString("en-IN")} (0% Fee): ${targetReq.targetTitle}`,
+                  headline: `Month ${cycleNum} Rental Payout Scheduled (100% Payout)`,
+                  bodyHtml: `<p>Hi <strong>${targetReq.targetOwnerDisplayName}</strong>,</p><p><strong>${targetReq.requesterDisplayName}</strong>'s automatic monthly subscription for <strong>${targetReq.targetTitle}</strong> renewed for Month ${cycleNum}. Your <strong>₹${rentBase.toLocaleString("en-IN")}</strong> payout (0% seller fee) is queued.</p>`,
+                  smsMessage: `Vernunt Payout: Month ${cycleNum} rent Rs.${rentBase} (0% fee) queued for "${targetReq.targetTitle}".`,
+                }),
+              ]);
+            }
+          }
+        } else if (event === "subscription.cancelled") {
+          targetReq.subscriptionCancelledAt = targetReq.subscriptionCancelledAt || now;
+        }
+
+        requests[idx] = targetReq;
+        writeJson(REQUESTS_FILE, requests);
+      } catch (err) {
+        console.error("[SwapRent] Subscription webhook sync error:", err);
+      }
+    });
   }
 
   // Serve uploaded swap/rent toy & book photos safely
@@ -1910,8 +2074,23 @@ export function registerSwapRentRoutes(app: Express): void {
         offeredDescription,
         offeredImageUrl,
         offeredMrp,
+        includeInspection: body.includeInspection !== false,
+        inspectionCharge:
+          body.includeInspection !== false
+            ? Math.round((target.rentPrice > 0 ? target.rentPrice : Math.round(target.mrp * 0.1)) * 0.1)
+            : 0,
+        fulfilmentCharge: Math.round(
+          (target.rentPrice > 0 ? target.rentPrice : Math.round(target.mrp * 0.1)) * 0.1
+        ),
         shippingCharge: swapShipping,
-        totalPayable: swapShipping,
+        sellerFee: 0,
+        sellerPayout: 0,
+        totalPayable:
+          (body.includeInspection !== false
+            ? Math.round((target.rentPrice > 0 ? target.rentPrice : Math.round(target.mrp * 0.1)) * 0.1)
+            : 0) +
+          Math.round((target.rentPrice > 0 ? target.rentPrice : Math.round(target.mrp * 0.1)) * 0.1) +
+          swapShipping,
         note,
         status: "PENDING",
         logisticsStatus: "NOT_STARTED",
@@ -2031,13 +2210,16 @@ export function registerSwapRentRoutes(app: Express): void {
       const nowMs = Date.now();
       const now = new Date(nowMs).toISOString();
       const rentShipping = resolveListingShipping(target).rentShippingCharge;
+      const includeInspection = body.includeInspection !== false;
 
       let newReq: SwapRentRequestRecord;
 
       if (!isNegotiated) {
         // Proceed directly with the current mentioned/listed price -> immediate 30-minute payment window!
         const paymentExpiresAt = new Date(nowMs + PAYMENT_WINDOW_MS).toISOString();
-        const totalPayable = listedRent + rentShipping;
+        const inspectionCharge = includeInspection ? Math.round(listedRent * 0.1) : 0;
+        const fulfilmentCharge = Math.round(listedRent * 0.1);
+        const totalPayable = listedRent + inspectionCharge + fulfilmentCharge + rentShipping;
         newReq = {
           id: `sr_rnt_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
           type: "rent",
@@ -2059,7 +2241,12 @@ export function registerSwapRentRoutes(app: Express): void {
           proposedRentPrice: listedRent,
           isNegotiated: false,
           rentDurationLabel: target.rentPeriod,
+          includeInspection,
+          inspectionCharge,
+          fulfilmentCharge,
           shippingCharge: rentShipping,
+          sellerFee: 0,
+          sellerPayout: listedRent,
           totalPayable,
           note,
           status: "AWAITING_PAYMENT",
@@ -2083,13 +2270,13 @@ export function registerSwapRentRoutes(app: Express): void {
           eventType: "RENT_DIRECT_AWAITING_PAYMENT",
           subject: `Complete Rent Payment within 30 Mins: ${target.title}`,
           headline: "Complete Payment Within 30 Minutes to Secure Rental",
-          bodyHtml: `<p>Hi <strong>${requesterDisplayName}</strong>,</p><p>You selected to rent <strong>${target.title}</strong> at <strong>₹${listedRent.toLocaleString("en-IN")}/${target.rentPeriod}</strong> + <strong>₹${rentShipping.toLocaleString("en-IN")} Vernunt shipping</strong> (Total: <strong>₹${totalPayable.toLocaleString("en-IN")}</strong>). Please complete payment within <strong>30 minutes</strong> to confirm your rental and schedule Vernunt doorstep delivery.</p>`,
-          smsMessage: `Vernunt Rent: Complete payment of Rs.${totalPayable} (Rent Rs.${listedRent} + Shipping Rs.${rentShipping}) for "${target.title}" within 30 mins to secure the item.`,
+          bodyHtml: `<p>Hi <strong>${requesterDisplayName}</strong>,</p><p>You selected to rent <strong>${target.title}</strong> at <strong>₹${listedRent.toLocaleString("en-IN")}/${target.rentPeriod}</strong>${inspectionCharge > 0 ? ` + <strong>₹${inspectionCharge.toLocaleString("en-IN")} optional inspection (10%)</strong>` : ""} + <strong>₹${fulfilmentCharge.toLocaleString("en-IN")} fulfilment (10%)</strong> + <strong>₹${rentShipping.toLocaleString("en-IN")} shipping</strong> (Total: <strong>₹${totalPayable.toLocaleString("en-IN")}</strong>). Please complete payment within <strong>30 minutes</strong> to confirm your rental.</p>`,
+          smsMessage: `Vernunt Rent: Complete payment of Rs.${totalPayable} for "${target.title}" within 30 mins to secure the item.`,
         });
 
         return res.status(201).json({
           success: true,
-          message: `Ready for payment! Complete payment of ₹${totalPayable.toLocaleString("en-IN")} (Rent ₹${listedRent.toLocaleString("en-IN")} + Shipping ₹${rentShipping.toLocaleString("en-IN")}) within 30 minutes to lock this rental.`,
+          message: `Ready for checkout! Total payable ₹${totalPayable.toLocaleString("en-IN")} — review your cart summary and complete payment within 30 minutes.`,
           notifications: notifyRes,
           request: toPublicRequest(newReq, caller.userId),
         });
@@ -2098,7 +2285,9 @@ export function registerSwapRentRoutes(app: Express): void {
       // Negotiated Rent -> 24-hour Approve/Reject Window + Hourly SMS & Email Reminders to Owner!
       const decisionExpiresAt = new Date(nowMs + DECISION_WINDOW_MS).toISOString();
       const nextReminderAt = new Date(nowMs + REMINDER_INTERVAL_MS).toISOString();
-      const negotiatedTotal = proposedRent + rentShipping;
+      const negotiatedInspection = includeInspection ? Math.round(proposedRent * 0.1) : 0;
+      const negotiatedFulfilment = Math.round(proposedRent * 0.1);
+      const negotiatedTotal = proposedRent + negotiatedInspection + negotiatedFulfilment + rentShipping;
 
       newReq = {
         id: `sr_rnt_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
@@ -2121,7 +2310,12 @@ export function registerSwapRentRoutes(app: Express): void {
         proposedRentPrice: proposedRent,
         isNegotiated: true,
         rentDurationLabel: target.rentPeriod,
+        includeInspection,
+        inspectionCharge: negotiatedInspection,
+        fulfilmentCharge: negotiatedFulfilment,
         shippingCharge: rentShipping,
+        sellerFee: 0,
+        sellerPayout: proposedRent,
         totalPayable: negotiatedTotal,
         note,
         status: "PENDING",
@@ -2245,10 +2439,13 @@ export function registerSwapRentRoutes(app: Express): void {
       const nowMs = Date.now();
       const now = new Date(nowMs).toISOString();
       const buyShipping = resolveListingShipping(target).buyShippingCharge;
+      const includeInspection = body.includeInspection !== false;
 
       if (!isNegotiated) {
         const paymentExpiresAt = new Date(nowMs + PAYMENT_WINDOW_MS).toISOString();
-        const totalPayable = listedBuyPrice + buyShipping;
+        const inspectionCharge = includeInspection ? Math.round(listedBuyPrice * 0.1) : 0;
+        const fulfilmentCharge = Math.round(listedBuyPrice * 0.1);
+        const totalPayable = listedBuyPrice + inspectionCharge + fulfilmentCharge + buyShipping;
         const newReq: SwapRentRequestRecord = {
           id: `sr_buy_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
           type: "buy",
@@ -2269,7 +2466,12 @@ export function registerSwapRentRoutes(app: Express): void {
           listedBuyPrice,
           proposedBuyPrice: listedBuyPrice,
           isNegotiated: false,
+          includeInspection,
+          inspectionCharge,
+          fulfilmentCharge,
           shippingCharge: buyShipping,
+          sellerFee: 0,
+          sellerPayout: listedBuyPrice,
           totalPayable,
           note,
           status: "AWAITING_PAYMENT",
@@ -2293,13 +2495,13 @@ export function registerSwapRentRoutes(app: Express): void {
           eventType: "BUY_DIRECT_AWAITING_PAYMENT",
           subject: `Complete Purchase Payment within 30 Mins: ${target.title}`,
           headline: "Complete Escrow Payment Within 30 Minutes",
-          bodyHtml: `<p>Hi <strong>${requesterDisplayName}</strong>,</p><p>You selected to buy <strong>${target.title}</strong> (Pre-Owned) at <strong>₹${listedBuyPrice.toLocaleString("en-IN")}</strong> + <strong>₹${buyShipping.toLocaleString("en-IN")} Vernunt shipping</strong> (Total: <strong>₹${totalPayable.toLocaleString("en-IN")}</strong>). Complete payment within <strong>30 minutes</strong>—your payment stays protected in Vernunt Escrow until Stage 2 Physical QA passes!</p>`,
-          smsMessage: `Vernunt Buy Pre-Owned: Complete escrow payment of Rs.${totalPayable} for "${target.title}" within 30 mins.`,
+          bodyHtml: `<p>Hi <strong>${requesterDisplayName}</strong>,</p><p>You selected to buy <strong>${target.title}</strong> at <strong>₹${listedBuyPrice.toLocaleString("en-IN")}</strong>${inspectionCharge > 0 ? ` + <strong>₹${inspectionCharge.toLocaleString("en-IN")} optional inspection (10%)</strong>` : ""} + <strong>₹${fulfilmentCharge.toLocaleString("en-IN")} fulfilment (10%)</strong> + <strong>₹${buyShipping.toLocaleString("en-IN")} shipping</strong> (Total: <strong>₹${totalPayable.toLocaleString("en-IN")}</strong>). Complete payment within <strong>30 minutes</strong>.</p>`,
+          smsMessage: `Vernunt Buy Now: Complete escrow payment of Rs.${totalPayable} for "${target.title}" within 30 mins.`,
         });
 
         return res.status(201).json({
           success: true,
-          message: `Ready for Escrow checkout! Complete payment of ₹${totalPayable.toLocaleString("en-IN")} (Price ₹${listedBuyPrice.toLocaleString("en-IN")} + Shipping ₹${buyShipping.toLocaleString("en-IN")}) within 30 minutes.`,
+          message: `Ready for checkout! Total payable ₹${totalPayable.toLocaleString("en-IN")} — review your cart summary and complete payment within 30 minutes.`,
           notifications: notifyRes,
           request: toPublicRequest(newReq, caller.userId),
         });
@@ -2307,7 +2509,9 @@ export function registerSwapRentRoutes(app: Express): void {
 
       const decisionExpiresAt = new Date(nowMs + DECISION_WINDOW_MS).toISOString();
       const nextReminderAt = new Date(nowMs + REMINDER_INTERVAL_MS).toISOString();
-      const negotiatedTotal = proposedBuyPrice + buyShipping;
+      const negotiatedInspection = includeInspection ? Math.round(proposedBuyPrice * 0.1) : 0;
+      const negotiatedFulfilment = Math.round(proposedBuyPrice * 0.1);
+      const negotiatedTotal = proposedBuyPrice + negotiatedInspection + negotiatedFulfilment + buyShipping;
 
       const newReq: SwapRentRequestRecord = {
         id: `sr_buy_${nowMs}_${crypto.randomBytes(3).toString("hex")}`,
@@ -2329,7 +2533,12 @@ export function registerSwapRentRoutes(app: Express): void {
         listedBuyPrice,
         proposedBuyPrice,
         isNegotiated: true,
+        includeInspection,
+        inspectionCharge: negotiatedInspection,
+        fulfilmentCharge: negotiatedFulfilment,
         shippingCharge: buyShipping,
+        sellerFee: 0,
+        sellerPayout: proposedBuyPrice,
         totalPayable: negotiatedTotal,
         note,
         status: "PENDING",
@@ -2711,9 +2920,37 @@ export function registerSwapRentRoutes(app: Express): void {
           : isBuyOrder
           ? resolveListingShipping(listings[listingIdx]).buyShippingCharge
           : resolveListingShipping(listings[listingIdx]).rentShippingCharge;
-      const paidAmount = rentBaseAmount + shippingCharge;
+      const includeInspection =
+        typeof body.includeInspection === "boolean"
+          ? body.includeInspection
+          : targetReq.includeInspection !== false;
+      const inspectionCharge = includeInspection ? Math.round(rentBaseAmount * 0.1) : 0;
+      const fulfilmentCharge = Math.round(rentBaseAmount * 0.1);
+      const paidAmount = rentBaseAmount + inspectionCharge + fulfilmentCharge + shippingCharge;
       const paymentRef = `VRN-PAY-${nowMs.toString().slice(-6)}-${crypto.randomBytes(2).toString("hex").toUpperCase()}`;
       const trackingId = `VRN-LOG-${nowMs.toString().slice(-6)}`;
+
+      // Enforce Razorpay Monthly Subscription for rentals when Razorpay is configured
+      if (!isBuyOrder && isRazorpayConfigured()) {
+        return res.status(400).json({
+          success: false,
+          code: "SUBSCRIPTION_REQUIRED",
+          error:
+            "Product rentals require automatic monthly Razorpay subscription authorization. Please authorize monthly auto-pay.",
+        });
+      }
+
+      // If Buy Pre-Owned submitted a live Razorpay payment proof, verify it cryptographically on server
+      let verifiedRzpPaymentId: string | undefined;
+      if (isBuyOrder && body.razorpay_order_id && body.razorpay_payment_id && body.razorpay_signature) {
+        const verifiedOrder = await verifyRazorpayOneTimeOrderPayment({
+          orderId: String(body.razorpay_order_id),
+          paymentId: String(body.razorpay_payment_id),
+          signature: String(body.razorpay_signature),
+          expectedAmountRupees: paidAmount,
+        });
+        verifiedRzpPaymentId = verifiedOrder.payment_id;
+      }
 
       const targetListing = listings[listingIdx];
       const verCat = normalizeVerificationCategory(targetListing.category);
@@ -2723,16 +2960,24 @@ export function registerSwapRentRoutes(app: Express): void {
       writeJson(LISTINGS_FILE, listings);
 
       targetReq.status = "ACCEPTED";
+      targetReq.billingMode = isBuyOrder ? "ONE_TIME" : "MONTHLY_SUBSCRIPTION";
+      targetReq.includeInspection = includeInspection;
+      targetReq.inspectionCharge = inspectionCharge;
+      targetReq.fulfilmentCharge = fulfilmentCharge;
       targetReq.shippingCharge = shippingCharge;
+      targetReq.sellerFee = 0;
+      targetReq.sellerPayout = rentBaseAmount;
       targetReq.totalPayable = paidAmount;
       targetReq.paymentStatus = "PAID";
       targetReq.paidAt = now;
-      targetReq.paymentMethod = paymentMethod;
-      targetReq.paymentReference = paymentRef;
+      targetReq.paymentMethod = verifiedRzpPaymentId ? `Razorpay (${paymentMethod})` : paymentMethod;
+      targetReq.paymentReference = verifiedRzpPaymentId || paymentRef;
+      targetReq.razorpayPaymentId = verifiedRzpPaymentId;
       targetReq.logisticsStatus = "PICKUP_SCHEDULED";
       targetReq.logisticsTrackingId = trackingId;
-      targetReq.logisticsNote =
-        "Payment held in Vernunt Escrow. Item routed for Stage 2 Physical Quality Check before final dispatch and seller payout.";
+      targetReq.logisticsNote = includeInspection
+        ? "Payment held in Vernunt Escrow. Optional Stage 2 Physical Inspection requested before dispatch and 100% seller payout."
+        : "Payment confirmed. Direct Vernunt pickup & fulfilment scheduled (buyer opted out of optional physical inspection).";
       targetReq.targetCategory = targetListing.category;
       targetReq.targetStage1AiGrade =
         targetListing.aiConditionGrade || inferDefaultAiGrade(targetListing.category, targetListing.condition);
@@ -2742,12 +2987,14 @@ export function registerSwapRentRoutes(app: Express): void {
       targetReq.targetStage1BatchNumber = targetListing.batchNumber;
       targetReq.escrowStatus = "HELD_IN_ESCROW";
       targetReq.escrowAmount = paidAmount;
-      targetReq.stage2Inspection = {
-        status: "PENDING",
-        category: verCat,
-        checklist: getDefaultStage2Checklist(verCat),
-        adminOverrideLog: [],
-      };
+      targetReq.stage2Inspection = includeInspection
+        ? {
+            status: "PENDING",
+            category: verCat,
+            checklist: getDefaultStage2Checklist(verCat),
+            adminOverrideLog: [],
+          }
+        : undefined;
       targetReq.updatedAt = now;
       requests[idx] = targetReq;
 
@@ -2777,10 +3024,10 @@ export function registerSwapRentRoutes(app: Express): void {
           recipientPhone: targetReq.requesterPhone,
           recipientRole: "REQUESTER",
           eventType: "RENT_PAYMENT_CONFIRMED",
-          subject: `Rental Confirmed! Payment ₹${paidAmount.toLocaleString("en-IN")} Received (${trackingId}): ${targetReq.targetTitle}`,
+          subject: `${isBuyOrder ? "Order" : "Rental"} Confirmed! Payment ₹${paidAmount.toLocaleString("en-IN")} Received (${trackingId}): ${targetReq.targetTitle}`,
           headline: "Payment Confirmed — Item Is Yours!",
-          bodyHtml: `<p>Hi <strong>${targetReq.requesterDisplayName}</strong>,</p><p>We received your total payment of <strong>₹${paidAmount.toLocaleString("en-IN")}</strong> (Rent ₹${rentBaseAmount.toLocaleString("en-IN")}/${targetReq.targetRentPeriod} + Shipping ₹${shippingCharge.toLocaleString("en-IN")}; Ref: <strong>${paymentRef}</strong>) for <strong>${targetReq.targetTitle}</strong>.</p><p>Vernunt Logistics (Tracking <strong>${trackingId}</strong>) has scheduled doorstep pickup from ${targetReq.targetOwnerDisplayName} and delivery to your doorstep—zero direct contact needed.</p>`,
-          smsMessage: `Vernunt Confirmed! Paid Rs.${paidAmount} (Rent Rs.${rentBaseAmount} + Shipping Rs.${shippingCharge}, ${paymentRef}) for "${targetReq.targetTitle}". Pickup & delivery scheduled (${trackingId}).`,
+          bodyHtml: `<p>Hi <strong>${targetReq.requesterDisplayName}</strong>,</p><p>We received your total payment of <strong>₹${paidAmount.toLocaleString("en-IN")}</strong> (Base ₹${rentBaseAmount.toLocaleString("en-IN")} + ${includeInspection ? `Inspection ₹${inspectionCharge.toLocaleString("en-IN")} + ` : ""}Fulfilment ₹${fulfilmentCharge.toLocaleString("en-IN")} + Shipping ₹${shippingCharge.toLocaleString("en-IN")}; Ref: <strong>${targetReq.paymentReference}</strong>) for <strong>${targetReq.targetTitle}</strong>.</p><p>Vernunt Logistics (Tracking <strong>${trackingId}</strong>) has scheduled doorstep pickup from ${targetReq.targetOwnerDisplayName} and delivery to your doorstep—zero direct contact needed.</p>`,
+          smsMessage: `Vernunt Confirmed! Paid Rs.${paidAmount} (${targetReq.paymentReference}) for "${targetReq.targetTitle}". Pickup & delivery scheduled (${trackingId}).`,
         }),
         dispatchDualSmsAndEmail({
           recipientName: targetReq.targetOwnerDisplayName,
@@ -2788,10 +3035,10 @@ export function registerSwapRentRoutes(app: Express): void {
           recipientPhone: targetReq.targetOwnerPhone,
           recipientRole: "OWNER",
           eventType: "VERNUNT_PICKUP_SCHEDULED",
-          subject: `Rental Paid by ${targetReq.requesterDisplayName} — Vernunt Pickup Scheduled (${trackingId})`,
+          subject: `${isBuyOrder ? "Purchase" : "Rental"} Paid by ${targetReq.requesterDisplayName} — Vernunt Pickup Scheduled (${trackingId})`,
           headline: "Payment Completed — Vernunt Pickup Scheduled",
-          bodyHtml: `<p>Hi <strong>${targetReq.targetOwnerDisplayName}</strong>,</p><p><strong>${targetReq.requesterDisplayName}</strong> completed payment of <strong>₹${paidAmount.toLocaleString("en-IN")}</strong> (Rent ₹${rentBaseAmount.toLocaleString("en-IN")}/${targetReq.targetRentPeriod} + Shipping ₹${shippingCharge.toLocaleString("en-IN")}) for <strong>${targetReq.targetTitle}</strong>. Vernunt Ventures LLP Logistics (<strong>${trackingId}</strong>) will pick up the item shortly.${competingClosed.length > 0 ? ` ${competingClosed.length} other pending/approved quote(s) on this listing were automatically closed.` : ""}</p>`,
-          smsMessage: `Vernunt: ${targetReq.requesterDisplayName} paid Rs.${paidAmount} for "${targetReq.targetTitle}". Pickup scheduled (${trackingId}).`,
+          bodyHtml: `<p>Hi <strong>${targetReq.targetOwnerDisplayName}</strong>,</p><p><strong>${targetReq.requesterDisplayName}</strong> completed payment for <strong>${targetReq.targetTitle}</strong>. Your payout is <strong>₹${rentBaseAmount.toLocaleString("en-IN")}</strong> (0% seller fee). Vernunt Ventures LLP Logistics (<strong>${trackingId}</strong>) will pick up the item shortly.${competingClosed.length > 0 ? ` ${competingClosed.length} other pending/approved quote(s) on this listing were automatically closed.` : ""}</p>`,
+          smsMessage: `Vernunt: ${targetReq.requesterDisplayName} paid for "${targetReq.targetTitle}". Your 100% payout Rs.${rentBaseAmount} (0% fee). Pickup scheduled (${trackingId}).`,
         }),
       ];
 
@@ -2803,10 +3050,10 @@ export function registerSwapRentRoutes(app: Express): void {
             recipientPhone: closedReq.requesterPhone,
             recipientRole: "REQUESTER",
             eventType: "RENT_ITEM_TAKEN_FIRST_PAY",
-            subject: `Item Already Secured by Another Renter: ${closedReq.targetTitle}`,
-            headline: "Another Renter Completed Payment First",
-            bodyHtml: `<p>Hi <strong>${closedReq.requesterDisplayName}</strong>,</p><p>Another approved renter completed payment first for <strong>${closedReq.targetTitle}</strong>, so this listing is no longer available. Browse other Vernunt-verified kids products in Vernunt Swap/Rent!</p>`,
-            smsMessage: `Vernunt Update: Another renter paid first for "${closedReq.targetTitle}", so it is no longer available. Explore more items in Vernunt Swap/Rent.`,
+            subject: `Item Already Secured by Another Family: ${closedReq.targetTitle}`,
+            headline: "Another Family Completed Payment First",
+            bodyHtml: `<p>Hi <strong>${closedReq.requesterDisplayName}</strong>,</p><p>Another approved family completed payment first for <strong>${closedReq.targetTitle}</strong>, so this listing is no longer available. Browse other Vernunt-verified kids products in Vernunt Swap/Rent!</p>`,
+            smsMessage: `Vernunt Update: Another family paid first for "${closedReq.targetTitle}", so it is no longer available. Explore more items in Vernunt Swap/Rent.`,
           })
         );
       }
@@ -2815,14 +3062,513 @@ export function registerSwapRentRoutes(app: Express): void {
 
       return res.json({
         success: true,
-        message: `Payment of ₹${paidAmount.toLocaleString("en-IN")} confirmed (${paymentRef})! Vernunt Pickup & Delivery (${trackingId}) is scheduled.`,
+        message: `Payment of ₹${paidAmount.toLocaleString("en-IN")} confirmed (${targetReq.paymentReference})! Vernunt Pickup & Delivery (${trackingId}) is scheduled.`,
         request: toPublicRequest(targetReq, caller.userId),
       });
     } catch (err) {
       console.error("[SwapRent] Complete rent payment error:", err);
-      return res.status(500).json({ success: false, error: "Could not complete payment." });
+      return res.status(500).json({
+        success: false,
+        error: err instanceof Error ? err.message : "Could not complete payment.",
+      });
     }
   });
+
+  // 6C. Create Live Razorpay Monthly Auto-Pay Subscription for Product Rentals (Server-Authoritative Pricing)
+  app.post(
+    "/api/swap-rent/requests/:requestId/create-subscription",
+    async (req: Request, res: Response) => {
+      try {
+        await reconcileSwapRentTimers();
+        const requestId = sanitizeId(req.params.requestId, "");
+        const body = req.body || {};
+
+        const caller = await resolveCallerIdentity(req, body.requesterId);
+        const requests = readJson<SwapRentRequestRecord[]>(REQUESTS_FILE, []);
+        const idx = requests.findIndex((r) => r.id === requestId);
+        if (idx < 0) {
+          return res.status(404).json({ success: false, error: "Rent request not found." });
+        }
+
+        const targetReq = requests[idx];
+        if (!caller.isAdmin && targetReq.requesterId !== caller.userId) {
+          return res.status(403).json({
+            success: false,
+            error: "Only the renter who submitted this request can authorize the monthly subscription.",
+          });
+        }
+        if (targetReq.type !== "rent") {
+          return res.status(400).json({
+            success: false,
+            error: "Automatic monthly subscriptions apply only to rental orders.",
+          });
+        }
+        if (targetReq.status !== "AWAITING_PAYMENT") {
+          return res.status(400).json({
+            success: false,
+            error: "This rental request is not awaiting payment.",
+          });
+        }
+
+        const nowMs = Date.now();
+        const now = new Date(nowMs).toISOString();
+        if (targetReq.paymentExpiresAt && nowMs > new Date(targetReq.paymentExpiresAt).getTime()) {
+          targetReq.status = "PAYMENT_EXPIRED";
+          targetReq.paymentStatus = "EXPIRED";
+          targetReq.updatedAt = now;
+          requests[idx] = targetReq;
+          writeJson(REQUESTS_FILE, requests);
+          return res.status(410).json({
+            success: false,
+            error: "Your 30-minute payment window has expired. Please submit a new rent request.",
+          });
+        }
+
+        const listings = seedListingsIfEmpty();
+        const listing = listings.find((l) => l.id === targetReq.targetListingId);
+        if (!listing || listing.status !== "APPROVED") {
+          return res.status(409).json({
+            success: false,
+            error: "Another family completed payment first, so this item is no longer available.",
+          });
+        }
+
+        // Server-authoritative monthly recurring vs Month-1 upfront charges
+        const rentBaseAmount =
+          targetReq.proposedRentPrice || targetReq.listedRentPrice || targetReq.targetRentPrice;
+        const shippingCharge =
+          typeof targetReq.shippingCharge === "number"
+            ? targetReq.shippingCharge
+            : resolveListingShipping(listing).rentShippingCharge;
+        const includeInspection =
+          typeof body.includeInspection === "boolean"
+            ? body.includeInspection
+            : targetReq.includeInspection !== false;
+        const inspectionCharge = includeInspection ? Math.round(rentBaseAmount * 0.1) : 0;
+        const fulfilmentCharge = Math.round(rentBaseAmount * 0.1);
+
+        // Monthly auto-debit = Monthly Rent + 10% Fulfilment (Seller receives 100% of rentBaseAmount, 0% fee)
+        const monthlyRecurringAmount = rentBaseAmount + fulfilmentCharge;
+        // Month-1 one-time addons = Optional 10% Inspection + Shipping
+        const upfrontAddons: Array<{ name: string; amountRupees: number; description?: string }> = [];
+        if (includeInspection && inspectionCharge > 0) {
+          upfrontAddons.push({
+            name: "Vernunt Physical Inspection (10% · One-Time)",
+            amountRupees: inspectionCharge,
+            description: "Optional pre-dispatch physical quality & safety inspection",
+          });
+        }
+        if (shippingCharge > 0) {
+          upfrontAddons.push({
+            name: "Vernunt Doorstep Pickup & Delivery (One-Time)",
+            amountRupees: shippingCharge,
+            description: "One-time Bengaluru doorstep logistics charge",
+          });
+        }
+
+        const requestedCycles = Math.min(
+          36,
+          Math.max(1, Math.round(Number(body.totalCycles) || targetReq.subscriptionTotalCycles || 12))
+        );
+
+        const createdSub = await createRazorpayMonthlySubscription({
+          referenceId: targetReq.id,
+          itemTitle: targetReq.targetTitle,
+          monthlyAmountRupees: monthlyRecurringAmount,
+          upfrontAddons,
+          totalCount: requestedCycles,
+          channel: "swap_rent_monthly_subscription",
+          customer: {
+            name: targetReq.requesterDisplayName,
+            email: targetReq.requesterEmail,
+            contact: targetReq.requesterPhone,
+          },
+          notes: {
+            swapRentRequestId: targetReq.id,
+            listingId: targetReq.targetListingId,
+            requesterId: targetReq.requesterId,
+            ownerId: targetReq.targetOwnerId,
+            monthlyRentBase: String(rentBaseAmount),
+            monthlyFulfilment: String(fulfilmentCharge),
+            sellerFee: "0",
+            includeInspection: includeInspection ? "yes" : "no",
+          },
+        });
+
+        targetReq.billingMode = "MONTHLY_SUBSCRIPTION";
+        targetReq.includeInspection = includeInspection;
+        targetReq.inspectionCharge = inspectionCharge;
+        targetReq.fulfilmentCharge = fulfilmentCharge;
+        targetReq.shippingCharge = shippingCharge;
+        targetReq.sellerFee = 0;
+        targetReq.sellerPayout = rentBaseAmount;
+        targetReq.monthlyRecurringAmount = monthlyRecurringAmount;
+        targetReq.upfrontOneTimeCharges = inspectionCharge + shippingCharge;
+        targetReq.totalPayable = createdSub.firstMonthTotalRupees;
+        targetReq.subscriptionTotalCycles = requestedCycles;
+        targetReq.razorpayPlanId = createdSub.plan_id;
+        targetReq.razorpaySubscriptionId = createdSub.subscription_id;
+        targetReq.razorpaySubscriptionStatus = "created";
+        targetReq.razorpaySubscriptionShortUrl = createdSub.shortUrl;
+        targetReq.updatedAt = now;
+        requests[idx] = targetReq;
+        writeJson(REQUESTS_FILE, requests);
+
+        return res.json({
+          success: true,
+          key_id: createdSub.key_id,
+          plan_id: createdSub.plan_id,
+          subscription_id: createdSub.subscription_id,
+          monthlyRecurringAmount: createdSub.monthlyAmountRupees,
+          upfrontOneTimeCharges: createdSub.upfrontAddonsRupees,
+          firstMonthTotal: createdSub.firstMonthTotalRupees,
+          totalCycles: createdSub.totalCount,
+          shortUrl: createdSub.shortUrl,
+          customer: {
+            name: targetReq.requesterDisplayName,
+            email: targetReq.requesterEmail,
+            contact: targetReq.requesterPhone,
+          },
+          request: toPublicRequest(targetReq, caller.userId),
+        });
+      } catch (err: any) {
+        console.error("[SwapRent] Create Razorpay monthly subscription error:", err);
+        const statusCode =
+          err?.code === "RAZORPAY_NOT_CONFIGURED" || err?.statusCode === 503
+            ? 503
+            : err?.statusCode === 401
+            ? 401
+            : 500;
+        return res.status(statusCode).json({
+          success: false,
+          code: err?.code,
+          error:
+            err?.error?.description ||
+            err?.message ||
+            "Could not create Razorpay monthly rental subscription.",
+        });
+      }
+    }
+  );
+
+  // 6D. Verify Razorpay Monthly Subscription Mandate & Activate Rental (Cryptographic HMAC + Razorpay API Fetch)
+  app.post(
+    "/api/swap-rent/requests/:requestId/verify-subscription",
+    async (req: Request, res: Response) => {
+      try {
+        await reconcileSwapRentTimers();
+        const requestId = sanitizeId(req.params.requestId, "");
+        const body = req.body || {};
+
+        const caller = await resolveCallerIdentity(req, body.requesterId);
+        const requests = readJson<SwapRentRequestRecord[]>(REQUESTS_FILE, []);
+        const idx = requests.findIndex((r) => r.id === requestId);
+        if (idx < 0) {
+          return res.status(404).json({ success: false, error: "Rent request not found." });
+        }
+
+        const targetReq = requests[idx];
+        if (!caller.isAdmin && targetReq.requesterId !== caller.userId) {
+          return res.status(403).json({
+            success: false,
+            error: "Only the renter who submitted this request can verify this subscription.",
+          });
+        }
+
+        const subscriptionId = sanitizeText(body.razorpay_subscription_id || body.subscription_id, 80);
+        const paymentId = sanitizeText(body.razorpay_payment_id || body.payment_id, 80);
+        const signature = sanitizeText(body.razorpay_signature || body.signature, 160);
+
+        if (!subscriptionId || !paymentId || !signature) {
+          return res.status(400).json({
+            success: false,
+            error: "Missing Razorpay subscription verification fields.",
+          });
+        }
+        if (targetReq.razorpaySubscriptionId && targetReq.razorpaySubscriptionId !== subscriptionId) {
+          return res.status(400).json({
+            success: false,
+            error: "Subscription ID does not match this rental request.",
+          });
+        }
+
+        // Idempotent return if already confirmed
+        if (
+          targetReq.status === "ACCEPTED" &&
+          targetReq.paymentStatus === "PAID" &&
+          targetReq.razorpayPaymentId === paymentId
+        ) {
+          return res.json({
+            success: true,
+            message: "Monthly Razorpay rental subscription is already active!",
+            request: toPublicRequest(targetReq, caller.userId),
+          });
+        }
+
+        // Cryptographic HMAC + live Razorpay Subscriptions/Payments API verification
+        const verified = await verifyRazorpaySubscriptionSignatureAndCapture({
+          subscriptionId,
+          paymentId,
+          signature,
+        });
+
+        const listings = seedListingsIfEmpty();
+        const listingIdx = listings.findIndex((l) => l.id === targetReq.targetListingId);
+        const now = new Date().toISOString();
+        const nowMs = Date.now();
+
+        if (listingIdx < 0 || listings[listingIdx].status !== "APPROVED") {
+          // If listing was taken by someone else in the final second, cancel this subscription immediately!
+          await cancelRazorpayMonthlySubscription(subscriptionId, false).catch(() => {});
+          targetReq.status = "CLOSED_ITEM_TAKEN";
+          targetReq.paymentStatus = "CLOSED_OUTBID";
+          targetReq.razorpaySubscriptionStatus = "cancelled";
+          targetReq.updatedAt = now;
+          requests[idx] = targetReq;
+          writeJson(REQUESTS_FILE, requests);
+          return res.status(409).json({
+            success: false,
+            error:
+              "Another family completed payment first. Your Razorpay subscription was automatically cancelled.",
+          });
+        }
+
+        const targetListing = listings[listingIdx];
+        const verCat = normalizeVerificationCategory(targetListing.category);
+        const rentBaseAmount =
+          targetReq.proposedRentPrice || targetReq.listedRentPrice || targetReq.targetRentPrice;
+        const includeInspection = targetReq.includeInspection !== false;
+        const inspectionCharge =
+          typeof targetReq.inspectionCharge === "number"
+            ? targetReq.inspectionCharge
+            : includeInspection
+            ? Math.round(rentBaseAmount * 0.1)
+            : 0;
+        const fulfilmentCharge =
+          typeof targetReq.fulfilmentCharge === "number"
+            ? targetReq.fulfilmentCharge
+            : Math.round(rentBaseAmount * 0.1);
+        const shippingCharge =
+          typeof targetReq.shippingCharge === "number"
+            ? targetReq.shippingCharge
+            : resolveListingShipping(targetListing).rentShippingCharge;
+        const monthlyRecurringAmount = rentBaseAmount + fulfilmentCharge;
+        const firstMonthPaid = monthlyRecurringAmount + inspectionCharge + shippingCharge;
+        const trackingId = `VRN-LOG-${nowMs.toString().slice(-6)}`;
+
+        listings[listingIdx].status = "RENTED";
+        listings[listingIdx].updatedAt = now;
+        writeJson(LISTINGS_FILE, listings);
+
+        targetReq.status = "ACCEPTED";
+        targetReq.billingMode = "MONTHLY_SUBSCRIPTION";
+        targetReq.includeInspection = includeInspection;
+        targetReq.inspectionCharge = inspectionCharge;
+        targetReq.fulfilmentCharge = fulfilmentCharge;
+        targetReq.shippingCharge = shippingCharge;
+        targetReq.sellerFee = 0;
+        targetReq.sellerPayout = rentBaseAmount;
+        targetReq.monthlyRecurringAmount = monthlyRecurringAmount;
+        targetReq.upfrontOneTimeCharges = inspectionCharge + shippingCharge;
+        targetReq.totalPayable = firstMonthPaid;
+        targetReq.paymentStatus = "PAID";
+        targetReq.paidAt = now;
+        targetReq.paymentMethod = `Razorpay Auto-Pay (${verified.upi_app || verified.method || "Monthly Subscription"})`;
+        targetReq.paymentReference = verified.payment_id;
+        targetReq.razorpaySubscriptionId = verified.subscription_id;
+        targetReq.razorpaySubscriptionStatus = verified.status;
+        targetReq.razorpayPaymentId = verified.payment_id;
+        targetReq.subscriptionPaidCycles = Math.max(1, verified.paid_count || 1);
+        targetReq.subscriptionNextChargeAt = verified.next_charge_at;
+        targetReq.subscriptionLastChargedAt = now;
+        targetReq.subscriptionChargeHistory = [
+          {
+            paymentId: verified.payment_id,
+            amount: firstMonthPaid,
+            sellerPayout: rentBaseAmount,
+            chargedAt: now,
+            cycleNumber: 1,
+          },
+        ];
+        targetReq.logisticsStatus = "PICKUP_SCHEDULED";
+        targetReq.logisticsTrackingId = trackingId;
+        targetReq.logisticsNote = includeInspection
+          ? `Razorpay Monthly Auto-Pay active (${verified.subscription_id}). Optional Stage 2 Physical Inspection scheduled before dispatch.`
+          : `Razorpay Monthly Auto-Pay active (${verified.subscription_id}). Direct Vernunt pickup & fulfilment scheduled.`;
+        targetReq.targetCategory = targetListing.category;
+        targetReq.targetStage1AiGrade =
+          targetListing.aiConditionGrade || inferDefaultAiGrade(targetListing.category, targetListing.condition);
+        targetReq.targetEcdAgeBracket =
+          targetListing.ecdAgeBracket || inferDefaultEcdBracket(targetListing.ageGroup);
+        targetReq.targetStage1ExpiryDate = targetListing.expiryDate;
+        targetReq.targetStage1BatchNumber = targetListing.batchNumber;
+        targetReq.escrowStatus = "HELD_IN_ESCROW";
+        targetReq.escrowAmount = firstMonthPaid;
+        targetReq.stage2Inspection = includeInspection
+          ? {
+              status: "PENDING",
+              category: verCat,
+              checklist: getDefaultStage2Checklist(verCat),
+              adminOverrideLog: [],
+            }
+          : undefined;
+        targetReq.updatedAt = now;
+        requests[idx] = targetReq;
+
+        // Close competing quotes on the same listing
+        const competingClosed: SwapRentRequestRecord[] = [];
+        for (const other of requests) {
+          if (
+            other.id !== targetReq.id &&
+            other.targetListingId === targetReq.targetListingId &&
+            (other.status === "PENDING" || other.status === "AWAITING_PAYMENT")
+          ) {
+            other.status = "CLOSED_ITEM_TAKEN";
+            other.paymentStatus = "CLOSED_OUTBID";
+            other.ownerDecisionNote = "Another approved renter activated a subscription first.";
+            other.updatedAt = now;
+            competingClosed.push(other);
+          }
+        }
+
+        writeJson(REQUESTS_FILE, requests);
+
+        const notifyPromises: Promise<unknown>[] = [
+          dispatchDualSmsAndEmail({
+            recipientName: targetReq.requesterDisplayName,
+            recipientEmail: targetReq.requesterEmail,
+            recipientPhone: targetReq.requesterPhone,
+            recipientRole: "REQUESTER",
+            eventType: "RENT_SUBSCRIPTION_ACTIVATED",
+            subject: `Monthly Rental Subscription Active (${trackingId}): ${targetReq.targetTitle}`,
+            headline: "Monthly Razorpay Auto-Pay Activated!",
+            bodyHtml: `<p>Hi <strong>${targetReq.requesterDisplayName}</strong>,</p><p>Your automatic monthly Razorpay subscription (<strong>${verified.subscription_id}</strong>) for <strong>${targetReq.targetTitle}</strong> is active. Month 1 total paid: <strong>₹${firstMonthPaid.toLocaleString("en-IN")}</strong>. From next month, <strong>₹${monthlyRecurringAmount.toLocaleString("en-IN")}/month</strong> will auto-debit via Razorpay until you return the product and cancel auto-pay.</p><p>Vernunt Logistics (Tracking <strong>${trackingId}</strong>) has scheduled pickup & doorstep delivery.</p>`,
+            smsMessage: `Vernunt: Monthly Auto-Pay active (${verified.subscription_id}) for "${targetReq.targetTitle}". Month 1 Rs.${firstMonthPaid} paid; Rs.${monthlyRecurringAmount}/mo auto-debit. Tracking ${trackingId}.`,
+          }),
+          dispatchDualSmsAndEmail({
+            recipientName: targetReq.targetOwnerDisplayName,
+            recipientEmail: targetReq.targetOwnerEmail,
+            recipientPhone: targetReq.targetOwnerPhone,
+            recipientRole: "OWNER",
+            eventType: "VERNUNT_PICKUP_SCHEDULED",
+            subject: `Monthly Rental Active by ${targetReq.requesterDisplayName} (${trackingId})`,
+            headline: "Monthly Rental Subscription Confirmed — Vernunt Pickup Scheduled",
+            bodyHtml: `<p>Hi <strong>${targetReq.targetOwnerDisplayName}</strong>,</p><p><strong>${targetReq.requesterDisplayName}</strong> activated automatic monthly billing for <strong>${targetReq.targetTitle}</strong>. You earn <strong>₹${rentBaseAmount.toLocaleString("en-IN")}/month</strong> (0% seller fee, 100% payout). Vernunt Logistics (<strong>${trackingId}</strong>) will pick up the item shortly.</p>`,
+            smsMessage: `Vernunt: ${targetReq.requesterDisplayName} activated monthly rental for "${targetReq.targetTitle}". Your 100% payout: Rs.${rentBaseAmount}/mo (0% fee). Tracking ${trackingId}.`,
+          }),
+        ];
+
+        for (const closedReq of competingClosed) {
+          notifyPromises.push(
+            dispatchDualSmsAndEmail({
+              recipientName: closedReq.requesterDisplayName,
+              recipientEmail: closedReq.requesterEmail,
+              recipientPhone: closedReq.requesterPhone,
+              recipientRole: "REQUESTER",
+              eventType: "RENT_ITEM_TAKEN_FIRST_PAY",
+              subject: `Item Already Secured by Another Renter: ${closedReq.targetTitle}`,
+              headline: "Another Renter Completed Payment First",
+              bodyHtml: `<p>Hi <strong>${closedReq.requesterDisplayName}</strong>,</p><p>Another approved renter completed payment first for <strong>${closedReq.targetTitle}</strong>.</p>`,
+              smsMessage: `Vernunt Update: Another renter secured "${closedReq.targetTitle}" first.`,
+            })
+          );
+        }
+
+        await Promise.allSettled(notifyPromises);
+
+        return res.json({
+          success: true,
+          message: `Razorpay Monthly Auto-Pay activated (${verified.subscription_id})! ₹${firstMonthPaid.toLocaleString("en-IN")} paid today & ₹${monthlyRecurringAmount.toLocaleString("en-IN")}/month auto-billing scheduled. Tracking: ${trackingId}.`,
+          request: toPublicRequest(targetReq, caller.userId),
+        });
+      } catch (err: any) {
+        console.error("[SwapRent] Verify Razorpay monthly subscription error:", err);
+        return res.status(400).json({
+          success: false,
+          error:
+            err?.error?.description ||
+            err?.message ||
+            "Could not verify Razorpay monthly subscription.",
+        });
+      }
+    }
+  );
+
+  // 6E. Cancel Active Razorpay Monthly Rental Subscription (Renter or Admin)
+  app.post(
+    "/api/swap-rent/requests/:requestId/cancel-subscription",
+    async (req: Request, res: Response) => {
+      try {
+        const requestId = sanitizeId(req.params.requestId, "");
+        const body = req.body || {};
+        const caller = await resolveCallerIdentity(req, body.requesterId);
+
+        const requests = readJson<SwapRentRequestRecord[]>(REQUESTS_FILE, []);
+        const idx = requests.findIndex((r) => r.id === requestId);
+        if (idx < 0) {
+          return res.status(404).json({ success: false, error: "Rental request not found." });
+        }
+
+        const targetReq = requests[idx];
+        if (!caller.isAdmin && targetReq.requesterId !== caller.userId) {
+          return res.status(403).json({
+            success: false,
+            error: "Only the renter or a verified Vernunt administrator can cancel this subscription.",
+          });
+        }
+        if (!targetReq.razorpaySubscriptionId) {
+          return res.status(400).json({
+            success: false,
+            error: "No Razorpay monthly subscription is linked to this rental.",
+          });
+        }
+
+        const cancelAtCycleEnd = Boolean(body.cancelAtCycleEnd);
+        const result = await cancelRazorpayMonthlySubscription(
+          targetReq.razorpaySubscriptionId,
+          cancelAtCycleEnd
+        );
+
+        const now = new Date().toISOString();
+        targetReq.razorpaySubscriptionStatus = result.status;
+        targetReq.subscriptionCancelledAt = now;
+        targetReq.updatedAt = now;
+        requests[idx] = targetReq;
+        writeJson(REQUESTS_FILE, requests);
+
+        await Promise.allSettled([
+          dispatchDualSmsAndEmail({
+            recipientName: targetReq.requesterDisplayName,
+            recipientEmail: targetReq.requesterEmail,
+            recipientPhone: targetReq.requesterPhone,
+            recipientRole: "REQUESTER",
+            eventType: "RENT_SUBSCRIPTION_CANCELLED",
+            subject: `Monthly Auto-Pay Cancelled: ${targetReq.targetTitle}`,
+            headline: "Monthly Rental Auto-Pay Stopped",
+            bodyHtml: `<p>Hi <strong>${targetReq.requesterDisplayName}</strong>,</p><p>Your automatic monthly Razorpay subscription (<strong>${targetReq.razorpaySubscriptionId}</strong>) for <strong>${targetReq.targetTitle}</strong> has been cancelled. No future monthly auto-debits will occur.</p>`,
+            smsMessage: `Vernunt: Monthly auto-pay (${targetReq.razorpaySubscriptionId}) for "${targetReq.targetTitle}" has been cancelled.`,
+          }),
+        ]);
+
+        return res.json({
+          success: true,
+          message: cancelAtCycleEnd
+            ? "Auto-pay will stop at the end of your current billing cycle."
+            : "Monthly Razorpay auto-pay subscription has been cancelled immediately.",
+          request: toPublicRequest(targetReq, caller.userId),
+        });
+      } catch (err: any) {
+        console.error("[SwapRent] Cancel Razorpay subscription error:", err);
+        return res.status(500).json({
+          success: false,
+          error:
+            err?.error?.description ||
+            err?.message ||
+            "Could not cancel the Razorpay subscription.",
+        });
+      }
+    }
+  );
 
   // 7. ADMIN ONLY: Full Swap & Rent Approval Queue, Contact Details, Shipping Settings, Logistics & Notification Logs
   app.get("/api/swap-rent/admin/overview", requireAdmin(), async (_req: Request, res: Response) => {

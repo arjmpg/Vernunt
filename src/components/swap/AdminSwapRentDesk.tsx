@@ -24,6 +24,7 @@ import {
   adminUpdateListingShipping,
   adminUpdateSwapRentLogistics,
   adminUpdateSwapRentShippingSettings,
+  cancelRentalRazorpaySubscription,
   fetchAdminSwapRentOverview,
   type AdminSwapRentListing,
   type AdminSwapRentRequest,
@@ -727,12 +728,80 @@ export const AdminSwapRentDesk: React.FC = () => {
                       {req.requesterEmail || 'No email'} · {req.requesterPhone || 'No phone'}
                     </p>
                     <p className="text-[#3c434a] mt-1">
-                      {req.type === 'swap'
-                        ? `Offered: ${req.offeredTitle} (MRP ₹${(req.offeredMrp || 0).toLocaleString('en-IN')}) · Shipping ₹${(req.shippingCharge || 0).toLocaleString('en-IN')}`
-                        : req.type === 'buy'
-                        ? `Buy Offer: ₹${(req.proposedBuyPrice || req.listedBuyPrice || 0).toLocaleString('en-IN')} + Shipping ₹${(req.shippingCharge || 0).toLocaleString('en-IN')} = Total ₹${(req.totalPayable ?? (req.proposedBuyPrice || req.listedBuyPrice || 0) + (req.shippingCharge || 0)).toLocaleString('en-IN')}`
-                        : `Quoted Rent: ₹${(req.proposedRentPrice || 0).toLocaleString('en-IN')}/${req.targetRentPeriod} + Shipping ₹${(req.shippingCharge || 0).toLocaleString('en-IN')} = Total ₹${(req.totalPayable ?? (req.proposedRentPrice || 0) + (req.shippingCharge || 0)).toLocaleString('en-IN')}`}
+                      {(() => {
+                        const baseAmt =
+                          req.type === 'buy'
+                            ? req.proposedBuyPrice || req.listedBuyPrice || 0
+                            : req.type === 'rent'
+                            ? req.proposedRentPrice || 0
+                            : req.listedRentPrice > 0
+                            ? req.listedRentPrice
+                            : Math.round((req.targetMrp || 0) * 0.1);
+                        const inspAmt =
+                          req.includeInspection === false
+                            ? 0
+                            : req.inspectionCharge ?? Math.round(baseAmt * 0.1);
+                        const fulfAmt = req.fulfilmentCharge ?? Math.round(baseAmt * 0.1);
+                        const shipAmt = req.shippingCharge || 0;
+                        const totalAmt =
+                          req.totalPayable ??
+                          (req.type === 'swap' ? inspAmt + fulfAmt + shipAmt : baseAmt + inspAmt + fulfAmt + shipAmt);
+                        const inspText =
+                          req.includeInspection === false
+                            ? 'Inspection Skipped'
+                            : `Inspection (10%) ₹${inspAmt.toLocaleString('en-IN')}`;
+                        if (req.type === 'swap') {
+                          return `Offered: ${req.offeredTitle} (MRP ₹${(req.offeredMrp || 0).toLocaleString('en-IN')}) · ${inspText} · Fulfilment (10%) ₹${fulfAmt.toLocaleString('en-IN')} · Shipping ₹${shipAmt.toLocaleString('en-IN')} · Total ₹${totalAmt.toLocaleString('en-IN')} · Seller Fee ₹0`;
+                        }
+                        const label =
+                          req.type === 'buy'
+                            ? `Buy Offer ₹${baseAmt.toLocaleString('en-IN')}`
+                            : `Quoted Rent ₹${baseAmt.toLocaleString('en-IN')}/${req.targetRentPeriod}`;
+                        const payout = req.sellerPayout ?? baseAmt;
+                        return `${label} + ${inspText} + Fulfilment (10%) ₹${fulfAmt.toLocaleString('en-IN')} + Shipping ₹${shipAmt.toLocaleString('en-IN')} = Total ₹${totalAmt.toLocaleString('en-IN')} · Seller Payout ₹${payout.toLocaleString('en-IN')} (0% fee)`;
+                      })()}
                     </p>
+                    {req.type === 'rent' && req.razorpaySubscriptionId && (
+                      <div className="mt-2 pt-2 border-t border-[#e5e5e5] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span className="text-emerald-800 font-semibold">
+                          Razorpay Auto-Pay: <strong>{req.razorpaySubscriptionId}</strong> · Status:{' '}
+                          <strong className="uppercase">{req.razorpaySubscriptionStatus || 'active'}</strong> · Monthly: ₹
+                          {(req.monthlyRecurringAmount || 0).toLocaleString('en-IN')}/mo · Cycles Paid:{' '}
+                          {req.subscriptionPaidCycles || 1}
+                        </span>
+                        {req.razorpaySubscriptionStatus !== 'cancelled' &&
+                          req.razorpaySubscriptionStatus !== 'completed' && (
+                            <button
+                              type="button"
+                              disabled={busyId === req.id}
+                              onClick={async () => {
+                                setBusyId(req.id);
+                                try {
+                                  const res = await cancelRentalRazorpaySubscription({
+                                    requestId: req.id,
+                                    cancelAtCycleEnd: false,
+                                  });
+                                  setToast({ type: 'success', text: res.message });
+                                  await loadOverview();
+                                } catch (err) {
+                                  setToast({
+                                    type: 'error',
+                                    text:
+                                      err instanceof Error
+                                        ? err.message
+                                        : 'Could not cancel Razorpay subscription.',
+                                  });
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                              className="px-2 py-1 rounded-xs bg-rose-700 hover:bg-rose-800 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Cancel Razorpay Auto-Pay
+                            </button>
+                          )}
+                      </div>
+                    )}
                   </div>
                 </div>
 

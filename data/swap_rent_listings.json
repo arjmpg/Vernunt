@@ -14,7 +14,7 @@
       "/images/swap-rent/car-seat-side.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "rent",
+    "listingMode": "rent_buy",
     "rentPrice": 350,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_karthik",
@@ -29,7 +29,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Gently Used",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": false,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 1700
   },
   {
     "id": "sr_seed_rfr_carseat_2",
@@ -46,7 +50,7 @@
       "/images/swap-rent/car-seat-detail.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 450,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_divya",
@@ -61,7 +65,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Gently Used",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 2500
   },
   {
     "id": "sr_seed_rfr_carseat_3",
@@ -78,7 +86,7 @@
       "/images/swap-rent/car-seat-detail.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 500,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_siddharth",
@@ -93,7 +101,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Gently Used",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 2500
   },
   {
     "id": "sr_seed_rfr_carseat_4",
@@ -110,7 +122,7 @@
       "/images/swap-rent/car-seat-main.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "rent",
+    "listingMode": "rent_buy",
     "rentPrice": 550,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_neha",
@@ -125,7 +137,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Gently Used",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": false,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 2500
   },
   {
     "id": "sr_seed_rfr_carseat_5",
@@ -142,7 +158,7 @@
       "/images/swap-rent/car-seat-side.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 650,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_arvind",
@@ -157,7 +173,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Like New",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 3350
   },
   {
     "id": "sr_seed_rfr_carseat_6",
@@ -174,7 +194,7 @@
       "/images/swap-rent/car-seat-main.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 700,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_pooja",
@@ -189,7 +209,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Like New",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 3350
   },
   {
     "id": "sr_seed_rfr_carseat_7",
@@ -206,7 +230,7 @@
       "/images/swap-rent/car-seat-detail.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "rent",
+    "listingMode": "rent_buy",
     "rentPrice": 800,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_rahul",
@@ -221,7 +245,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Like New",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": false,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 3350
   },
   {
     "id": "sr_seed_rfr_carseat_8",
@@ -238,7 +266,7 @@
       "/images/swap-rent/car-seat-side.jpg"
     ],
     "mrp": 6000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 900,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_sneha",
@@ -253,7 +281,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Brand New (Boxed)",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 4200
   },
   {
     "id": "sr_seed_rainbow_blocks",
@@ -265,7 +297,7 @@
     "description": "Complete 28-piece non-toxic natural beechwood rainbow stacking arches and geometric blocks. Cleaned and sanitized, zero missing pieces.",
     "imageUrl": "/images/swap-rent/montessori-blocks.jpg",
     "mrp": 2000,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 400,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_ananya",
@@ -281,7 +313,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Like New",
     "ecdAgeBracket": "3–5y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 1100
   },
   {
     "id": "sr_seed_stem_gears",
@@ -293,7 +329,7 @@
     "description": "Interactive magnetic building tiles paired with rotating wooden gears and axles. Ideal for hands-on mechanical learning and creative building.",
     "imageUrl": "/images/swap-rent/stem-kit.jpg",
     "mrp": 2500,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 500,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_rohan",
@@ -309,7 +345,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Like New",
     "ecdAgeBracket": "5+y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 1400
   },
   {
     "id": "sr_seed_space_books",
@@ -321,7 +361,7 @@
     "description": "Curated 7-book hardcover collection featuring Stardust Stories, Space Encyclopedia, and Moon & Beyond guides. Crisp pages with intact bindings.",
     "imageUrl": "/images/swap-rent/storybooks.jpg",
     "mrp": 1500,
-    "listingMode": "both",
+    "listingMode": "all",
     "rentPrice": 300,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_meera",
@@ -337,7 +377,11 @@
     "aiCategory": "Books",
     "aiConditionGrade": "Readable / Gently Used",
     "ecdAgeBracket": "5+y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": true,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 650
   },
   {
     "id": "sr_seed_balance_bike",
@@ -349,7 +393,7 @@
     "description": "Lightweight birchwood balance bike with adjustable cushioned saddle and puncture-proof cream rubber tires. Used indoors and in community parks.",
     "imageUrl": "/images/swap-rent/balance-bike.jpg",
     "mrp": 4500,
-    "listingMode": "rent",
+    "listingMode": "rent_buy",
     "rentPrice": 750,
     "rentPeriod": "Monthly",
     "ownerId": "seed_parent_vikram",
@@ -365,7 +409,11 @@
     "aiCategory": "Toys",
     "aiConditionGrade": "Gently Used",
     "ecdAgeBracket": "1–3y",
-    "aiConfidence": 0.94
+    "aiConfidence": 0.94,
+    "availableForSwap": false,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 1900
   },
   {
     "id": "sr_seed_consumables_care_pack",
@@ -380,7 +428,7 @@
     "imageUrl": "/images/swap-rent/consumables-care-pack.jpg",
     "additionalImages": [],
     "mrp": 2000,
-    "listingMode": "rent",
+    "listingMode": "rent_buy",
     "rentPrice": 950,
     "rentPeriod": "Monthly",
     "ownerId": "seed_merchant_little_blossom",
@@ -409,6 +457,10 @@
     "aiVerificationId": "VRN-AI-CON881",
     "createdAt": "2026-12-11T11:54:52.576Z",
     "updatedAt": "2026-12-11T11:54:52.576Z",
-    "approvedAt": "2026-12-11T11:54:52.576Z"
+    "approvedAt": "2026-12-11T11:54:52.576Z",
+    "availableForSwap": false,
+    "availableForRent": true,
+    "availableForBuy": true,
+    "buyPrice": 1300
   }
 ]

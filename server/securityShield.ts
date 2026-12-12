@@ -9,6 +9,137 @@ export const AUTHORIZED_ADMIN_EMAILS = [
   'ardha@vernunt.com'
 ];
 
+export const PUBLIC_PRODUCTION_URL = 'https://app.vernunt.com';
+
+const PUBLIC_ALLOWED_HOSTS = new Set([
+  'app.vernunt.com',
+  'www.app.vernunt.com',
+  'vernunt.com',
+  'www.vernunt.com'
+]);
+
+const LOCAL_DEV_HOSTS = new Set([
+  'localhost',
+  '127.0.0.1',
+  '::1',
+  '[::1]'
+]);
+
+export function getRequestHostname(req: Request): string {
+  const rawForwarded = req.headers['x-forwarded-host'];
+  const rawHost =
+    (typeof rawForwarded === 'string' && rawForwarded.split(',')[0]?.trim()) ||
+    (Array.isArray(rawForwarded) && rawForwarded[0]?.split(',')[0]?.trim()) ||
+    (typeof req.headers.host === 'string' ? req.headers.host.split(',')[0]?.trim() : '') ||
+    '';
+
+  if (!rawHost) return '';
+  // Strip IPv6 brackets or :port suffix safely
+  const lower = rawHost.toLowerCase();
+  if (lower.startsWith('[')) {
+    const endBracket = lower.indexOf(']');
+    return endBracket > 0 ? lower.slice(0, endBracket + 1) : lower;
+  }
+  return lower.split(':')[0].trim();
+}
+
+export function isPublicAllowedHostname(hostname: string): boolean {
+  const clean = String(hostname || '').trim().toLowerCase().split(':')[0];
+  return PUBLIC_ALLOWED_HOSTS.has(clean);
+}
+
+const AI_STUDIO_DEV_HOST_RE = /^ais-dev-[a-z0-9-]+\.[a-z0-9.-]+\.run\.app$/i;
+
+export function isAiStudioDevHostname(hostname: string): boolean {
+  const clean = String(hostname || '').trim().toLowerCase().split(':')[0];
+  return AI_STUDIO_DEV_HOST_RE.test(clean);
+}
+
+/**
+ * Returns true for any host that is NOT an explicit public Vernunt domain
+ * or local loopback dev host. All such hosts are strictly hidden from search
+ * engines, crawlers, and referrers.
+ */
+export function isRestrictedPrivateHost(req: Request): boolean {
+  const hostname = getRequestHostname(req);
+  if (!hostname) return false;
+  if (PUBLIC_ALLOWED_HOSTS.has(hostname)) return false;
+  if (LOCAL_DEV_HOSTS.has(hostname)) return false;
+  return true;
+}
+
+/**
+ * Returns true when the host must be completely hidden from public & search
+ * engines and locked behind verified Admin Sign-In (exempts only the owner's
+ * live AI Studio dev workspace ais-dev-*.run.app).
+ */
+export function requiresAdminDomainGate(req: Request): boolean {
+  const hostname = getRequestHostname(req);
+  if (!isRestrictedPrivateHost(req)) return false;
+  if (isAiStudioDevHostname(hostname)) return false;
+  return true;
+}
+
+const ADMIN_STEALTH_COOKIE_NAME = '__vnt_priv_sess';
+const ADMIN_STEALTH_COOKIE_TTL_SEC = 8 * 60 * 60; // 8 hours
+const ADMIN_STEALTH_SIGNING_KEY =
+  process.env.ADMIN_GATE_SIGNING_KEY || crypto.randomBytes(32).toString('hex');
+
+function parseCookieHeader(headerVal: string | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!headerVal) return out;
+  for (const part of headerVal.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (k) out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function createSignedAdminStealthToken(email: string, uid: string): string {
+  const exp = Math.floor(Date.now() / 1000) + ADMIN_STEALTH_COOKIE_TTL_SEC;
+  const payloadB64 = Buffer.from(JSON.stringify({ email, uid, exp }), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', ADMIN_STEALTH_SIGNING_KEY)
+    .update(payloadB64)
+    .digest('base64url');
+  return `${payloadB64}.${sig}`;
+}
+
+export function verifyAdminStealthCookie(req: Request): { email: string; uid: string } | null {
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const raw = cookies[ADMIN_STEALTH_COOKIE_NAME];
+    if (!raw || !raw.includes('.')) return null;
+    const [payloadB64, sig] = raw.split('.');
+    if (!payloadB64 || !sig) return null;
+
+    const expectedSig = crypto
+      .createHmac('sha256', ADMIN_STEALTH_SIGNING_KEY)
+      .update(payloadB64)
+      .digest('base64url');
+
+    if (expectedSig.length !== sig.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(sig))) return null;
+
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (typeof payload?.exp !== 'number' || payload.exp <= nowSec) return null;
+    const email = String(payload?.email || '').trim().toLowerCase();
+    if (!AUTHORIZED_ADMIN_EMAILS.includes(email)) return null;
+    return { email, uid: String(payload?.uid || '') };
+  } catch {
+    return null;
+  }
+}
+
+const STEALTH_NOT_FOUND_HTML =
+  '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex"><meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex"><meta name="referrer" content="no-referrer"><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>';
+
+const STEALTH_ADMIN_ENTRY_PATH = '/__admin-portal';
+
 const FIREBASE_PROJECT_ID =
   process.env.FIREBASE_PROJECT_ID ||
   (firebaseConfig as any)?.projectId ||
@@ -321,7 +452,109 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
+
+  // Strictly hide all non-public hosts from search engines, caches, and external referrers
+  if (isRestrictedPrivateHost(req)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex, nocache');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Vary', 'Host, X-Forwarded-Host');
+  }
   next();
+}
+
+const RESTRICTED_PUBLIC_DISCOVERY_PATH_RE =
+  /^\/(sitemap(?:-[a-z0-9-]+)?\.xml|google-merchant-feed\.(?:xml|json)|google-events-feed\.json|rss\.xml|atom\.xml|manifest\.json|sw\.js|vernunt-indexnow-key\.txt|\.well-known\/.*)$/i;
+
+const SEARCH_AND_PREVIEW_BOT_UA_RE =
+  /(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|applebot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|slackbot|discordbot|pinterest|ahrefsbot|semrushbot|mj12bot|dotbot|gptbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|ccbot|bytespider|petalbot|curl|wget|python-requests|scrapy|headlesschrome)/i;
+
+const STATIC_PORTAL_ASSET_RE =
+  /^\/(assets\/|src\/|@vite\/|@react-refresh|@fs\/|@id\/|node_modules\/|favicon\.ico|icon\.svg)/i;
+
+/**
+ * Enforces total stealth on restricted private hosts (all non-app.vernunt.com hosts):
+ * 1. Serves Disallow: / on /robots.txt
+ * 2. Returns plain 404 Not Found (zero brand disclosure) to search/social bots and public discovery feeds
+ * 3. On locked private hosts (all non-public hosts except owner's ais-dev preview), returns plain
+ *    404 Not Found to every unauthenticated browser/API request so no one can tell the site exists;
+ *    verified administrators can sign in via /__admin-portal which sets a signed HttpOnly cookie.
+ */
+export async function privateHostAdminGateMiddleware(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+) {
+  if (!isRestrictedPrivateHost(req)) {
+    return next();
+  }
+
+  const reqPath = (req.path || '').toLowerCase();
+
+  if (reqPath === '/robots.txt') {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
+    return res.status(200).send('User-agent: *\nDisallow: /\n');
+  }
+
+  const userAgent = String(req.headers['user-agent'] || '');
+  if (SEARCH_AND_PREVIEW_BOT_UA_RE.test(userAgent)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
+    return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+  }
+
+  if (RESTRICTED_PUBLIC_DISCOVERY_PATH_RE.test(reqPath)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex');
+    return res.status(404).type('text/plain; charset=utf-8').send('Not Found');
+  }
+
+  // Allow health probe & domain-access unlock/status endpoints
+  if (
+    reqPath === '/api/health' ||
+    reqPath === '/api/domain-access/status' ||
+    reqPath === '/api/domain-access/unlock' ||
+    reqPath === '/api/domain-access/lock'
+  ) {
+    return next();
+  }
+
+  if (!requiresAdminDomainGate(req)) {
+    return next();
+  }
+
+  // Check signed HttpOnly admin cookie OR verified Firebase Admin Bearer token
+  const stealthCookieAdmin = verifyAdminStealthCookie(req);
+
+  if (reqPath.startsWith('/api/')) {
+    const user = await authenticateRequest(req, true);
+    if (user?.isAdmin) {
+      return next();
+    }
+    if (stealthCookieAdmin) {
+      return next();
+    }
+    return res.status(404).json({
+      success: false,
+      error: 'Not found'
+    });
+  }
+
+  // Non-API requests on locked private host:
+  if (stealthCookieAdmin) {
+    return next();
+  }
+
+  // Allow the secret admin sign-in entry path and its Vite/bundle assets only
+  if (reqPath === STEALTH_ADMIN_ENTRY_PATH || STATIC_PORTAL_ASSET_RE.test(reqPath)) {
+    return next();
+  }
+
+  // Every other path returns plain neutral 404 Not Found — zero Vernunt trace
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive, nosnippet, noimageindex, nocache');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(404).send(STEALTH_NOT_FOUND_HTML);
 }
 
 export function payloadSanitizerAndHoneypotMiddleware(req: Request, res: Response, next: NextFunction) {
@@ -369,6 +602,60 @@ export function payloadSanitizerAndHoneypotMiddleware(req: Request, res: Respons
 export function installSecurityShield(app: Express) {
   app.disable('x-powered-by');
   app.use(securityHeadersMiddleware);
+  app.use(privateHostAdminGateMiddleware);
+
+  // Domain & Admin Access Status probe (neutral response on restricted hosts)
+  app.get('/api/domain-access/status', async (req: AuthenticatedRequest, res: Response) => {
+    const hostname = getRequestHostname(req);
+    const restricted = isRestrictedPrivateHost(req);
+    const gateRequired = requiresAdminDomainGate(req);
+    const aiStudioDev = isAiStudioDevHostname(hostname);
+    const user = await authenticateRequest(req, false);
+    const cookieAdmin = verifyAdminStealthCookie(req);
+    const authorizedAdmin = Boolean(user?.isAdmin) || Boolean(cookieAdmin) || aiStudioDev;
+    return res.json({
+      success: true,
+      isRestrictedHost: restricted,
+      requiresAdminGate: gateRequired,
+      isAiStudioDevHost: aiStudioDev,
+      isPublicHost: isPublicAllowedHostname(hostname),
+      authorizedAdmin
+    });
+  });
+
+  // Admin Stealth Unlock: verifies RS256 Firebase Admin ID token & issues HttpOnly signed session cookie
+  app.post('/api/domain-access/unlock', async (req: AuthenticatedRequest, res: Response) => {
+    const user = await authenticateRequest(req, false);
+    if (!user || !user.isAdmin) {
+      return res.status(403).json({
+        success: false,
+        authorizedAdmin: false
+      });
+    }
+    const token = createSignedAdminStealthToken(user.email, user.uid);
+    res.setHeader(
+      'Set-Cookie',
+      `${ADMIN_STEALTH_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${ADMIN_STEALTH_COOKIE_TTL_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+    return res.json({
+      success: true,
+      authorizedAdmin: true
+    });
+  });
+
+  // Clear admin stealth unlock cookie on sign-out
+  app.post('/api/domain-access/lock', (req: Request, res: Response) => {
+    const hasCustomHeader = Boolean(req.headers['x-requested-with']);
+    if (!hasCustomHeader) {
+      return res.status(403).json({ success: false });
+    }
+    res.setHeader(
+      'Set-Cookie',
+      `${ADMIN_STEALTH_COOKIE_NAME}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+    return res.json({ success: true });
+  });
+
   app.use('/api', globalApiRateLimiter);
   app.use('/api', payloadSanitizerAndHoneypotMiddleware);
 

@@ -235,7 +235,12 @@ export interface PublicSwapRentRequest {
   proposedBuyPrice?: number;
   isNegotiated?: boolean;
   rentDurationLabel?: string;
+  includeInspection?: boolean;
+  inspectionCharge?: number;
+  fulfilmentCharge?: number;
   shippingCharge?: number;
+  sellerFee?: number;
+  sellerPayout?: number;
   totalPayable?: number;
   note?: string;
   status: SwapRentRequestStatus;
@@ -252,6 +257,35 @@ export interface PublicSwapRentRequest {
   paidAt?: string;
   paymentMethod?: string;
   paymentReference?: string;
+  billingMode?: 'MONTHLY_SUBSCRIPTION' | 'ONE_TIME';
+  monthlyRecurringAmount?: number;
+  upfrontOneTimeCharges?: number;
+  subscriptionTotalCycles?: number;
+  razorpayPlanId?: string;
+  razorpaySubscriptionId?: string;
+  razorpaySubscriptionStatus?:
+    | 'created'
+    | 'authenticated'
+    | 'active'
+    | 'pending'
+    | 'halted'
+    | 'cancelled'
+    | 'completed'
+    | 'expired'
+    | 'paused';
+  razorpaySubscriptionShortUrl?: string;
+  razorpayPaymentId?: string;
+  subscriptionPaidCycles?: number;
+  subscriptionNextChargeAt?: string;
+  subscriptionLastChargedAt?: string;
+  subscriptionCancelledAt?: string;
+  subscriptionChargeHistory?: Array<{
+    paymentId: string;
+    amount: number;
+    sellerPayout: number;
+    chargedAt: string;
+    cycleNumber: number;
+  }>;
   logisticsStatus: VernuntLogisticsStatus;
   logisticsTrackingId?: string;
   logisticsNote?: string;
@@ -431,6 +465,7 @@ export async function submitSwapRequest(payload: {
   offeredDescription?: string;
   offeredImageDataUrl?: string;
   offeredMrp?: number;
+  includeInspection?: boolean;
   note?: string;
 }): Promise<{ message: string; request: PublicSwapRentRequest }> {
   const res = await authFetch('/api/swap-rent/swap-requests', {
@@ -449,6 +484,7 @@ export async function submitRentRequest(payload: {
   requesterPhone?: string;
   rentMode: 'listed' | 'negotiate';
   proposedRentPrice: number;
+  includeInspection?: boolean;
   note?: string;
 }): Promise<{ message: string; request: PublicSwapRentRequest }> {
   const res = await authFetch('/api/swap-rent/rent-requests', {
@@ -467,6 +503,7 @@ export async function submitBuyRequest(payload: {
   requesterPhone?: string;
   buyMode: 'listed' | 'negotiate';
   proposedBuyPrice: number;
+  includeInspection?: boolean;
   note?: string;
 }): Promise<{ message: string; request: PublicSwapRentRequest }> {
   const res = await authFetch('/api/swap-rent/buy-requests', {
@@ -507,6 +544,10 @@ export async function completeRentPayment(params: {
   requestId: string;
   requesterId: string;
   paymentMethod?: string;
+  includeInspection?: boolean;
+  razorpay_order_id?: string;
+  razorpay_payment_id?: string;
+  razorpay_signature?: string;
 }): Promise<{ message: string; request: PublicSwapRentRequest }> {
   const res = await authFetch(`/api/swap-rent/requests/${encodeURIComponent(params.requestId)}/pay`, {
     method: 'POST',
@@ -514,8 +555,92 @@ export async function completeRentPayment(params: {
     body: JSON.stringify({
       requesterId: params.requesterId,
       paymentMethod: params.paymentMethod || 'UPI / Vernunt Checkout',
+      includeInspection: params.includeInspection,
+      razorpay_order_id: params.razorpay_order_id,
+      razorpay_payment_id: params.razorpay_payment_id,
+      razorpay_signature: params.razorpay_signature,
     }),
   });
+  return parseJsonSafe<{ message: string; request: PublicSwapRentRequest }>(res);
+}
+
+export interface CreateRentalSubscriptionResponse {
+  key_id: string;
+  plan_id: string;
+  subscription_id: string;
+  monthlyRecurringAmount: number;
+  upfrontOneTimeCharges: number;
+  firstMonthTotal: number;
+  totalCycles: number;
+  shortUrl?: string;
+  customer?: {
+    name?: string;
+    email?: string;
+    contact?: string;
+  };
+  request: PublicSwapRentRequest;
+}
+
+export async function createRentalRazorpaySubscription(params: {
+  requestId: string;
+  requesterId: string;
+  includeInspection?: boolean;
+  totalCycles?: number;
+}): Promise<CreateRentalSubscriptionResponse> {
+  const res = await authFetch(
+    `/api/swap-rent/requests/${encodeURIComponent(params.requestId)}/create-subscription`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requesterId: params.requesterId,
+        includeInspection: params.includeInspection,
+        totalCycles: params.totalCycles ?? 12,
+      }),
+    }
+  );
+  return parseJsonSafe<CreateRentalSubscriptionResponse>(res);
+}
+
+export async function verifyRentalRazorpaySubscription(params: {
+  requestId: string;
+  requesterId: string;
+  razorpay_subscription_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}): Promise<{ message: string; request: PublicSwapRentRequest }> {
+  const res = await authFetch(
+    `/api/swap-rent/requests/${encodeURIComponent(params.requestId)}/verify-subscription`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requesterId: params.requesterId,
+        razorpay_subscription_id: params.razorpay_subscription_id,
+        razorpay_payment_id: params.razorpay_payment_id,
+        razorpay_signature: params.razorpay_signature,
+      }),
+    }
+  );
+  return parseJsonSafe<{ message: string; request: PublicSwapRentRequest }>(res);
+}
+
+export async function cancelRentalRazorpaySubscription(params: {
+  requestId: string;
+  requesterId?: string;
+  cancelAtCycleEnd?: boolean;
+}): Promise<{ message: string; request: PublicSwapRentRequest }> {
+  const res = await authFetch(
+    `/api/swap-rent/requests/${encodeURIComponent(params.requestId)}/cancel-subscription`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        requesterId: params.requesterId,
+        cancelAtCycleEnd: Boolean(params.cancelAtCycleEnd),
+      }),
+    }
+  );
   return parseJsonSafe<{ message: string; request: PublicSwapRentRequest }>(res);
 }
 

@@ -468,8 +468,20 @@ export default function VernuntHomepage({
       badgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
       iconEmoji: '📖',
       themeColor: '#7C3AED'
+    },
+    {
+      id: 'camp-swap-rent-free',
+      kicker: '0% Seller Charges · List Free',
+      headline: 'Swap / Rent / Sell Pre-Owned Toys with Zero Charges — For Free!',
+      description: 'List pre-owned toys, strollers, books & kids gear in Bengaluru with 0% seller fee and keep 100% of your earnings.',
+      cta: 'Explore Swap / Rent',
+      action: () => onOpenSwapRent && onOpenSwapRent(),
+      bgGradient: 'from-emerald-100/95 via-teal-50/85 to-amber-50/80',
+      badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+      iconEmoji: '♻️',
+      themeColor: '#047857'
     }
-  ], [onOpenPlaymates, onOpenEvents, onOpenStore]);
+  ], [onOpenPlaymates, onOpenEvents, onOpenStore, onOpenSwapRent]);
 
   // Combine default campaigns with admin-configured banners
   const heroSlides = useMemo(() => {
@@ -1220,6 +1232,45 @@ export default function VernuntHomepage({
               </span>
             </div>
 
+          </div>
+        </section>
+
+        {/* ============================================================ */}
+        {/* PROMINENT SWAP / RENT / SELL PRE-OWNED TOYS ZERO-FEE BANNER  */}
+        {/* ============================================================ */}
+        <section id="section-swap-rent-free-banner">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => onOpenSwapRent && onOpenSwapRent()}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && onOpenSwapRent) {
+                e.preventDefault();
+                onOpenSwapRent();
+              }
+            }}
+            className="w-full rounded-2xl bg-gradient-to-r from-emerald-900 via-teal-800 to-emerald-900 text-white p-4 sm:p-5 shadow-md border border-emerald-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 cursor-pointer hover:brightness-105 transition-all"
+          >
+            <div className="flex items-start sm:items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
+                <ArrowLeftRight className="w-6 h-6 text-amber-300" />
+              </div>
+              <div>
+                <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
+                  0% Seller Charges · ₹0 Listing Fee
+                </p>
+                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-snug">
+                  Swap / Rent / Sell Pre-Owned Toys with Zero Charges — For Free!
+                </h2>
+                <p className="text-xs text-emerald-100/90 mt-0.5">
+                  List toys, books, strollers &amp; kids gear in Bengaluru for free and keep 100% of your earnings.
+                </p>
+              </div>
+            </div>
+            <span className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-xs self-start sm:self-center">
+              <span>Explore Swap / Rent</span>
+              <ChevronRight className="w-4 h-4" />
+            </span>
           </div>
         </section>
 

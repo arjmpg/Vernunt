@@ -232,6 +232,8 @@ interface SwapRentProductPageProps {
   onBuyNow: (quote: PublicSwapRentListing) => void;
   onMakeBuyOffer?: (quote: PublicSwapRentListing) => void;
   onSwapQuote: (quote: PublicSwapRentListing) => void;
+  includeInspection?: boolean;
+  onToggleInspection?: (checked: boolean) => void;
 }
 
 export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
@@ -242,6 +244,8 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
   onBuyNow,
   onMakeBuyOffer,
   onSwapQuote,
+  includeInspection = true,
+  onToggleInspection,
 }) => {
   const [conditionFilter, setConditionFilter] = useState<'All' | CanonicalCondition>('All');
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>(group.quotes[0]?.id || '');
@@ -848,17 +852,22 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 </div>
                 <p className="text-xs text-stone-500 mt-1 tabular-nums">
                   Available for {formatAvailabilityLabel(canSwapSelected, canRentSelected, canBuySelected)}
-                  {canRentSelected
-                    ? ` · Rent total: ${formatInr(
-                        selectedQuote.rentPrice + (selectedQuote.rentShippingCharge || 0)
-                      )}`
-                    : ''}
-                  {canBuySelected && selectedQuote.buyPrice
-                    ? ` · Buy total: ${formatInr(
-                        selectedQuote.buyPrice +
-                          (selectedQuote.buyShippingCharge ?? selectedQuote.rentShippingCharge ?? 0)
-                      )}`
-                    : ''}
+                  {' · '}Shipping:{' '}
+                  <strong className="text-stone-700">
+                    {(canRentSelected
+                      ? selectedQuote.rentShippingCharge
+                      : canBuySelected
+                      ? selectedQuote.buyShippingCharge ?? selectedQuote.rentShippingCharge
+                      : selectedQuote.swapShippingCharge) > 0
+                      ? formatInr(
+                          canRentSelected
+                            ? selectedQuote.rentShippingCharge
+                            : canBuySelected
+                            ? selectedQuote.buyShippingCharge ?? selectedQuote.rentShippingCharge
+                            : selectedQuote.swapShippingCharge
+                        )
+                      : 'Free'}
+                  </strong>
                 </p>
               </div>
 
@@ -872,47 +881,102 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               </button>
             </div>
 
+            {/* Optional Buyer Inspection Charge (10% with exact ₹ amount shown on frontend) */}
+            {!selectedQuote.isMine && (
+              <label className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200/90 cursor-pointer hover:bg-emerald-50 transition-colors">
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={includeInspection}
+                    onChange={(e) => onToggleInspection?.(e.target.checked)}
+                    className="mt-0.5 w-4 h-4 rounded border-emerald-400 accent-emerald-700 cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-extrabold text-stone-900">
+                        Vernunt Physical Inspection (10%)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-white border border-emerald-200 text-[10px] font-bold text-emerald-800">
+                        Optional
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-stone-600 mt-0.5 leading-snug">
+                      Add hands-on quality, safety &amp; sanitization check before doorstep delivery. Uncheck to skip.
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0 tabular-nums">
+                  {canRentSelected && canBuySelected && selectedQuote.buyPrice ? (
+                    <div className="space-y-0.5">
+                      <p className="text-xs font-extrabold text-emerald-800">
+                        Rent +{formatInr(Math.round(selectedQuote.rentPrice * 0.1))}
+                      </p>
+                      <p className="text-xs font-extrabold text-emerald-800">
+                        Buy +{formatInr(Math.round(selectedQuote.buyPrice * 0.1))}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="text-sm font-extrabold text-emerald-800">
+                      +
+                      {formatInr(
+                        Math.round(
+                          (canRentSelected
+                            ? selectedQuote.rentPrice
+                            : canBuySelected && selectedQuote.buyPrice
+                            ? selectedQuote.buyPrice
+                            : selectedQuote.rentPrice > 0
+                            ? selectedQuote.rentPrice
+                            : Math.round(selectedQuote.mrp * 0.1)) * 0.1
+                        )
+                      )}
+                    </p>
+                  )}
+                  <p className="text-[10px] text-stone-500">
+                    {includeInspection ? 'Added' : 'Skipped'}
+                  </p>
+                </div>
+              </label>
+            )}
+
             {selectedQuote.isMine ? (
               <div className="py-3 px-4 rounded-xl bg-stone-100 text-stone-600 text-xs font-semibold text-center">
                 This selected quote is your active listing. Select another quote above to buy, rent, or swap.
               </div>
             ) : (
-              <div className="flex flex-wrap items-stretch gap-2.5">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2.5">
                 {canBuySelected && selectedQuote.buyPrice && (
                   <button
                     type="button"
                     onClick={() => onBuyNow(selectedQuote)}
-                    className="flex-1 min-w-[140px] inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
+                    className={`h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap ${
+                      !canRentSelected && !onMakeBuyOffer && !canSwapSelected ? 'col-span-2' : ''
+                    }`}
                   >
                     <ShoppingBag className="w-4 h-4 shrink-0" />
-                    <span>Buy Pre-Owned ({formatInr(selectedQuote.buyPrice)})</span>
+                    <span>Buy Now</span>
                   </button>
                 )}
                 {canRentSelected && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => onRentNow(selectedQuote)}
-                      className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#6EE200] hover:bg-[#5FD000] active:bg-[#52B800] text-[#0A2536] text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
-                    >
-                      <ShoppingBag className="w-4 h-4 shrink-0" />
-                      <span>Rent Now</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onMakeOffer(selectedQuote)}
-                      className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] active:bg-[#061E33] text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
-                    >
-                      <HandCoins className="w-4 h-4 shrink-0" />
-                      <span>Make Offer</span>
-                    </button>
-                  </>
-                )}
-                {!canRentSelected && canBuySelected && onMakeBuyOffer && (
                   <button
                     type="button"
-                    onClick={() => onMakeBuyOffer(selectedQuote)}
-                    className="flex-1 min-w-[120px] inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer"
+                    onClick={() => onRentNow(selectedQuote)}
+                    className="h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#6EE200] hover:bg-[#5FD000] active:bg-[#52B800] text-[#0A2536] text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ShoppingBag className="w-4 h-4 shrink-0" />
+                    <span>Rent Now</span>
+                  </button>
+                )}
+                {(canRentSelected || (canBuySelected && onMakeBuyOffer)) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      canRentSelected
+                        ? onMakeOffer(selectedQuote)
+                        : onMakeBuyOffer?.(selectedQuote)
+                    }
+                    className={`h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] active:bg-[#061E33] text-white text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap ${
+                      canBuySelected && canRentSelected && !canSwapSelected ? 'col-span-2' : ''
+                    }`}
                   >
                     <HandCoins className="w-4 h-4 shrink-0" />
                     <span>Make Offer</span>
@@ -922,10 +986,14 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onSwapQuote(selectedQuote)}
-                    className={`inline-flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer ${
+                    className={`h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
                       canRentSelected || canBuySelected
                         ? 'bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-200'
-                        : 'flex-1 bg-stone-900 hover:bg-stone-800 text-white'
+                        : 'col-span-2 bg-stone-900 hover:bg-stone-800 text-white'
+                    } ${
+                      (canRentSelected && !canBuySelected) || (!canRentSelected && canBuySelected && onMakeBuyOffer)
+                        ? 'col-span-2'
+                        : ''
                     }`}
                   >
                     <ArrowLeftRight className="w-4 h-4 shrink-0" />
@@ -1089,26 +1157,26 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               </p>
             </div>
 
-            {/* Action Buttons: Rent Now, Buy Pre-Owned & Make Offer */}
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-1 sm:flex-initial justify-end">
-              {canRentSelected && (
-                <button
-                  type="button"
-                  onClick={() => onRentNow(selectedQuote)}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-[#6EE200] hover:bg-[#5FD000] active:bg-[#52B800] text-[#0A2536] text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                  <span>Rent Now</span>
-                </button>
-              )}
+            {/* Action Buttons: Buy Now, Rent Now & Make Offer */}
+            <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
               {canBuySelected && selectedQuote.buyPrice && (
                 <button
                   type="button"
                   onClick={() => onBuyNow(selectedQuote)}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-                  <span>Buy {formatInr(selectedQuote.buyPrice)}</span>
+                  <span>Buy Now</span>
+                </button>
+              )}
+              {canRentSelected && (
+                <button
+                  type="button"
+                  onClick={() => onRentNow(selectedQuote)}
+                  className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-xl bg-[#6EE200] hover:bg-[#5FD000] active:bg-[#52B800] text-[#0A2536] text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+                  <span>Rent Now</span>
                 </button>
               )}
               {(canRentSelected || (canBuySelected && onMakeBuyOffer)) && (
@@ -1119,7 +1187,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                       ? onMakeOffer(selectedQuote)
                       : onMakeBuyOffer?.(selectedQuote)
                   }
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 rounded-xl bg-[#0B3558] hover:bg-[#082944] active:bg-[#061E33] text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 rounded-xl bg-[#0B3558] hover:bg-[#082944] active:bg-[#061E33] text-white text-xs sm:text-sm font-extrabold shadow-xs transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <HandCoins className="w-3.5 h-3.5 shrink-0" />
                   <span>Make Offer</span>
@@ -1129,7 +1197,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onSwapQuote(selectedQuote)}
-                  className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                  className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <ArrowLeftRight className="w-4 h-4 shrink-0" />
                   <span>Swap Item</span>

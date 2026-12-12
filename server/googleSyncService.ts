@@ -96,11 +96,25 @@ function computeNextDailyRunIso(targetHourIst: number, targetMinuteIst: number):
 }
 
 function getDefaultBaseUrl(): string {
-  return (
-    process.env.APP_URL ||
-    process.env.PUBLIC_APP_URL ||
-    'https://app.vernunt.com'
-  ).replace(/\/$/, '');
+  const candidates = [process.env.PUBLIC_APP_URL, process.env.APP_URL];
+  for (const candidate of candidates) {
+    if (!candidate) continue;
+    try {
+      const parsed = new URL(candidate.trim());
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === 'app.vernunt.com' ||
+        host === 'www.app.vernunt.com' ||
+        host === 'vernunt.com' ||
+        host === 'www.vernunt.com'
+      ) {
+        return `${parsed.protocol}//${parsed.host}`.replace(/\/$/, '');
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+  }
+  return 'https://app.vernunt.com';
 }
 
 function loadSyncState(): GoogleSyncState {
@@ -131,9 +145,27 @@ function loadSyncState(): GoogleSyncState {
   try {
     if (fs.existsSync(SYNC_STATE_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SYNC_STATE_FILE, 'utf8'));
+      let safeBaseUrl = getDefaultBaseUrl();
+      if (typeof parsed.baseUrl === 'string') {
+        try {
+          const parsedUrl = new URL(parsed.baseUrl.trim());
+          const host = parsedUrl.hostname.toLowerCase();
+          if (
+            host === 'app.vernunt.com' ||
+            host === 'www.app.vernunt.com' ||
+            host === 'vernunt.com' ||
+            host === 'www.vernunt.com'
+          ) {
+            safeBaseUrl = `${parsedUrl.protocol}//${parsedUrl.host}`.replace(/\/$/, '');
+          }
+        } catch {
+          // Keep default https://app.vernunt.com
+        }
+      }
       return {
         ...defaultState,
         ...parsed,
+        baseUrl: safeBaseUrl,
         merchantCenterId: parsed.merchantCenterId || DEFAULT_GOOGLE_MERCHANT_CENTER_ID,
         merchantCron: {
           ...defaultState.merchantCron,

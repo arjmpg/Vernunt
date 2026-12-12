@@ -40,7 +40,9 @@ import {
   type LocalityItem,
 } from '../../utils/geolocation';
 import {
+  cancelRentalRazorpaySubscription,
   completeRentPayment,
+  createRentalRazorpaySubscription,
   fetchMySwapRentRequests,
   fetchSwapRentCatalog,
   resolveStage2Discrepancy,
@@ -48,6 +50,7 @@ import {
   submitBuyRequest,
   submitRentRequest,
   submitSwapRequest,
+  verifyRentalRazorpaySubscription,
   type PublicSwapRentListing,
   type PublicSwapRentRequest,
   type SwapRentCategory,
@@ -55,6 +58,11 @@ import {
   type SwapRentGender,
   type VernuntLogisticsStatus,
 } from '../../utils/swapRentApi';
+import {
+  fetchRazorpayConfig,
+  openRazorpayCheckout,
+  openRazorpaySubscriptionCheckout,
+} from '../../utils/razorpayCheckout';
 import {
   CONDITION_OPTIONS,
   SwapRentProductPage,
@@ -245,9 +253,15 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   // Rent & Buy Payment Modal State (30-minute first-to-pay checkout)
   const [paymentTargetReq, setPaymentTargetReq] = useState<PublicSwapRentRequest | null>(null);
-  const [paymentMethod, setPaymentMethod] = useState<string>('UPI (GPay / PhonePe / Paytm)');
+  const [paymentMethod, setPaymentMethod] = useState<string>('UPI AutoPay (GPay / PhonePe / Paytm)');
+  const [subscriptionCycles, setSubscriptionCycles] = useState<number>(12);
   const [payingId, setPayingId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState('');
+  const [cancellingSubId, setCancellingSubId] = useState<string | null>(null);
+  const [confirmCancelSubId, setConfirmCancelSubId] = useState<string | null>(null);
+
+  // Buyer optional 10% physical inspection toggle (shared across Product Page & Cart/Checkout)
+  const [buyerIncludeInspection, setBuyerIncludeInspection] = useState<boolean>(true);
 
   // Live 1-second clock for 24h approval & 30m payment countdowns
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -573,6 +587,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               requesterEmail: currentUserEmail,
               requesterPhone: currentUserPhone,
               offeredListingId: selectedOwnListingId,
+              includeInspection: buyerIncludeInspection,
               note: swapNote.trim(),
             }
           : {
@@ -587,6 +602,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               offeredDescription: swapOfferDescription.trim(),
               offeredImageDataUrl: swapOfferImage,
               offeredMrp: Math.round(Number(swapOfferMrp)),
+              includeInspection: buyerIncludeInspection,
               note: swapNote.trim(),
             }
       );
@@ -623,6 +639,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
         requesterPhone: currentUserPhone,
         rentMode: mode,
         proposedRentPrice: finalAmount,
+        includeInspection: buyerIncludeInspection,
         note: rentNote.trim(),
       });
       setRentTarget(null);
@@ -631,6 +648,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       await loadData();
       if (res.request && res.request.status === 'AWAITING_PAYMENT' && res.request.canPay) {
         setPaymentError('');
+        setBuyerIncludeInspection(res.request.includeInspection !== false);
         setPaymentTargetReq(res.request);
       }
     } catch (err) {
@@ -672,6 +690,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
         requesterPhone: currentUserPhone,
         buyMode: mode,
         proposedBuyPrice: finalAmount,
+        includeInspection: buyerIncludeInspection,
         note: buyNote.trim(),
       });
       setBuyTarget(null);
@@ -680,6 +699,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       await loadData();
       if (res.request && res.request.status === 'AWAITING_PAYMENT' && res.request.canPay) {
         setPaymentError('');
+        setBuyerIncludeInspection(res.request.includeInspection !== false);
         setPaymentTargetReq(res.request);
       }
     } catch (err) {
@@ -703,11 +723,139 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
     if (!userProfile || !paymentTargetReq) return;
     setPaymentError('');
     setPayingId(paymentTargetReq.id);
+
     try {
+      // RENT FLOW -> Automatic Monthly Subscription via Razorpay (UPI AutoPay / Card / eMandate)
+      if (paymentTargetReq.type === 'rent') {
+        const subData = await createRentalRazorpaySubscription({
+          requestId: paymentTargetReq.id,
+          requesterId: currentUserId,
+          includeInspection: buyerIncludeInspection,
+          totalCycles: subscriptionCycles,
+        });
+
+        await new Promise<void>((resolve, reject) => {
+          openRazorpaySubscriptionCheckout({
+            keyId: subData.key_id,
+            subscriptionId: subData.subscription_id,
+            name: 'Vernunt',
+            description: `Monthly Rental Auto-Pay: ${paymentTargetReq.targetTitle} (₹${subData.monthlyRecurringAmount}/mo)`,
+            customer: {
+              name: subData.customer?.name || currentUserName,
+              email: subData.customer?.email || currentUserEmail,
+              contact: subData.customer?.contact || currentUserPhone,
+            },
+            notes: {
+              swapRentRequestId: paymentTargetReq.id,
+              monthlyRecurringAmount: String(subData.monthlyRecurringAmount),
+            },
+            onSuccess: async (rzpResp) => {
+              try {
+                const verifyRes = await verifyRentalRazorpaySubscription({
+                  requestId: paymentTargetReq.id,
+                  requesterId: currentUserId,
+                  razorpay_subscription_id: rzpResp.razorpay_subscription_id,
+                  razorpay_payment_id: rzpResp.razorpay_payment_id,
+                  razorpay_signature: rzpResp.razorpay_signature,
+                });
+                setPaymentTargetReq(null);
+                setBannerMessage({ type: 'success', text: verifyRes.message });
+                setActiveSubTab('requests');
+                await loadData();
+                resolve();
+              } catch (verErr) {
+                reject(verErr);
+              }
+            },
+            onError: (err) => {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : err?.description || err?.message || 'Razorpay monthly subscription authorization failed.';
+              reject(new Error(msg));
+            },
+            onDismiss: () => {
+              reject(new Error('Razorpay subscription authorization was closed before completion.'));
+            },
+          });
+        });
+        return;
+      }
+
+      // BUY PRE-OWNED FLOW -> One-time Razorpay checkout (if configured)
+      const isBuy = paymentTargetReq.type === 'buy';
+      const itemBase =
+        paymentTargetReq.proposedBuyPrice || paymentTargetReq.listedBuyPrice || 0;
+      const inspFee = buyerIncludeInspection ? Math.round(itemBase * 0.1) : 0;
+      const fulfFee = Math.round(itemBase * 0.1);
+      const shipFee = paymentTargetReq.shippingCharge || 0;
+      const buyTotal = itemBase + inspFee + fulfFee + shipFee;
+
+      let rzpConfigured = false;
+      try {
+        const cfg = await fetchRazorpayConfig();
+        rzpConfigured = Boolean(cfg?.configured);
+      } catch {
+        rzpConfigured = false;
+      }
+
+      if (isBuy && rzpConfigured && buyTotal >= 1) {
+        await new Promise<void>((resolve, reject) => {
+          openRazorpayCheckout({
+            amountInPaise: Math.round(buyTotal * 100),
+            receipt: `vrn_buy_${paymentTargetReq.id.slice(-10)}`,
+            channel: 'store',
+            name: 'Vernunt',
+            description: `Buy Pre-Owned: ${paymentTargetReq.targetTitle}`,
+            customer: {
+              name: currentUserName,
+              email: currentUserEmail,
+              contact: currentUserPhone,
+            },
+            notes: {
+              swapRentRequestId: paymentTargetReq.id,
+              orderType: 'buy_pre_owned',
+            },
+            onSuccess: async (_verifyResult, paymentResponse) => {
+              try {
+                const res = await completeRentPayment({
+                  requestId: paymentTargetReq.id,
+                  requesterId: currentUserId,
+                  paymentMethod: 'Razorpay Checkout',
+                  includeInspection: buyerIncludeInspection,
+                  razorpay_order_id: paymentResponse.razorpay_order_id,
+                  razorpay_payment_id: paymentResponse.razorpay_payment_id,
+                  razorpay_signature: paymentResponse.razorpay_signature,
+                });
+                setPaymentTargetReq(null);
+                setBannerMessage({ type: 'success', text: res.message });
+                setActiveSubTab('requests');
+                await loadData();
+                resolve();
+              } catch (err) {
+                reject(err);
+              }
+            },
+            onError: (err) => {
+              const msg =
+                err instanceof Error
+                  ? err.message
+                  : err?.description || err?.message || 'Razorpay checkout failed.';
+              reject(new Error(msg));
+            },
+            onDismiss: () => {
+              reject(new Error('Payment checkout was closed before completion.'));
+            },
+          });
+        });
+        return;
+      }
+
       const res = await completeRentPayment({
         requestId: paymentTargetReq.id,
         requesterId: currentUserId,
         paymentMethod,
+        includeInspection: buyerIncludeInspection,
       });
       setPaymentTargetReq(null);
       setBannerMessage({ type: 'success', text: res.message });
@@ -718,6 +866,27 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       await loadData();
     } finally {
       setPayingId(null);
+    }
+  };
+
+  const handleCancelMonthlySubscription = async (reqId: string) => {
+    setCancellingSubId(reqId);
+    try {
+      const res = await cancelRentalRazorpaySubscription({
+        requestId: reqId,
+        requesterId: currentUserId,
+        cancelAtCycleEnd: false,
+      });
+      setConfirmCancelSubId(null);
+      setBannerMessage({ type: 'success', text: res.message });
+      await loadData();
+    } catch (err) {
+      setBannerMessage({
+        type: 'error',
+        text: err instanceof Error ? err.message : 'Could not cancel monthly auto-pay subscription.',
+      });
+    } finally {
+      setCancellingSubId(null);
     }
   };
 
@@ -854,6 +1023,33 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FAFAF9] pb-28">
+      {/* Zero-Charges Free Promotional Banner */}
+      <div className="bg-gradient-to-r from-emerald-900 via-teal-800 to-emerald-900 text-white border-b border-emerald-700/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5 text-amber-300" />
+            </div>
+            <div>
+              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
+                0% Seller Commission · ₹0 Listing Fee
+              </p>
+              <p className="text-sm sm:text-base font-extrabold tracking-tight text-white leading-snug">
+                Swap / Rent / Sell Pre-Owned Toys with Zero Charges — For Free!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={openListItemModal}
+            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            List Your Toys Free
+          </button>
+        </div>
+      </div>
+
       {/* Editorial Top Header */}
       <section className="bg-white border-b border-stone-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
@@ -867,12 +1063,15 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                   <MapPin className="w-3 h-3 text-emerald-700" />
                   Live in Bengaluru{selectedLocality?.name ? ` · ${selectedLocality.name}` : ''}
                 </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-extrabold text-amber-900">
+                  List for Free · 0% Seller Fee
+                </span>
               </div>
               <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-stone-900">
                 Swap, Rent or Buy Kids Products
               </h1>
               <p className="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed">
-                Vernunt-verified pre-owned car seats, strollers, Montessori toys, books, and kids products in Bengaluru. Swap, Rent, or Buy Pre-Owned—Vernunt verifies, sanitizes, and delivers every order.
+                Vernunt-verified pre-owned car seats, strollers, Montessori toys, books, and kids products in Bengaluru. Sellers list for free with 0% commission—buyers can optionally add Vernunt physical inspection.
               </p>
             </div>
 
@@ -883,7 +1082,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                List Products
+                List Free (0% Fee)
               </button>
               <button
                 type="button"
@@ -910,13 +1109,13 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
             <div className="flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
               <span>
-                <strong className="text-stone-900 font-semibold">Vernunt Verified:</strong> Every kids product is checked and verified by Vernunt before going live.
+                <strong className="text-stone-900 font-semibold">Free Listing · 0% Seller Charges:</strong> List toys, books, gear &amp; sealed consumables for free and keep 100% of your earnings.
               </span>
             </div>
             <div className="flex items-start gap-2.5">
               <Truck className="w-4 h-4 text-stone-800 shrink-0 mt-0.5" />
               <span>
-                <strong className="text-stone-900 font-semibold">Vernunt Verify, Sanitize &amp; Deliver:</strong> Vernunt will verify, sanitize, and deliver it straight to your doorstep across Bengaluru.
+                <strong className="text-stone-900 font-semibold">Optional 10% Physical Inspection:</strong> Buyers can optionally add Vernunt physical quality &amp; sanitization inspection before delivery across Bengaluru.
               </span>
             </div>
           </div>
@@ -989,6 +1188,8 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 onBuyNow={(quote) => openBuyModal(quote, 'choose')}
                 onMakeBuyOffer={(quote) => openBuyModal(quote, 'negotiate')}
                 onSwapQuote={(quote) => openSwapModal(quote)}
+                includeInspection={buyerIncludeInspection}
+                onToggleInspection={setBuyerIncludeInspection}
               />
             ) : (
               <>
@@ -1692,20 +1893,116 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                 </span>
                               )}
                             </p>
-                            <p className="text-[11px] text-stone-600 mt-1 tabular-nums">
-                              Shipping Charge:{' '}
-                              <strong className="text-stone-800">
-                                {req.shippingCharge > 0 ? formatInr(req.shippingCharge) : 'Free'}
-                              </strong>
-                              {' · '}Total Payable:{' '}
-                              <strong className="text-indigo-800">
-                                {formatInr(req.totalPayable ?? basePriceAmount + (req.shippingCharge || 0))}
-                              </strong>
-                            </p>
+                            {req.isOwner ? (
+                              <p className="text-[11px] text-emerald-800 font-semibold mt-1 tabular-nums">
+                                0% Seller Fee · Your Payout:{' '}
+                                <strong>{formatInr(req.sellerPayout ?? basePriceAmount)}</strong> (100%)
+                              </p>
+                            ) : (
+                              <div className="text-[11px] text-stone-600 mt-1.5 space-y-0.5 tabular-nums">
+                                <p>
+                                  Inspection (10% · Optional):{' '}
+                                  <strong className="text-stone-800">
+                                    {req.includeInspection !== false
+                                      ? formatInr(req.inspectionCharge ?? Math.round(basePriceAmount * 0.1))
+                                      : 'Skipped (₹0)'}
+                                  </strong>
+                                  {' · '}Fulfilment (10%):{' '}
+                                  <strong className="text-stone-800">
+                                    {formatInr(req.fulfilmentCharge ?? Math.round(basePriceAmount * 0.1))}
+                                  </strong>
+                                </p>
+                                <p>
+                                  Shipping:{' '}
+                                  <strong className="text-stone-800">
+                                    {(req.shippingCharge || 0) > 0 ? formatInr(req.shippingCharge || 0) : 'Free'}
+                                  </strong>
+                                  {' · '}Total Payable:{' '}
+                                  <strong className="text-indigo-800">
+                                    {formatInr(
+                                      req.totalPayable ??
+                                        basePriceAmount +
+                                          (req.includeInspection !== false ? Math.round(basePriceAmount * 0.1) : 0) +
+                                          Math.round(basePriceAmount * 0.1) +
+                                          (req.shippingCharge || 0)
+                                    )}
+                                  </strong>
+                                </p>
+                              </div>
+                            )}
                             {req.paymentStatus === 'PAID' && req.paymentReference && (
                               <p className="text-[11px] font-semibold text-emerald-700 mt-1">
                                 Paid via {req.paymentMethod || 'Vernunt Checkout'} · Ref {req.paymentReference}
                               </p>
+                            )}
+                            {req.type === 'rent' && req.razorpaySubscriptionId && (
+                              <div className="mt-2 p-2.5 rounded-lg bg-emerald-50/90 border border-emerald-200 text-[11px] text-emerald-950 space-y-1.5">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-bold inline-flex items-center gap-1 text-emerald-900">
+                                    <CalendarClock className="w-3.5 h-3.5 text-emerald-700" />
+                                    Razorpay Monthly Auto-Pay ({req.razorpaySubscriptionStatus || 'active'})
+                                  </span>
+                                  <span className="font-extrabold tabular-nums text-emerald-800">
+                                    {formatInr(
+                                      req.monthlyRecurringAmount ??
+                                        basePriceAmount + (req.fulfilmentCharge ?? Math.round(basePriceAmount * 0.1))
+                                    )}
+                                    /mo
+                                  </span>
+                                </div>
+                                <p className="text-[10px] text-emerald-800 tabular-nums">
+                                  Sub ID: <strong>{req.razorpaySubscriptionId}</strong>
+                                  {' · '}Cycles Paid: <strong>{req.subscriptionPaidCycles || 1}</strong>
+                                  {req.subscriptionNextChargeAt && (
+                                    <>
+                                      {' · '}Next Auto-Debit:{' '}
+                                      <strong>
+                                        {new Date(req.subscriptionNextChargeAt).toLocaleDateString('en-IN', {
+                                          day: 'numeric',
+                                          month: 'short',
+                                          year: 'numeric',
+                                        })}
+                                      </strong>
+                                    </>
+                                  )}
+                                </p>
+                                {req.isRequester &&
+                                  req.razorpaySubscriptionStatus !== 'cancelled' &&
+                                  req.razorpaySubscriptionStatus !== 'completed' && (
+                                    <div className="pt-1 flex flex-wrap items-center gap-2">
+                                      {confirmCancelSubId === req.id ? (
+                                        <>
+                                          <span className="text-[10px] font-semibold text-rose-800">
+                                            Stop future monthly auto-debits?
+                                          </span>
+                                          <button
+                                            type="button"
+                                            disabled={cancellingSubId === req.id}
+                                            onClick={() => handleCancelMonthlySubscription(req.id)}
+                                            className="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                          >
+                                            {cancellingSubId === req.id ? 'Cancelling...' : 'Yes, Cancel Auto-Pay'}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => setConfirmCancelSubId(null)}
+                                            className="px-2 py-1 rounded-md bg-white border border-stone-300 text-stone-700 text-[10px] font-semibold cursor-pointer"
+                                          >
+                                            Keep Active
+                                          </button>
+                                        </>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() => setConfirmCancelSubId(req.id)}
+                                          className="text-[10px] font-bold text-rose-700 hover:text-rose-900 underline cursor-pointer"
+                                        >
+                                          Cancel Monthly Auto-Pay
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                              </div>
                             )}
                             {req.note && (
                               <p className="text-xs text-stone-600 mt-1.5">Note: “{req.note}”</p>
@@ -1744,7 +2041,13 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                       {/* 30-Minute Payment Window Action Banner (Buyer / Renter View) */}
                       {isPaidFlow && req.status === 'AWAITING_PAYMENT' && req.canPay && (() => {
                         const shipPart = req.shippingCharge || 0;
-                        const totalDue = req.totalPayable ?? basePriceAmount + shipPart;
+                        const inspIncluded = req.includeInspection !== false;
+                        const inspPart = inspIncluded
+                          ? (req.inspectionCharge ?? Math.round(basePriceAmount * 0.1))
+                          : 0;
+                        const fulfPart = req.fulfilmentCharge ?? Math.round(basePriceAmount * 0.1);
+                        const totalDue =
+                          req.totalPayable ?? basePriceAmount + inspPart + fulfPart + shipPart;
                         return (
                           <div className="mt-4 p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div>
@@ -1754,9 +2057,17 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                               </p>
                               <p className="text-[11px] text-indigo-800 mt-0.5">
                                 {req.type === 'buy' ? 'Buy Price' : 'Rent'}{' '}
-                                <strong>{formatInr(basePriceAmount)}</strong> + Shipping{' '}
+                                <strong>{formatInr(basePriceAmount)}</strong>
+                                {inspIncluded && inspPart > 0 && (
+                                  <>
+                                    {' '}
+                                    + Inspection (10%) <strong>{formatInr(inspPart)}</strong>
+                                  </>
+                                )}
+                                {' '}
+                                + Fulfilment (10%) <strong>{formatInr(fulfPart)}</strong> + Shipping{' '}
                                 <strong>{shipPart > 0 ? formatInr(shipPart) : 'Free'}</strong> ={' '}
-                                <strong>{formatInr(totalDue)}</strong>. Held safely in Vernunt Escrow until physical QA &amp; delivery.
+                                <strong>{formatInr(totalDue)}</strong>. Held safely in Vernunt Escrow until delivery.
                               </p>
                             </div>
                             <button
@@ -1764,6 +2075,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                               disabled={paymentRemaining === 'Expired'}
                               onClick={() => {
                                 setPaymentError('');
+                                setBuyerIncludeInspection(inspIncluded);
                                 setPaymentTargetReq(req);
                               }}
                               className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
@@ -2341,6 +2653,68 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 />
               </div>
 
+              {/* Swap Cart Fee Summary (Optional 10% Inspection + 10% Fulfilment + Shipping) */}
+              {(() => {
+                const swapBaseVal =
+                  swapTarget.rentPrice > 0
+                    ? swapTarget.rentPrice
+                    : Math.round((swapTarget.mrp || 0) * 0.1);
+                const swapInspectionAmt = Math.round(swapBaseVal * 0.1);
+                const swapFulfilmentAmt = Math.round(swapBaseVal * 0.1);
+                const swapShipAmt = swapTarget.swapShippingCharge || 0;
+                const swapTotal =
+                  (buyerIncludeInspection ? swapInspectionAmt : 0) +
+                  swapFulfilmentAmt +
+                  swapShipAmt;
+                return (
+                  <div className="p-3.5 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5">
+                    <label className="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-emerald-200 cursor-pointer">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={buyerIncludeInspection}
+                          onChange={(e) => setBuyerIncludeInspection(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded border-emerald-400 accent-emerald-700 cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-stone-900">
+                            Inspection Charges (10% · Optional)
+                          </span>
+                          <p className="text-[10px] text-stone-500">
+                            Physical quality &amp; sanitization check before delivery
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-800 tabular-nums shrink-0">
+                        {buyerIncludeInspection ? formatInr(swapInspectionAmt) : '₹0'}
+                      </span>
+                    </label>
+                    <div className="space-y-1 text-xs tabular-nums">
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Inspection Charges (10% · Optional)</span>
+                        <span className="font-semibold text-stone-800">
+                          {buyerIncludeInspection ? formatInr(swapInspectionAmt) : '₹0 (Skipped)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Fulfilment Charges (10%)</span>
+                        <span className="font-semibold text-stone-800">{formatInr(swapFulfilmentAmt)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Shipping Charges</span>
+                        <span className="font-semibold text-stone-800">
+                          {swapShipAmt > 0 ? formatInr(swapShipAmt) : 'Free'}
+                        </span>
+                      </div>
+                      <div className="pt-1.5 border-t border-stone-200 flex items-center justify-between text-stone-900 font-extrabold">
+                        <span>Swap Cart Total</span>
+                        <span>{formatInr(swapTotal)}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="pt-2 flex items-center justify-end gap-3">
                 <button
                   type="button"
@@ -2384,44 +2758,97 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               </button>
             </div>
 
+            {(() => {
+              const activeRentBase =
+                rentChoice === 'negotiate' && Number(proposedRentInput) > 0
+                  ? Math.round(Number(proposedRentInput))
+                  : rentTarget.rentPrice;
+              const rentInspectionAmt = Math.round(activeRentBase * 0.1);
+              const rentFulfilmentAmt = Math.round(activeRentBase * 0.1);
+              const rentShipAmt = rentTarget.rentShippingCharge || 0;
+              const rentCartTotal =
+                activeRentBase +
+                (buyerIncludeInspection ? rentInspectionAmt : 0) +
+                rentFulfilmentAmt +
+                rentShipAmt;
+              return (
             <form onSubmit={handleSubmitRent} className="p-6 space-y-4">
+              {/* Cart & Fee Summary (Fulfilment Charges shown only in Cart) */}
               <div className="p-4 rounded-xl bg-stone-50 border border-stone-200 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-                      Current Mentioned Price ({rentTarget.rentPeriod})
+                      Rent Cart Summary ({rentTarget.rentPeriod})
                     </p>
                     <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
-                      {formatInr(rentTarget.rentPrice)}
+                      {formatInr(activeRentBase)}
                     </p>
                   </div>
                   <div className="text-right text-xs text-stone-500">
                     <p className="font-semibold text-stone-700">Vernunt Shipped</p>
-                    <p>Verify, sanitize &amp; deliver</p>
+                    <p>0% seller fee</p>
                   </div>
                 </div>
-                <div className="pt-2.5 border-t border-stone-200/80 space-y-1 text-xs">
+
+                {/* Optional 10% Buyer Inspection Toggle */}
+                <label className="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-emerald-200 cursor-pointer">
+                  <div className="flex items-start gap-2 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={buyerIncludeInspection}
+                      onChange={(e) => setBuyerIncludeInspection(e.target.checked)}
+                      className="mt-0.5 w-4 h-4 rounded border-emerald-400 accent-emerald-700 cursor-pointer shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-stone-900">
+                        Inspection Charges (10% · Optional)
+                      </span>
+                      <p className="text-[10px] text-stone-500">
+                        Physical quality &amp; sanitization check before delivery
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs font-extrabold text-emerald-800 tabular-nums shrink-0">
+                    {buyerIncludeInspection ? formatInr(rentInspectionAmt) : '₹0'}
+                  </span>
+                </label>
+
+                <div className="pt-2 border-t border-stone-200/80 space-y-1 text-xs tabular-nums">
                   <div className="flex items-center justify-between text-stone-600">
-                    <span>Vernunt Shipping Charge</span>
-                    <span className="font-bold text-stone-800 tabular-nums">
-                      {rentTarget.rentShippingCharge > 0
-                        ? formatInr(rentTarget.rentShippingCharge)
-                        : 'Free'}
+                    <span>Rent Price</span>
+                    <span className="font-semibold text-stone-800">{formatInr(activeRentBase)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-stone-600">
+                    <span>Inspection Charges (10% · Optional)</span>
+                    <span className="font-semibold text-stone-800">
+                      {buyerIncludeInspection ? formatInr(rentInspectionAmt) : '₹0 (Skipped)'}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-stone-900 font-extrabold">
-                    <span>Total with Current Price</span>
-                    <span className="tabular-nums">
-                      {formatInr(rentTarget.rentPrice + (rentTarget.rentShippingCharge || 0))}
+                  <div className="flex items-center justify-between text-stone-600">
+                    <span>Fulfilment Charges (10%)</span>
+                    <span className="font-semibold text-stone-800">{formatInr(rentFulfilmentAmt)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-stone-600">
+                    <span>Shipping Charges</span>
+                    <span className="font-semibold text-stone-800">
+                      {rentShipAmt > 0 ? formatInr(rentShipAmt) : 'Free'}
                     </span>
+                  </div>
+                  <div className="pt-1.5 border-t border-stone-200 flex items-center justify-between text-stone-900 font-extrabold text-sm">
+                    <span>Month 1 Total Payable Today</span>
+                    <span>{formatInr(rentCartTotal)}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-emerald-800 font-bold text-[11px] pt-1">
+                    <span>Auto-Charged Monthly (Razorpay Subscription)</span>
+                    <span>{formatInr(activeRentBase + rentFulfilmentAmt)} / month</span>
                   </div>
                 </div>
               </div>
 
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 flex items-start gap-2">
-                <Truck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                <CalendarClock className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <span>
-                  Vernunt will verify, sanitize, and deliver it straight to your doorstep. Complete payment within 30 minutes to secure the item.
+                  <strong>Automatic Monthly Razorpay Subscription:</strong> Pay {formatInr(rentCartTotal)} today (includes one-time shipping{buyerIncludeInspection ? ' & inspection' : ''}), then {formatInr(activeRentBase + rentFulfilmentAmt)} auto-debits every month via UPI AutoPay or Card. Cancel anytime when you return the product.
                 </span>
               </div>
 
@@ -2504,17 +2931,13 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                     {Number(proposedRentInput) > 0 && (
                       <div className="mt-2 px-3 py-2 rounded-lg bg-stone-50 border border-stone-200 flex items-center justify-between text-[11px] text-stone-700 tabular-nums">
                         <span>
-                          Offer {formatInr(Math.round(Number(proposedRentInput)))} + Shipping{' '}
-                          {rentTarget.rentShippingCharge > 0
-                            ? formatInr(rentTarget.rentShippingCharge)
-                            : 'Free'}
+                          Offer {formatInr(activeRentBase)}
+                          {buyerIncludeInspection ? ` + Insp. ${formatInr(rentInspectionAmt)}` : ''}
+                          {` + Fulf. ${formatInr(rentFulfilmentAmt)}`}
+                          {rentShipAmt > 0 ? ` + Ship ${formatInr(rentShipAmt)}` : ''}
                         </span>
                         <strong className="text-stone-900">
-                          Total{' '}
-                          {formatInr(
-                            Math.round(Number(proposedRentInput)) +
-                              (rentTarget.rentShippingCharge || 0)
-                          )}
+                          Cart Total {formatInr(rentCartTotal)}
                         </strong>
                       </div>
                     )}
@@ -2560,6 +2983,8 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 </div>
               )}
             </form>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -2587,37 +3012,86 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
             {(() => {
               const listedBuy = buyTarget.buyPrice || 0;
+              const activeBuyBase =
+                buyChoice === 'negotiate' && Number(proposedBuyInput) > 0
+                  ? Math.round(Number(proposedBuyInput))
+                  : listedBuy;
               const buyShip = buyTarget.buyShippingCharge ?? buyTarget.rentShippingCharge ?? 0;
+              const buyInspectionAmt = Math.round(activeBuyBase * 0.1);
+              const buyFulfilmentAmt = Math.round(activeBuyBase * 0.1);
+              const buyCartTotal =
+                activeBuyBase +
+                (buyerIncludeInspection ? buyInspectionAmt : 0) +
+                buyFulfilmentAmt +
+                buyShip;
               return (
                 <form onSubmit={handleSubmitBuy} className="p-6 space-y-4">
                   <div className="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700">
-                          Pre-Owned Selling Price
+                          Buy Cart Summary
                         </p>
                         <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
-                          {formatInr(listedBuy)}
+                          {formatInr(activeBuyBase)}
                         </p>
                         <p className="text-[11px] text-stone-500 line-through tabular-nums">
                           Retail MRP {formatInr(buyTarget.mrp)}
                         </p>
                       </div>
                       <div className="text-right text-xs text-stone-600">
-                        <p className="font-bold text-emerald-800">2-Step Vernunt QA</p>
-                        <p>Escrow protected</p>
+                        <p className="font-bold text-emerald-800">Escrow Protected</p>
+                        <p>0% seller fee</p>
                       </div>
                     </div>
-                    <div className="pt-2.5 border-t border-emerald-200/80 space-y-1 text-xs">
+
+                    {/* Optional 10% Buyer Inspection Toggle */}
+                    <label className="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-emerald-200 cursor-pointer">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={buyerIncludeInspection}
+                          onChange={(e) => setBuyerIncludeInspection(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded border-emerald-400 accent-emerald-700 cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-stone-900">
+                            Inspection Charges (10% · Optional)
+                          </span>
+                          <p className="text-[10px] text-stone-500">
+                            Physical quality &amp; sanitization check before delivery
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-emerald-800 tabular-nums shrink-0">
+                        {buyerIncludeInspection ? formatInr(buyInspectionAmt) : '₹0'}
+                      </span>
+                    </label>
+
+                    <div className="pt-2 border-t border-emerald-200/80 space-y-1 text-xs tabular-nums">
                       <div className="flex items-center justify-between text-stone-600">
-                        <span>Vernunt Shipping Charge</span>
-                        <span className="font-bold text-stone-800 tabular-nums">
+                        <span>Item Price</span>
+                        <span className="font-semibold text-stone-800">{formatInr(activeBuyBase)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Inspection Charges (10% · Optional)</span>
+                        <span className="font-semibold text-stone-800">
+                          {buyerIncludeInspection ? formatInr(buyInspectionAmt) : '₹0 (Skipped)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Fulfilment Charges (10%)</span>
+                        <span className="font-semibold text-stone-800">{formatInr(buyFulfilmentAmt)}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Shipping Charges</span>
+                        <span className="font-semibold text-stone-800">
                           {buyShip > 0 ? formatInr(buyShip) : 'Free'}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-stone-900 font-extrabold">
-                        <span>Total with Listed Price</span>
-                        <span className="tabular-nums">{formatInr(listedBuy + buyShip)}</span>
+                      <div className="pt-1.5 border-t border-emerald-200 flex items-center justify-between text-stone-900 font-extrabold text-sm">
+                        <span>Cart Total Payable</span>
+                        <span>{formatInr(buyCartTotal)}</span>
                       </div>
                     </div>
                   </div>
@@ -2707,11 +3181,13 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                         {Number(proposedBuyInput) > 0 && (
                           <div className="mt-2 px-3 py-2 rounded-lg bg-stone-50 border border-stone-200 flex items-center justify-between text-[11px] text-stone-700 tabular-nums">
                             <span>
-                              Offer {formatInr(Math.round(Number(proposedBuyInput)))} + Shipping{' '}
-                              {buyShip > 0 ? formatInr(buyShip) : 'Free'}
+                              Offer {formatInr(activeBuyBase)}
+                              {buyerIncludeInspection ? ` + Insp. ${formatInr(buyInspectionAmt)}` : ''}
+                              {` + Fulf. ${formatInr(buyFulfilmentAmt)}`}
+                              {buyShip > 0 ? ` + Ship ${formatInr(buyShip)}` : ''}
                             </span>
                             <strong className="text-stone-900">
-                              Total {formatInr(Math.round(Number(proposedBuyInput)) + buyShip)}
+                              Cart Total {formatInr(buyCartTotal)}
                             </strong>
                           </div>
                         )}
@@ -2772,7 +3248,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 <h2 className="text-lg font-extrabold text-stone-900">
                   {paymentTargetReq.type === 'buy'
                     ? 'Complete Buy Pre-Owned Checkout'
-                    : 'Complete Rent Payment'}
+                    : 'Activate Monthly Rent Auto-Pay'}
                 </h2>
                 <p className="text-xs text-stone-500">
                   {paymentTargetReq.targetTitle}
@@ -2793,15 +3269,24 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               const itemBase = isBuy
                 ? paymentTargetReq.proposedBuyPrice || paymentTargetReq.listedBuyPrice || 0
                 : paymentTargetReq.proposedRentPrice || paymentTargetReq.listedRentPrice || 0;
+              const inspectionFee = Math.round(itemBase * 0.1);
+              const fulfilmentFee = Math.round(itemBase * 0.1);
               const shipCharge = paymentTargetReq.shippingCharge || 0;
-              const totalDue = paymentTargetReq.totalPayable ?? itemBase + shipCharge;
+              const monthlyAutoDebit = itemBase + fulfilmentFee;
+              const totalDue =
+                itemBase +
+                (buyerIncludeInspection ? inspectionFee : 0) +
+                fulfilmentFee +
+                shipCharge;
               return (
                 <form onSubmit={handleCompleteRentPayment} className="p-6 space-y-4">
                   <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
                       <div>
                         <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                          Total Payable (Vernunt Escrow)
+                          {isBuy
+                            ? 'Cart Total Payable (Vernunt Escrow)'
+                            : 'Month 1 Payable Today (Razorpay Auto-Pay)'}
                         </p>
                         <p className="text-2xl font-extrabold text-stone-900 tabular-nums mt-0.5">
                           {formatInr(totalDue)}
@@ -2817,60 +3302,138 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                         </p>
                       </div>
                     </div>
+
+                    {/* Optional 10% Inspection Toggle inside Cart Checkout */}
+                    <label className="flex items-center justify-between gap-2.5 p-2.5 rounded-lg bg-white border border-indigo-200 cursor-pointer">
+                      <div className="flex items-start gap-2 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={buyerIncludeInspection}
+                          onChange={(e) => setBuyerIncludeInspection(e.target.checked)}
+                          className="mt-0.5 w-4 h-4 rounded border-indigo-400 accent-indigo-700 cursor-pointer shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <span className="text-xs font-bold text-stone-900">
+                            Inspection Charges (10% · Optional{!isBuy ? ' · One-Time' : ''})
+                          </span>
+                          <p className="text-[10px] text-stone-500">
+                            Uncheck to skip Vernunt physical inspection
+                          </p>
+                        </div>
+                      </div>
+                      <span className="text-xs font-extrabold text-indigo-800 tabular-nums shrink-0">
+                        {buyerIncludeInspection ? formatInr(inspectionFee) : '₹0'}
+                      </span>
+                    </label>
+
                     <div className="pt-2 border-t border-indigo-200/80 text-xs text-indigo-950 space-y-1 tabular-nums">
                       <div className="flex items-center justify-between">
                         <span>
                           {isBuy
-                            ? 'Pre-Owned Purchase Price'
-                            : `Rent (${paymentTargetReq.rentDurationLabel || paymentTargetReq.targetRentPeriod})`}
+                            ? 'Item Purchase Price'
+                            : 'Monthly Rent (100% to Seller)'}
                         </span>
                         <span className="font-semibold">{formatInr(itemBase)}</span>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Vernunt Shipping Charge</span>
+                        <span>
+                          Inspection Charges (10% · Optional{!isBuy ? ' · One-Time' : ''})
+                        </span>
+                        <span className="font-semibold">
+                          {buyerIncludeInspection ? formatInr(inspectionFee) : '₹0 (Skipped)'}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Fulfilment Charges (10%{!isBuy ? ' / mo' : ''})</span>
+                        <span className="font-semibold">{formatInr(fulfilmentFee)}</span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span>Shipping Charges{!isBuy ? ' (One-Time)' : ''}</span>
                         <span className="font-semibold">
                           {shipCharge > 0 ? formatInr(shipCharge) : 'Free'}
                         </span>
                       </div>
                     </div>
+
+                    {!isBuy && (
+                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs text-emerald-950">
+                        <span className="font-bold">
+                          Auto-Debited Monthly (Month 2+)
+                        </span>
+                        <span className="font-extrabold text-emerald-800 tabular-nums shrink-0">
+                          {formatInr(monthlyAutoDebit)} / mo
+                        </span>
+                      </div>
+                    )}
                   </div>
 
-                  <p className="text-[11px] text-stone-600 leading-relaxed">
-                    Complete payment before the 30-minute timer expires. Your payment is held safely in <strong>Vernunt Escrow</strong> until our team completes Stage 2 Physical QA, sanitizes the item, and delivers it.
-                  </p>
+                  {!isBuy ? (
+                    <div className="space-y-2.5">
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-1.5">
+                          Maximum Auto-Pay Duration (Cancel Anytime Earlier)
+                        </label>
+                        <div className="grid grid-cols-3 gap-2">
+                          {[3, 6, 12].map((months) => (
+                            <button
+                              key={months}
+                              type="button"
+                              onClick={() => setSubscriptionCycles(months)}
+                              className={`px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+                                subscriptionCycles === months
+                                  ? 'border-stone-900 bg-stone-900 text-white'
+                                  : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
+                              }`}
+                            >
+                              Up to {months} Mo
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-stone-600 leading-relaxed">
+                        Powered by <strong>Razorpay Subscriptions</strong> (UPI AutoPay, Debit/Credit Card, or eMandate). Pay {formatInr(totalDue)} today, then {formatInr(monthlyAutoDebit)} auto-debits monthly until you return the product and cancel. Sellers pay <strong>0% commission</strong>.
+                      </p>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="text-[11px] text-stone-600 leading-relaxed">
+                        Complete payment before the 30-minute timer expires. Sellers pay <strong>0% commission</strong> (100% payout); your order is fulfilled and delivered by Vernunt across Bengaluru.
+                      </p>
+
+                      <div>
+                        <label className="block text-xs font-bold text-stone-700 mb-2">
+                          Select Payment Method
+                        </label>
+                        <div className="space-y-2">
+                          {[
+                            'UPI (GPay / PhonePe / Paytm)',
+                            'Debit / Credit Card',
+                            'NetBanking',
+                          ].map((method) => (
+                            <button
+                              key={method}
+                              type="button"
+                              onClick={() => setPaymentMethod(method)}
+                              className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
+                                paymentMethod === method
+                                  ? 'border-stone-900 bg-stone-900 text-white'
+                                  : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
+                              }`}
+                            >
+                              <span>{method}</span>
+                              {paymentMethod === method && <Check className="w-4 h-4" />}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
 
                   {paymentError && (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800">
                       {paymentError}
                     </div>
                   )}
-
-                  <div>
-                    <label className="block text-xs font-bold text-stone-700 mb-2">
-                      Select Payment Method
-                    </label>
-                    <div className="space-y-2">
-                      {[
-                        'UPI (GPay / PhonePe / Paytm)',
-                        'Debit / Credit Card',
-                        'NetBanking',
-                      ].map((method) => (
-                        <button
-                          key={method}
-                          type="button"
-                          onClick={() => setPaymentMethod(method)}
-                          className={`w-full px-3.5 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer ${
-                            paymentMethod === method
-                              ? 'border-stone-900 bg-stone-900 text-white'
-                              : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
-                          }`}
-                        >
-                          <span>{method}</span>
-                          {paymentMethod === method && <Check className="w-4 h-4" />}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
 
                   <div className="pt-2 flex items-center justify-end gap-3">
                     <button
@@ -2887,8 +3450,12 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                     >
                       <CreditCard className="w-3.5 h-3.5" />
                       {payingId === paymentTargetReq.id
-                        ? 'Confirming Payment...'
-                        : `Pay ${formatInr(totalDue)} & Confirm`}
+                        ? isBuy
+                          ? 'Confirming Payment...'
+                          : 'Opening Razorpay Auto-Pay...'
+                        : isBuy
+                          ? `Pay ${formatInr(totalDue)} & Confirm`
+                          : `Authorize Monthly Auto-Pay (${formatInr(totalDue)})`}
                     </button>
                   </div>
                 </form>
