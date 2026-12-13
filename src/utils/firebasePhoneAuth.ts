@@ -119,7 +119,7 @@ export async function sendFirebaseOtp(
   try {
     const verifier = getOrCreateRecaptchaVerifier(containerId);
     if (!verifier) {
-      throw new Error('Google Firebase reCAPTCHA could not initialize. Please reload and retry.');
+      throw new Error('SMS verification security check could not initialize. Please reload and retry.');
     }
     const confirmationResult = await signInWithPhoneNumber(auth, fullPhone, verifier);
     window.confirmationResult = confirmationResult;
@@ -145,7 +145,7 @@ export async function sendFirebaseOtp(
       confirmationResult,
       smsDelivered: true,
       emailDelivered: false,
-      message: `✓ 6-digit SMS verification code sent via Google Firebase to ${fullPhone}. Please enter it below.`
+      message: `✓ 6-digit SMS verification code sent to ${fullPhone}. Please enter it below.`
     };
   } catch (err: any) {
     firebasePhoneError = err;
@@ -182,19 +182,19 @@ export async function sendFirebaseOtp(
   // 3. Surface exact actionable Google Firebase Phone Auth message (never fake success!)
   const code = firebasePhoneError?.code || '';
   const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-  let friendlyMessage = 'Google Firebase SMS OTP could not be sent right now. Please try Business Email OTP or retry.';
+  let friendlyMessage = 'SMS OTP could not be sent right now. Please try Email OTP or retry shortly.';
   if (code === 'auth/unauthorized-domain') {
-    friendlyMessage = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized Domains to enable Google Firebase SMS OTP, or switch to Email OTP.`;
+    friendlyMessage = 'SMS verification is temporarily unavailable on this domain. Please switch to Email OTP to continue.';
   } else if (code === 'auth/operation-not-allowed') {
-    friendlyMessage = 'Enable "Phone" sign-in provider in Firebase Console → Authentication → Sign-in method to receive Google Firebase SMS OTPs, or switch to Email OTP.';
+    friendlyMessage = 'SMS OTP verification is currently being configured. Please switch to Email OTP to continue.';
   } else if (code === 'auth/billing-not-enabled') {
-    friendlyMessage = 'Firebase SMS to India requires the Blaze plan enabled in Firebase Console (10 free SMS/day included), or switch to Email OTP.';
+    friendlyMessage = 'SMS delivery is temporarily unavailable right now. Please switch to Email OTP to continue.';
   } else if (code === 'auth/too-many-requests') {
     friendlyMessage = 'Too many SMS OTP attempts on this number. Please wait a few minutes or switch to Email OTP.';
   } else if (code === 'auth/invalid-phone-number') {
     friendlyMessage = 'Please enter a valid 10-digit Indian mobile number.';
   } else if (firebasePhoneError?.message) {
-    friendlyMessage = firebasePhoneError.message;
+    friendlyMessage = String(firebasePhoneError.message).replace(/firebase/gi, 'SMS');
   }
 
   const finalErr: any = new Error(friendlyMessage);
@@ -244,7 +244,7 @@ export async function verifyFirebaseOtp(
         success: true,
         userId: uid,
         phone: fullPhone,
-        message: '✓ Mobile number successfully verified via Firebase.'
+        message: '✓ Mobile number successfully verified via SMS.'
       };
     } catch (fbConfirmErr: any) {
       console.warn('[Firebase confirm error]:', fbConfirmErr?.code || fbConfirmErr);

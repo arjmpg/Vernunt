@@ -14,6 +14,9 @@ export const KIDS_3D_CASTING_IMAGES = {
     '/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png',
     '/assets/aistudio/file_0000000007d48208af8bad7cbd789f44_615a8cef.png',
     '/assets/aistudio/file_0000000030788211bbca4469a381f83f_70b95da3.png',
+    '/assets/aistudio/file_000000003614821198d4b4df8c8a1cff_1782d84f.png',
+    '/assets/aistudio/file_000000008e948208bbf810789f0540dd_9a57b0d0.png',
+    '/assets/aistudio/file_00000000bdfc821186bedb5b4a139052_4912af04.png',
   ],
 };
 
@@ -85,7 +88,7 @@ export const CASTING_FRAME_SIZES = [
 ];
 
 export const CASTING_FRAME_CUSTOMIZATION_NOTE =
-  'All listed package prices include a standard photo frame (approx. 12×16" for 1 Hand + 1 Leg, 16×18" for 2 Hands + 2 Legs, and 18×20" with full photo) without lighting. Larger frame upgrades, alternative frame styles, or lighting incur additional charges. Please note that final frame dimensions may vary slightly depending on mould proportions, and the exact size will be confirmed by our assigned 3D casting specialist during your home visit.';
+  'All listed package prices include a standard photo frame (approx. 12×16" for 1 Hand + 1 Leg, 16×18" for 2 Hands + 2 Legs, and 18×20" with full photo) without lighting. Larger frame upgrades, alternative frame styles, or lighting incur additional charges. Please note that final frame dimensions may vary slightly depending on mould proportions, and the exact size will be confirmed by Kushi Memories 3D Casting once they visit your location.';
 
 export const CASTING_FRAME_SIZE_POST_PAYMENT_NOTE =
   'Final frame dimensions may vary slightly depending on mould sizes; the exact size will be confirmed by Kushi Memories 3D Casting once they visit your location.';
@@ -511,23 +514,18 @@ export function calculateCastingDistanceAndTravelFee(
   const roadDistanceKm = Number(Math.max(1, straightKm * 1.22).toFixed(1));
 
   let travelFee = 0;
-  let tierLabel = 'FREE (Up to 14 km)';
+  const tierLabel = 'Home Visit Included';
 
   if (roadDistanceKm <= 14) {
     travelFee = 0;
-    tierLabel = 'FREE (Up to 14 km)';
   } else if (roadDistanceKm <= 15) {
     travelFee = 250;
-    tierLabel = '15 km Slab (₹250)';
   } else if (roadDistanceKm <= 20) {
     travelFee = 500;
-    tierLabel = '20 km Slab (₹500)';
   } else if (roadDistanceKm <= 30) {
     travelFee = 750;
-    tierLabel = '30 km Slab (₹750)';
   } else {
     travelFee = 1000;
-    tierLabel = '40 km Slab (₹1,000)';
   }
 
   return {

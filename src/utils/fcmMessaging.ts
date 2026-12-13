@@ -410,7 +410,7 @@ export async function sendTestPushNotification(token?: string) {
     targetToken: currentToken || undefined,
     type: 'test',
     title: `🔔 Vernunt Push Notification Active!`,
-    body: `Push alerts are successfully connected to your ${platform.toUpperCase()} device via Firebase Cloud Messaging!`,
+    body: `Push alerts are successfully connected to your ${platform.toUpperCase()} device!`,
     url: `/?tab=planner`,
     metadata: { platform, timestamp: Date.now() }
   });

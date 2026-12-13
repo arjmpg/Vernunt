@@ -286,7 +286,7 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
     name: 'Kids 3D Casting',
     slug: 'kids-3d-casting',
     shortDescription:
-      '3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Weekend home visits across Bangalore & Bangalore Rural.',
+      '3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Home visits across Bangalore & Bangalore Rural.',
     description: `3D Baby Hand & Foot Casting — Capture Every Tiny Detail Forever
 
 Preserve your baby’s earliest milestones with our safe, artist-assisted 3D Hand and Foot Casting keepsake experience. Designed to capture the finest skin textures, tiny wrinkles, and delicate fingerprints, every session transforms a fleeting childhood moment into a timeless, museum-grade 3D framed sculpture.
@@ -298,11 +298,6 @@ Key Highlights:
 • 100% Baby-Safe Materials: Dermatologically tested, hypoallergenic, biodegradable, and completely gentle on sensitive newborn skin.
 • Fast & Fuss-Free Molding: Quick-setting seaweed gel solidifies in 60–90 seconds to keep your little one calm and happy.
 • Complimentary Personalization Included: Baby birth details (DOB, birth weight, time & blood group charms) and Baby / Family Name are included FREE with every package.
-• Optional Add-On Pricing:
-  – Flower Decor: ₹800
-  – Full Frame Photo Print: ₹1,200
-  – Lighting (Ambient LED Frame Illumination): ₹1,600
-  – Custom Designs: Additional charges apply based on the chosen design.
 
 Standard Photo Frame Sizes (Included in Base Package Cost):
 • One Hand + One Leg: Approx. 12 × 16 inches
@@ -310,12 +305,12 @@ Standard Photo Frame Sizes (Included in Base Package Cost):
 • With Full Photo (2 Hands + 2 Legs + Photo): Approx. 18 × 20 inches
 
 Frame & Customization Note:
-All listed package prices include a standard photo frame without lighting. If you require larger frame dimensions, alternative frame styles, or LED lighting, additional charges will apply based on your selections. Please note that final frame sizes may vary slightly depending on mould proportions, and the exact dimensions will be confirmed by our assigned 3D casting specialist during your home visit.
+All listed package prices include a standard photo frame without lighting. If you require larger frame dimensions, alternative frame styles, or LED lighting, additional charges will apply based on your selections. Please note that final frame sizes may vary slightly depending on mould proportions, and the exact dimensions will be confirmed by Kushi Memories 3D Casting once they visit your location.
 
 Ideal For: Newborns, infants (0–12 months), toddlers, baby showers, first birthdays, family keepsakes, and thoughtful new-parent gifts.
 
 Booking & Delivery Info:
-• Weekend Home Visits Only (Saturday & Sunday) across Bangalore & Bangalore Rural.
+• Home visits available across Bangalore & Bangalore Rural — pick from available slots.
 • Pay 50% advance online to confirm your slot; pay the remaining 50% upon final delivery.
 • Handcrafted & delivered within 20–25 days after your casting session.`,
     price: 5500,
@@ -369,7 +364,7 @@ Booking & Delivery Info:
         date: '2026-08-12',
         answer:
           'Yes! We use 100% non-toxic, hypoallergenic Sodium Alginate derived from natural seaweed extract. It forms a soft, skin-safe gel that sets in 60–90 seconds with zero heat or irritation.',
-        answeredBy: 'Vernunt Verified Casting Studio',
+        answeredBy: 'Kushi Memories 3D Casting',
       },
       {
         id: 'qa-cast-2',
@@ -377,8 +372,8 @@ Booking & Delivery Info:
         askedBy: 'Karthik M.',
         date: '2026-08-19',
         answer:
-          'Home casting visits are available exclusively on weekends (Saturday & Sunday) across Bangalore and Bangalore Rural. You can pick your preferred weekend date & time slot right here before booking.',
-        answeredBy: 'Vernunt Verified Casting Studio',
+          'Home casting visits are available across Bangalore and Bangalore Rural by appointment. You can pick from the available slots for home visit right here before booking.',
+        answeredBy: 'Kushi Memories 3D Casting',
       },
     ],
     isFeatured: true,
@@ -388,14 +383,13 @@ Booking & Delivery Info:
     badges: [
       '100% Baby-Safe Seaweed Gel',
       '50% Advance • 50% On Delivery',
-      'Weekend Home Visit (BLR)',
+      'Home Visit Available (BLR)',
       'Baby Details & Name FREE',
       'Delivery: 20–25 Days',
     ],
     gstRate: 12,
-    // Publicly masked until payment is verified — vendor name & contact are revealed ONLY post-payment
-    brand: 'Vernunt Verified Casting Studio',
-    vendorName: 'Vernunt Verified Casting Studio',
+    brand: 'Kushi Memories 3D Casting',
+    vendorName: 'Kushi Memories 3D Casting',
     deliveryDaysEstimate: 25,
     deliveryWindowLabel: '20–25 Days',
     approvalStatus: 'approved',
@@ -2578,7 +2572,17 @@ export const getStoredProducts = (): StoreProduct[] => {
       // Keep Kids 3D Casting service-booking schema synced if an older cached version lacks new fields
       const castingSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === KIDS_3D_CASTING_PRODUCT_ID);
       let updatedList = parsed.map(p => {
-        if (p.id === KIDS_3D_CASTING_PRODUCT_ID && castingSeed && (!p.isServiceBookingProduct || !p.materialsTable || !p.frameCustomizationNote)) {
+        if (
+          p.id === KIDS_3D_CASTING_PRODUCT_ID &&
+          castingSeed &&
+          (!p.isServiceBookingProduct ||
+            !p.materialsTable ||
+            !p.frameCustomizationNote ||
+            (p.description && (p.description.includes('Optional Add-On Pricing') || /weekend/i.test(p.description))) ||
+            p.vendorName !== 'Kushi Memories 3D Casting' ||
+            (p.badges && p.badges.some((b) => /weekend/i.test(b))) ||
+            (p.galleryImages?.length || 0) < (castingSeed.galleryImages?.length || 0))
+        ) {
           return { ...castingSeed, ...p, ...castingSeed };
         }
         return p;

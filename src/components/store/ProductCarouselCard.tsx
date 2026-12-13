@@ -1,5 +1,5 @@
 import React from 'react';
-import { Star, Plus, Minus, Heart, Zap, Sparkles } from 'lucide-react';
+import { Star, Plus, Minus, Heart, Zap, Sparkles, Clock } from 'lucide-react';
 import type { StoreProduct, CartItem } from '../../types/store.ts';
 
 interface ProductCarouselCardProps {
@@ -64,14 +64,23 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
     };
   }
 
-  // Delivery badge text for easy shipping
-  const shippingBadgeText = product.deliveryDaysEstimate === 0 
-    ? 'Instant Access' 
-    : product.deliveryDaysEstimate === 1 
-      ? '⚡ 1-Day Dispatch' 
-      : product.deliveryDaysEstimate <= 2 
-        ? '⚡ Express 2-Day' 
-        : '🚚 Fast Delivery';
+  // Delivery badge text (respect custom delivery window like 20-25 Days Delivery without showing Fast Delivery)
+  const hasCustomDeliveryWindow = Boolean(product.deliveryWindowLabel || product.isServiceBookingProduct);
+  const formattedWindowLabel = product.deliveryWindowLabel
+    ? /delivery/i.test(product.deliveryWindowLabel)
+      ? product.deliveryWindowLabel
+      : `${product.deliveryWindowLabel} Delivery`
+    : '20-25 Days Delivery';
+
+  const shippingBadgeText = hasCustomDeliveryWindow
+    ? formattedWindowLabel
+    : product.deliveryDaysEstimate === 0
+      ? 'Instant Access'
+      : product.deliveryDaysEstimate === 1
+        ? '1-Day Dispatch'
+        : product.deliveryDaysEstimate <= 2
+          ? 'Express 2-Day'
+          : `${product.deliveryDaysEstimate}-Day Delivery`;
 
   // Pack / Weight / Brand subtitle
   const subtitle = product.weightGrams 
@@ -160,9 +169,17 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
       {/* Product Content Details */}
       <div className="space-y-1.5 flex-1 flex flex-col justify-between">
         <div>
-          {/* Easy Shipping Pill (Matching ⚡ 15-Mins style in Reference) */}
-          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200/80 text-[9.5px] sm:text-[10px] font-bold text-amber-900 w-fit">
-            <Zap className="w-2.5 h-2.5 text-amber-600 fill-amber-500 shrink-0" />
+          {/* Delivery Timeline Badge */}
+          <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9.5px] sm:text-[10px] font-bold w-fit ${
+            hasCustomDeliveryWindow
+              ? 'bg-slate-100 border-slate-200 text-slate-800'
+              : 'bg-amber-50 border-amber-200/80 text-amber-900'
+          }`}>
+            {hasCustomDeliveryWindow ? (
+              <Clock className="w-2.5 h-2.5 text-slate-600 shrink-0" />
+            ) : (
+              <Zap className="w-2.5 h-2.5 text-amber-600 fill-amber-500 shrink-0" />
+            )}
             <span>{shippingBadgeText}</span>
           </div>
 

@@ -357,7 +357,11 @@ export const VendorStorePage: React.FC<VendorStorePageProps> = ({
                             )}
                           </div>
                           <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                            <Truck className="w-3 h-3" /> {product.deliveryDaysEstimate === 0 ? 'Instant Download' : `${product.deliveryDaysEstimate}-Day Delivery`}
+                            <Truck className="w-3 h-3" /> {product.deliveryWindowLabel
+                              ? (/delivery/i.test(product.deliveryWindowLabel) ? product.deliveryWindowLabel : `${product.deliveryWindowLabel} Delivery`)
+                              : product.deliveryDaysEstimate === 0
+                                ? 'Instant Download'
+                                : `${product.deliveryDaysEstimate}-Day Delivery`}
                           </span>
                         </div>
 

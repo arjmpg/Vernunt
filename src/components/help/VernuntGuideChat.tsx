@@ -167,7 +167,7 @@ export const VernuntGuideChat: React.FC<VernuntGuideChatProps> = ({
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label="Open Vernunt App Guide Chat"
-          className={`fixed right-3 md:right-6 z-[60] inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full bg-slate-900/95 text-white text-xs sm:text-sm font-semibold shadow-lg hover:bg-slate-800 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
+          className={`fixed right-3 md:right-6 z-[40] inline-flex items-center gap-2 min-h-[40px] px-3.5 py-2 rounded-full bg-slate-900/95 text-white text-xs sm:text-sm font-semibold shadow-lg hover:bg-slate-800 active:scale-[0.98] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-900 focus-visible:ring-offset-2 whitespace-nowrap shrink-0 cursor-pointer ${
             hasBottomActionBar
               ? 'bottom-[138px] sm:bottom-[142px]'
               : 'bottom-20 md:bottom-6'
@@ -181,7 +181,7 @@ export const VernuntGuideChat: React.FC<VernuntGuideChatProps> = ({
       {isOpen && (
         <aside
           aria-label="Vernunt Onboarding and App Guide Chat"
-          className={`fixed right-3 sm:right-6 z-[70] w-[calc(100vw-1.5rem)] sm:w-[400px] max-h-[min(620px,74vh)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden ${
+          className={`fixed right-3 sm:right-6 z-[45] w-[calc(100vw-1.5rem)] sm:w-[400px] max-h-[min(620px,74vh)] flex flex-col bg-white border border-slate-200 rounded-2xl shadow-2xl overflow-hidden ${
             hasBottomActionBar
               ? 'bottom-[138px] sm:bottom-[142px]'
               : 'bottom-20 md:bottom-6'

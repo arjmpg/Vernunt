@@ -281,7 +281,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
             setConfirmationResult(null);
             setActiveOtpChannel('email');
             setOtpStatusMessage(
-              `✓ Google Firebase SMS requires console domain/Phone Auth enablement — verification code sent to ${cleanEmail}.`
+              `✓ SMS verification is temporarily unavailable — verification code sent to ${cleanEmail}.`
             );
             setOtpValue('');
             setOtpStep(true);
@@ -295,7 +295,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
         throw smsErr;
       }
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Unable to send Google Firebase OTP right now. You may also verify via Business Email OTP.');
+      setErrorMessage(err?.message || 'Unable to send SMS OTP right now. You may also verify via Business Email OTP.');
     } finally {
       setIsSending(false);
     }
@@ -943,7 +943,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                         otpChannel === 'sms' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
                       }`}
                     >
-                      <Phone className="w-3 h-3" /> Firebase SMS
+                      <Phone className="w-3 h-3" /> SMS
                     </button>
                     <button
                       type="button"
@@ -996,7 +996,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     <p className="text-[10.5px] text-slate-400 mt-1">
                       {otpChannel === 'email'
                         ? 'A 6-digit verification code will be sent to your business email.'
-                        : 'SMS OTP is sent directly via Google Firebase Phone Authentication.'}
+                        : 'A 6-digit verification code will be sent via SMS to your mobile number.'}
                     </p>
                   </div>
                 )}
@@ -1016,14 +1016,14 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     {isSending
                       ? otpChannel === 'email'
                         ? 'Sending Email OTP...'
-                        : 'Sending Firebase SMS OTP...'
+                        : 'Sending SMS OTP...'
                       : authMode === 'signup'
                       ? otpChannel === 'email'
                         ? 'Complete Registration with Email OTP'
-                        : 'Complete Registration with Firebase SMS OTP'
+                        : 'Complete Registration with SMS OTP'
                       : otpChannel === 'email'
                       ? 'Send Email OTP Verification Code'
-                      : 'Send Firebase SMS OTP Code'}
+                      : 'Send SMS OTP Code'}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
@@ -1036,7 +1036,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                   {activeOtpChannel === 'email' ? '✉️' : '📲'}
                 </div>
                 <h4 className="text-sm font-black text-slate-900">
-                  Enter 6-Digit {activeOtpChannel === 'email' ? 'Email' : 'Firebase SMS'} Code
+                  Enter 6-Digit {activeOtpChannel === 'email' ? 'Email' : 'SMS'} Code
                 </h4>
                 <p className="text-xs text-slate-500">
                   Sent to{' '}
@@ -1116,7 +1116,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
 
           <div className="pt-3 border-t border-slate-100 flex items-center justify-center gap-2 text-[10.5px] text-slate-500 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>Google Firebase Verified Identity • DPDP Act 2023 Compliant</span>
+            <span>Verified SMS &amp; Email Identity • DPDP Act 2023 Compliant</span>
           </div>
         </div>
       </div>

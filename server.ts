@@ -212,7 +212,7 @@ async function startServer() {
           emailDelivered: false,
           requiresFirebasePhoneAuth: true,
           requiresEmailFallback: true,
-          error: "SMS OTP is powered exclusively by Google Firebase Phone Authentication. Please check Firebase Phone Auth settings or enter your Business Email to receive a verification code.",
+          error: "SMS verification is temporarily unavailable. Please enter your Business Email to receive a verification code.",
         });
       }
 
@@ -230,7 +230,7 @@ async function startServer() {
       try {
         const htmlContent = buildVernuntEmailTemplate({
           title: `Your Vernunt ${roleLabel} Verification Code: ${otpCode}`,
-          badgeText: '🔐 Firebase Partner Verification',
+          badgeText: '🔐 Vernunt Partner Verification',
           mainContentHtml: `
             <p>Hi <strong>${escapeHtml(partnerName)}</strong>,</p>
             <p>Use the 6-digit verification code below to verify your account (<strong>${escapeHtml(e164)}</strong>) and complete your <strong>${escapeHtml(roleLabel)}</strong> registration on <strong>Vernunt</strong>:</p>
@@ -240,7 +240,7 @@ async function startServer() {
             </div>
             <p>If you did not request this code, you can safely ignore this email.</p>
           `,
-          footerNote: 'Vernunt Identity Verification powered by Google Firebase.',
+          footerNote: 'Vernunt Verified Identity & Account Security.',
         });
         const emailRes = await sendEmailMessage({
           to: cleanEmail,
@@ -252,7 +252,7 @@ async function startServer() {
         });
         emailDelivered = emailRes?.deliveryStatus === 'sent' || emailRes?.deliveryStatus === 'delivered';
       } catch (emailErr) {
-        console.warn('[Firebase OTP Companion] Email dispatch notice:', emailErr);
+        console.warn('[OTP Companion] Email dispatch notice:', emailErr);
       }
 
       if (!emailDelivered) {
@@ -262,7 +262,7 @@ async function startServer() {
           smsDelivered: false,
           emailDelivered: false,
           requiresEmailFallback: true,
-          error: `Could not deliver verification email to ${cleanEmail}. Please ensure Firebase Phone Auth is enabled or verify your SMTP configuration.`,
+          error: `Could not deliver verification email to ${cleanEmail}. Please try again shortly.`,
         });
       }
 

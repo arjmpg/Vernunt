@@ -643,6 +643,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       serviceable: calc.serviceable,
       babyOrFamilyName: '',
       specialNotes: '',
+      uploadedPhotoDataUrl: '',
+      uploadedPhotoName: '',
     };
   });
 
@@ -703,6 +705,53 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       if (existing) existing.remove();
     };
   }, [selectedProduct]);
+
+  // Open product automatically when arriving via a shared product link (?product=slug-or-id)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const sharedKey = params.get('product');
+      if (!sharedKey || selectedProduct) return;
+      const found = products.find(
+        (p) => p.id === sharedKey || p.slug === sharedKey
+      );
+      if (found) {
+        setSelectedProduct(found);
+        setDetailActiveImage(found.featuredImage);
+      }
+    } catch {
+      // ignore invalid URL params
+    }
+  }, [products]);
+
+  const handleShareProduct = async (product: StoreProduct) => {
+    const shareUrl = `${window.location.origin}/?tab=shop&product=${encodeURIComponent(
+      product.slug || product.id
+    )}`;
+    const shareText = `Check out ${product.name} on Vernunt — ₹${product.price.toLocaleString('en-IN')}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: product.name,
+          text: shareText,
+          url: shareUrl,
+        });
+        return;
+      }
+    } catch (err: any) {
+      if (err?.name === 'AbortError') return;
+    }
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
+        showToast('Product link copied! Ready to share.');
+        return;
+      }
+    } catch {
+      // fallback below
+    }
+    showToast(`Share link: ${shareUrl}`);
+  };
 
   // Review Form in Detail Modal
   const [showReviewForm, setShowReviewForm] = useState<boolean>(false);
@@ -922,7 +971,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         setDeliveryOtpSent(false);
         setDeliveryOtpCode('');
         setDeliveryOtpError(null);
-        showToast('✓ Mobile successfully verified via Firebase!');
+        showToast('✓ Mobile successfully verified via SMS!');
       } else {
         setDeliveryOtpError(result.message || 'Incorrect verification code. Please check and try again.');
       }
@@ -1249,9 +1298,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
   const shippingFee = useMemo(() => {
     const regularShipping = appliedCoupon?.discountType === 'free_shipping' ? 0 : cartShippingCalculation.totalShippingFee;
-    const castingTravel = castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0;
+    const hasTravelAlreadyIncluded = castingCartItems.some((it) => it.serviceBooking?.travelFeeIncludedInPrice);
+    const castingTravel = hasTravelAlreadyIncluded
+      ? 0
+      : (castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0);
     return regularShipping + castingTravel;
-  }, [appliedCoupon, cartShippingCalculation, castingTravelCalculation]);
+  }, [appliedCoupon, cartShippingCalculation, castingTravelCalculation, castingCartItems]);
 
   const gstTaxAmount = useMemo(() => {
     const taxable = Math.max(0, cartSubtotal - discountAmount);
@@ -1276,7 +1328,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       };
     }
     const castingSubtotal = castingCartItems.reduce((s, it) => s + it.totalPrice, 0);
-    const castingTravel = castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0;
+    const hasTravelAlreadyIncluded = castingCartItems.some((it) => it.serviceBooking?.travelFeeIncludedInPrice);
+    const castingTravel = hasTravelAlreadyIncluded
+      ? 0
+      : (castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0);
     const castingProportionalDiscount =
       cartSubtotal > 0 ? Math.round((discountAmount * castingSubtotal) / cartSubtotal) : 0;
     const castingOrderTotal = Math.max(0, castingSubtotal - castingProportionalDiscount + castingTravel);
@@ -1642,7 +1697,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     const awbPrefix = shippingMethod === 'express' ? 'BD' : shippingMethod === 'instant' ? 'SFX' : 'DEL';
     const shiprocketAwb = `${awbPrefix}${Math.floor(100000000 + Math.random() * 900000000)}`;
     const courierCompany = hasServiceBookingOrder
-      ? 'Weekend Artist Home Visit (Delivery: 20–25 Days)'
+      ? 'Home Visit Artist Service (Delivery: 20–25 Days)'
       : selectedShiprocketCourier?.courier_name 
       ? `${selectedShiprocketCourier.courier_name} (via Shiprocket)`
       : (shippingMethod === 'express' ? 'BlueDart Express Air (via Shiprocket)' : shippingMethod === 'instant' ? 'Shadowfax Hyperlocal (via Shiprocket)' : 'Delhivery Surface (via Shiprocket)');
@@ -1900,7 +1955,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     // Handle Cash on Delivery (blocked for 50% advance casting bookings)
     if (paymentMethod === 'COD') {
       if (hasCastingBookingInCart) {
-        showToast('50% online advance payment is required to confirm your Kids 3D Casting weekend visit.');
+        showToast('50% online advance payment is required to confirm your Kids 3D Casting home visit.');
         setPaymentMethod('OnlineGateway');
         return;
       }
@@ -3569,7 +3624,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                               </div>
                               <span className="text-[9px] text-emerald-700 font-semibold block">
                                 {product.isServiceBookingProduct
-                                  ? `📅 Weekend Home Visit • ${product.deliveryWindowLabel || '20–25 Days'}`
+                                  ? `📅 Home Visit • ${product.deliveryWindowLabel ? (/delivery/i.test(product.deliveryWindowLabel) ? product.deliveryWindowLabel : `${product.deliveryWindowLabel} Delivery`) : '20-25 Days Delivery'}`
                                   : product.deliveryDaysEstimate === 0
                                     ? '⚡ Instant Download'
                                     : `🚚 Fast ${product.deliveryDaysEstimate}-day Dispatch`}
@@ -3587,7 +3642,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                 }
                               }}
                               className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-900 hover:bg-rose-700 text-white text-xs font-bold transition active:scale-95 flex items-center gap-1.5 shadow-xs cursor-pointer"
-                              title={product.isServiceBookingProduct ? 'Select Package & Weekend Slot' : 'Add to Cart'}
+                              title={product.isServiceBookingProduct ? 'Select Package & Home Visit Slot' : 'Add to Cart'}
                             >
                               <Plus className="w-4 h-4" />
                               <span className="hidden sm:inline">{product.isServiceBookingProduct ? 'Book' : 'Add'}</span>
@@ -3946,7 +4001,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                 {vc.vendorEmail ? ` • ${vc.vendorEmail}` : ''}
                                 {vc.appointmentDate && (
                                   <span className="block text-[10.5px] text-slate-700">
-                                    Weekend Slot: <strong>{vc.appointmentDate}</strong> ({vc.appointmentTimeSlot}) • 50% Balance on Delivery: <strong>₹{(order.balanceDueOnDelivery || 0).toLocaleString('en-IN')}</strong>
+                                    Home Visit Slot: <strong>{vc.appointmentDate}</strong> ({vc.appointmentTimeSlot}) • 50% Balance on Delivery: <strong>₹{(order.balanceDueOnDelivery || 0).toLocaleString('en-IN')}</strong>
                                   </span>
                                 )}
                               </div>
@@ -4241,7 +4296,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       {/* PRODUCT DETAIL MODAL                                                      */}
       {/* ========================================================================= */}
       {selectedProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-2 sm:p-6 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
           <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92vh]">
             {/* Modal Header */}
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-slate-50">
@@ -4260,7 +4315,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             </div>
 
             {/* Modal Content Body */}
-            <div className="p-6 overflow-y-auto space-y-6 text-slate-800">
+            <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6 text-slate-800">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left: Gallery */}
                 <div className="space-y-3">
@@ -4279,42 +4334,57 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
                   {/* Thumbnail Row */}
                   {selectedProduct.galleryImages && selectedProduct.galleryImages.length > 1 && (
-                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+                    <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                       {selectedProduct.galleryImages.map((imgUrl, idx) => (
                         <img
                           key={idx}
                           src={imgUrl}
-                          alt="Thumbnail"
+                          alt={`${selectedProduct.name} view ${idx + 1}`}
                           onClick={() => setDetailActiveImage(imgUrl)}
-                          className={`w-16 h-16 rounded-lg object-cover cursor-pointer border-2 transition ${
-                            detailActiveImage === imgUrl ? 'border-rose-600 scale-105' : 'border-slate-200 opacity-70 hover:opacity-100'
+                          className={`w-16 h-16 shrink-0 rounded-lg object-cover cursor-pointer border-2 transition ${
+                            detailActiveImage === imgUrl ? 'border-rose-600 scale-105' : 'border-slate-200 opacity-75 hover:opacity-100'
                           }`}
                         />
                       ))}
                     </div>
                   )}
 
-                  {/* Safety & Quality Badges */}
-                  <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
-                    <h4 className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Quality & Safety Guarantee</h4>
-                    <div className="flex flex-wrap gap-1.5">
-                      {selectedProduct.badges.map((badge, bIdx) => (
-                        <span key={bIdx} className="bg-white border border-slate-200 text-slate-700 text-[10.5px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1 shadow-2xs">
-                          <Check className="w-3 h-3 text-emerald-600" /> {badge}
-                        </span>
-                      ))}
+                  {/* Share Product Button below images for EVERY product */}
+                  <button
+                    type="button"
+                    onClick={() => handleShareProduct(selectedProduct)}
+                    className="w-full py-2 px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
+                  >
+                    <Share2 className="w-3.5 h-3.5 text-slate-600" />
+                    <span>Share Product</span>
+                  </button>
+
+                  {/* Safety & Quality Badges (For service products, tucked cleanly inside Details accordion below to reduce clutter) */}
+                  {!selectedProduct.isServiceBookingProduct && (
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+                      <h4 className="text-[10px] font-black uppercase text-slate-500 tracking-wider">Quality &amp; Safety Guarantee</h4>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedProduct.badges.map((badge, bIdx) => (
+                          <span key={bIdx} className="bg-white border border-slate-200 text-slate-700 text-[10.5px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1 shadow-2xs">
+                            <Check className="w-3 h-3 text-emerald-600" /> {badge}
+                          </span>
+                        ))}
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Right: Details & Purchase Actions */}
                 <div className="space-y-4">
                   <div>
                     <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1">
-                      Brand: <span className="text-slate-900">{selectedProduct.brand || 'Vernunt'}</span>
+                      {selectedProduct.isServiceBookingProduct ? 'Vendor:' : 'Brand:'}{' '}
+                      <span className="text-slate-900">{selectedProduct.vendorName || selectedProduct.brand || 'Vernunt'}</span>
                     </p>
                     <h2 className="text-xl font-black text-slate-900 leading-snug">{selectedProduct.name}</h2>
-                    <p className="text-xs text-slate-500 mt-1">{selectedProduct.shortDescription}</p>
+                    {!selectedProduct.isServiceBookingProduct && (
+                      <p className="text-xs text-slate-500 mt-1">{selectedProduct.shortDescription}</p>
+                    )}
                     
                     {/* Rating Banner */}
                     <div className="flex items-center gap-2 mt-2">
@@ -4332,11 +4402,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   </div>
 
                   {/* Price Row */}
-                  <div className="bg-rose-50/60 p-4 rounded-xl border border-rose-200/80 flex items-baseline justify-between">
+                  <div className="bg-rose-50/60 p-4 rounded-xl border border-rose-200/80 flex items-baseline justify-between gap-2 flex-wrap">
                     <div>
                       <span className="text-2xl font-black font-mono text-slate-900">
                         ₹{(selectedProduct.isServiceBookingProduct
                           ? castingBookingSelection.packageOption.price +
+                            (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
                             calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
                           : selectedProduct.price
                         ).toLocaleString('en-IN')}
@@ -4347,6 +4418,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         <span className="text-xs text-slate-400 line-through ml-2 font-mono">
                           MRP ₹{(selectedProduct.isServiceBookingProduct
                             ? castingBookingSelection.packageOption.regularPrice +
+                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
                               calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
                             : selectedProduct.regularPrice
                           ).toLocaleString('en-IN')}
@@ -4354,7 +4426,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       )}
                       <span className="text-[10px] text-slate-500 block">
                         {selectedProduct.isServiceBookingProduct
-                          ? 'Pay 50% Advance Online • Remaining 50% On Delivery (20–25 Days)'
+                          ? 'Includes Home Visit • Pay 50% Advance Online & 50% On Delivery (20–25 Days)'
                           : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
                       </span>
                     </div>
@@ -4362,8 +4434,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       {selectedProduct.isServiceBookingProduct
                         ? `50% Advance: ₹${Math.round(
                             (castingBookingSelection.packageOption.price +
-                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal +
-                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0)) *
+                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
+                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
                               0.5
                           ).toLocaleString('en-IN')}`
                         : `Save ₹${selectedProduct.regularPrice - selectedProduct.price}`}
@@ -4457,136 +4529,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     ))
                   )}
 
-                  {/* Quantity & Buy Buttons */}
-                  <div className="space-y-3 pt-2">
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center border border-slate-200 rounded-xl bg-slate-50">
-                        <button
-                          type="button"
-                          onClick={() => setDetailQuantity(prev => Math.max(1, prev - 1))}
-                          className="p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
-                        >
-                          <Minus className="w-4 h-4" />
-                        </button>
-                        <span className="px-3 font-mono font-bold text-sm text-slate-900">{detailQuantity}</span>
-                        <button
-                          type="button"
-                          onClick={() => setDetailQuantity(prev => prev + 1)}
-                          className="p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      {selectedProduct.isServiceBookingProduct ? (
-                        <button
-                          type="button"
-                          disabled={!castingBookingSelection.serviceable || !castingBookingSelection.appointmentDate}
-                          onClick={() => {
-                            if (!castingBookingSelection.serviceable) {
-                              showToast('Available only in Bangalore & Bangalore Rural.');
-                              return;
-                            }
-                            if (!castingBookingSelection.appointmentDate || !castingBookingSelection.appointmentTimeSlot) {
-                              showToast('Please select a weekend visit date and time slot.');
-                              return;
-                            }
-                            const pkg = castingBookingSelection.packageOption;
-                            const { pricedAddOnsTotal } = calculateSelectedAddOnsTotal(
-                              castingBookingSelection.selectedAddOns
-                            );
-                            handleAddToCart(
-                              selectedProduct,
-                              detailQuantity,
-                              {
-                                'Casting Package': `${pkg.name} (${pkg.approxFrameSize})`,
-                                ...(castingBookingSelection.selectedAddOns.length > 0
-                                  ? { 'Selected Add-Ons': castingBookingSelection.selectedAddOns.join(', ') }
-                                  : {}),
-                              },
-                              true,
-                              {
-                                unitPrice: pkg.price + pricedAddOnsTotal,
-                                unitRegularPrice: pkg.regularPrice + pricedAddOnsTotal,
-                                variationId: pkg.variationId,
-                                serviceBooking: {
-                                  appointmentDate: castingBookingSelection.appointmentDate,
-                                  appointmentDateLabel: formatBookingDateLabel(castingBookingSelection.appointmentDate),
-                                  appointmentTimeSlot: castingBookingSelection.appointmentTimeSlot,
-                                  selectedAddOns: castingBookingSelection.selectedAddOns,
-                                  customerPincode: castingBookingSelection.customerPincode,
-                                  distanceKm: castingBookingSelection.distanceKm,
-                                  travelFee: castingBookingSelection.travelFee,
-                                  travelTierLabel: castingBookingSelection.travelTierLabel,
-                                  babyOrFamilyName: castingBookingSelection.babyOrFamilyName,
-                                  specialNotes: castingBookingSelection.specialNotes,
-                                },
-                              }
-                            );
-                            if (castingBookingSelection.customerPincode?.length === 6) {
-                              setShippingAddress((prev) => ({
-                                ...prev,
-                                pincode: castingBookingSelection.customerPincode,
-                                city: prev.city || 'Bengaluru',
-                                state: prev.state || 'Karnataka',
-                              }));
-                            }
-                            setSelectedProduct(null);
-                          }}
-                          className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 ${
-                            castingBookingSelection.serviceable && castingBookingSelection.appointmentDate
-                              ? 'bg-teal-700 hover:bg-teal-800 text-white cursor-pointer active:scale-95'
-                              : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
-                          }`}
-                        >
-                          <ShoppingBag className="w-4 h-4" />
-                          <span>
-                            {castingBookingSelection.serviceable
-                              ? `Book Weekend Slot • Pay 50% Advance (₹${Math.round(
-                                  ((castingBookingSelection.packageOption.price +
-                                    calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
-                                    detailQuantity +
-                                    castingBookingSelection.travelFee) *
-                                    0.5
-                                ).toLocaleString('en-IN')})`
-                              : 'Available Only in Bangalore & Bangalore Rural'}
-                          </span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={!isProductDeliverable}
-                          onClick={() => {
-                            if (!isProductDeliverable) return;
-                            handleAddToCart(selectedProduct, detailQuantity, selectedAttributes, true);
-                            setSelectedProduct(null);
-                          }}
-                          className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 ${
-                            isProductDeliverable
-                              ? 'bg-rose-700 hover:bg-rose-800 text-white cursor-pointer active:scale-95'
-                              : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
-                          }`}
-                        >
-                          <ShoppingBag className="w-4 h-4" />
-                          <span>
-                            {isProductDeliverable
-                              ? `Add to Cart • ₹${(selectedProduct.price * detailQuantity).toLocaleString('en-IN')}`
-                              : `Not Deliverable to PIN ${cleanPincode(pincodeCheck)}`}
-                          </span>
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={(e) => handleToggleWishlist(selectedProduct.id, e)}
-                        className="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                        title="Wishlist"
-                      >
-                        <Heart className={`w-4 h-4 ${wishlist.includes(selectedProduct.id) ? 'text-rose-600 fill-rose-600' : 'text-slate-600'}`} />
-                      </button>
-                    </div>
-
-                    {/* PIN Code Delivery Estimator (Hidden for casting service products which have their own Bangalore distance calculator) */}
+                  {/* PIN Code Delivery Estimator (Hidden for casting service products which have their own Bangalore location input) */}
+                  <div className="space-y-3 pt-1">
                     {!selectedProduct.isServiceBookingProduct && (
                     <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-indigo-100/80 text-xs space-y-2.5">
                       <div className="flex items-center justify-between">
@@ -4668,83 +4612,159 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 </div>
               </div>
 
-              {/* Full Description & Specs */}
-              <div className="border-t border-slate-200 pt-6 space-y-4">
-                <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">Product Description &amp; Specs</h3>
-                <div className="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50/50 p-4 rounded-xl border border-slate-200">
-                  {selectedProduct.description}
-                </div>
-
-                {/* Properly Aligned Materials & Components Used Table */}
-                {selectedProduct.materialsTable && selectedProduct.materialsTable.length > 0 && (
-                  <div className="space-y-2">
-                    <h4 className="font-black text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                      Materials &amp; Components Used (100% Baby-Safe)
-                    </h4>
-                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
-                      <table className="w-full text-left border-collapse text-xs">
-                        <thead>
-                          <tr className="bg-teal-900 text-white">
-                            <th className="py-2.5 px-3.5 font-extrabold w-1/5">Component</th>
-                            <th className="py-2.5 px-3.5 font-extrabold w-1/3">Material Used</th>
-                            <th className="py-2.5 px-3.5 font-extrabold">Purpose &amp; Safety Details</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-200">
-                          {selectedProduct.materialsTable.map((row, idx) => (
-                            <tr key={row.component} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
-                              <td className="py-2.5 px-3.5 font-extrabold text-slate-900 align-top">
-                                {row.component}
-                              </td>
-                              <td className="py-2.5 px-3.5 font-semibold text-teal-900 align-top">
-                                {row.materialUsed}
-                              </td>
-                              <td className="py-2.5 px-3.5 text-slate-600 leading-relaxed align-top">
-                                {row.purposeAndSafety}
-                              </td>
-                            </tr>
+              {/* Full Description & Specs (Clean collapsible accordions for service booking products so all info is kept without overwhelming the user) */}
+              <div className="border-t border-slate-200 pt-5 space-y-3">
+                {selectedProduct.isServiceBookingProduct ? (
+                  <>
+                    <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                      <summary className="list-none px-4 py-3 flex items-center justify-between cursor-pointer select-none hover:bg-slate-50 transition">
+                        <span className="font-black text-xs sm:text-sm text-slate-900 uppercase tracking-wide">
+                          Product Description, Highlights &amp; Specs
+                        </span>
+                        <ChevronRight className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-90" />
+                      </summary>
+                      <div className="px-4 pb-4 pt-2 border-t border-slate-100 space-y-4">
+                        <div className="flex flex-wrap gap-1.5">
+                          {selectedProduct.badges.map((badge, bIdx) => (
+                            <span key={bIdx} className="bg-slate-50 border border-slate-200 text-slate-700 text-[10.5px] font-bold px-2.5 py-1 rounded-md flex items-center gap-1">
+                              <Check className="w-3 h-3 text-emerald-600" /> {badge}
+                            </span>
                           ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
+                        </div>
+                        <div className="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50/60 p-3.5 rounded-xl border border-slate-200">
+                          {selectedProduct.description}
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <span className="text-[10px] text-slate-400 font-bold block uppercase">Vendor</span>
+                            <span className="font-bold text-slate-800">{selectedProduct.vendorName || selectedProduct.brand}</span>
+                          </div>
+                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <span className="text-[10px] text-slate-400 font-bold block uppercase">SKU / HSN</span>
+                            <span className="font-bold font-mono text-slate-800">{selectedProduct.sku} ({selectedProduct.hsnCode || '950300'})</span>
+                          </div>
+                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <span className="text-[10px] text-slate-400 font-bold block uppercase">Delivery Timeline</span>
+                            <span className="font-bold text-slate-800">{selectedProduct.deliveryWindowLabel || '20–25 Days'}</span>
+                          </div>
+                          <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                            <span className="text-[10px] text-slate-400 font-bold block uppercase">Service Coverage</span>
+                            <span className="font-bold text-slate-800">Bangalore &amp; BLR Rural</span>
+                          </div>
+                        </div>
+                      </div>
+                    </details>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">Brand</span>
-                    <span className="font-bold text-slate-800">{selectedProduct.brand}</span>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">SKU / HSN</span>
-                    <span className="font-bold font-mono text-slate-800">{selectedProduct.sku} ({selectedProduct.hsnCode || '950300'})</span>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">
-                      {selectedProduct.isServiceBookingProduct ? 'Delivery Timeline' : 'Dead Weight'}
-                    </span>
-                    <span className="font-bold text-slate-800">
-                      {selectedProduct.isServiceBookingProduct
-                        ? selectedProduct.deliveryWindowLabel || '20–25 Days'
-                        : selectedProduct.weightGrams
-                          ? `${selectedProduct.weightGrams}g (${(selectedProduct.weightGrams / 1000).toFixed(2)} kg)`
-                          : 'Digital'}
-                    </span>
-                  </div>
-                  <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">
-                      {selectedProduct.isServiceBookingProduct ? 'Service Coverage' : 'Dimensions (L×B×H)'}
-                    </span>
-                    <span className="font-bold font-mono text-slate-800">
-                      {selectedProduct.isServiceBookingProduct
-                        ? 'Bangalore & BLR Rural'
-                        : selectedProduct.dimensionsCm
-                          ? `${selectedProduct.dimensionsCm.length} × ${selectedProduct.dimensionsCm.width} × ${selectedProduct.dimensionsCm.height} cm`
-                          : 'Standard (20×15×8 cm)'}
-                    </span>
-                  </div>
-                </div>
+                    {selectedProduct.materialsTable && selectedProduct.materialsTable.length > 0 && (
+                      <details className="group rounded-xl border border-slate-200 bg-white overflow-hidden">
+                        <summary className="list-none px-4 py-3 flex items-center justify-between cursor-pointer select-none hover:bg-slate-50 transition">
+                          <span className="font-black text-xs sm:text-sm text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                            <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                            Materials &amp; Baby-Safe Components Used
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-slate-500 transition-transform group-open:rotate-90" />
+                        </summary>
+                        <div className="px-4 pb-4 pt-2 border-t border-slate-100">
+                          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-teal-900 text-white">
+                                  <th className="py-2 px-3 font-extrabold w-1/5">Component</th>
+                                  <th className="py-2 px-3 font-extrabold w-1/3">Material Used</th>
+                                  <th className="py-2 px-3 font-extrabold">Purpose &amp; Safety Details</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-200">
+                                {selectedProduct.materialsTable.map((row, idx) => (
+                                  <tr key={row.component} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
+                                    <td className="py-2 px-3 font-extrabold text-slate-900 align-top">
+                                      {row.component}
+                                    </td>
+                                    <td className="py-2 px-3 font-semibold text-teal-900 align-top">
+                                      {row.materialUsed}
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-600 leading-relaxed align-top">
+                                      {row.purposeAndSafety}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      </details>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">Product Description &amp; Specs</h3>
+                    <div className="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50/50 p-4 rounded-xl border border-slate-200">
+                      {selectedProduct.description}
+                    </div>
+
+                    {selectedProduct.materialsTable && selectedProduct.materialsTable.length > 0 && (
+                      <div className="space-y-2">
+                        <h4 className="font-black text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                          <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                          Materials &amp; Components Used (100% Baby-Safe)
+                        </h4>
+                        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+                          <table className="w-full text-left border-collapse text-xs">
+                            <thead>
+                              <tr className="bg-teal-900 text-white">
+                                <th className="py-2.5 px-3.5 font-extrabold w-1/5">Component</th>
+                                <th className="py-2.5 px-3.5 font-extrabold w-1/3">Material Used</th>
+                                <th className="py-2.5 px-3.5 font-extrabold">Purpose &amp; Safety Details</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-200">
+                              {selectedProduct.materialsTable.map((row, idx) => (
+                                <tr key={row.component} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
+                                  <td className="py-2.5 px-3.5 font-extrabold text-slate-900 align-top">
+                                    {row.component}
+                                  </td>
+                                  <td className="py-2.5 px-3.5 font-semibold text-teal-900 align-top">
+                                    {row.materialUsed}
+                                  </td>
+                                  <td className="py-2.5 px-3.5 text-slate-600 leading-relaxed align-top">
+                                    {row.purposeAndSafety}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-bold block uppercase">Brand</span>
+                        <span className="font-bold text-slate-800">{selectedProduct.brand}</span>
+                      </div>
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-bold block uppercase">SKU / HSN</span>
+                        <span className="font-bold font-mono text-slate-800">{selectedProduct.sku} ({selectedProduct.hsnCode || '950300'})</span>
+                      </div>
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-bold block uppercase">Dead Weight</span>
+                        <span className="font-bold text-slate-800">
+                          {selectedProduct.weightGrams
+                            ? `${selectedProduct.weightGrams}g (${(selectedProduct.weightGrams / 1000).toFixed(2)} kg)`
+                            : 'Digital'}
+                        </span>
+                      </div>
+                      <div className="bg-white p-3 rounded-xl border border-slate-200">
+                        <span className="text-[10px] text-slate-400 font-bold block uppercase">Dimensions (L×B×H)</span>
+                        <span className="font-bold font-mono text-slate-800">
+                          {selectedProduct.dimensionsCm
+                            ? `${selectedProduct.dimensionsCm.length} × ${selectedProduct.dimensionsCm.width} × ${selectedProduct.dimensionsCm.height} cm`
+                            : 'Standard (20×15×8 cm)'}
+                        </span>
+                      </div>
+                    </div>
+                  </>
+                )}
 
                 {/* Admin Quick Weight & Dimensions Editor Button */}
                 {isEffectiveAdmin && (
@@ -4769,16 +4789,21 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   </div>
                 )}
 
-                {/* Vernunt Verified Merchant Profile Box (STRICTLY HIDDEN before payment when hideVendorUntilPaid is true) */}
+                {/* Vendor Attribution Box below Description & Specs */}
                 {selectedProduct.hideVendorUntilPaid ? (
                   <div className="bg-gradient-to-r from-slate-900 to-teal-950 text-white p-4 sm:p-5 rounded-2xl border border-teal-800/60 shadow-md flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
-                      <Lock className="w-5 h-5 text-teal-300" />
+                      <Store className="w-5 h-5 text-teal-300" />
                     </div>
                     <div className="space-y-1">
-                      <h4 className="text-sm font-extrabold text-white">Vernunt Verified Casting Studio</h4>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-teal-300 block">
+                        Verified Vendor
+                      </span>
+                      <h4 className="text-sm font-extrabold text-white">
+                        {selectedProduct.vendorName || 'Kushi Memories 3D Casting'}
+                      </h4>
                       <p className="text-xs text-teal-100/90 leading-relaxed">
-                        To protect booking privacy, the studio’s direct name and mobile contact details are kept hidden until your 50% advance payment is confirmed. Immediately upon payment, both you and the assigned artist receive full contact details via Email, SMS, and right on your confirmation screen.
+                        Fulfilled by <strong>{selectedProduct.vendorName || 'Kushi Memories 3D Casting'}</strong> across Bangalore &amp; Bangalore Rural. Direct mobile contact details are shared immediately on screen and via Email &amp; SMS once your 50% advance payment is confirmed.
                       </p>
                     </div>
                   </div>
@@ -5011,6 +5036,179 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 </div>
               )}
             </div>
+
+            {/* Fixed Bottom Action Bar for ALL Products (Total Price + Book Now) */}
+            {(() => {
+              const isCasting = Boolean(selectedProduct.isServiceBookingProduct);
+              const autoTravelFee =
+                isCasting && castingBookingSelection.serviceable
+                  ? castingBookingSelection.travelFee
+                  : 0;
+              const addOnTotal = isCasting
+                ? calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
+                : 0;
+              const unitTotalPrice = isCasting
+                ? castingBookingSelection.packageOption.price + autoTravelFee + addOnTotal
+                : selectedProduct.price;
+              const unitRegularTotalPrice = isCasting
+                ? castingBookingSelection.packageOption.regularPrice + autoTravelFee + addOnTotal
+                : selectedProduct.regularPrice;
+              const grandSelectedTotal = unitTotalPrice * detailQuantity;
+              const grandRegularTotal = unitRegularTotalPrice * detailQuantity;
+              const advanceAmount = Math.round(grandSelectedTotal * 0.5);
+              const canBook = isCasting
+                ? castingBookingSelection.serviceable && Boolean(castingBookingSelection.appointmentDate)
+                : isProductDeliverable;
+
+              const handleBookNowClick = () => {
+                if (isCasting) {
+                  if (!castingBookingSelection.serviceable) {
+                    showToast('Available only in Bangalore & Bangalore Rural.');
+                    return;
+                  }
+                  if (!castingBookingSelection.appointmentDate || !castingBookingSelection.appointmentTimeSlot) {
+                    showToast('Please select an available home visit date and time slot.');
+                    return;
+                  }
+                  const pkg = castingBookingSelection.packageOption;
+                  handleAddToCart(
+                    selectedProduct,
+                    detailQuantity,
+                    {
+                      'Casting Package': `${pkg.name} (${pkg.approxFrameSize})`,
+                      ...(castingBookingSelection.selectedAddOns.length > 0
+                        ? { 'Selected Add-Ons': castingBookingSelection.selectedAddOns.join(', ') }
+                        : {}),
+                    },
+                    true,
+                    {
+                      unitPrice: unitTotalPrice,
+                      unitRegularPrice: unitRegularTotalPrice,
+                      variationId: pkg.variationId,
+                      serviceBooking: {
+                        appointmentDate: castingBookingSelection.appointmentDate,
+                        appointmentDateLabel: formatBookingDateLabel(castingBookingSelection.appointmentDate),
+                        appointmentTimeSlot: castingBookingSelection.appointmentTimeSlot,
+                        selectedAddOns: castingBookingSelection.selectedAddOns,
+                        customerPincode: castingBookingSelection.customerPincode,
+                        distanceKm: castingBookingSelection.distanceKm,
+                        travelFee: castingBookingSelection.travelFee,
+                        travelFeeIncludedInPrice: true,
+                        travelTierLabel: castingBookingSelection.travelTierLabel,
+                        babyOrFamilyName: castingBookingSelection.babyOrFamilyName,
+                        specialNotes: castingBookingSelection.specialNotes,
+                        uploadedPhotoDataUrl: castingBookingSelection.uploadedPhotoDataUrl || undefined,
+                        uploadedPhotoName: castingBookingSelection.uploadedPhotoName || undefined,
+                      },
+                    }
+                  );
+                  if (castingBookingSelection.customerPincode?.length === 6) {
+                    setShippingAddress((prev) => ({
+                      ...prev,
+                      pincode: castingBookingSelection.customerPincode,
+                      city: prev.city || 'Bengaluru',
+                      state: prev.state || 'Karnataka',
+                    }));
+                  }
+                  setSelectedProduct(null);
+                  return;
+                }
+
+                if (!isProductDeliverable) return;
+                handleAddToCart(selectedProduct, detailQuantity, selectedAttributes, true);
+                setSelectedProduct(null);
+              };
+
+              return (
+                <div className="shrink-0 border-t border-slate-200 bg-white px-4 sm:px-6 py-3 shadow-[0_-6px_24px_rgba(15,23,42,0.08)] flex items-center justify-between gap-3">
+                  {/* Left: Total Price of Selected Product + Compact Quantity */}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block leading-none">
+                        Total Price
+                      </span>
+                      <div className="flex items-baseline gap-1.5 mt-0.5">
+                        <span className="text-lg sm:text-xl font-black font-mono text-slate-900 leading-tight">
+                          ₹{grandSelectedTotal.toLocaleString('en-IN')}
+                        </span>
+                        {grandRegularTotal > grandSelectedTotal && (
+                          <span className="text-[11px] text-slate-400 line-through font-mono hidden sm:inline">
+                            ₹{grandRegularTotal.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] font-semibold text-teal-700 block whitespace-nowrap">
+                        {isCasting ? (
+                          <>
+                            <span className="sm:hidden">50% now: ₹{advanceAmount.toLocaleString('en-IN')}</span>
+                            <span className="hidden sm:inline">50% Advance: ₹{advanceAmount.toLocaleString('en-IN')} • Home visit incl.</span>
+                          </>
+                        ) : (
+                          `Qty: ${detailQuantity} • Incl. taxes`
+                        )}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center border border-slate-200 rounded-xl bg-slate-50 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setDetailQuantity((prev) => Math.max(1, prev - 1))}
+                        className="p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        aria-label="Decrease quantity"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <span className="px-2 sm:px-2.5 font-mono font-bold text-xs sm:text-sm text-slate-900">
+                        {detailQuantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDetailQuantity((prev) => prev + 1)}
+                        className="p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        aria-label="Increase quantity"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Right: Wishlist + Book Now CTA */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={(e) => handleToggleWishlist(selectedProduct.id, e)}
+                      className="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                      title="Wishlist"
+                      aria-label="Toggle wishlist"
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${
+                          wishlist.includes(selectedProduct.id)
+                            ? 'text-rose-600 fill-rose-600'
+                            : 'text-slate-600'
+                        }`}
+                      />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={!canBook}
+                      onClick={handleBookNowClick}
+                      className={`py-2.5 px-5 sm:px-7 font-black text-xs sm:text-sm rounded-xl shadow-md transition flex items-center justify-center gap-2 whitespace-nowrap ${
+                        canBook
+                          ? isCasting
+                            ? 'bg-teal-700 hover:bg-teal-800 text-white cursor-pointer active:scale-95'
+                            : 'bg-rose-700 hover:bg-rose-800 text-white cursor-pointer active:scale-95'
+                          : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
+                      }`}
+                    >
+                      <ShoppingBag className="w-4 h-4 shrink-0" />
+                      <span>Book Now</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -5019,7 +5217,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       {/* CART SLIDE-OVER DRAWER                                                    */}
       {/* ========================================================================= */}
       {isCartOpen && (
-        <div className="fixed inset-0 z-50 overflow-hidden animate-fade-in">
+        <div className="fixed inset-0 z-[90] overflow-hidden animate-fade-in">
           <div className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs" onClick={() => setIsCartOpen(false)}></div>
           <div className="absolute inset-y-0 right-0 max-w-full flex pl-0 sm:pl-10">
             <div className="w-full sm:w-screen max-w-full sm:max-w-md bg-white shadow-2xl flex flex-col">
@@ -5117,6 +5315,18 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           <p className="text-[10px] text-slate-400 truncate">
                             {Object.entries(item.selectedAttributes).map(([k, v]) => `${k}: ${v}`).join(' | ')}
                           </p>
+                        )}
+                        {item.serviceBooking?.uploadedPhotoDataUrl && (
+                          <div className="mt-1.5 flex items-center gap-2 bg-teal-50/70 border border-teal-200 rounded-lg p-1.5">
+                            <img
+                              src={item.serviceBooking.uploadedPhotoDataUrl}
+                              alt={item.serviceBooking.uploadedPhotoName || 'Uploaded photo'}
+                              className="w-8 h-8 rounded object-cover border border-teal-200 shrink-0"
+                            />
+                            <span className="text-[10px] font-bold text-teal-900 truncate">
+                              Photo attached: {item.serviceBooking.uploadedPhotoName || 'Full Frame Print'}
+                            </span>
+                          </div>
                         )}
                         <div className="flex items-center gap-2 mt-1">
                           <div className="flex items-baseline gap-1 font-mono">
@@ -5342,7 +5552,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       {/* MULTI-STEP CHECKOUT MODAL                                                 */}
       {/* ========================================================================= */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-xs overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-[90] flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-xs overflow-y-auto animate-fade-in">
           <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto flex flex-col max-h-[92vh]">
             {/* Checkout Header */}
             <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between shrink-0 bg-slate-900 text-white">
@@ -5964,12 +6174,18 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     )}
                     <div className="flex justify-between text-slate-600">
                       <span>
-                        {hasCastingBookingInCart && castingTravelCalculation
-                          ? `Home-Visit Travel Charge (~${castingTravelCalculation.distanceKm} km, ${castingTravelCalculation.tierLabel}):`
+                        {hasCastingBookingInCart
+                          ? 'Home Visit Service:'
                           : `Calculated Shipping (${cartShippingCalculation.totalDeadWeightKg} kg):`}
                       </span>
                       <span className="font-mono font-bold">
-                        {shippingFee === 0 ? <span className="text-emerald-700">FREE</span> : `₹${shippingFee}`}
+                        {shippingFee === 0 ? (
+                          <span className="text-emerald-700">
+                            {hasCastingBookingInCart ? 'Included' : 'FREE'}
+                          </span>
+                        ) : (
+                          `₹${shippingFee}`
+                        )}
                       </span>
                     </div>
                     <div className="flex justify-between text-slate-600">
@@ -6092,7 +6308,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           )}
                           {vc.appointmentDate && (
                             <div className="flex justify-between gap-2">
-                              <span className="text-slate-600">Booked Weekend Visit:</span>
+                              <span className="text-slate-600">Booked Home Visit:</span>
                               <span className="font-bold text-teal-900">
                                 {vc.appointmentDate} ({vc.appointmentTimeSlot})
                               </span>
@@ -6113,7 +6329,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         </div>
                       ))}
                       <p className="text-[10.5px] text-emerald-800 pt-1">
-                        Your contact &amp; appointment details have also been emailed and sent via SMS to the studio so they can coordinate your weekend visit.
+                        Your contact &amp; appointment details have also been emailed and sent via SMS to the studio so they can coordinate your home visit.
                       </p>
                       <p className="text-[10.5px] text-teal-900 bg-white/80 border border-emerald-200 rounded-lg p-2">
                         <strong>Frame Size Note:</strong> {CASTING_FRAME_SIZE_POST_PAYMENT_NOTE}
@@ -6142,7 +6358,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       <span className="text-slate-500">Estimated Delivery:</span>
                       <span className="font-semibold text-emerald-700">
                         {completedOrder.items.some((i) => i.product?.isServiceBookingProduct)
-                          ? '20–25 Days after Weekend Casting Visit'
+                          ? '20–25 Days after Home Casting Visit'
                           : 'Tomorrow by 2:00 PM'}
                       </span>
                     </div>

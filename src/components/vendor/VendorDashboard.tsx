@@ -1176,7 +1176,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       MarketplaceApiClient.updateVendor(existingVendor.id, existingVendor).catch(() => {}),
       saveRealVendorToFirestore(existingVendor),
     ]);
-    showToast('Store profile, KYC & bank settlement details saved to Firebase & Marketplace.');
+    showToast('Store profile, KYC & bank settlement details saved to Marketplace.');
   };
 
   // Handle Reply to Inquiry
@@ -1317,7 +1317,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
               className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-teal-300 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>New Seller? Register Your Store with Entity KYC &amp; Firebase OTP</span>
+              <span>New Seller? Register Your Store with Entity KYC &amp; SMS OTP</span>
             </button>
           </div>
         </main>

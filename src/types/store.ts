@@ -136,16 +136,19 @@ export interface StoreProduct {
 }
 
 export interface CartItemServiceBooking {
-  appointmentDate: string; // YYYY-MM-DD (weekend only)
+  appointmentDate: string; // YYYY-MM-DD
   appointmentDateLabel?: string;
   appointmentTimeSlot: string;
   selectedAddOns: string[];
   customerPincode?: string;
   distanceKm?: number;
   travelFee?: number;
+  travelFeeIncludedInPrice?: boolean;
   travelTierLabel?: string;
   babyOrFamilyName?: string;
   specialNotes?: string;
+  uploadedPhotoDataUrl?: string;
+  uploadedPhotoName?: string;
 }
 
 export interface CartItem {

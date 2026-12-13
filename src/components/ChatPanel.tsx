@@ -402,7 +402,7 @@ export default function ChatPanel({
                     {!syncStatus.isOnline 
                       ? `Offline (${syncStatus.pendingCount} local)`
                       : syncStatus.isSyncing
-                      ? 'Syncing to Firebase...'
+                      ? 'Syncing messages...'
                       : syncStatus.pendingCount > 0
                       ? `${syncStatus.pendingCount} Pending Sync`
                       : 'Local DB Synced'
@@ -446,7 +446,7 @@ export default function ChatPanel({
                 <div className="flex items-center gap-2 text-amber-950 font-medium">
                   <Database className="w-4 h-4 text-amber-600 shrink-0" />
                   <span>
-                    <strong>Offline-First Storage:</strong> {!syncStatus.isOnline ? 'Unstable/No internet.' : 'Network online.'} Messages are safely cached in IndexedDB and synchronize with Firebase automatically.
+                    <strong>Offline-First Storage:</strong> {!syncStatus.isOnline ? 'Unstable/No internet.' : 'Network online.'} Messages are safely cached locally and synchronize automatically when connected.
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -516,7 +516,7 @@ export default function ChatPanel({
                               className="inline-flex items-center text-[9px] font-semibold"
                               title={
                                 localMsg.syncStatus === 'synced'
-                                  ? 'Synced with Firebase Cloud Database'
+                                  ? 'Synced securely to Cloud'
                                   : localMsg.syncStatus === 'pending'
                                   ? 'Saved to Local Device Database • Will sync when online'
                                   : 'Sync failed • Will retry automatically'

@@ -284,11 +284,11 @@ export interface DpdpProcessorDisclosure {
 
 export const DPDP_DATA_PROCESSORS: DpdpProcessorDisclosure[] = [
   {
-    name: 'Google Firebase (Cloud Firestore & Auth)',
+    name: 'Google Cloud Platform (Cloud Database & Auth)',
     role: 'Cloud Database & Authentication Data Processor',
     dataShared: 'Account profile metadata, encrypted session tokens, bookings, and consent records',
     purpose: 'Secure cloud authentication and persistent database storage',
-    safeguard: 'Encrypted in transit (TLS 1.3) and at rest (AES-256) with strict Firestore Security Rules',
+    safeguard: 'Encrypted in transit (TLS 1.3) and at rest (AES-256) with strict access security rules',
   },
   {
     name: 'Razorpay Software Pvt. Ltd.',
