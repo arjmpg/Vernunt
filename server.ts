@@ -39,6 +39,7 @@ import {
   requireAuth,
   assertSafePublicUrl,
   escapeHtml,
+  isRestrictedPrivateHost,
   type AuthenticatedRequest
 } from "./server/securityShield.ts";
 import { generateStoreSitemapXml } from "./src/utils/googleMerchantFeed.ts";
@@ -2906,10 +2907,10 @@ async function startServer() {
   // Note: /google-merchant-feed.xml, /google-merchant-feed.json, and /google-events-feed.json
   // are served by registerGoogleSyncRoutes(app) in ./server/googleSyncService.ts (Merchant Center ID 5909118279).
 
-  // Dedicated Vernunt Store Products XML Sitemap for Google Search Console
+  // Dedicated Vernunt Store Products XML Sitemap for Google Search Console & AI Search
   app.get(["/sitemap-store.xml", "/sitemap-products.xml"], (req, res) => {
     try {
-      const xml = generateStoreSitemapXml();
+      const xml = generateStoreSitemapXml(getMarketplaceProducts(), "https://app.vernunt.com");
       res.setHeader("Content-Type", "text/xml; charset=utf-8");
       res.setHeader("X-Content-Type-Options", "nosniff");
       res.setHeader("Cache-Control", "public, max-age=3600, s-maxage=3600");
@@ -3025,6 +3026,7 @@ async function startServer() {
 
   app.get("/robots.txt", (req, res) => {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
     res.send(`User-agent: *
 # Strict Child & Parent Safety: Disallow sensitive personal child/family data
 Disallow: /radar
@@ -3036,6 +3038,10 @@ Disallow: /api/
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
+
+# Allow public product preview images for social cards, search engines, and AI review tools
+Allow: /api/share/og-image/
+Allow: /api/share/product-image/
 
 # Vernunt Groups Privacy Policy:
 # Allow public group names on search, but strictly block all private group chat messages, members & discussions
@@ -3053,7 +3059,9 @@ Disallow: /chat
 Disallow: /messages
 
 Allow: /
+Allow: /product/
 Allow: /store
+Allow: /swap-rent
 Allow: /events
 Allow: /knowledge
 Allow: /safety
@@ -3066,6 +3074,105 @@ Allow: /disclaimer
 Allow: /grievance
 Allow: /seller-terms
 Allow: /kid-stories/
+Allow: /llms.txt
+
+# Explicit allow for Search Engines & AI Assistants on public product catalog and guides
+User-agent: Googlebot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /events
+Allow: /knowledge
+Allow: /kid-stories/
+Allow: /llms.txt
+Allow: /api/share/og-image/
+Allow: /api/share/product-image/
+
+User-agent: Google-Extended
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /events
+Allow: /knowledge
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: GoogleOther
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: Google-CloudVertexBot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: Bingbot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: OAI-SearchBot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: ChatGPT-User
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: GPTBot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: ClaudeBot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: Claude-User
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: PerplexityBot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: Perplexity-User
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
+
+User-agent: Applebot
+Allow: /product/
+Allow: /store
+Allow: /swap-rent
+Allow: /llms.txt
+Allow: /api/share/og-image/
 
 Sitemap: https://app.vernunt.com/sitemap.xml
 Sitemap: https://app.vernunt.com/sitemap-store.xml
@@ -3077,6 +3184,100 @@ Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-localities.xml
 Sitemap: https://app.vernunt.com/google-merchant-feed.xml
 `);
+  });
+
+  // Public AI-readable catalog directory (/llms.txt) for Gemini, ChatGPT, Claude, Perplexity & search crawlers
+  app.get("/llms.txt", (req, res) => {
+    const baseUrl = "https://app.vernunt.com";
+    const publicProducts = getMarketplaceProducts().filter(
+      (p) =>
+        p.isActive !== false &&
+        p.catalogVisibility !== "hidden" &&
+        (!p.approvalStatus || p.approvalStatus === "approved")
+    );
+    const swapListings = getApprovedSwapRentListingsForPreview();
+
+    const lines: string[] = [
+      "# Vernunt (app.vernunt.com)",
+      "",
+      "> Vernunt is a Bengaluru-based neighborhood parenting platform, curated kids marketplace, keepsake service hub, and pre-owned kids gear Swap & Rent community operated by Vernunt Ventures.",
+      "",
+      "## Public Links",
+      `- Home & Storefront: ${baseUrl}/`,
+      `- Vernunt Store: ${baseUrl}/store`,
+      `- Kids Events & Workshops: ${baseUrl}/events`,
+      `- Product Sitemap: ${baseUrl}/sitemap-store.xml`,
+      "",
+      "## Public Store Products & Services",
+    ];
+
+    for (const p of publicProducts) {
+      const slug = encodeURIComponent(p.slug || p.id);
+      const url = `${baseUrl}/product/${slug}`;
+      const priceText = `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
+      const mrpText =
+        p.regularPrice && p.regularPrice > p.price
+          ? ` (MRP INR ${Number(p.regularPrice).toLocaleString("en-IN")})`
+          : "";
+      const seller = p.vendorName || p.brand || "Vernunt";
+      const delivery = p.deliveryWindowLabel
+        ? `Delivery: ${p.deliveryWindowLabel}`
+        : p.isFreeShipping
+        ? "Free Shipping"
+        : `Est. ${p.deliveryDaysEstimate || 3} days`;
+      const shortDesc = String(p.shortDescription || p.description || "")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 220);
+      lines.push(
+        `- [${p.name}](${url}): ${priceText}${mrpText} | By ${seller} | Category: ${p.category} | ${p.ageLabel || p.ageGroup} | ${delivery}. ${shortDesc}`
+      );
+      if (Array.isArray(p.variations) && p.variations.length > 0) {
+        const pkgSummary = p.variations
+          .map((v) => {
+            const label = Object.values(v.attributes || {}).join(" / ") || v.sku;
+            return `${label}: INR ${Number(v.price || 0).toLocaleString("en-IN")}`;
+          })
+          .join("; ");
+        lines.push(`  - Options / Packages: ${pkgSummary}`);
+      }
+    }
+
+    if (swapListings.length > 0) {
+      lines.push("", "## Featured Swap & Rent Kids Gear (Bengaluru)");
+      const seenKeys = new Set<string>();
+      for (const item of swapListings) {
+        const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+        const gk = `${clean(item.brand || item.brandOrAuthor || "verified")}::${clean(item.title)}`;
+        if (seenKeys.has(gk)) continue;
+        seenKeys.add(gk);
+        const periodSuffix =
+          item.rentPeriod === "Weekly" ? "/week" : item.rentPeriod === "Bi-Weekly" ? "/2 weeks" : "/month";
+        const priceInfo =
+          item.rentPrice > 0
+            ? `Rent from INR ${Number(item.rentPrice).toLocaleString("en-IN")}${periodSuffix}`
+            : item.buyPrice && item.buyPrice > 0
+            ? `Buy INR ${Number(item.buyPrice).toLocaleString("en-IN")}`
+            : "Swap Available";
+        const swapUrl = `${baseUrl}/?tab=swap_rent&swap=${encodeURIComponent(gk)}`;
+        lines.push(
+          `- [${item.title}](${swapUrl}): ${priceInfo} | Brand: ${item.brand} | ${item.category} (${item.ageGroup})`
+        );
+      }
+    }
+
+    lines.push(
+      "",
+      "## Privacy Notice",
+      "- Only public catalog pages, events, and parenting guides are open for indexing. Family profiles, child radar, trackers, and private parent chats are strictly disallowed."
+    );
+
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    if (!isRestrictedPrivateHost(req)) {
+      res.setHeader("X-Robots-Tag", "index, follow");
+    }
+    return res.status(200).send(lines.join("\n"));
   });
 
   // Direct ZIP bundle download endpoint (Admin Only)
@@ -5042,7 +5243,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   });
 
   // =========================================================================
-  // DYNAMIC PRODUCT SHARE IMAGE & OPEN GRAPH METADATA (WhatsApp / Social Previews)
+  // DYNAMIC PRODUCT SHARE IMAGE, OPEN GRAPH & AI/SEO SERVER-SIDE PRODUCT HTML
   // =========================================================================
   interface ProductOgMeta {
     title: string;
@@ -5051,6 +5252,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     canonicalUrl: string;
     priceAmount?: string;
     brandOrVendor?: string;
+    jsonLdGraph: Record<string, unknown>;
+    ssrBodyHtml: string;
   }
 
   const ogImageCache = new Map<string, { buf: Buffer; createdAt: number }>();
@@ -5192,7 +5395,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   const resolveProductShareOgMeta = (req: express.Request): ProductOgMeta | null => {
     const origin = getPublicOrigin(req);
     const reqPath = req.path || "";
-    const pathProductMatch = reqPath.match(/^\/product\/([^/?#]+)/i);
+    const pathProductMatch = reqPath.match(/^\/(?:product|store)\/([^/?#]+)/i);
     const rawProductKey =
       (pathProductMatch ? decodeURIComponent(pathProductMatch[1]) : "") ||
       (typeof req.query.product === "string" ? req.query.product.trim() : "");
@@ -5206,14 +5409,21 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           String(p.id || "").toLowerCase() === normalizedKey
       );
       if (product) {
-        const priceFormatted = `₹${Number(product.price || 0).toLocaleString("en-IN")}`;
+        const priceNum = Number(product.price || 0);
+        const regularPriceNum = Number(product.regularPrice || 0);
+        const priceFormatted = `₹${priceNum.toLocaleString("en-IN")}`;
         const mrpPart =
-          product.regularPrice && product.regularPrice > product.price
-            ? ` (MRP ₹${Number(product.regularPrice).toLocaleString("en-IN")}${
+          regularPriceNum > priceNum
+            ? ` (MRP ₹${regularPriceNum.toLocaleString("en-IN")}${
                 product.discountPercentage ? `, ${product.discountPercentage}% OFF` : ""
               })`
             : "";
-        const vendorOrBrand = product.vendorName || product.brand || "";
+        const vendorOrBrand = product.vendorName || product.brand || "Vernunt";
+        const deliveryLabel = product.deliveryWindowLabel
+          ? product.deliveryWindowLabel
+          : product.isFreeShipping
+          ? "Free Shipping"
+          : `Estimated ${product.deliveryDaysEstimate || 3} days`;
         const deliveryPart = product.deliveryWindowLabel
           ? ` • Delivery: ${product.deliveryWindowLabel}`
           : product.isFreeShipping
@@ -5228,16 +5438,390 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         ]
           .filter(Boolean)
           .join(" • ");
-        const fullDesc = shortDesc ? `${descPrefix}. ${shortDesc}` : descPrefix;
+        const fullMetaDesc = shortDesc ? `${descPrefix}. ${shortDesc}` : descPrefix;
         const productKey = product.slug || product.id;
+        const canonicalUrl = `${origin}/product/${encodeURIComponent(productKey)}`;
+        const imageUrl = `${origin}/api/share/og-image/${encodeURIComponent(productKey)}.jpg?v=2`;
+        const availabilityUrl =
+          product.stockStatus === "outofstock"
+            ? "https://schema.org/OutOfStock"
+            : "https://schema.org/InStock";
+
+        const variations = Array.isArray(product.variations) ? product.variations : [];
+        const variationPrices = variations
+          .map((v) => Number(v.price || 0))
+          .filter((n) => Number.isFinite(n) && n > 0);
+        const lowPrice = variationPrices.length > 0 ? Math.min(priceNum, ...variationPrices) : priceNum;
+        const highPrice = variationPrices.length > 0 ? Math.max(priceNum, ...variationPrices) : priceNum;
+
+        const offersSchema: Record<string, unknown> =
+          variations.length > 1
+            ? {
+                "@type": "AggregateOffer",
+                priceCurrency: "INR",
+                lowPrice: String(lowPrice),
+                highPrice: String(highPrice),
+                offerCount: variations.length,
+                availability: availabilityUrl,
+                url: canonicalUrl,
+                offers: variations.map((v) => ({
+                  "@type": "Offer",
+                  name: Object.values(v.attributes || {}).join(" / ") || v.sku,
+                  sku: v.sku || product.sku,
+                  priceCurrency: "INR",
+                  price: String(Number(v.price || priceNum)),
+                  availability: v.inStock === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
+                  url: canonicalUrl,
+                  seller: { "@type": "Organization", name: vendorOrBrand },
+                })),
+              }
+            : {
+                "@type": "Offer",
+                priceCurrency: "INR",
+                price: String(priceNum),
+                availability: availabilityUrl,
+                url: canonicalUrl,
+                seller: { "@type": "Organization", name: vendorOrBrand },
+              };
+
+        const additionalProperty: Array<Record<string, unknown>> = [];
+        if (product.ageLabel) {
+          additionalProperty.push({ "@type": "PropertyValue", name: "Recommended Age", value: product.ageLabel });
+        }
+        if (deliveryLabel) {
+          additionalProperty.push({ "@type": "PropertyValue", name: "Delivery / Turnaround", value: deliveryLabel });
+        }
+        if (product.serviceAreaType === "bangalore_and_rural") {
+          additionalProperty.push({
+            "@type": "PropertyValue",
+            name: "Service Area",
+            value: "Bengaluru Urban & Rural (Home Visit Available)",
+          });
+        }
+        if (product.bookingAvailability === "weekends_only" || product.weekendOnlyBooking) {
+          additionalProperty.push({
+            "@type": "PropertyValue",
+            name: "Booking Schedule",
+            value: "Weekends (Saturday & Sunday)",
+          });
+        }
+        if (Array.isArray(product.materialsTable)) {
+          for (const row of product.materialsTable) {
+            additionalProperty.push({
+              "@type": "PropertyValue",
+              name: row.component,
+              value: `${row.materialUsed} — ${row.purposeAndSafety}`,
+            });
+          }
+        }
+
+        const productSchema: Record<string, unknown> = {
+          "@type": "Product",
+          "@id": `${canonicalUrl}#product`,
+          name: product.name,
+          description: String(product.description || product.shortDescription || fullMetaDesc).trim(),
+          image: [imageUrl],
+          sku: product.sku || product.id,
+          category: product.category,
+          brand: { "@type": "Brand", name: vendorOrBrand },
+          offers: offersSchema,
+          ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
+          ...(product.rating > 0 && product.reviewCount > 0
+            ? {
+                aggregateRating: {
+                  "@type": "AggregateRating",
+                  ratingValue: String(product.rating),
+                  reviewCount: String(product.reviewCount),
+                  bestRating: "5",
+                  worstRating: "1",
+                },
+              }
+            : {}),
+          ...(Array.isArray(product.reviews) && product.reviews.length > 0
+            ? {
+                review: product.reviews.slice(0, 6).map((r) => ({
+                  "@type": "Review",
+                  author: { "@type": "Person", name: r.authorName },
+                  datePublished: r.date,
+                  name: r.title,
+                  reviewBody: r.comment,
+                  reviewRating: {
+                    "@type": "Rating",
+                    ratingValue: String(r.rating),
+                    bestRating: "5",
+                    worstRating: "1",
+                  },
+                })),
+              }
+            : {}),
+        };
+
+        const graphNodes: Array<Record<string, unknown>> = [
+          productSchema,
+          {
+            "@type": "BreadcrumbList",
+            itemListElement: [
+              { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+              { "@type": "ListItem", position: 2, name: "Vernunt Store", item: `${origin}/store` },
+              { "@type": "ListItem", position: 3, name: product.name, item: canonicalUrl },
+            ],
+          },
+        ];
+
+        const qaList = Array.isArray(product.qaList) ? product.qaList : [];
+        if (qaList.length > 0) {
+          graphNodes.push({
+            "@type": "FAQPage",
+            mainEntity: qaList.map((qa) => ({
+              "@type": "Question",
+              name: qa.question,
+              acceptedAnswer: {
+                "@type": "Answer",
+                text: qa.answer,
+              },
+            })),
+          });
+        }
+
+        const descriptionParagraphs = String(product.description || product.shortDescription || "")
+          .split(/\n+/)
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .map((line) => `<p style="margin:0 0 10px;">${escapeHtml(line)}</p>`)
+          .join("");
+
+        const packagesHtml =
+          variations.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Available Packages &amp; Options</h2>
+                <ul style="margin:0;padding-left:20px;">
+                  ${variations
+                    .map((v) => {
+                      const label = Object.entries(v.attributes || {})
+                        .map(([k, val]) => `${k}: ${val}`)
+                        .join(" • ") || v.sku;
+                      const vPrice = `₹${Number(v.price || 0).toLocaleString("en-IN")}`;
+                      const vMrp =
+                        v.regularPrice && v.regularPrice > v.price
+                          ? ` (MRP ₹${Number(v.regularPrice).toLocaleString("en-IN")})`
+                          : "";
+                      return `<li style="margin-bottom:6px;"><strong>${escapeHtml(label)}</strong> — ${escapeHtml(vPrice)}${escapeHtml(vMrp)} (${v.inStock === false ? "Out of Stock" : "In Stock"})</li>`;
+                    })
+                    .join("")}
+                </ul>
+              </section>`
+            : "";
+
+        const includedFreeHtml =
+          Array.isArray(product.includedFreeItems) && product.includedFreeItems.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">What&apos;s Included Free</h2>
+                <ul style="margin:0;padding-left:20px;">
+                  ${product.includedFreeItems
+                    .map((item) => `<li style="margin-bottom:4px;">${escapeHtml(item)}</li>`)
+                    .join("")}
+                </ul>
+              </section>`
+            : "";
+
+        const addOnsHtml =
+          Array.isArray(product.optionalAddOns) && product.optionalAddOns.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Optional Add-Ons &amp; Upgrades</h2>
+                <ul style="margin:0;padding-left:20px;">
+                  ${product.optionalAddOns
+                    .map(
+                      (addon) =>
+                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(addon.label)}</strong> (${escapeHtml(
+                          addon.pricingNote || (addon.extraPrice ? `+₹${addon.extraPrice}` : "Optional")
+                        )}) — ${escapeHtml(addon.description || "")}</li>`
+                    )
+                    .join("")}
+                </ul>
+              </section>`
+            : "";
+
+        const materialsHtml =
+          Array.isArray(product.materialsTable) && product.materialsTable.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Materials &amp; Child Safety Specifications</h2>
+                <table style="width:100%;border-collapse:collapse;font-size:14px;">
+                  <thead>
+                    <tr>
+                      <th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:6px;">Component</th>
+                      <th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:6px;">Material Used</th>
+                      <th style="text-align:left;border-bottom:1px solid #cbd5e1;padding:6px;">Purpose &amp; Safety</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${product.materialsTable
+                      .map(
+                        (m) =>
+                          `<tr><td style="border-bottom:1px solid #e2e8f0;padding:6px;font-weight:600;">${escapeHtml(
+                            m.component
+                          )}</td><td style="border-bottom:1px solid #e2e8f0;padding:6px;">${escapeHtml(
+                            m.materialUsed
+                          )}</td><td style="border-bottom:1px solid #e2e8f0;padding:6px;">${escapeHtml(
+                            m.purposeAndSafety
+                          )}</td></tr>`
+                      )
+                      .join("")}
+                  </tbody>
+                </table>
+              </section>`
+            : "";
+
+        const serviceInfoItems: string[] = [];
+        if (product.serviceAreaType === "bangalore_and_rural") {
+          serviceInfoItems.push("Service Area: Bengaluru Urban & Rural (Home appointment visit available)");
+        } else if (product.isAllIndiaDelivery) {
+          serviceInfoItems.push("Delivery Area: All-India shipping available");
+        }
+        if (deliveryLabel) {
+          serviceInfoItems.push(`Delivery / Turnaround Time: ${deliveryLabel}`);
+        }
+        if (product.bookingAvailability === "weekends_only" || product.weekendOnlyBooking) {
+          serviceInfoItems.push("Appointment Schedule: Weekends (Saturday & Sunday)");
+        }
+        if (Array.isArray(product.customBookingTimeSlots) && product.customBookingTimeSlots.length > 0) {
+          serviceInfoItems.push(`Available Time Slots: ${product.customBookingTimeSlots.join(", ")}`);
+        }
+        if (product.advancePaymentPercent) {
+          serviceInfoItems.push(`Payment Terms: ${product.advancePaymentPercent}% booking advance; balance on completion`);
+        }
+        if (product.frameCustomizationNote) {
+          serviceInfoItems.push(`Customization Note: ${product.frameCustomizationNote}`);
+        }
+
+        const serviceInfoHtml =
+          serviceInfoItems.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Booking, Delivery &amp; Service Details</h2>
+                <ul style="margin:0;padding-left:20px;">
+                  ${serviceInfoItems.map((line) => `<li style="margin-bottom:4px;">${escapeHtml(line)}</li>`).join("")}
+                </ul>
+              </section>`
+            : "";
+
+        const reviewsHtml =
+          Array.isArray(product.reviews) && product.reviews.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Parent Reviews (${escapeHtml(
+                  String(product.rating || 5)
+                )}/5 from ${escapeHtml(String(product.reviewCount || product.reviews.length))} reviews)</h2>
+                ${product.reviews
+                  .slice(0, 5)
+                  .map(
+                    (r) =>
+                      `<blockquote style="margin:0 0 10px;padding:10px 12px;background:#f8fafc;border-left:3px solid #be123c;"><strong>${escapeHtml(
+                        r.title
+                      )}</strong> (${escapeHtml(String(r.rating))}/5) — ${escapeHtml(r.comment)} <footer>— ${escapeHtml(
+                        r.authorName
+                      )}${r.authorLocation ? `, ${escapeHtml(r.authorLocation)}` : ""}</footer></blockquote>`
+                  )
+                  .join("")}
+              </section>`
+            : "";
+
+        const qaHtml =
+          qaList.length > 0
+            ? `<section style="margin-top:20px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Frequently Asked Questions</h2>
+                <dl style="margin:0;">
+                  ${qaList
+                    .map(
+                      (qa) =>
+                        `<dt style="font-weight:700;color:#0f172a;margin-top:8px;">Q: ${escapeHtml(
+                          qa.question
+                        )}</dt><dd style="margin:4px 0 8px 0;color:#475569;">A: ${escapeHtml(qa.answer)}</dd>`
+                    )
+                    .join("")}
+                </dl>
+              </section>`
+            : "";
+
+        const ssrBodyHtml = `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <article itemscope itemtype="https://schema.org/Product" style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <a href="${escapeHtml(origin)}/store" style="color:#be123c;text-decoration:none;font-weight:600;">Store</a> /
+            <span>${escapeHtml(product.category)}</span>
+          </nav>
+          <header style="margin-bottom:18px;">
+            <h1 itemprop="name" style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 8px;">${escapeHtml(product.name)}</h1>
+            <p style="margin:0 0 10px;font-size:15px;color:#475569;">
+              Sold by <strong itemprop="brand">${escapeHtml(vendorOrBrand)}</strong> &bull;
+              Category: <strong>${escapeHtml(product.category)}</strong>${
+                product.ageLabel ? ` &bull; Recommended for <strong>${escapeHtml(product.ageLabel)}</strong>` : ""
+              }${product.sku ? ` &bull; SKU: ${escapeHtml(product.sku)}` : ""}
+            </p>
+            <p itemprop="offers" itemscope itemtype="https://schema.org/Offer" style="font-size:20px;font-weight:800;color:#be123c;margin:0 0 12px;">
+              <meta itemprop="priceCurrency" content="INR" />
+              <span itemprop="price" content="${escapeHtml(String(priceNum))}">${escapeHtml(priceFormatted)}</span>
+              ${
+                regularPriceNum > priceNum
+                  ? `<span style="font-size:15px;color:#64748b;text-decoration:line-through;margin-left:8px;">₹${escapeHtml(
+                      regularPriceNum.toLocaleString("en-IN")
+                    )}</span>`
+                  : ""
+              }
+              ${
+                product.discountPercentage
+                  ? `<span style="font-size:14px;color:#15803d;margin-left:8px;">(${escapeHtml(
+                      String(product.discountPercentage)
+                    )}% OFF)</span>`
+                  : ""
+              }
+              <link itemprop="availability" href="${availabilityUrl}" />
+            </p>
+            <img itemprop="image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)}" width="1200" height="630" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;" />
+          </header>
+          <section itemprop="description" style="margin-top:16px;">
+            <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Product Overview</h2>
+            ${
+              product.shortDescription
+                ? `<p style="font-size:15px;font-weight:600;color:#0f172a;margin:0 0 10px;">${escapeHtml(
+                    product.shortDescription
+                  )}</p>`
+                : ""
+            }
+            ${descriptionParagraphs}
+          </section>
+          ${packagesHtml}
+          ${includedFreeHtml}
+          ${addOnsHtml}
+          ${materialsHtml}
+          ${serviceInfoHtml}
+          ${
+            Array.isArray(product.badges) && product.badges.length > 0
+              ? `<section style="margin-top:16px;"><p style="font-size:13px;color:#475569;"><strong>Highlights:</strong> ${escapeHtml(
+                  product.badges.join(" • ")
+                )}</p></section>`
+              : ""
+          }
+          ${reviewsHtml}
+          ${qaHtml}
+          <footer style="margin-top:24px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:13px;color:#64748b;">
+            Listed on <strong>Vernunt</strong> (<a href="${escapeHtml(canonicalUrl)}" style="color:#be123c;">${escapeHtml(
+              canonicalUrl
+            )}</a>) &bull; Support: <a href="mailto:support@vernunt.com">support@vernunt.com</a> &bull; +91 88670 67531
+          </footer>
+        </article>
+      </div>`;
 
         return {
           title: `${product.name} — ${priceFormatted}`,
-          description: fullDesc.slice(0, 260),
-          imageUrl: `${origin}/api/share/og-image/${encodeURIComponent(productKey)}.jpg?v=2`,
-          canonicalUrl: `${origin}${req.originalUrl || `/product/${encodeURIComponent(productKey)}`}`,
-          priceAmount: String(product.price || 0),
-          brandOrVendor: vendorOrBrand || "Vernunt",
+          description: fullMetaDesc.slice(0, 260),
+          imageUrl,
+          canonicalUrl,
+          priceAmount: String(priceNum),
+          brandOrVendor: vendorOrBrand,
+          jsonLdGraph: {
+            "@context": "https://schema.org",
+            "@graph": graphNodes,
+          },
+          ssrBodyHtml,
         };
       }
     }
@@ -5275,14 +5859,78 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         )
           .replace(/\s+/g, " ")
           .trim()}`;
+        const imageUrl = `${origin}/api/share/og-image/${encodeURIComponent(`swap:${lead.id}`)}.jpg?v=2`;
+        const canonicalUrl = `${origin}/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`;
+        const numericPrice = rentable.length > 0 ? String(rentable[0].rentPrice) : lead.buyPrice ? String(lead.buyPrice) : undefined;
+
+        const variantsHtml =
+          sorted.length > 1
+            ? `<section style="margin-top:18px;">
+                <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Available Variations (${sorted.length})</h2>
+                <ul style="margin:0;padding-left:20px;">
+                  ${sorted
+                    .map(
+                      (v) =>
+                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(v.title)}</strong>${
+                          v.rentPrice > 0 ? ` — Rent ₹${escapeHtml(v.rentPrice.toLocaleString("en-IN"))}${escapeHtml(periodSuffix)}` : ""
+                        }${v.buyPrice && v.buyPrice > 0 ? ` • Buy ₹${escapeHtml(v.buyPrice.toLocaleString("en-IN"))}` : ""}</li>`
+                    )
+                    .join("")}
+                </ul>
+              </section>`
+            : "";
+
+        const ssrBodyHtml = `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <article itemscope itemtype="https://schema.org/Product" style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <span>Swap &amp; Rent</span> / <span>${escapeHtml(lead.category)}</span>
+          </nav>
+          <h1 itemprop="name" style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 8px;">${escapeHtml(lead.title)}</h1>
+          <p style="margin:0 0 10px;font-size:15px;color:#475569;">
+            Brand: <strong itemprop="brand">${escapeHtml(lead.brand || "Vernunt")}</strong> &bull;
+            Age Group: <strong>${escapeHtml(lead.ageGroup)}</strong> &bull;
+            Mode: <strong>${escapeHtml(lead.listingMode)}</strong>
+          </p>
+          <p style="font-size:20px;font-weight:800;color:#be123c;margin:0 0 12px;">${escapeHtml(priceLabel)}${escapeHtml(mrpPart)}</p>
+          <img itemprop="image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(lead.title)}" width="1200" height="630" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;" />
+          <section itemprop="description" style="margin-top:16px;">
+            <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Listing Details</h2>
+            <p>${escapeHtml(lead.description || desc)}</p>
+          </section>
+          ${variantsHtml}
+        </article>
+      </div>`;
 
         return {
           title: `${lead.title} — ${priceLabel}`,
           description: desc.slice(0, 260),
-          imageUrl: `${origin}/api/share/og-image/${encodeURIComponent(`swap:${lead.id}`)}.jpg?v=2`,
-          canonicalUrl: `${origin}${req.originalUrl || `/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`}`,
-          priceAmount: rentable.length > 0 ? String(rentable[0].rentPrice) : undefined,
+          imageUrl,
+          canonicalUrl,
+          priceAmount: numericPrice,
           brandOrVendor: lead.brand || "Vernunt",
+          jsonLdGraph: {
+            "@context": "https://schema.org",
+            "@type": "Product",
+            name: lead.title,
+            description: lead.description || desc,
+            image: [imageUrl],
+            brand: { "@type": "Brand", name: lead.brand || "Vernunt" },
+            category: lead.category,
+            ...(numericPrice
+              ? {
+                  offers: {
+                    "@type": "Offer",
+                    priceCurrency: "INR",
+                    price: numericPrice,
+                    availability: "https://schema.org/InStock",
+                    url: canonicalUrl,
+                  },
+                }
+              : {}),
+          },
+          ssrBodyHtml,
         };
       }
     }
@@ -5296,28 +5944,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     const safeImg = escapeHtml(meta.imageUrl);
     const safeUrl = escapeHtml(meta.canonicalUrl);
 
-    const productJsonLd = JSON.stringify({
-      "@context": "https://schema.org",
-      "@type": "Product",
-      name: meta.title,
-      description: meta.description,
-      image: [meta.imageUrl],
-      brand: {
-        "@type": "Brand",
-        name: meta.brandOrVendor || "Vernunt",
-      },
-      ...(meta.priceAmount
-        ? {
-            offers: {
-              "@type": "Offer",
-              priceCurrency: "INR",
-              price: meta.priceAmount,
-              availability: "https://schema.org/InStock",
-              url: meta.canonicalUrl,
-            },
-          }
-        : {}),
-    }).replace(/</g, "\\u003c");
+    const productJsonLd = JSON.stringify(meta.jsonLdGraph).replace(/</g, "\\u003c");
 
     let out = html;
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
@@ -5340,11 +5967,18 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     out = out.replace(/<meta\s+property="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:title" content="${safeTitle}" />\n    <meta name="twitter:title" content="${safeTitle}" />`);
     out = out.replace(/<meta\s+property="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:description" content="${safeDesc}" />\n    <meta name="twitter:description" content="${safeDesc}" />`);
     out = out.replace(/<meta\s+property="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:image" content="${safeImg}" />\n    <meta name="twitter:card" content="summary_large_image" />\n    <meta name="twitter:image" content="${safeImg}" />`);
-    // Replace generic site JSON-LD (which references vernunt-logo.png) with product-specific JSON-LD
+    // Replace generic site JSON-LD (which references vernunt-logo.png) with rich product + FAQ + breadcrumb JSON-LD
     out = out.replace(
       /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
       `<script type="application/ld+json">${productJsonLd}</script>`
     );
+    // Inject full semantic SSR product details inside <div id="root"> so AI assistants & search engines can read everything without executing JS
+    if (meta.ssrBodyHtml) {
+      out = out.replace(
+        /(<div\s+id="root">)[\s\S]*?(<\/div>\s*<script\s+async\s+src="https:\/\/checkout\.razorpay\.com)/i,
+        `$1${meta.ssrBodyHtml}\n    $2`
+      );
+    }
     return out;
   };
 
@@ -5413,7 +6047,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       appType: "spa",
     });
 
-    // Inject product-specific OpenGraph tags for shared product links in dev mode too
+    // Inject product-specific OpenGraph tags & full SSR product HTML for AI/search crawlers in dev mode too
     app.use(async (req, res, next) => {
       if (req.method !== "GET") return next();
       const ogMeta = resolveProductShareOgMeta(req);
@@ -5423,7 +6057,12 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
         const withOg = injectProductOpenGraphMeta(transformed, ogMeta);
         res.setHeader("Content-Type", "text/html; charset=utf-8");
-        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        if (!isRestrictedPrivateHost(req)) {
+          res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+          res.setHeader("X-Robots-Tag", "index, follow, max-image-preview:large, max-snippet:-1");
+        } else {
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        }
         return res.status(200).send(withOg);
       } catch (err) {
         return next(err);
@@ -5453,20 +6092,30 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       })
     );
     app.get("*all", (req, res) => {
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
       const ogMeta = resolveProductShareOgMeta(req);
       if (ogMeta) {
         try {
           const rawHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
           const withOg = injectProductOpenGraphMeta(rawHtml, ogMeta);
           res.setHeader("Content-Type", "text/html; charset=utf-8");
+          if (!isRestrictedPrivateHost(req)) {
+            res.removeHeader("Pragma");
+            res.removeHeader("Expires");
+            res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+            res.setHeader("X-Robots-Tag", "index, follow, max-image-preview:large, max-snippet:-1");
+          } else {
+            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+            res.setHeader("Pragma", "no-cache");
+            res.setHeader("Expires", "0");
+          }
           return res.status(200).send(withOg);
         } catch {
           // fall back to static index.html
         }
       }
+      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+      res.setHeader("Pragma", "no-cache");
+      res.setHeader("Expires", "0");
       return res.sendFile(path.join(distPath, "index.html"));
     });
     console.log("[Vernunt Full-Stack Server] Serving Static Files from Production Build");

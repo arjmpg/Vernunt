@@ -711,7 +711,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const pathMatch = window.location.pathname.match(/^\/product\/([^/?#]+)/i);
+      const pathMatch = window.location.pathname.match(/^\/(?:product|store)\/([^/?#]+)/i);
       const sharedKey = params.get('product') || (pathMatch ? decodeURIComponent(pathMatch[1]) : '');
       if (!sharedKey || selectedProduct) return;
       const found = products.find(

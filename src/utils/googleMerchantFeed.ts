@@ -258,17 +258,19 @@ export function generateStoreSitemapXml(
   xml += `  </url>\n`;
 
   for (const prod of products) {
+    if (prod.catalogVisibility === 'hidden') continue;
+    if (prod.approvalStatus && prod.approvalStatus !== 'approved') continue;
+    const productKey = prod.slug || prod.id;
+    const absoluteImg = `${baseUrl}/api/share/og-image/${encodeURIComponent(productKey)}.jpg`;
     xml += `  <url>\n`;
-    xml += `    <loc>${baseUrl}/store/${prod.slug || prod.id}</loc>\n`;
+    xml += `    <loc>${baseUrl}/product/${encodeURIComponent(productKey)}</loc>\n`;
     xml += `    <lastmod>${today}</lastmod>\n`;
     xml += `    <changefreq>daily</changefreq>\n`;
-    xml += `    <priority>0.85</priority>\n`;
-    if (prod.featuredImage) {
-      xml += `    <image:image>\n`;
-      xml += `      <image:loc>${escapeXml(prod.featuredImage)}</image:loc>\n`;
-      xml += `      <image:title>${escapeXml(prod.name)}</image:title>\n`;
-      xml += `    </image:image>\n`;
-    }
+    xml += `    <priority>0.90</priority>\n`;
+    xml += `    <image:image>\n`;
+    xml += `      <image:loc>${escapeXml(absoluteImg)}</image:loc>\n`;
+    xml += `      <image:title>${escapeXml(prod.name)}</image:title>\n`;
+    xml += `    </image:image>\n`;
     xml += `  </url>\n`;
   }
 
