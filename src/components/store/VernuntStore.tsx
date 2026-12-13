@@ -9,9 +9,9 @@ import {
   Lock, Barcode, Printer, Zap, RefreshCw, Mail, Scale, Radio, Camera
 } from 'lucide-react';
 import {
-  StoreProduct, CartItem, CustomerAddress, PaymentMethod,
+  StoreProduct, CartItem, CartItemServiceBooking, CustomerAddress, PaymentMethod,
   StoreOrder, StoreCoupon, ProductReview, StoreSettings, DEFAULT_STORE_SETTINGS,
-  StoreCategory, DimensionalShippingRules
+  StoreCategory, DimensionalShippingRules, RevealedVendorContact
 } from '../../types/store.ts';
 import { VendorProfile } from '../../types/vendor.ts';
 import {
@@ -52,6 +52,20 @@ import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAut
 import { ProductCarouselSection } from './ProductCarouselSection.tsx';
 import { FloatingBasketBar } from './FloatingBasketBar.tsx';
 import { AdminShowcaseManagerModal } from './AdminShowcaseManagerModal.tsx';
+import { CastingBookingPanel, type CastingBookingSelection } from './CastingBookingPanel.tsx';
+import { AdminProductVendorAssignModal } from './AdminProductVendorAssignModal.tsx';
+import {
+  CASTING_PACKAGES,
+  CASTING_WEEKEND_TIME_SLOTS,
+  CASTING_FRAME_SIZE_POST_PAYMENT_NOTE,
+  KIDS_3D_CASTING_PRODUCT_ID,
+  calculateCastingDistanceAndTravelFee,
+  calculateCastingSplitAmounts,
+  calculateSelectedAddOnsTotal,
+  formatBookingDateLabel,
+  getNextAvailableWeekendIso,
+  isBangaloreOrRuralLocation,
+} from '../../utils/castingServiceUtils.ts';
 import {
   semanticRankProducts,
   fetchAiSemanticSearch,
@@ -80,6 +94,7 @@ import {
   redeemCouponOnServer,
   getPendingDeepLinkCoupon,
 } from '../../utils/couponRewardsApi.ts';
+import { loadRealProductsFromFirestore } from '../../utils/firebaseMarketplaceSync.ts';
 
 interface VernuntStoreProps {
   userProfile: ChildProfile | null;
@@ -212,6 +227,42 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       window.removeEventListener('vernunt_categories_updated', handleCategoriesUpdated);
       window.removeEventListener('vernunt_recently_viewed_updated', handleRecentlyViewedUpdated);
       window.removeEventListener('storage', handleStorageChange);
+    };
+  }, []);
+
+  // Hydrate real vendor & admin products from Firebase Firestore + Marketplace API
+  useEffect(() => {
+    let mounted = true;
+    const syncLiveCatalog = async () => {
+      try {
+        const [fsProds, apiRes] = await Promise.all([
+          loadRealProductsFromFirestore().catch(() => []),
+          fetch('/api/marketplace/products').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+        const apiProds: StoreProduct[] = apiRes?.success && Array.isArray(apiRes.products) ? apiRes.products : [];
+        if (!mounted || (fsProds.length === 0 && apiProds.length === 0)) return;
+
+        setProducts((prev) => {
+          const map = new Map<string, StoreProduct>();
+          prev.forEach((p) => {
+            if (p && p.id) map.set(p.id, p);
+          });
+          [...apiProds, ...fsProds].forEach((p) => {
+            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
+              map.set(p.id, p);
+            }
+          });
+          const merged = Array.from(map.values());
+          saveStoredProducts(merged);
+          return merged;
+        });
+      } catch {
+        // non-blocking
+      }
+    };
+    syncLiveCatalog();
+    return () => {
+      mounted = false;
     };
   }, []);
 
@@ -495,66 +546,128 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return false;
   };
 
+  const isProductVisibleInLocality = (p: StoreProduct): boolean => {
+    if (p.serviceAreaType === 'bangalore_and_rural') {
+      return isBangaloreOrRuralLocation(selectedLocality);
+    }
+    return true;
+  };
+
+  const localityProducts = useMemo(
+    () => products.filter((p) => isProductVisibleInLocality(p)),
+    [products, selectedLocality]
+  );
+
   // Carousel Collections (Featured, Highest Discounts, Highlighted)
   const featuredProducts = useMemo(() => {
-    const list = products.filter(p => p.isFeatured && p.stockStatus !== 'outofstock');
+    const list = localityProducts.filter(p => p.isFeatured && p.stockStatus !== 'outofstock');
     if (list.length >= 4) return list;
-    const extra = products.filter(p => !list.some(f => f.id === p.id)).sort((a, b) => b.rating - a.rating);
+    const extra = localityProducts.filter(p => !list.some(f => f.id === p.id)).sort((a, b) => b.rating - a.rating);
     return [...list, ...extra].slice(0, 14);
-  }, [products]);
+  }, [localityProducts]);
 
   const topDiscountProducts = useMemo(() => {
-    return [...products]
+    return [...localityProducts]
       .filter(p => getProductDiscountPct(p) > 0)
       .sort((a, b) => getProductDiscountPct(b) - getProductDiscountPct(a))
       .slice(0, 16);
-  }, [products]);
+  }, [localityProducts]);
 
   const highlightedProducts = useMemo(() => {
-    const list = products.filter(p => p.isHighlighted || p.isBestSeller);
+    const list = localityProducts.filter(p => p.isHighlighted || p.isBestSeller);
     if (list.length >= 4) return list;
-    const extra = products.filter(p => !list.some(h => h.id === p.id)).sort((a, b) => (b.reviewCount || 0) - (a.reviewCount || 0));
+    const extra = localityProducts.filter(p => !list.some(h => h.id === p.id)).sort((a, b) => (b.reviewCount || 0) - (a.reviewCount || 0));
     return [...list, ...extra].slice(0, 14);
-  }, [products]);
+  }, [localityProducts]);
 
   // Category specific carousel slices
   const categoryFeaturedProducts = useMemo(() => {
     if (selectedCategory === 'all') return [];
     const cat = categories.find(c => c.id === selectedCategory);
     if (!cat) return [];
-    const inCat = products.filter(p => isProductInCat(p, cat));
+    const inCat = localityProducts.filter(p => isProductInCat(p, cat));
     const featured = inCat.filter(p => p.isFeatured);
     return featured.length > 0 ? featured : inCat.slice(0, 8);
-  }, [products, selectedCategory, categories]);
+  }, [localityProducts, selectedCategory, categories]);
 
   const categoryDiscountProducts = useMemo(() => {
     if (selectedCategory === 'all') return [];
     const cat = categories.find(c => c.id === selectedCategory);
     if (!cat) return [];
-    const inCat = products.filter(p => isProductInCat(p, cat));
+    const inCat = localityProducts.filter(p => isProductInCat(p, cat));
     return [...inCat]
       .filter(p => getProductDiscountPct(p) > 0)
       .sort((a, b) => getProductDiscountPct(b) - getProductDiscountPct(a));
-  }, [products, selectedCategory, categories]);
+  }, [localityProducts, selectedCategory, categories]);
 
   const categoryHighlightedProducts = useMemo(() => {
     if (selectedCategory === 'all') return [];
     const cat = categories.find(c => c.id === selectedCategory);
     if (!cat) return [];
-    const inCat = products.filter(p => isProductInCat(p, cat));
+    const inCat = localityProducts.filter(p => isProductInCat(p, cat));
     const high = inCat.filter(p => p.isHighlighted || p.isBestSeller);
     return high.length > 0 ? high : inCat.slice(0, 8);
-  }, [products, selectedCategory, categories]);
+  }, [localityProducts, selectedCategory, categories]);
 
   const categoryAllProducts = useMemo(() => {
     if (selectedCategory === 'all') return [];
     const cat = categories.find(c => c.id === selectedCategory);
     if (!cat) return [];
-    return products.filter(p => isProductInCat(p, cat));
-  }, [products, selectedCategory, categories]);
+    return localityProducts.filter(p => isProductInCat(p, cat));
+  }, [localityProducts, selectedCategory, categories]);
+
+  // Admin Product-to-Vendor Multi-Assignment Modal State
+  const [showAdminVendorAssignModal, setShowAdminVendorAssignModal] = useState<boolean>(false);
+  const [vendorAssignProductId, setVendorAssignProductId] = useState<string>(KIDS_3D_CASTING_PRODUCT_ID);
 
   // Selected Product for Detail Modal
   const [selectedProduct, setSelectedProduct] = useState<StoreProduct | null>(null);
+  const [castingBookingSelection, setCastingBookingSelection] = useState<CastingBookingSelection>(() => {
+    const pin = selectedLocality?.pincode || '560066';
+    const calc = calculateCastingDistanceAndTravelFee({
+      pincode: pin,
+      localityName: selectedLocality?.name,
+      city: selectedLocality?.city,
+      lat: selectedLocality?.lat,
+      lng: selectedLocality?.lng,
+    });
+    return {
+      packageOption: CASTING_PACKAGES[0],
+      selectedAddOns: [],
+      appointmentDate: getNextAvailableWeekendIso(),
+      appointmentTimeSlot: CASTING_WEEKEND_TIME_SLOTS[0],
+      customerPincode: pin,
+      distanceKm: calc.distanceKm,
+      travelFee: calc.travelFee,
+      travelTierLabel: calc.tierLabel,
+      serviceable: calc.serviceable,
+      babyOrFamilyName: '',
+      specialNotes: '',
+    };
+  });
+
+  useEffect(() => {
+    if (selectedProduct?.isServiceBookingProduct) {
+      const pin = selectedLocality?.pincode || shippingAddress.pincode || '560066';
+      const calc = calculateCastingDistanceAndTravelFee({
+        pincode: pin,
+        localityName: selectedLocality?.name,
+        city: selectedLocality?.city,
+        lat: selectedLocality?.lat,
+        lng: selectedLocality?.lng,
+      });
+      setCastingBookingSelection((prev) => ({
+        ...prev,
+        customerPincode: pin,
+        distanceKm: calc.distanceKm,
+        travelFee: calc.travelFee,
+        travelTierLabel: calc.tierLabel,
+        serviceable: calc.serviceable,
+        appointmentDate: prev.appointmentDate || getNextAvailableWeekendIso(),
+        appointmentTimeSlot: prev.appointmentTimeSlot || CASTING_WEEKEND_TIME_SLOTS[0],
+      }));
+    }
+  }, [selectedProduct?.id, selectedLocality?.pincode, selectedLocality?.name]);
   const [detailActiveImage, setDetailActiveImage] = useState<string>('');
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
   const [detailQuantity, setDetailQuantity] = useState<number>(1);
@@ -1087,20 +1200,58 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return 0;
   }, [cartSubtotal, appliedCoupon]);
 
-  // Dynamic Shipping Calculation based on Product Dead Weight, Package Dimensions & Customer PIN Code
+  const castingCartItems = useMemo(
+    () => cart.filter((it) => Boolean(it.product?.isServiceBookingProduct)),
+    [cart]
+  );
+  const nonCastingCartItems = useMemo(
+    () => cart.filter((it) => !it.product?.isServiceBookingProduct),
+    [cart]
+  );
+  const hasCastingBookingInCart = castingCartItems.length > 0;
+
+  // Distance-based travel fee for Kids 3D Casting (calculated from vendor coords 13.079981, 77.707431 to customer's Bangalore / Bangalore Rural address)
+  const castingTravelCalculation = useMemo(() => {
+    if (!hasCastingBookingInCart) return null;
+    const targetPin =
+      (shippingAddress.pincode || '').replace(/\D/g, '').length === 6
+        ? shippingAddress.pincode
+        : castingCartItems[0]?.serviceBooking?.customerPincode || selectedLocality?.pincode || '';
+    return calculateCastingDistanceAndTravelFee({
+      pincode: targetPin,
+      localityName: shippingAddress.city || selectedLocality?.name,
+      city: shippingAddress.city || selectedLocality?.city,
+      lat: targetPin === selectedLocality?.pincode ? selectedLocality?.lat : undefined,
+      lng: targetPin === selectedLocality?.pincode ? selectedLocality?.lng : undefined,
+    });
+  }, [hasCastingBookingInCart, shippingAddress.pincode, shippingAddress.city, castingCartItems, selectedLocality]);
+
+  // Dynamic Shipping Calculation based on Product Dead Weight, Package Dimensions & Customer PIN Code (for regular physical items)
   const cartShippingCalculation = useMemo<CartShippingCalculation>(() => {
+    if (nonCastingCartItems.length === 0) {
+      return {
+        totalShippingFee: 0,
+        totalDeadWeightKg: 0,
+        totalVolumetricWeightKg: 0,
+        totalChargeableWeightKg: 0,
+        zoneLabel: 'Home Visit Service',
+        itemBreakdowns: [],
+      } as unknown as CartShippingCalculation;
+    }
+    const nonCastingSubtotal = nonCastingCartItems.reduce((s, it) => s + it.totalPrice, 0);
     return calculateCartDimensionalShipping(
-      cart,
+      nonCastingCartItems,
       shippingAddress.pincode,
       storeSettings.shippingRules,
-      cartSubtotal
+      nonCastingSubtotal
     );
-  }, [cart, shippingAddress.pincode, storeSettings.shippingRules, cartSubtotal]);
+  }, [nonCastingCartItems, shippingAddress.pincode, storeSettings.shippingRules]);
 
   const shippingFee = useMemo(() => {
-    if (appliedCoupon?.discountType === 'free_shipping') return 0;
-    return cartShippingCalculation.totalShippingFee;
-  }, [appliedCoupon, cartShippingCalculation]);
+    const regularShipping = appliedCoupon?.discountType === 'free_shipping' ? 0 : cartShippingCalculation.totalShippingFee;
+    const castingTravel = castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0;
+    return regularShipping + castingTravel;
+  }, [appliedCoupon, cartShippingCalculation, castingTravelCalculation]);
 
   const gstTaxAmount = useMemo(() => {
     const taxable = Math.max(0, cartSubtotal - discountAmount);
@@ -1111,6 +1262,36 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     const total = cartSubtotal - discountAmount + shippingFee;
     return Math.max(0, total);
   }, [cartSubtotal, discountAmount, shippingFee]);
+
+  // 50% Advance Payment + 40% Vendor / 10% Vernunt Razorpay Split Breakdown when cart has Kids 3D Casting
+  const castingAdvancePaymentBreakdown = useMemo(() => {
+    if (!hasCastingBookingInCart) {
+      return {
+        isAdvanceSplit: false,
+        totalOrderAmount: cartGrandTotal,
+        amountPayableNow: cartGrandTotal,
+        balanceDueOnDelivery: 0,
+        vendorSplitSettlement: 0,
+        vernuntCommission: 0,
+      };
+    }
+    const castingSubtotal = castingCartItems.reduce((s, it) => s + it.totalPrice, 0);
+    const castingTravel = castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0;
+    const castingProportionalDiscount =
+      cartSubtotal > 0 ? Math.round((discountAmount * castingSubtotal) / cartSubtotal) : 0;
+    const castingOrderTotal = Math.max(0, castingSubtotal - castingProportionalDiscount + castingTravel);
+    const split = calculateCastingSplitAmounts(castingOrderTotal);
+    const nonCastingTotal = Math.max(0, cartGrandTotal - castingOrderTotal);
+
+    return {
+      isAdvanceSplit: true,
+      totalOrderAmount: cartGrandTotal,
+      amountPayableNow: split.advancePayableNow + nonCastingTotal,
+      balanceDueOnDelivery: split.balanceOnDelivery,
+      vendorSplitSettlement: split.vendorSplitSettlement,
+      vernuntCommission: split.vernuntCommission,
+    };
+  }, [hasCastingBookingInCart, castingCartItems, castingTravelCalculation, cartSubtotal, discountAmount, cartGrandTotal]);
 
   // Wishlist toggle
   const handleToggleWishlist = (productId: string, e?: React.MouseEvent) => {
@@ -1128,30 +1309,53 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   };
 
   // Add to Cart
-  const handleAddToCart = (product: StoreProduct, qty: number = 1, attrs: Record<string, string> = {}, openCart: boolean = true) => {
+  const handleAddToCart = (
+    product: StoreProduct,
+    qty: number = 1,
+    attrs: Record<string, string> = {},
+    openCart: boolean = true,
+    serviceBookingOverride?: {
+      unitPrice: number;
+      unitRegularPrice: number;
+      variationId?: string;
+      serviceBooking: CartItemServiceBooking;
+    }
+  ) => {
     recordParentMlFeedback(userProfile, {
       eventType: 'PRODUCT_VIEWED_OR_CART',
       categoryTag: product.category,
       searchQuery: product.tags?.[0] || ''
     });
+    const bookingSuffix = serviceBookingOverride?.serviceBooking
+      ? `-${serviceBookingOverride.serviceBooking.appointmentDate}-${serviceBookingOverride.serviceBooking.appointmentTimeSlot}`
+      : '';
     const attrKey = Object.entries(attrs).sort().map(([k, v]) => `${k}:${v}`).join('-');
-    const cartItemId = `${product.id}-${attrKey || 'default'}`;
+    const cartItemId = `${product.id}-${attrKey || 'default'}${bookingSuffix}`;
 
     // Calculate dynamic price with attribute additions if any
-    let price = product.price;
-    Object.values(attrs).forEach(val => {
-      if (val.includes('+₹')) {
-        const extra = parseInt(val.split('+₹')[1]) || 0;
-        price += extra;
-      }
-    });
+    let price = serviceBookingOverride ? serviceBookingOverride.unitPrice : product.price;
+    if (!serviceBookingOverride) {
+      Object.values(attrs).forEach(val => {
+        if (val.includes('+₹')) {
+          const extra = parseInt(val.split('+₹')[1]) || 0;
+          price += extra;
+        }
+      });
+    }
+
+    const regularUnit = serviceBookingOverride ? serviceBookingOverride.unitRegularPrice : product.regularPrice;
 
     setCart(prev => {
       const existing = prev.find(item => item.id === cartItemId);
       if (existing) {
         return prev.map(item =>
           item.id === cartItemId
-            ? { ...item, quantity: item.quantity + qty, totalPrice: (item.quantity + qty) * price }
+            ? {
+                ...item,
+                quantity: item.quantity + qty,
+                totalPrice: (item.quantity + qty) * price,
+                serviceBooking: serviceBookingOverride?.serviceBooking || item.serviceBooking,
+              }
             : item
         );
       } else {
@@ -1160,11 +1364,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           productId: product.id,
           product,
           selectedAttributes: attrs,
+          selectedVariationId: serviceBookingOverride?.variationId,
           quantity: qty,
           unitPrice: price,
-          unitRegularPrice: product.regularPrice,
+          unitRegularPrice: regularUnit,
           gstRate: product.gstRate || 12,
-          totalPrice: price * qty
+          totalPrice: price * qty,
+          serviceBooking: serviceBookingOverride?.serviceBooking,
         };
         return [...prev, newItem];
       }
@@ -1422,15 +1628,22 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     method: PaymentMethod,
     referenceId: string,
     status: 'paid' | 'pending' = 'paid',
-    notes: string = 'Payment verified successfully.'
+    notes: string = 'Payment verified successfully.',
+    razorpayOrderId?: string
   ) => {
     const orderNum = 'VRN-2026-' + Math.floor(1000 + Math.random() * 9000);
     const invNum = 'INV-' + orderNum;
+    const orderItemsSnapshot = [...cart];
+    const hasServiceBookingOrder = orderItemsSnapshot.some(
+      (it) => Boolean(it.product?.isServiceBookingProduct || it.product?.hideVendorUntilPaid)
+    );
 
     // Generate authentic Shiprocket AWB and courier partner
     const awbPrefix = shippingMethod === 'express' ? 'BD' : shippingMethod === 'instant' ? 'SFX' : 'DEL';
     const shiprocketAwb = `${awbPrefix}${Math.floor(100000000 + Math.random() * 900000000)}`;
-    const courierCompany = selectedShiprocketCourier?.courier_name 
+    const courierCompany = hasServiceBookingOrder
+      ? 'Weekend Artist Home Visit (Delivery: 20–25 Days)'
+      : selectedShiprocketCourier?.courier_name 
       ? `${selectedShiprocketCourier.courier_name} (via Shiprocket)`
       : (shippingMethod === 'express' ? 'BlueDart Express Air (via Shiprocket)' : shippingMethod === 'instant' ? 'Shadowfax Hyperlocal (via Shiprocket)' : 'Delhivery Surface (via Shiprocket)');
 
@@ -1444,7 +1657,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       customerPhone: shippingAddress.phone,
       shippingAddress,
       billingAddress: shippingAddress,
-      items: [...cart],
+      items: orderItemsSnapshot,
       itemCount: cartItemCount,
       subtotal: cartSubtotal,
       discountAmount,
@@ -1453,6 +1666,22 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       shippingMethod,
       taxAmountGst: gstTaxAmount,
       totalAmount: cartGrandTotal,
+      onlineAmountPaid: castingAdvancePaymentBreakdown.isAdvanceSplit
+        ? castingAdvancePaymentBreakdown.amountPayableNow
+        : cartGrandTotal,
+      advanceAmountPaid: castingAdvancePaymentBreakdown.isAdvanceSplit
+        ? castingAdvancePaymentBreakdown.amountPayableNow
+        : undefined,
+      balanceDueOnDelivery: castingAdvancePaymentBreakdown.isAdvanceSplit
+        ? castingAdvancePaymentBreakdown.balanceDueOnDelivery
+        : 0,
+      splitSettlement: castingAdvancePaymentBreakdown.isAdvanceSplit
+        ? {
+            vendorSplitAmount: castingAdvancePaymentBreakdown.vendorSplitSettlement,
+            vernuntCommissionAmount: castingAdvancePaymentBreakdown.vernuntCommission,
+            status: 'razorpay_route_split_recorded',
+          }
+        : undefined,
       paymentMethod: method,
       paymentStatus: status,
       paymentReferenceId: referenceId,
@@ -1591,13 +1820,66 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       }).catch(() => {});
     }
 
+    // 3. Post-payment vendor disclosure + Dual Email & SMS alerts (strictly ONLY when payment succeeds!)
+    if (status === 'paid' && hasServiceBookingOrder) {
+      fetch('/api/marketplace/service-bookings/confirm-paid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          orderNumber: newOrder.orderNumber,
+          paymentReferenceId: referenceId,
+          razorpayOrderId,
+          customer: {
+            name: shippingAddress.fullName || userProfile?.parentName || 'Vernunt Customer',
+            email: shippingAddress.email || userProfile?.email || '',
+            phone: shippingAddress.phone || userProfile?.phone || userProfile?.phoneNumber || '',
+          },
+          shippingAddress,
+          totalAmount: newOrder.totalAmount,
+          advanceAmountPaid: newOrder.advanceAmountPaid ?? newOrder.totalAmount,
+          balanceDueOnDelivery: newOrder.balanceDueOnDelivery ?? 0,
+          items: orderItemsSnapshot.map((it) => ({
+            productId: it.productId,
+            productName: it.product.name,
+            selectedPackage:
+              it.selectedAttributes?.['Casting Package'] ||
+              Object.values(it.selectedAttributes || {}).join(', ') ||
+              'Standard Package',
+            deliveryWindowLabel: it.product.deliveryWindowLabel || '20–25 Days',
+            serviceBooking: it.serviceBooking,
+          })),
+        }),
+      })
+        .then((res) => res.json())
+        .then((data) => {
+          if (data?.success && Array.isArray(data.revealedVendorContacts) && data.revealedVendorContacts.length > 0) {
+            const revealed: RevealedVendorContact[] = data.revealedVendorContacts;
+            setCompletedOrder((prev) =>
+              prev && prev.id === newOrder.id ? { ...prev, revealedVendorContacts: revealed } : prev
+            );
+            setOrders((prev) => {
+              const next = prev.map((o) =>
+                o.id === newOrder.id ? { ...o, revealedVendorContacts: revealed } : o
+              );
+              saveStoredOrders(next);
+              return next;
+            });
+          }
+        })
+        .catch((err) => {
+          console.warn('[VernuntStore] Service booking vendor reveal notice:', err);
+        });
+    }
+
     setCompletedOrder(newOrder);
     setCart([]);
     setIsProcessingPayment(false);
     setCheckoutStep(4); // Success screen
     showToast(method === 'COD' 
       ? 'COD Order placed! Confirmation email sent to your inbox 📦' 
-      : 'Payment successful! Order & tax receipt emailed 🎉');
+      : hasServiceBookingOrder
+        ? '50% Advance Paid! Vendor contact unlocked & sent via Email & SMS 🎉'
+        : 'Payment successful! Order & tax receipt emailed 🎉');
   };
 
   // Execute Order Placement via Online Gateway or COD
@@ -1609,8 +1891,19 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
-    // Handle Cash on Delivery
+    // Enforce Bangalore & Bangalore Rural serviceability for Kids 3D Casting at checkout too
+    if (hasCastingBookingInCart && castingTravelCalculation && !castingTravelCalculation.serviceable) {
+      showToast('⚠️ Kids 3D Casting is available only in Bangalore & Bangalore Rural (560xxx / 561xxx / 562xxx).');
+      return;
+    }
+
+    // Handle Cash on Delivery (blocked for 50% advance casting bookings)
     if (paymentMethod === 'COD') {
+      if (hasCastingBookingInCart) {
+        showToast('50% online advance payment is required to confirm your Kids 3D Casting weekend visit.');
+        setPaymentMethod('OnlineGateway');
+        return;
+      }
       setIsProcessingPayment(true);
       setTimeout(() => {
         completeOrder('COD', `COD-${Date.now().toString().slice(-6)}`, 'pending', 'Customer will pay upon delivery.');
@@ -1618,8 +1911,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
+    const payableNowRupees = castingAdvancePaymentBreakdown.isAdvanceSplit
+      ? castingAdvancePaymentBreakdown.amountPayableNow
+      : cartGrandTotal;
+
     // If total payable is ₹0 (e.g. 100% coupon discount), complete directly
-    if (cartGrandTotal === 0) {
+    if (payableNowRupees === 0) {
       setIsProcessingPayment(true);
       setTimeout(() => {
         completeOrder(
@@ -1636,7 +1933,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     setIsProcessingPayment(true);
 
     try {
-      const amountInPaise = Math.max(100, Math.round(cartGrandTotal * 100));
+      const amountInPaise = Math.max(100, Math.round(payableNowRupees * 100));
       const receiptId = `rcpt_${Date.now().toString().slice(-8)}`;
 
       const customerEmail = shippingAddress.email || userProfile?.email || 'customer@vernunt.com';
@@ -1649,7 +1946,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         currency: 'INR',
         channel: 'store',
         name: 'Vernunt Store',
-        description: `Order checkout for ${cart.length} item(s)`,
+        description: castingAdvancePaymentBreakdown.isAdvanceSplit
+          ? `50% Advance Booking — Kids 3D Casting (Balance ₹${castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')} on delivery)`
+          : `Order checkout for ${cart.length} item(s)`,
         receipt: receiptId,
         customer: {
           name: customerName,
@@ -1657,11 +1956,29 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           contact: customerContact,
         },
         notes: {
-          order_type: 'store_purchase',
+          order_type: hasCastingBookingInCart ? 'casting_50_advance_split' : 'store_purchase',
           shipping_city: shippingAddress.city || 'Bangalore',
           pincode: shippingAddress.pincode || '560034',
+          ...(castingAdvancePaymentBreakdown.isAdvanceSplit
+            ? {
+                total_order_inr: String(cartGrandTotal),
+                advance_paid_inr: String(payableNowRupees),
+                balance_on_delivery_inr: String(castingAdvancePaymentBreakdown.balanceDueOnDelivery),
+              }
+            : {}),
           ...(appliedCoupon?.code ? { coupon_code: appliedCoupon.code } : {}),
         },
+        ...(castingAdvancePaymentBreakdown.isAdvanceSplit
+          ? {
+              splitPayment: {
+                productIds: castingCartItems.map((it) => it.productId),
+                totalOrderAmountRupees: cartGrandTotal,
+                advancePercent: 50,
+                vendorSplitPercent: 40,
+                commissionPercent: 10,
+              },
+            }
+          : {}),
         onSuccess: (verifyResult, paymentResponse) => {
           const methodLabel =
             paymentResponse.upi_app && paymentResponse.upi_app !== 'google_pay'
@@ -1673,10 +1990,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             ? ` · RRN: ${verifyResult.bank_rrn || paymentResponse.bank_rrn}`
             : '';
           completeOrder(
-            methodLabel,
+            methodLabel as PaymentMethod,
             paymentResponse.razorpay_payment_id,
             'paid',
-            `Bank-verified via Razorpay (Order: ${paymentResponse.razorpay_order_id}${rrnNote})`
+            `Bank-verified via Razorpay (Order: ${paymentResponse.razorpay_order_id}${rrnNote})`,
+            paymentResponse.razorpay_order_id
           );
         },
         onError: (err: any) => {
@@ -1692,6 +2010,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           if (isUserCancellation) {
             // User manually cancelled: DO NOT show COD modal
             showToast('Online payment was cancelled. You can retry paying online when ready.');
+          } else if (hasCastingBookingInCart) {
+            showToast(err?.description || err?.message || 'Payment could not be completed. Please retry online to confirm your 50% advance booking.');
           } else {
             // Technical or gateway failure during transaction: offer COD fallback + notify buyer by email
             setIsCodOffered(true);
@@ -1707,7 +2027,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 type: 'payment_failed',
                 details: {
                   itemTitle: `Vernunt Store Checkout (${cart.length} item${cart.length === 1 ? '' : 's'})`,
-                  amount: cartGrandTotal,
+                  amount: payableNowRupees,
                   reason: failureReason
                 }
               }).catch(() => {});
@@ -1802,7 +2122,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
     const localScoreMap = semanticSearchEvaluation?.scores || {};
 
-    return products.filter(p => {
+    return localityProducts.filter(p => {
       // Visual Search Filter (when parent uploaded a toy/outfit image)
       if (visualSearchResult && visualSearchResult.matchedIds.length > 0) {
         if (!aiMatchedOrder.has(p.id)) return false;
@@ -1900,7 +2220,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       }
       return (b.isFeatured ? 1 : 0) - (a.isFeatured ? 1 : 0);
     });
-  }, [products, categories, searchQuery, selectedCategory, selectedSubcategory, selectedBrand, selectedAgeGroup, sortBy, filterOnlyInStock, filterOnlyDeals, filterCertifiedSafe, filterOnlyFeatured, filterOnlyHighlighted, selectedLocality, visualSearchResult, aiSemanticMatch, semanticSearchEvaluation]);
+  }, [localityProducts, categories, searchQuery, selectedCategory, selectedSubcategory, selectedBrand, selectedAgeGroup, sortBy, filterOnlyInStock, filterOnlyDeals, filterCertifiedSafe, filterOnlyFeatured, filterOnlyHighlighted, selectedLocality, visualSearchResult, aiSemanticMatch, semanticSearchEvaluation]);
 
   return (
     <div className="w-full bg-slate-50 text-slate-900 pb-4 relative" id="vernunt-store-container">
@@ -2913,6 +3233,18 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       </button>
                       <button
                         type="button"
+                        onClick={() => {
+                          setVendorAssignProductId(KIDS_3D_CASTING_PRODUCT_ID);
+                          setShowAdminVendorAssignModal(true);
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 text-xs font-black flex items-center gap-1 transition cursor-pointer"
+                        title="Assign any product to a single vendor or multiple vendors"
+                      >
+                        <Users className="w-3 h-3 text-teal-600" />
+                        <span>Assign Vendors</span>
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setShowAdminShowcaseModal(true)}
                         className="px-2.5 py-1 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-900 border border-purple-200 text-xs font-black flex items-center gap-1 transition cursor-pointer"
                         title="Manage featured and highlighted products in this category"
@@ -3236,7 +3568,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                 )}
                               </div>
                               <span className="text-[9px] text-emerald-700 font-semibold block">
-                                {product.deliveryDaysEstimate === 0 ? '⚡ Instant Download' : `🚚 Fast ${product.deliveryDaysEstimate}-day Dispatch`}
+                                {product.isServiceBookingProduct
+                                  ? `📅 Weekend Home Visit • ${product.deliveryWindowLabel || '20–25 Days'}`
+                                  : product.deliveryDaysEstimate === 0
+                                    ? '⚡ Instant Download'
+                                    : `🚚 Fast ${product.deliveryDaysEstimate}-day Dispatch`}
                               </span>
                             </div>
 
@@ -3244,13 +3580,17 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleAddToCart(product, 1, {}, true);
+                                if (product.isServiceBookingProduct) {
+                                  handleOpenProduct(product);
+                                } else {
+                                  handleAddToCart(product, 1, {}, true);
+                                }
                               }}
                               className="p-2 sm:px-3 sm:py-2 rounded-xl bg-slate-900 hover:bg-rose-700 text-white text-xs font-bold transition active:scale-95 flex items-center gap-1.5 shadow-xs cursor-pointer"
-                              title="Add to Cart"
+                              title={product.isServiceBookingProduct ? 'Select Package & Weekend Slot' : 'Add to Cart'}
                             >
                               <Plus className="w-4 h-4" />
-                              <span className="hidden sm:inline">Add</span>
+                              <span className="hidden sm:inline">{product.isServiceBookingProduct ? 'Book' : 'Add'}</span>
                             </button>
                           </div>
                         </div>
@@ -3595,6 +3935,24 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">Placed on {order.placedAt} • Method: <strong className="text-slate-700">{order.paymentMethod}</strong></p>
+                        {order.revealedVendorContacts && order.revealedVendorContacts.length > 0 && order.paymentStatus === 'paid' && (
+                          <div className="mt-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-[11px] text-emerald-900 space-y-0.5">
+                            {order.revealedVendorContacts.map((vc, idx) => (
+                              <div key={`${vc.productId}-${idx}`}>
+                                <strong className="text-emerald-800">Assigned Studio:</strong> {vc.vendorName} •{' '}
+                                <a href={`tel:${vc.vendorPhone.replace(/\s+/g, '')}`} className="font-mono font-bold underline text-teal-800">
+                                  {vc.vendorPhone}
+                                </a>
+                                {vc.vendorEmail ? ` • ${vc.vendorEmail}` : ''}
+                                {vc.appointmentDate && (
+                                  <span className="block text-[10.5px] text-slate-700">
+                                    Weekend Slot: <strong>{vc.appointmentDate}</strong> ({vc.appointmentTimeSlot}) • 50% Balance on Delivery: <strong>₹{(order.balanceDueOnDelivery || 0).toLocaleString('en-IN')}</strong>
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -3977,17 +4335,38 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   <div className="bg-rose-50/60 p-4 rounded-xl border border-rose-200/80 flex items-baseline justify-between">
                     <div>
                       <span className="text-2xl font-black font-mono text-slate-900">
-                        ₹{selectedProduct.price.toLocaleString('en-IN')}
+                        ₹{(selectedProduct.isServiceBookingProduct
+                          ? castingBookingSelection.packageOption.price +
+                            calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
+                          : selectedProduct.price
+                        ).toLocaleString('en-IN')}
                       </span>
-                      {selectedProduct.regularPrice > selectedProduct.price && (
+                      {(selectedProduct.isServiceBookingProduct
+                        ? castingBookingSelection.packageOption.regularPrice > castingBookingSelection.packageOption.price
+                        : selectedProduct.regularPrice > selectedProduct.price) && (
                         <span className="text-xs text-slate-400 line-through ml-2 font-mono">
-                          MRP ₹{selectedProduct.regularPrice.toLocaleString('en-IN')}
+                          MRP ₹{(selectedProduct.isServiceBookingProduct
+                            ? castingBookingSelection.packageOption.regularPrice +
+                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
+                            : selectedProduct.regularPrice
+                          ).toLocaleString('en-IN')}
                         </span>
                       )}
-                      <span className="text-[10px] text-slate-500 block">Inclusive of all taxes (GST {selectedProduct.gstRate}%)</span>
+                      <span className="text-[10px] text-slate-500 block">
+                        {selectedProduct.isServiceBookingProduct
+                          ? 'Pay 50% Advance Online • Remaining 50% On Delivery (20–25 Days)'
+                          : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
+                      </span>
                     </div>
                     <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
-                      Save ₹{selectedProduct.regularPrice - selectedProduct.price}
+                      {selectedProduct.isServiceBookingProduct
+                        ? `50% Advance: ₹${Math.round(
+                            (castingBookingSelection.packageOption.price +
+                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal +
+                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0)) *
+                              0.5
+                          ).toLocaleString('en-IN')}`
+                        : `Save ₹${selectedProduct.regularPrice - selectedProduct.price}`}
                     </span>
                   </div>
 
@@ -3996,13 +4375,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     <div className="bg-purple-50/90 p-3.5 rounded-xl border border-purple-200 space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="text-[11px] font-black uppercase text-purple-950 tracking-wider flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-purple-700" /> Admin Showcase Controls
+                          <Sparkles className="w-3.5 h-3.5 text-purple-700" /> Admin Showcase &amp; Vendor Controls
                         </span>
                         <span className="text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-md">
                           Live Storefront Status
                         </span>
                       </div>
-                      <div className="grid grid-cols-2 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => handleToggleProductFeatured(selectedProduct.id)}
@@ -4013,7 +4392,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           }`}
                         >
                           <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-                          <span>{selectedProduct.isFeatured ? '★ Featured Product' : '+ Mark as Featured'}</span>
+                          <span>{selectedProduct.isFeatured ? '★ Featured' : '+ Featured'}</span>
                         </button>
 
                         <button
@@ -4026,37 +4405,57 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           }`}
                         >
                           <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-                          <span>{selectedProduct.isHighlighted ? '⭐ Highlighted Product' : '+ Mark Highlighted'}</span>
+                          <span>{selectedProduct.isHighlighted ? '⭐ Highlighted' : '+ Highlighted'}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVendorAssignProductId(selectedProduct.id);
+                            setShowAdminVendorAssignModal(true);
+                          }}
+                          className="py-2 px-3 rounded-lg text-xs font-bold border bg-teal-600 hover:bg-teal-700 text-white border-teal-700 flex items-center justify-center gap-1.5 transition cursor-pointer col-span-2 sm:col-span-1"
+                        >
+                          <Users className="w-3.5 h-3.5" />
+                          <span>Assign Vendors</span>
                         </button>
                       </div>
                     </div>
                   )}
 
-                  {/* Attributes & Variations Selector */}
-                  {selectedProduct.attributes && selectedProduct.attributes.map(attr => (
-                    <div key={attr.name} className="space-y-1.5">
-                      <label className="text-xs font-bold text-slate-700">{attr.name}:</label>
-                      <div className="flex flex-wrap gap-2">
-                        {attr.options.map(opt => {
-                          const isSelected = selectedAttributes[attr.name] === opt;
-                          return (
-                            <button
-                              key={opt}
-                              type="button"
-                              onClick={() => setSelectedAttributes(prev => ({ ...prev, [attr.name]: opt }))}
-                              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer border ${
-                                isSelected
-                                  ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
-                              }`}
-                            >
-                              {opt}
-                            </button>
-                          );
-                        })}
+                  {/* Service Booking Panel (Kids 3D Casting) OR Standard Attributes Selector */}
+                  {selectedProduct.isServiceBookingProduct ? (
+                    <CastingBookingPanel
+                      selectedLocality={selectedLocality}
+                      value={castingBookingSelection}
+                      onChange={setCastingBookingSelection}
+                    />
+                  ) : (
+                    selectedProduct.attributes && selectedProduct.attributes.map(attr => (
+                      <div key={attr.name} className="space-y-1.5">
+                        <label className="text-xs font-bold text-slate-700">{attr.name}:</label>
+                        <div className="flex flex-wrap gap-2">
+                          {attr.options.map(opt => {
+                            const isSelected = selectedAttributes[attr.name] === opt;
+                            return (
+                              <button
+                                key={opt}
+                                type="button"
+                                onClick={() => setSelectedAttributes(prev => ({ ...prev, [attr.name]: opt }))}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer border ${
+                                  isSelected
+                                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  )}
 
                   {/* Quantity & Buy Buttons */}
                   <div className="space-y-3 pt-2">
@@ -4079,27 +4478,103 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         </button>
                       </div>
 
-                      <button
-                        type="button"
-                        disabled={!isProductDeliverable}
-                        onClick={() => {
-                          if (!isProductDeliverable) return;
-                          handleAddToCart(selectedProduct, detailQuantity, selectedAttributes, true);
-                          setSelectedProduct(null);
-                        }}
-                        className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 ${
-                          isProductDeliverable
-                            ? 'bg-rose-700 hover:bg-rose-800 text-white cursor-pointer active:scale-95'
-                            : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
-                        }`}
-                      >
-                        <ShoppingBag className="w-4 h-4" />
-                        <span>
-                          {isProductDeliverable
-                            ? `Add to Cart • ₹${(selectedProduct.price * detailQuantity).toLocaleString('en-IN')}`
-                            : `Not Deliverable to PIN ${cleanPincode(pincodeCheck)}`}
-                        </span>
-                      </button>
+                      {selectedProduct.isServiceBookingProduct ? (
+                        <button
+                          type="button"
+                          disabled={!castingBookingSelection.serviceable || !castingBookingSelection.appointmentDate}
+                          onClick={() => {
+                            if (!castingBookingSelection.serviceable) {
+                              showToast('Available only in Bangalore & Bangalore Rural.');
+                              return;
+                            }
+                            if (!castingBookingSelection.appointmentDate || !castingBookingSelection.appointmentTimeSlot) {
+                              showToast('Please select a weekend visit date and time slot.');
+                              return;
+                            }
+                            const pkg = castingBookingSelection.packageOption;
+                            const { pricedAddOnsTotal } = calculateSelectedAddOnsTotal(
+                              castingBookingSelection.selectedAddOns
+                            );
+                            handleAddToCart(
+                              selectedProduct,
+                              detailQuantity,
+                              {
+                                'Casting Package': `${pkg.name} (${pkg.approxFrameSize})`,
+                                ...(castingBookingSelection.selectedAddOns.length > 0
+                                  ? { 'Selected Add-Ons': castingBookingSelection.selectedAddOns.join(', ') }
+                                  : {}),
+                              },
+                              true,
+                              {
+                                unitPrice: pkg.price + pricedAddOnsTotal,
+                                unitRegularPrice: pkg.regularPrice + pricedAddOnsTotal,
+                                variationId: pkg.variationId,
+                                serviceBooking: {
+                                  appointmentDate: castingBookingSelection.appointmentDate,
+                                  appointmentDateLabel: formatBookingDateLabel(castingBookingSelection.appointmentDate),
+                                  appointmentTimeSlot: castingBookingSelection.appointmentTimeSlot,
+                                  selectedAddOns: castingBookingSelection.selectedAddOns,
+                                  customerPincode: castingBookingSelection.customerPincode,
+                                  distanceKm: castingBookingSelection.distanceKm,
+                                  travelFee: castingBookingSelection.travelFee,
+                                  travelTierLabel: castingBookingSelection.travelTierLabel,
+                                  babyOrFamilyName: castingBookingSelection.babyOrFamilyName,
+                                  specialNotes: castingBookingSelection.specialNotes,
+                                },
+                              }
+                            );
+                            if (castingBookingSelection.customerPincode?.length === 6) {
+                              setShippingAddress((prev) => ({
+                                ...prev,
+                                pincode: castingBookingSelection.customerPincode,
+                                city: prev.city || 'Bengaluru',
+                                state: prev.state || 'Karnataka',
+                              }));
+                            }
+                            setSelectedProduct(null);
+                          }}
+                          className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 ${
+                            castingBookingSelection.serviceable && castingBookingSelection.appointmentDate
+                              ? 'bg-teal-700 hover:bg-teal-800 text-white cursor-pointer active:scale-95'
+                              : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
+                          }`}
+                        >
+                          <ShoppingBag className="w-4 h-4" />
+                          <span>
+                            {castingBookingSelection.serviceable
+                              ? `Book Weekend Slot • Pay 50% Advance (₹${Math.round(
+                                  ((castingBookingSelection.packageOption.price +
+                                    calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
+                                    detailQuantity +
+                                    castingBookingSelection.travelFee) *
+                                    0.5
+                                ).toLocaleString('en-IN')})`
+                              : 'Available Only in Bangalore & Bangalore Rural'}
+                          </span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={!isProductDeliverable}
+                          onClick={() => {
+                            if (!isProductDeliverable) return;
+                            handleAddToCart(selectedProduct, detailQuantity, selectedAttributes, true);
+                            setSelectedProduct(null);
+                          }}
+                          className={`flex-1 py-2.5 px-4 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 ${
+                            isProductDeliverable
+                              ? 'bg-rose-700 hover:bg-rose-800 text-white cursor-pointer active:scale-95'
+                              : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-80'
+                          }`}
+                        >
+                          <ShoppingBag className="w-4 h-4" />
+                          <span>
+                            {isProductDeliverable
+                              ? `Add to Cart • ₹${(selectedProduct.price * detailQuantity).toLocaleString('en-IN')}`
+                              : `Not Deliverable to PIN ${cleanPincode(pincodeCheck)}`}
+                          </span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -4111,7 +4586,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       </button>
                     </div>
 
-                    {/* PIN Code Delivery Estimator (Powered by Multi-Vendor Pincode Logistics) */}
+                    {/* PIN Code Delivery Estimator (Hidden for casting service products which have their own Bangalore distance calculator) */}
+                    {!selectedProduct.isServiceBookingProduct && (
                     <div className="bg-slate-50/90 p-3.5 rounded-2xl border border-indigo-100/80 text-xs space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-800 flex items-center gap-1.5 text-xs">
@@ -4169,7 +4645,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </p>
                           {!isProductDeliverable && (
                             <p className="text-[10.5px] text-rose-700">
-                              This vendor ({selectedProduct.vendorName || selectedProduct.brand}) does not deliver this product to PIN {cleanPincode(pincodeCheck)}. Purchase is disabled for this postal code.
+                              This vendor ({selectedProduct.hideVendorUntilPaid ? 'Vernunt Verified Partner' : (selectedProduct.vendorName || selectedProduct.brand)}) does not deliver this product to PIN {cleanPincode(pincodeCheck)}. Purchase is disabled for this postal code.
                             </p>
                           )}
                           {isProductDeliverable && pincodeCheckResult && (
@@ -4187,16 +4663,53 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         </div>
                       )}
                     </div>
+                    )}
                   </div>
                 </div>
               </div>
 
               {/* Full Description & Specs */}
               <div className="border-t border-slate-200 pt-6 space-y-4">
-                <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">Product Description & Specs</h3>
+                <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">Product Description &amp; Specs</h3>
                 <div className="text-xs text-slate-600 leading-relaxed whitespace-pre-line bg-slate-50/50 p-4 rounded-xl border border-slate-200">
                   {selectedProduct.description}
                 </div>
+
+                {/* Properly Aligned Materials & Components Used Table */}
+                {selectedProduct.materialsTable && selectedProduct.materialsTable.length > 0 && (
+                  <div className="space-y-2">
+                    <h4 className="font-black text-xs text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                      Materials &amp; Components Used (100% Baby-Safe)
+                    </h4>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+                      <table className="w-full text-left border-collapse text-xs">
+                        <thead>
+                          <tr className="bg-teal-900 text-white">
+                            <th className="py-2.5 px-3.5 font-extrabold w-1/5">Component</th>
+                            <th className="py-2.5 px-3.5 font-extrabold w-1/3">Material Used</th>
+                            <th className="py-2.5 px-3.5 font-extrabold">Purpose &amp; Safety Details</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {selectedProduct.materialsTable.map((row, idx) => (
+                            <tr key={row.component} className={idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/70'}>
+                              <td className="py-2.5 px-3.5 font-extrabold text-slate-900 align-top">
+                                {row.component}
+                              </td>
+                              <td className="py-2.5 px-3.5 font-semibold text-teal-900 align-top">
+                                {row.materialUsed}
+                              </td>
+                              <td className="py-2.5 px-3.5 text-slate-600 leading-relaxed align-top">
+                                {row.purposeAndSafety}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
@@ -4208,15 +4721,27 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     <span className="font-bold font-mono text-slate-800">{selectedProduct.sku} ({selectedProduct.hsnCode || '950300'})</span>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">Dead Weight</span>
-                    <span className="font-bold text-slate-800">{selectedProduct.weightGrams ? `${selectedProduct.weightGrams}g (${(selectedProduct.weightGrams / 1000).toFixed(2)} kg)` : 'Digital'}</span>
+                    <span className="text-[10px] text-slate-400 font-bold block uppercase">
+                      {selectedProduct.isServiceBookingProduct ? 'Delivery Timeline' : 'Dead Weight'}
+                    </span>
+                    <span className="font-bold text-slate-800">
+                      {selectedProduct.isServiceBookingProduct
+                        ? selectedProduct.deliveryWindowLabel || '20–25 Days'
+                        : selectedProduct.weightGrams
+                          ? `${selectedProduct.weightGrams}g (${(selectedProduct.weightGrams / 1000).toFixed(2)} kg)`
+                          : 'Digital'}
+                    </span>
                   </div>
                   <div className="bg-white p-3 rounded-xl border border-slate-200">
-                    <span className="text-[10px] text-slate-400 font-bold block uppercase">Dimensions (L×B×H)</span>
+                    <span className="text-[10px] text-slate-400 font-bold block uppercase">
+                      {selectedProduct.isServiceBookingProduct ? 'Service Coverage' : 'Dimensions (L×B×H)'}
+                    </span>
                     <span className="font-bold font-mono text-slate-800">
-                      {selectedProduct.dimensionsCm
-                        ? `${selectedProduct.dimensionsCm.length} × ${selectedProduct.dimensionsCm.width} × ${selectedProduct.dimensionsCm.height} cm`
-                        : 'Standard (20×15×8 cm)'}
+                      {selectedProduct.isServiceBookingProduct
+                        ? 'Bangalore & BLR Rural'
+                        : selectedProduct.dimensionsCm
+                          ? `${selectedProduct.dimensionsCm.length} × ${selectedProduct.dimensionsCm.width} × ${selectedProduct.dimensionsCm.height} cm`
+                          : 'Standard (20×15×8 cm)'}
                     </span>
                   </div>
                 </div>
@@ -4244,8 +4769,20 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   </div>
                 )}
 
-                {/* Vernunt Verified Merchant Profile Box */}
-                {(() => {
+                {/* Vernunt Verified Merchant Profile Box (STRICTLY HIDDEN before payment when hideVendorUntilPaid is true) */}
+                {selectedProduct.hideVendorUntilPaid ? (
+                  <div className="bg-gradient-to-r from-slate-900 to-teal-950 text-white p-4 sm:p-5 rounded-2xl border border-teal-800/60 shadow-md flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-xl bg-teal-500/20 border border-teal-400/30 flex items-center justify-center shrink-0">
+                      <Lock className="w-5 h-5 text-teal-300" />
+                    </div>
+                    <div className="space-y-1">
+                      <h4 className="text-sm font-extrabold text-white">Vernunt Verified Casting Studio</h4>
+                      <p className="text-xs text-teal-100/90 leading-relaxed">
+                        To protect booking privacy, the studio’s direct name and mobile contact details are kept hidden until your 50% advance payment is confirmed. Immediately upon payment, both you and the assigned artist receive full contact details via Email, SMS, and right on your confirmation screen.
+                      </p>
+                    </div>
+                  </div>
+                ) : (() => {
                   const matchingVendor = vendors.find(v => v.id === selectedProduct.vendorId || v.slug === selectedProduct.vendorSlug || v.storeName === selectedProduct.brand) || vendors[0];
                   if (!matchingVendor) return null;
 
@@ -5384,8 +5921,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       )}
                     </div>
 
-                    {/* Cash on Delivery Option - STRICTLY HIDDEN until online payment fails or encounters balance/technical issue */}
-                    {isCodOffered && (
+                    {/* Cash on Delivery Option - STRICTLY HIDDEN for 50% advance casting bookings & until online payment fails */}
+                    {isCodOffered && !hasCastingBookingInCart && (
                       <div
                         onClick={() => setPaymentMethod('COD')}
                         className={`p-4 rounded-2xl border transition cursor-pointer space-y-2 animate-fade-in ${
@@ -5426,7 +5963,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       </div>
                     )}
                     <div className="flex justify-between text-slate-600">
-                      <span>Calculated Shipping ({cartShippingCalculation.totalDeadWeightKg} kg):</span>
+                      <span>
+                        {hasCastingBookingInCart && castingTravelCalculation
+                          ? `Home-Visit Travel Charge (~${castingTravelCalculation.distanceKm} km, ${castingTravelCalculation.tierLabel}):`
+                          : `Calculated Shipping (${cartShippingCalculation.totalDeadWeightKg} kg):`}
+                      </span>
                       <span className="font-mono font-bold">
                         {shippingFee === 0 ? <span className="text-emerald-700">FREE</span> : `₹${shippingFee}`}
                       </span>
@@ -5436,9 +5977,31 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       <span className="font-mono font-bold">₹{gstTaxAmount}</span>
                     </div>
                     <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                      <span className="font-bold text-slate-900 text-sm">Grand Total:</span>
-                      <span className="font-mono text-lg font-black text-rose-700">₹{cartGrandTotal.toLocaleString('en-IN')}</span>
+                      <span className="font-bold text-slate-900 text-sm">
+                        {castingAdvancePaymentBreakdown.isAdvanceSplit ? 'Total Order Value:' : 'Grand Total:'}
+                      </span>
+                      <span className="font-mono text-base font-black text-slate-900">₹{cartGrandTotal.toLocaleString('en-IN')}</span>
                     </div>
+
+                    {castingAdvancePaymentBreakdown.isAdvanceSplit && (
+                      <div className="mt-2 pt-2.5 border-t border-teal-200 bg-teal-50/70 -mx-2 px-3 py-2.5 rounded-xl space-y-1.5">
+                        <div className="flex justify-between items-baseline">
+                          <span className="font-black text-teal-900 text-sm">Payable Now (50% Advance):</span>
+                          <span className="font-mono text-lg font-black text-teal-700">
+                            ₹{castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-700 text-[11px]">
+                          <span>Remaining 50% Payable on Delivery (20–25 Days):</span>
+                          <span className="font-mono font-bold text-amber-800">
+                            ₹{castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')}
+                          </span>
+                        </div>
+                        <p className="text-[10.5px] text-teal-800 pt-0.5">
+                          🔒 Vendor contact details will be revealed immediately on screen &amp; sent via Email and SMS once your 50% advance payment succeeds.
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex gap-3 pt-2">
@@ -5466,7 +6029,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           <span>
                             {paymentMethod === 'COD'
                               ? `Confirm COD Order • ₹${cartGrandTotal.toLocaleString('en-IN')}`
-                              : `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} (Cards, UPI, NetBanking)`}
+                              : castingAdvancePaymentBreakdown.isAdvanceSplit
+                                ? `Pay 50% Advance • ₹${castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}`
+                                : `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} (Cards, UPI, NetBanking)`}
                           </span>
                         </>
                       )}
@@ -5492,6 +6057,70 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     </p>
                   </div>
 
+                  {/* Unlocked Vendor Contact Card (Revealed ONLY after Payment Succeeds!) */}
+                  {completedOrder.revealedVendorContacts && completedOrder.revealedVendorContacts.length > 0 && (
+                    <div className="bg-emerald-50 border-2 border-emerald-400 rounded-2xl p-4 max-w-md mx-auto text-left space-y-2.5 shadow-sm">
+                      <div className="flex items-center justify-between gap-2 border-b border-emerald-200 pb-2">
+                        <span className="text-[11px] font-black uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                          Assigned Studio Contact Unlocked
+                        </span>
+                        <span className="text-[10px] font-bold bg-emerald-600 text-white px-2 py-0.5 rounded-full">
+                          Sent via Email &amp; SMS
+                        </span>
+                      </div>
+                      {completedOrder.revealedVendorContacts.map((vc, idx) => (
+                        <div key={`${vc.productId}-${idx}`} className="space-y-1.5 text-xs">
+                          <div className="flex justify-between gap-2">
+                            <span className="text-slate-600">Studio Name:</span>
+                            <span className="font-black text-slate-900">{vc.vendorName}</span>
+                          </div>
+                          <div className="flex justify-between gap-2">
+                            <span className="text-slate-600">Direct Mobile / WhatsApp:</span>
+                            <a
+                              href={`tel:${vc.vendorPhone.replace(/\s+/g, '')}`}
+                              className="font-mono font-black text-teal-800 underline"
+                            >
+                              {vc.vendorPhone}
+                            </a>
+                          </div>
+                          {vc.vendorEmail && (
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">Studio Email:</span>
+                              <span className="font-bold text-slate-800">{vc.vendorEmail}</span>
+                            </div>
+                          )}
+                          {vc.appointmentDate && (
+                            <div className="flex justify-between gap-2">
+                              <span className="text-slate-600">Booked Weekend Visit:</span>
+                              <span className="font-bold text-teal-900">
+                                {vc.appointmentDate} ({vc.appointmentTimeSlot})
+                              </span>
+                            </div>
+                          )}
+                          <div className="flex justify-between gap-2">
+                            <span className="text-slate-600">Estimated Delivery:</span>
+                            <span className="font-bold text-slate-900">{vc.deliveryWindowLabel || '20–25 Days'}</span>
+                          </div>
+                          {typeof completedOrder.balanceDueOnDelivery === 'number' && completedOrder.balanceDueOnDelivery > 0 && (
+                            <div className="flex justify-between gap-2 pt-1 border-t border-emerald-200">
+                              <span className="text-slate-600">Remaining 50% on Delivery:</span>
+                              <span className="font-mono font-black text-amber-800">
+                                ₹{completedOrder.balanceDueOnDelivery.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                      <p className="text-[10.5px] text-emerald-800 pt-1">
+                        Your contact &amp; appointment details have also been emailed and sent via SMS to the studio so they can coordinate your weekend visit.
+                      </p>
+                      <p className="text-[10.5px] text-teal-900 bg-white/80 border border-emerald-200 rounded-lg p-2">
+                        <strong>Frame Size Note:</strong> {CASTING_FRAME_SIZE_POST_PAYMENT_NOTE}
+                      </p>
+                    </div>
+                  )}
+
                   <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 max-w-md mx-auto text-left text-xs space-y-2.5">
                     <div className="flex items-center justify-between pb-1 border-b border-slate-200">
                       <span className="text-[10px] font-black uppercase text-indigo-700 tracking-wider">
@@ -5510,12 +6139,22 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       <span className="font-bold text-indigo-700">{completedOrder.courierPartner || 'Delhivery Surface (via Shipping Network)'}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Estimated Dispatch:</span>
-                      <span className="font-semibold text-emerald-700">Tomorrow by 2:00 PM</span>
+                      <span className="text-slate-500">Estimated Delivery:</span>
+                      <span className="font-semibold text-emerald-700">
+                        {completedOrder.items.some((i) => i.product?.isServiceBookingProduct)
+                          ? '20–25 Days after Weekend Casting Visit'
+                          : 'Tomorrow by 2:00 PM'}
+                      </span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-slate-500">Payment Status:</span>
-                      <span className="font-semibold text-slate-800">{completedOrder.paymentMethod} ({completedOrder.paymentStatus.toUpperCase()})</span>
+                      <span className="font-semibold text-slate-800">
+                        {completedOrder.paymentMethod} (
+                        {completedOrder.advanceAmountPaid
+                          ? `50% ADVANCE PAID: ₹${completedOrder.advanceAmountPaid.toLocaleString('en-IN')}`
+                          : completedOrder.paymentStatus.toUpperCase()}
+                        )
+                      </span>
                     </div>
                   </div>
 
@@ -5728,6 +6367,27 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           onSave={handleSaveProductDimensions}
         />
       )}
+
+      {/* Admin Product-to-Vendor Multi-Assignment Modal (Single or Multiple Vendors) */}
+      <AdminProductVendorAssignModal
+        isOpen={showAdminVendorAssignModal}
+        onClose={() => setShowAdminVendorAssignModal(false)}
+        products={products}
+        initialProductId={vendorAssignProductId}
+        onSaved={(prodId, assigned) => {
+          showToast(`Assigned ${assigned.length} vendor(s) successfully!`);
+          setProducts((prev) =>
+            prev.map((p) =>
+              p.id === prodId
+                ? {
+                    ...p,
+                    assignedVendorIds: assigned.map((v) => v.vendorId || `phone:${v.phone}`),
+                  }
+                : p
+            )
+          );
+        }}
+      />
 
       {/* Payment Failure & COD Fallback Offer Modal */}
       {paymentFailureModal?.show && (

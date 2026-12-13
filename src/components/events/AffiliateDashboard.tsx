@@ -306,7 +306,7 @@ export default function AffiliateDashboard({
         </div>
       </div>
 
-      {/* Financial KPIs Banner (WooCommerce Affiliate Style Metrics) */}
+      {/* Financial KPIs Banner (Vernunt Affiliate Metrics) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Total Earnings */}
         <div className="bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/80 shadow-2xs space-y-2">

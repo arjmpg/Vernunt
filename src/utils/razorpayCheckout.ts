@@ -26,6 +26,14 @@ export interface RazorpayOrderResponse {
   currency: 'INR';
   receipt: string;
   status: string;
+  split_settlement?: {
+    totalOrderRupees: number;
+    advanceRupees: number;
+    vendorSplitRupees: number;
+    vernuntCommissionRupees: number;
+    routeTransferAttached: boolean;
+    status: string;
+  };
   error?: string;
 }
 
@@ -82,6 +90,13 @@ export interface RazorpayCheckoutOptions {
   name?: string;
   description?: string;
   image?: string;
+  splitPayment?: {
+    productIds: string[];
+    totalOrderAmountRupees: number;
+    advancePercent?: number;
+    vendorSplitPercent?: number;
+    commissionPercent?: number;
+  };
   onSuccess: (verifyResult: RazorpayVerifyResponse, paymentResponse: RazorpaySuccessResponse) => void;
   onError?: (error: Error | { code?: string; description?: string; reason?: string; message?: string }) => void;
   onDismiss?: () => void;
@@ -243,6 +258,7 @@ export async function createRazorpayOrder(
       channel: options.channel || 'general',
       notes: options.notes || {},
       customer: options.customer,
+      splitPayment: options.splitPayment,
     }),
   });
 

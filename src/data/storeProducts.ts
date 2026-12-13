@@ -1,4 +1,12 @@
 import type { StoreProduct, StoreCategory, StoreCoupon, StoreOrder, StoreAttribute } from '../types/store.ts';
+import {
+  KIDS_3D_CASTING_PRODUCT_ID,
+  KIDS_3D_CASTING_IMAGES,
+  CASTING_PACKAGES,
+  CASTING_ADDONS,
+  CASTING_MATERIALS_TABLE,
+  CASTING_FRAME_CUSTOMIZATION_NOTE,
+} from '../utils/castingServiceUtils.ts';
 
 export const STORE_CATEGORIES: StoreCategory[] = [
   {
@@ -273,6 +281,145 @@ export const STORE_COUPONS: StoreCoupon[] = [
 ];
 
 export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
+  {
+    id: KIDS_3D_CASTING_PRODUCT_ID,
+    name: 'Kids 3D Casting',
+    slug: 'kids-3d-casting',
+    shortDescription:
+      '3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Weekend home visits across Bangalore & Bangalore Rural.',
+    description: `3D Baby Hand & Foot Casting — Capture Every Tiny Detail Forever
+
+Preserve your baby’s earliest milestones with our safe, artist-assisted 3D Hand and Foot Casting keepsake experience. Designed to capture the finest skin textures, tiny wrinkles, and delicate fingerprints, every session transforms a fleeting childhood moment into a timeless, museum-grade 3D framed sculpture.
+
+Crafted using 100% non-toxic, hypoallergenic, seaweed-based molding powder, the gentle gel sets in just 60–90 seconds—making it completely comfortable for newborn skin and stress-free for parents. Once cured, high-strength dental-grade casting stone creates a durable, porcelain-like finish hand-painted in radiant metallic hues and custom-framed for your nursery or as an unforgettable gift.
+
+Key Highlights:
+• Ultra-Fine Precision: Captures microscopic creases, tiny lines, and delicate nail beds with lifelike clarity.
+• 100% Baby-Safe Materials: Dermatologically tested, hypoallergenic, biodegradable, and completely gentle on sensitive newborn skin.
+• Fast & Fuss-Free Molding: Quick-setting seaweed gel solidifies in 60–90 seconds to keep your little one calm and happy.
+• Complimentary Personalization Included: Baby birth details (DOB, birth weight, time & blood group charms) and Baby / Family Name are included FREE with every package.
+• Optional Add-On Pricing:
+  – Flower Decor: ₹800
+  – Full Frame Photo Print: ₹1,200
+  – Lighting (Ambient LED Frame Illumination): ₹1,600
+  – Custom Designs: Additional charges apply based on the chosen design.
+
+Standard Photo Frame Sizes (Included in Base Package Cost):
+• One Hand + One Leg: Approx. 12 × 16 inches
+• Two Hands + Two Legs: Approx. 16 × 18 inches
+• With Full Photo (2 Hands + 2 Legs + Photo): Approx. 18 × 20 inches
+
+Frame & Customization Note:
+All listed package prices include a standard photo frame without lighting. If you require larger frame dimensions, alternative frame styles, or LED lighting, additional charges will apply based on your selections. Please note that final frame sizes may vary slightly depending on mould proportions, and the exact dimensions will be confirmed by our assigned 3D casting specialist during your home visit.
+
+Ideal For: Newborns, infants (0–12 months), toddlers, baby showers, first birthdays, family keepsakes, and thoughtful new-parent gifts.
+
+Booking & Delivery Info:
+• Weekend Home Visits Only (Saturday & Sunday) across Bangalore & Bangalore Rural.
+• Pay 50% advance online to confirm your slot; pay the remaining 50% upon final delivery.
+• Handcrafted & delivered within 20–25 days after your casting session.`,
+    price: 5500,
+    regularPrice: 6500,
+    salePrice: 5500,
+    onSale: true,
+    discountPercentage: 15,
+    sku: 'VRN-CAST-3D-01',
+    stockQuantity: 50,
+    stockStatus: 'instock',
+    manageStock: true,
+    category: 'Art & Creative Craft',
+    subcategory: '3D Keepsake Casting',
+    ageGroup: '0-12m',
+    ageLabel: '0m - 5y & Family',
+    featuredImage: KIDS_3D_CASTING_IMAGES.main,
+    galleryImages: KIDS_3D_CASTING_IMAGES.gallery,
+    tags: [
+      'Kids 3D Casting',
+      'Baby Hand Foot Casting',
+      'Family Casting',
+      'Bangalore Home Visit',
+      'Baby Keepsake',
+      'Newborn Gift',
+      'Hypoallergenic',
+    ],
+    attributes: [
+      {
+        name: 'Casting Package',
+        options: CASTING_PACKAGES.map((pkg) => pkg.name),
+      },
+    ],
+    variations: CASTING_PACKAGES.map((pkg) => ({
+      id: pkg.variationId,
+      sku: pkg.sku,
+      attributes: { 'Casting Package': pkg.name },
+      price: pkg.price,
+      regularPrice: pkg.regularPrice,
+      stockQuantity: 25,
+      inStock: true,
+      imageUrl: KIDS_3D_CASTING_IMAGES.main,
+    })),
+    rating: 4.9,
+    reviewCount: 48,
+    reviews: [],
+    qaList: [
+      {
+        id: 'qa-cast-1',
+        question: 'Is the molding material safe for a newborn baby?',
+        askedBy: 'Ananya R.',
+        date: '2026-08-12',
+        answer:
+          'Yes! We use 100% non-toxic, hypoallergenic Sodium Alginate derived from natural seaweed extract. It forms a soft, skin-safe gel that sets in 60–90 seconds with zero heat or irritation.',
+        answeredBy: 'Vernunt Verified Casting Studio',
+      },
+      {
+        id: 'qa-cast-2',
+        question: 'When can the casting artist visit our home?',
+        askedBy: 'Karthik M.',
+        date: '2026-08-19',
+        answer:
+          'Home casting visits are available exclusively on weekends (Saturday & Sunday) across Bangalore and Bangalore Rural. You can pick your preferred weekend date & time slot right here before booking.',
+        answeredBy: 'Vernunt Verified Casting Studio',
+      },
+    ],
+    isFeatured: true,
+    isHighlighted: true,
+    isBestSeller: true,
+    isNewArrival: true,
+    badges: [
+      '100% Baby-Safe Seaweed Gel',
+      '50% Advance • 50% On Delivery',
+      'Weekend Home Visit (BLR)',
+      'Baby Details & Name FREE',
+      'Delivery: 20–25 Days',
+    ],
+    gstRate: 12,
+    // Publicly masked until payment is verified — vendor name & contact are revealed ONLY post-payment
+    brand: 'Vernunt Verified Casting Studio',
+    vendorName: 'Vernunt Verified Casting Studio',
+    deliveryDaysEstimate: 25,
+    deliveryWindowLabel: '20–25 Days',
+    approvalStatus: 'approved',
+    isActive: true,
+    isAllIndiaDelivery: false,
+    isFreeShipping: false,
+    shippingFee: 0,
+    defaultShippingFee: 0,
+    isServiceBookingProduct: true,
+    serviceAreaType: 'bangalore_and_rural',
+    hideVendorUntilPaid: true,
+    weekendOnlyBooking: true,
+    advancePaymentPercent: 50,
+    vendorSplitPercent: 40,
+    platformCommissionPercent: 10,
+    frameCustomizationNote: CASTING_FRAME_CUSTOMIZATION_NOTE,
+    includedFreeItems: [
+      'Baby Birth Details (DOB, Weight, Time & Blood Group Charms) — FREE',
+      'Custom Baby / Family Name Engraving — FREE',
+    ],
+    optionalAddOns: CASTING_ADDONS,
+    materialsTable: CASTING_MATERIALS_TABLE,
+    assignedVendorIds: ['vend-kushi-memories-pending'],
+  },
   {
     id: 'prod-teether-01',
     name: 'Wooden Teether',
@@ -2418,90 +2565,8 @@ export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
   }
 ];
 
-export const INITIAL_MOCK_ORDERS: StoreOrder[] = [
-  {
-    id: 'ord-8901',
-    orderNumber: 'VRN-2026-8901',
-    invoiceNumber: 'INV-VRN-8901',
-    customerId: 'cust-demo-1',
-    customerName: 'Aarti Menon',
-    customerEmail: 'aarti.menon@example.com',
-    customerPhone: '+91 98765 43210',
-    shippingAddress: {
-      fullName: 'Aarti Menon',
-      phone: '+91 98765 43210',
-      email: 'aarti.menon@example.com',
-      pincode: '560102',
-      addressLine1: 'Flat 402, Green Glen Layout, Bellandur',
-      landmark: 'Near Central Mall',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      addressType: 'Home',
-      isDefault: true
-    },
-    billingAddress: {
-      fullName: 'Aarti Menon',
-      phone: '+91 98765 43210',
-      email: 'aarti.menon@example.com',
-      pincode: '560102',
-      addressLine1: 'Flat 402, Green Glen Layout, Bellandur',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      addressType: 'Home'
-    },
-    items: [
-      {
-        id: 'prod-stem-01-default',
-        productId: 'prod-stem-01',
-        product: INITIAL_STORE_PRODUCTS[0],
-        selectedAttributes: { 'Edition': 'Standard 6-in-1', 'Storage Box': 'Eco Carton' },
-        quantity: 1,
-        unitPrice: 1499,
-        unitRegularPrice: 2199,
-        gstRate: 12,
-        totalPrice: 1499,
-        vendorId: 'vend-brainy-stem',
-        vendorName: 'BrainyBlocks STEM Labs'
-      },
-      {
-        id: 'prod-art-03-default',
-        productId: 'prod-art-03',
-        product: INITIAL_STORE_PRODUCTS[2],
-        selectedAttributes: {},
-        quantity: 1,
-        unitPrice: 649,
-        unitRegularPrice: 999,
-        gstRate: 12,
-        totalPrice: 649,
-        vendorId: 'vend-littlesprouts',
-        vendorName: 'Little Sprouts Sensory & Arts'
-      }
-    ],
-    itemCount: 2,
-    subtotal: 2148,
-    discountAmount: 322,
-    appliedCouponCode: 'VERNUNT15',
-    shippingFee: 0,
-    shippingMethod: 'express',
-    taxAmountGst: 195,
-    totalAmount: 1826,
-    paymentMethod: 'UPI',
-    paymentStatus: 'paid',
-    paymentReferenceId: 'UPI-RAZOR-8921049281',
-    orderStatus: 'out_for_delivery',
-    statusHistory: [
-      { status: 'pending', timestamp: '2026-08-30 10:15 AM', note: 'Order placed and paid via UPI.' },
-      { status: 'processing', timestamp: '2026-08-30 11:30 AM', note: 'Quality check passed at Bengaluru Fulfillment Center.' },
-      { status: 'shipped', timestamp: '2026-08-30 04:45 PM', note: 'Handed over to BlueDart Express courier.', location: 'Bengaluru Hub' },
-      { status: 'out_for_delivery', timestamp: '2026-08-31 08:30 AM', note: 'Courier rider assigned with security PIN.', location: 'Bellandur Hub' }
-    ],
-    trackingNumber: 'BLUEDART-VRN-890123',
-    courierPartner: 'BlueDart Express Priority',
-    placedAt: 'Aug 30, 2026, 10:15 AM',
-    canCancel: false,
-    canReturn: true
-  }
-];
+// Zero demo orders — only genuine customer orders are stored
+export const INITIAL_MOCK_ORDERS: StoreOrder[] = [];
 
 // Helper to get Products from storage
 export const getStoredProducts = (): StoreProduct[] => {
@@ -2510,12 +2575,24 @@ export const getStoredProducts = (): StoreProduct[] => {
     if (saved) {
       const parsed: StoreProduct[] = JSON.parse(saved);
       const missing = INITIAL_STORE_PRODUCTS.filter(ip => !parsed.some(p => p.id === ip.id));
+      // Keep Kids 3D Casting service-booking schema synced if an older cached version lacks new fields
+      const castingSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === KIDS_3D_CASTING_PRODUCT_ID);
+      let updatedList = parsed.map(p => {
+        if (p.id === KIDS_3D_CASTING_PRODUCT_ID && castingSeed && (!p.isServiceBookingProduct || !p.materialsTable || !p.frameCustomizationNote)) {
+          return { ...castingSeed, ...p, ...castingSeed };
+        }
+        return p;
+      });
       if (missing.length > 0) {
-        const merged = [...parsed, ...missing];
-        localStorage.setItem('vernunt_store_products_v1', JSON.stringify(merged));
-        return merged;
+        // Place featured new service products like Kids 3D Casting at the front so customers immediately see them
+        const priorityMissing = missing.filter(m => m.id === KIDS_3D_CASTING_PRODUCT_ID);
+        const regularMissing = missing.filter(m => m.id !== KIDS_3D_CASTING_PRODUCT_ID);
+        updatedList = [...priorityMissing, ...updatedList, ...regularMissing];
       }
-      return parsed;
+      if (missing.length > 0 || updatedList !== parsed) {
+        localStorage.setItem('vernunt_store_products_v1', JSON.stringify(updatedList));
+      }
+      return updatedList;
     }
     return INITIAL_STORE_PRODUCTS;
   } catch {
@@ -2656,13 +2733,20 @@ export const saveStoredAttributes = (attributes: StoreAttribute[]) => {
   }
 };
 
-// Helper to get Orders from storage
+// Helper to get Real Orders from storage (auto-purging any legacy demo order)
 export const getStoredOrders = (): StoreOrder[] => {
   try {
     const saved = localStorage.getItem('vernunt_store_orders_v1');
-    return saved ? JSON.parse(saved) : INITIAL_MOCK_ORDERS;
+    if (!saved) return [];
+    const parsed = JSON.parse(saved);
+    if (!Array.isArray(parsed)) return [];
+    const cleaned = parsed.filter((o: any) => o && o.id !== 'ord-8901' && o.customerId !== 'cust-demo-1');
+    if (cleaned.length !== parsed.length) {
+      localStorage.setItem('vernunt_store_orders_v1', JSON.stringify(cleaned));
+    }
+    return cleaned;
   } catch {
-    return INITIAL_MOCK_ORDERS;
+    return [];
   }
 };
 

@@ -63,7 +63,15 @@ export interface VendorProfile {
     enabled: boolean;
     message: string;
   };
-  businessType?: 'Proprietorship' | 'Partnership' | 'Private Limited' | 'LLP' | 'Individual Artisan';
+  businessType?:
+    | 'Sole Proprietorship'
+    | 'Partnership'
+    | 'Limited Liability Partnership'
+    | 'Private Limited'
+    | 'Public Limited'
+    | 'Proprietorship'
+    | 'LLP'
+    | 'Individual Artisan';
   contactPerson?: string;
   pickupAddress?: VendorAddress;
   primaryServiceablePincodes?: string[];
@@ -79,6 +87,8 @@ export interface VendorProfile {
     shippingFee: number;
     deliveryDays: number;
   }>;
+  entityRegistrationDetails?: Record<string, string>;
+  kycDocuments?: Record<string, { fileName: string; fileSizeKB: number; uploadedAt: string; dataUrl?: string }>;
   verificationDocuments?: {
     gstDoc?: string;
     panDoc?: string;

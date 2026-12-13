@@ -36,6 +36,22 @@ import {
   fetchAiCatalogAssist,
   computeInventoryHealthSummary
 } from '../../utils/marketplaceAiEngine.ts';
+import { VendorServiceSettlementPanel } from './VendorServiceSettlementPanel.tsx';
+import { VendorEntityKycSection } from './VendorEntityKycSection.tsx';
+import {
+  VENDOR_BUSINESS_ENTITY_OPTIONS,
+  normalizeBusinessEntityType,
+  validateEntityKycCompletion,
+  type UploadedKycDoc,
+} from '../../utils/vendorKycRequirements.ts';
+import { auth } from '../../utils/firebase.ts';
+import {
+  deleteRealProductFromFirestore,
+  loadRealProductsFromFirestore,
+  loadRealVendorsFromFirestore,
+  saveRealProductToFirestore,
+  saveRealVendorToFirestore,
+} from '../../utils/firebaseMarketplaceSync.ts';
 
 export type VendorTabKey = 
   | 'overview'
@@ -93,55 +109,146 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
   const [showPortalAuthModal, setShowPortalAuthModal] = useState<boolean>(false);
 
-  // Current active vendor - strictly bound to the authenticated vendor
+  // Hydrate real vendors & real products from Firebase Firestore + Backend API (zero demo data)
+  useEffect(() => {
+    let active = true;
+    const hydrateRealMarketplaceData = async () => {
+      try {
+        const [apiVendors, fsVendors, fsProducts] = await Promise.all([
+          MarketplaceApiClient.getVendors().catch(() => []),
+          loadRealVendorsFromFirestore(auth.currentUser?.uid).catch(() => []),
+          loadRealProductsFromFirestore().catch(() => []),
+        ]);
+
+        let apiProducts: StoreProduct[] = [];
+        try {
+          const prodRes = await fetch('/api/marketplace/products');
+          if (prodRes.ok) {
+            const prodJson = await prodRes.json();
+            if (prodJson?.success && Array.isArray(prodJson.products)) {
+              apiProducts = prodJson.products;
+            }
+          }
+        } catch {
+          // non-blocking
+        }
+
+        if (!active) return;
+
+        // Merge real vendors (Firestore + Backend + local)
+        const vendorMap = new Map<string, VendorProfile>();
+        [...getStoredVendors(), ...apiVendors, ...fsVendors].forEach((v) => {
+          if (v && v.id) vendorMap.set(v.id, v);
+        });
+        const mergedVendors = Array.from(vendorMap.values());
+        setVendors(mergedVendors);
+        saveStoredVendors(mergedVendors);
+
+        // Merge real products (Firestore + Backend + local)
+        const prodMap = new Map<string, StoreProduct>();
+        [...getStoredProducts(), ...apiProducts, ...fsProducts].forEach((p) => {
+          if (p && p.id) prodMap.set(p.id, p);
+        });
+        const mergedProds = Array.from(prodMap.values());
+        if (mergedProds.length > 0) {
+          setProducts(mergedProds);
+          saveStoredProducts(mergedProds);
+        }
+      } catch (err) {
+        console.warn('[VendorDashboard] Real marketplace sync notice:', err);
+      }
+    };
+
+    hydrateRealMarketplaceData();
+    return () => {
+      active = false;
+    };
+  }, [vendorSession]);
+
+  // Current active vendor - strictly bound to the authenticated real vendor (zero fake defaults)
   const currentVendor = useMemo<VendorProfile | null>(() => {
     if (!vendorSession) return null;
     const sessionPhone = vendorSession.phoneNumber ? vendorSession.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
     const sessionEmail = vendorSession.email?.toLowerCase().trim();
-    const sessionId = vendorSession.id || vendorSession.vendorId;
+    const sessionId = vendorSession.vendorId || vendorSession.id;
 
-    // Check if matched existing registered vendor
-    const found = vendors.find(v => 
-      v.id === sessionId || 
+    // Match existing registered real vendor
+    const found = vendors.find(v =>
+      v.id === sessionId ||
+      (v as any).ownerUid === vendorSession.id ||
       (v as any).userId === sessionId ||
-      (v.phone && v.phone.replace(/[^\d]/g, '').slice(-10) === sessionPhone) ||
+      (sessionPhone && v.phone && v.phone.replace(/[^\d]/g, '').slice(-10) === sessionPhone) ||
       (sessionEmail && v.email && v.email.toLowerCase().trim() === sessionEmail)
     );
     if (found) return found;
 
-    // Construct a dedicated isolated vendor profile for this authenticated vendor
-    const storeTitle = vendorSession.companyName || vendorSession.parentName || 'My Vernunt Store';
+    // Construct real vendor profile directly from authenticated session (no dummy bank/pincode/email values)
+    const storeTitle = vendorSession.companyName || vendorSession.parentName || '';
+    const sessionLoc = vendorSession.location || {};
+    const sessionBank = vendorSession.bankDetails || {};
+    const sessionPin = sessionLoc.pincode ? String(sessionLoc.pincode).replace(/\D/g, '').slice(0, 6) : '';
     return {
       id: sessionId || `vend_${sessionPhone || Date.now()}`,
       storeName: storeTitle,
-      ownerName: vendorSession.parentName || 'Verified Seller',
-      slug: storeTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      email: vendorSession.email || `${sessionPhone || 'seller'}@vernunt.com`,
-      phone: vendorSession.phoneNumber || '+91 98765 43210',
-      status: 'active',
-      kycVerified: true,
-      rating: 5.0,
-      reviewCount: 0,
+      ownerName: vendorSession.parentName || '',
+      contactPerson: vendorSession.parentName || '',
+      slug: storeTitle ? storeTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : `vendor-${Date.now()}`,
+      email: vendorSession.email || '',
+      phone: vendorSession.phoneNumber || '',
+      bio: '',
+      logo: '',
+      bannerImage: '',
+      status: 'pending',
+      isVerified: Boolean(vendorSession.phoneVerified || vendorSession.emailVerified),
+      rating: 0,
+      totalReviews: 0,
+      joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
       totalSales: 0,
+      totalEarnings: 0,
+      totalOrders: 0,
       balance: 0,
-      walletBalance: 0,
-      commissionRate: 8,
-      defaultShippingFee: 49,
-      freeShippingThreshold: 499,
-      expressShippingFee: 89,
-      serviceablePincodes: ['560001', '560100', '560102'],
-      badge: 'Vernunt Verified Seller',
+      commissionType: 'percentage',
+      commissionRate: 10,
+      defaultShippingFee: 0,
+      freeShippingThreshold: 0,
+      expressShippingFee: 0,
+      businessType: vendorSession.businessType || 'Sole Proprietorship',
+      entityRegistrationDetails: vendorSession.entityRegistrationDetails || {},
+      kycDocuments: vendorSession.kycDocuments || {},
+      gstNumber: vendorSession.entityRegistrationDetails?.gstin || vendorSession.companyRegNumber || '',
+      panNumber:
+        vendorSession.entityRegistrationDetails?.proprietorPan ||
+        vendorSession.entityRegistrationDetails?.firmPan ||
+        vendorSession.entityRegistrationDetails?.llpPan ||
+        vendorSession.entityRegistrationDetails?.companyPan ||
+        '',
+      address: {
+        street: sessionLoc.address || '',
+        city: sessionLoc.city || '',
+        state: sessionLoc.state || '',
+        pincode: sessionPin,
+        country: 'India',
+      },
+      pickupAddress: {
+        street: sessionLoc.address || '',
+        city: sessionLoc.city || '',
+        state: sessionLoc.state || '',
+        pincode: sessionPin,
+        country: 'India',
+      },
+      primaryServiceablePincodes: sessionPin ? [sessionPin] : [],
+      serviceablePincodes: sessionPin ? [sessionPin] : [],
       bankDetails: {
-        accountHolder: vendorSession.companyName || vendorSession.parentName || 'Verified Seller',
-        bankName: 'HDFC Bank',
-        accountNumber: 'XXXXXX' + (sessionPhone ? sessionPhone.slice(-4) : '1234'),
-        ifscCode: 'HDFC0001234',
-        upiId: (sessionPhone ? `${sessionPhone}@okhdfcbank` : 'seller@upi')
-      }
+        accountHolder: sessionBank.accountHolder || '',
+        bankName: sessionBank.bankName || '',
+        accountNumber: sessionBank.accountNumber || '',
+        ifscCode: sessionBank.ifscCode || '',
+        upiId: sessionBank.upiId || '',
+      },
     };
   }, [vendors, vendorSession]);
 
-  // Master Products, Orders & Settings
+  // Master Products, Orders & Settings (zero demo data)
   const [products, setProducts] = useState<StoreProduct[]>(getStoredProducts);
   const [orders, setOrders] = useState<StoreOrder[]>(getStoredOrders);
   const [withdrawals, setWithdrawals] = useState<VendorWithdrawal[]>(getStoredWithdrawals);
@@ -161,6 +268,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   const [showSlaModal, setShowSlaModal] = useState(false);
   const [showVendorAgreementModal, setShowVendorAgreementModal] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [productFormError, setProductFormError] = useState<string>('');
+  const [isSavingProduct, setIsSavingProduct] = useState<boolean>(false);
 
   // Search & Filters
   const [productSearch, setProductSearch] = useState('');
@@ -176,71 +285,73 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   const [bulkCustomShippingFee, setBulkCustomShippingFee] = useState<string>('');
   const [bulkActionMode, setBulkActionMode] = useState<'add' | 'replace'>('add');
 
-  // New Product Form State
-  const [newProductForm, setNewProductForm] = useState<Partial<StoreProduct>>({
+  const createEmptyProductForm = (): Partial<StoreProduct> => ({
     name: '',
     shortDescription: '',
     description: '',
-    category: 'Montessori & STEM',
-    subcategory: 'Sensory Wooden Toys',
-    price: 999,
-    regularPrice: 1299,
-    salePrice: 999,
-    stockQuantity: 25,
+    category: STORE_CATEGORIES[0]?.name || 'Montessori & STEM',
+    subcategory: '',
+    price: undefined,
+    regularPrice: undefined,
+    salePrice: undefined,
+    stockQuantity: undefined,
     manageStock: true,
     lowStockThreshold: 5,
-    sku: 'SKU-' + Math.floor(1000 + Math.random() * 9000),
+    sku: '',
     ageGroup: '3-6y',
-    ageLabel: 'Ages 3-6 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
+    ageLabel: '',
+    featuredImage: '',
     galleryImages: [],
-    weightGrams: 500,
-    dimensionsCm: { length: 20, width: 15, height: 10 },
-    hsnCode: '950300',
+    weightGrams: undefined,
+    dimensionsCm: { length: 0, width: 0, height: 0 },
+    hsnCode: '',
     gstRate: 12,
     brand: '',
     isAllIndiaDelivery: false,
-    serviceablePincodes: ['560001', '560100', '560102', '411038', '400001', '110001'],
-    defaultShippingFee: 49,
-    badges: ['100% Non-Toxic', 'BIS Certified']
+    serviceablePincodes: [],
+    defaultShippingFee: 0,
+    badges: []
   });
+
+  // New Product Form State (strictly clean empty inputs — zero fake defaults)
+  const [newProductForm, setNewProductForm] = useState<Partial<StoreProduct>>(createEmptyProductForm);
 
   // Shipping Configuration State for Current Vendor
   const [shippingConfig, setShippingConfig] = useState({
-    defaultShippingFee: currentVendor?.defaultShippingFee || 49,
-    freeShippingThreshold: currentVendor?.freeShippingThreshold || 499,
-    expressShippingFee: currentVendor?.expressShippingFee || 89,
+    defaultShippingFee: currentVendor?.defaultShippingFee || 0,
+    freeShippingThreshold: currentVendor?.freeShippingThreshold || 0,
+    expressShippingFee: currentVendor?.expressShippingFee || 0,
     newRulePincode: '',
-    newRuleFee: 39,
+    newRuleFee: 0,
     newRuleDays: 2,
     newRuleLabel: ''
   });
 
   // Withdrawal Form State
-  const [withdrawAmount, setWithdrawAmount] = useState<number>(1000);
+  const [withdrawAmount, setWithdrawAmount] = useState<number>(0);
   const [withdrawMethod, setWithdrawMethod] = useState<'UPI' | 'Bank Transfer' | 'Paytm'>('UPI');
   const [withdrawNotes, setWithdrawNotes] = useState<string>('');
 
-  // Seller Registration Form State
+  // Seller Registration Form State (zero fake defaults)
   const [regForm, setRegForm] = useState({
     storeName: '',
     ownerName: '',
     contactPerson: '',
     email: '',
     phone: '',
-    businessType: 'Proprietorship',
-    city: 'Bengaluru',
-    state: 'Karnataka',
-    pincode: '560001',
+    businessType: 'Sole Proprietorship',
+    city: '',
+    state: '',
+    pincode: '',
     street: '',
     pickupStreet: '',
-    pickupCity: 'Bengaluru',
-    pickupState: 'Karnataka',
-    pickupPincode: '560001',
+    pickupCity: '',
+    pickupState: '',
+    pickupPincode: '',
     gstNumber: '',
     panNumber: '',
-    primaryPincodes: '560001, 560034, 560100, 560102, 400001, 110001',
-    bankName: 'HDFC Bank',
+    primaryPincodes: '',
+    bankName: '',
     accountHolder: '',
     accountNumber: '',
     ifscCode: '',
@@ -248,6 +359,9 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     bio: '',
     slaAccepted: false
   });
+  const [regEntityDetails, setRegEntityDetails] = useState<Record<string, string>>({});
+  const [regKycDocs, setRegKycDocs] = useState<Record<string, UploadedKycDoc>>({});
+  const [regKycError, setRegKycError] = useState<string>('');
 
   // Generative AI Catalog Assistant State
   const [isAiAssistingProduct, setIsAiAssistingProduct] = useState(false);
@@ -273,14 +387,18 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     }
   }, [currentVendor]);
 
-  // Filtered Products for Current Vendor - ONLY products added by THIS vendor!
+  // Filtered Products for Current Vendor - ONLY real products added by or Admin-assigned to THIS vendor!
   const vendorProducts = useMemo(() => {
     if (!vendorSession || !currentVendor) return [];
+    const currentPhone10 = (currentVendor.phone || vendorSession.phoneNumber || '').replace(/[^\d]/g, '').slice(-10);
     return products.filter(p => {
       if (p.vendorId && p.vendorId === currentVendor.id) return true;
+      if ((p as any).ownerUid && auth.currentUser?.uid && (p as any).ownerUid === auth.currentUser.uid) return true;
       if ((p as any).createdByUserId && (p as any).createdByUserId === currentVendor.id) return true;
       if ((p as any).vendorUserId && (p as any).vendorUserId === vendorSession.id) return true;
       if (p.vendorSlug && currentVendor.slug && p.vendorSlug === currentVendor.slug) return true;
+      const assignedServicePhone = (p.serviceBookingConfig?.vendorPhone || '').replace(/[^\d]/g, '').slice(-10);
+      if (currentPhone10.length === 10 && assignedServicePhone === currentPhone10) return true;
       return false;
     });
   }, [products, currentVendor, vendorSession]);
@@ -448,80 +566,150 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     }
   };
 
-  const handleAddProductSubmit = (e: React.FormEvent) => {
+  const handleAddProductSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProductForm.name || !newProductForm.price) {
-      alert('Please fill in product name and price.');
+    setProductFormError('');
+
+    const cleanName = (newProductForm.name || '').trim();
+    const numericPrice = Number(newProductForm.price || 0);
+    const numericRegularPrice = Number(newProductForm.regularPrice || numericPrice);
+    const numericStock = Number(newProductForm.stockQuantity ?? 0);
+    const cleanFeaturedImage = (newProductForm.featuredImage || '').trim();
+
+    if (!cleanName) {
+      setProductFormError('Please enter a real product title.');
+      return;
+    }
+    if (!numericPrice || numericPrice <= 0) {
+      setProductFormError('Please enter a valid selling price greater than ₹0.');
+      return;
+    }
+    if (numericStock < 0 || Number.isNaN(numericStock)) {
+      setProductFormError('Please enter a valid available stock quantity (0 or more).');
+      return;
+    }
+    if (!cleanFeaturedImage) {
+      setProductFormError('Please upload a real product photo or paste a valid product image URL.');
       return;
     }
 
-    const newProd: StoreProduct = {
-      id: 'prod-' + Date.now(),
-      name: newProductForm.name,
-      slug: newProductForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
-      shortDescription: newProductForm.shortDescription || 'Child-safe certified developmental play gear.',
-      description: newProductForm.description || newProductForm.shortDescription || 'Crafted with certified non-toxic child-safe materials.',
-      price: Number(newProductForm.price),
-      regularPrice: Number(newProductForm.regularPrice || newProductForm.price),
-      salePrice: newProductForm.salePrice ? Number(newProductForm.salePrice) : undefined,
-      onSale: Number(newProductForm.regularPrice || 0) > Number(newProductForm.price),
-      discountPercentage: Math.max(0, Math.round(((Number(newProductForm.regularPrice || newProductForm.price) - Number(newProductForm.price)) / Number(newProductForm.regularPrice || newProductForm.price)) * 100)),
-      sku: newProductForm.sku || ('SKU-' + Math.floor(1000 + Math.random() * 9000)),
-      stockQuantity: Number(newProductForm.stockQuantity || 20),
-      stockStatus: Number(newProductForm.stockQuantity || 20) > 0 ? 'instock' : 'outofstock',
-      manageStock: newProductForm.manageStock !== false,
-      lowStockThreshold: Number(newProductForm.lowStockThreshold || 5),
-      category: newProductForm.category || 'Montessori & STEM',
-      subcategory: newProductForm.subcategory,
-      ageGroup: newProductForm.ageGroup || '3-6y',
-      ageLabel: newProductForm.ageLabel || 'Ages 3-6 Years',
-      featuredImage: newProductForm.featuredImage || 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
-      galleryImages: newProductForm.galleryImages?.length ? newProductForm.galleryImages : [newProductForm.featuredImage || 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80'],
-      tags: ['Multi-Vendor', newProductForm.category || 'Kids Gear', 'Certified Safe'],
-      attributes: [],
-      variations: [],
-      rating: 5.0,
-      reviewCount: 0,
-      reviews: [],
-      qaList: [],
-      isFeatured: false,
-      isBestSeller: false,
-      isNewArrival: true,
-      isDigital: false,
-      weightGrams: Number(newProductForm.weightGrams || 500),
-      dimensionsCm: newProductForm.dimensionsCm || { length: 20, width: 15, height: 10 },
-      badges: newProductForm.badges || ['100% Non-Toxic', 'BIS Certified'],
-      hsnCode: newProductForm.hsnCode || '950300',
-      gstRate: Number(newProductForm.gstRate || 12),
-      brand: currentVendor?.storeName || 'Vernunt Certified',
-      deliveryDaysEstimate: 3,
-      vendorId: currentVendor?.id,
-      vendorName: currentVendor?.storeName,
-      vendorSlug: currentVendor?.slug,
-      approvalStatus: storeSettings.autoApproveVendorProducts ? 'approved' : 'pending',
-      isActive: true,
-      isAllIndiaDelivery: !!newProductForm.isAllIndiaDelivery,
-      serviceablePincodes: newProductForm.serviceablePincodes || currentVendor?.serviceablePincodes || [],
-      pincodeShippingRates: {},
-      defaultShippingFee: newProductForm.defaultShippingFee || currentVendor?.defaultShippingFee || 49
-    };
+    setIsSavingProduct(true);
+    try {
+      const cleanGallery = (newProductForm.galleryImages || []).filter(
+        (img) => typeof img === 'string' && img.trim().length > 0
+      );
+      const finalGallery = Array.from(new Set([cleanFeaturedImage, ...cleanGallery]));
+      const productId = 'prod-' + Date.now();
+      const firebaseUid = auth.currentUser?.uid;
 
-    const updated = [newProd, ...products];
-    setProducts(updated);
-    saveStoredProducts(updated);
-    showToast(`Product "${newProd.name}" created successfully! ${storeSettings.autoApproveVendorProducts ? 'Live on marketplace.' : 'Submitted for Admin moderation.'}`);
-    setActiveTab('products');
+      const newProd: StoreProduct = {
+        id: productId,
+        name: cleanName,
+        slug: cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
+        shortDescription: (newProductForm.shortDescription || '').trim(),
+        description: (newProductForm.description || newProductForm.shortDescription || '').trim(),
+        price: numericPrice,
+        regularPrice: numericRegularPrice > 0 ? numericRegularPrice : numericPrice,
+        salePrice: newProductForm.salePrice ? Number(newProductForm.salePrice) : undefined,
+        onSale: numericRegularPrice > numericPrice,
+        discountPercentage:
+          numericRegularPrice > numericPrice
+            ? Math.max(0, Math.round(((numericRegularPrice - numericPrice) / numericRegularPrice) * 100))
+            : 0,
+        sku: (newProductForm.sku || '').trim() || ('SKU-' + Date.now().toString().slice(-6)),
+        stockQuantity: numericStock,
+        stockStatus: numericStock > 0 ? 'instock' : 'outofstock',
+        manageStock: newProductForm.manageStock !== false,
+        lowStockThreshold: Number(newProductForm.lowStockThreshold || 5),
+        category: newProductForm.category || STORE_CATEGORIES[0]?.name || 'Montessori & STEM',
+        subcategory: (newProductForm.subcategory || '').trim() || undefined,
+        ageGroup: newProductForm.ageGroup || '3-6y',
+        ageLabel: (newProductForm.ageLabel || '').trim(),
+        featuredImage: cleanFeaturedImage,
+        galleryImages: finalGallery,
+        tags: Array.isArray(newProductForm.tags) && newProductForm.tags.length > 0
+          ? newProductForm.tags
+          : [newProductForm.category || 'Kids Product'],
+        attributes: newProductForm.attributes || [],
+        variations: newProductForm.variations || [],
+        rating: 0,
+        reviewCount: 0,
+        reviews: [],
+        qaList: [],
+        isFeatured: false,
+        isBestSeller: false,
+        isNewArrival: true,
+        isDigital: false,
+        weightGrams: Number(newProductForm.weightGrams || 0),
+        dimensionsCm: newProductForm.dimensionsCm || { length: 0, width: 0, height: 0 },
+        badges: Array.isArray(newProductForm.badges) ? newProductForm.badges : [],
+        hsnCode: (newProductForm.hsnCode || '').trim(),
+        gstRate: Number(newProductForm.gstRate ?? 0),
+        brand: (newProductForm.brand || currentVendor?.storeName || '').trim(),
+        deliveryDaysEstimate: 3,
+        vendorId: currentVendor?.id,
+        vendorName: currentVendor?.storeName,
+        vendorSlug: currentVendor?.slug,
+        ...(firebaseUid ? { ownerUid: firebaseUid } : {}),
+        approvalStatus: storeSettings.autoApproveVendorProducts ? 'approved' : 'pending',
+        isActive: true,
+        isAllIndiaDelivery: Boolean(newProductForm.isAllIndiaDelivery),
+        serviceablePincodes:
+          newProductForm.serviceablePincodes && newProductForm.serviceablePincodes.length > 0
+            ? newProductForm.serviceablePincodes
+            : currentVendor?.serviceablePincodes || [],
+        pincodeShippingRates: {},
+        defaultShippingFee: Number(newProductForm.defaultShippingFee ?? currentVendor?.defaultShippingFee ?? 0)
+      } as StoreProduct;
+
+      // Persist real product to Backend API + Google Firebase Firestore
+      await Promise.all([
+        fetch('/api/marketplace/products', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...newProd, autoApprove: storeSettings.autoApproveVendorProducts })
+        }).catch(() => {}),
+        saveRealProductToFirestore(newProd),
+      ]);
+
+      const updated = [newProd, ...products.filter((p) => p.id !== newProd.id)];
+      setProducts(updated);
+      saveStoredProducts(updated);
+      setNewProductForm(createEmptyProductForm());
+      showToast(
+        `Product "${newProd.name}" saved! ${storeSettings.autoApproveVendorProducts ? 'Live on Vernunt Shop.' : 'Submitted for Admin review.'}`
+      );
+      setActiveTab('products');
+    } finally {
+      setIsSavingProduct(false);
+    }
   };
 
-  // Handle Edit Product Save
-  const handleSaveEditedProduct = (e: React.FormEvent) => {
+  // Handle Edit Product Save (syncs to Backend + Firebase Firestore)
+  const handleSaveEditedProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct || !currentVendor) return;
 
-    if (editingProduct.vendorId !== currentVendor.id && (editingProduct as any).createdByUserId !== currentVendor.id) {
-      alert('Security policy violation: You can only edit products added by your vendor account.');
+    const currentPhone10 = (currentVendor.phone || '').replace(/[^\d]/g, '').slice(-10);
+    const assignedServicePhone = (editingProduct.serviceBookingConfig?.vendorPhone || '').replace(/[^\d]/g, '').slice(-10);
+    const ownsProduct =
+      editingProduct.vendorId === currentVendor.id ||
+      (editingProduct as any).createdByUserId === currentVendor.id ||
+      (currentPhone10.length === 10 && assignedServicePhone === currentPhone10);
+
+    if (!ownsProduct) {
+      showToast('You can only edit products added by or assigned to your vendor account.');
       return;
     }
+
+    await Promise.all([
+      fetch(`/api/marketplace/products/${encodeURIComponent(editingProduct.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editingProduct)
+      }).catch(() => {}),
+      saveRealProductToFirestore(editingProduct),
+    ]);
 
     const updated = products.map(p => p.id === editingProduct.id ? editingProduct : p);
     setProducts(updated);
@@ -531,37 +719,51 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     showToast(`Product "${editingProduct.name}" updated successfully.`);
   };
 
-  // Handle Toggle Product Active/Draft
-  const handleToggleProductStatus = (productId: string) => {
+  // Handle Toggle Product Active/Draft (syncs to Backend + Firebase Firestore)
+  const handleToggleProductStatus = async (productId: string) => {
     if (!currentVendor) return;
     const target = products.find(p => p.id === productId);
     if (!target) return;
     if (target.vendorId !== currentVendor.id && (target as any).createdByUserId !== currentVendor.id) {
-      alert('Security policy violation: You can only change status for products added by your vendor account.');
+      showToast('You can only change status for products added by your vendor account.');
       return;
     }
-    const updated = products.map(p => {
-      if (p.id === productId) {
-        const nextStatus = p.approvalStatus === 'approved' ? 'draft' : 'approved';
-        return { ...p, approvalStatus: nextStatus as any, isActive: nextStatus === 'approved' };
-      }
-      return p;
-    });
+    const nextStatus = target.approvalStatus === 'approved' ? 'draft' : 'approved';
+    const nextProduct = { ...target, approvalStatus: nextStatus as any, isActive: nextStatus === 'approved' };
+
+    await Promise.all([
+      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalStatus: nextStatus, isActive: nextProduct.isActive })
+      }).catch(() => {}),
+      saveRealProductToFirestore(nextProduct),
+    ]);
+
+    const updated = products.map(p => (p.id === productId ? nextProduct : p));
     setProducts(updated);
     saveStoredProducts(updated);
     showToast('Product status updated.');
   };
 
-  // Handle Delete Product
-  const handleDeleteProduct = (productId: string, productName: string) => {
+  // Handle Delete Product (syncs deletion to Backend + Firebase Firestore)
+  const handleDeleteProduct = async (productId: string, productName: string) => {
     if (!currentVendor) return;
     const target = products.find(p => p.id === productId);
     if (!target) return;
     if (target.vendorId !== currentVendor.id && (target as any).createdByUserId !== currentVendor.id) {
-      alert('Security policy violation: You can only delete products added by your vendor account.');
+      showToast('You can only delete products added by your vendor account.');
       return;
     }
     if (!confirm(`Are you sure you want to remove "${productName}" from your store catalog?`)) return;
+
+    await Promise.all([
+      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'DELETE',
+      }).catch(() => {}),
+      deleteRealProductFromFirestore(productId),
+    ]);
+
     const updated = products.filter(p => p.id !== productId);
     setProducts(updated);
     saveStoredProducts(updated);
@@ -794,8 +996,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     }
 
     const payoutDetails = withdrawMethod === 'UPI'
-      ? `UPI: ${currentVendor.bankDetails.upiId || 'seller@upi'}`
-      : `${currentVendor.bankDetails.bankName || 'HDFC Bank'} A/C: ${currentVendor.bankDetails.accountNumber} (IFSC: ${currentVendor.bankDetails.ifscCode})`;
+      ? `UPI: ${currentVendor.bankDetails?.upiId || 'Not configured'}`
+      : `${currentVendor.bankDetails?.bankName || 'Bank'} A/C: ${currentVendor.bankDetails?.accountNumber || 'Not configured'} (IFSC: ${currentVendor.bankDetails?.ifscCode || 'Not configured'})`;
 
     const newWithdrawal: VendorWithdrawal = {
       id: 'wdr-' + Date.now(),
@@ -831,15 +1033,38 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   // Handle Seller Registration
   const handleRegisterSeller = async (e: React.FormEvent) => {
     e.preventDefault();
+    setRegKycError('');
+
     if (!regForm.storeName || !regForm.email) {
-      alert('Please provide store name and email.');
+      setRegKycError('Please provide Store / Business Name and Email Address.');
+      return;
+    }
+
+    const kycCheck = validateEntityKycCompletion(regForm.businessType, regEntityDetails, regKycDocs);
+    if (!kycCheck.valid) {
+      const parts: string[] = [];
+      if (kycCheck.missingFields.length > 0) {
+        parts.push(`Missing required fields: ${kycCheck.missingFields.join(', ')}`);
+      }
+      if (kycCheck.missingDocuments.length > 0) {
+        parts.push(`Missing mandatory KYC documents: ${kycCheck.missingDocuments.join(', ')}`);
+      }
+      setRegKycError(parts.join(' • '));
       return;
     }
 
     if (!regForm.slaAccepted) {
-      alert('Please review and accept the B2B Marketplace Service Level Agreement (SLA).');
+      setRegKycError('Please review and accept the Vernunt Marketplace Seller Agreement.');
       return;
     }
+
+    const derivedGst = regEntityDetails.gstin || regEntityDetails.businessRegNumber || regForm.gstNumber;
+    const derivedPan =
+      regEntityDetails.proprietorPan ||
+      regEntityDetails.firmPan ||
+      regEntityDetails.llpPan ||
+      regEntityDetails.companyPan ||
+      regForm.panNumber;
 
     const parsedPrimaryPins = regForm.primaryPincodes
       .split(/[\s,\n]+/)
@@ -853,6 +1078,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       email: regForm.email,
       phone: regForm.phone,
       businessType: regForm.businessType as any,
+      entityRegistrationDetails: regEntityDetails,
+      kycDocuments: regKycDocs,
       address: {
         street: regForm.street,
         city: regForm.city,
@@ -867,8 +1094,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         pincode: regForm.pickupPincode || regForm.pincode,
         country: 'India'
       },
-      gstNumber: regForm.gstNumber,
-      panNumber: regForm.panNumber,
+      gstNumber: derivedGst,
+      panNumber: derivedPan,
       primaryServiceablePincodes: parsedPrimaryPins,
       serviceablePincodes: parsedPrimaryPins,
       bankDetails: {
@@ -884,9 +1111,12 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     });
 
     if (result.success && result.vendor) {
+      await saveRealVendorToFirestore(result.vendor);
       setVendors(getStoredVendors());
-      setActiveVendorId(result.vendor.id);
       setIsRegisterModalOpen(false);
+      setRegEntityDetails({});
+      setRegKycDocs({});
+      setRegKycError('');
 
       // Generate Signed Legal Agreement PDF and dispatch to vendor email
       const agreementData: VendorAgreementData = {
@@ -904,8 +1134,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
           pincode: regForm.pickupPincode || regForm.pincode,
           country: 'India'
         },
-        gstNumber: regForm.gstNumber,
-        panNumber: regForm.panNumber,
+        gstNumber: derivedGst,
+        panNumber: derivedPan,
         commissionRate: STANDARD_VENDOR_COMMISSION_PERCENT,
         commissionTerms: `Flat ${STANDARD_VENDOR_COMMISSION_PERCENT}% on product selling price deducted automatically via platform escrow.`,
         returnPolicy: 'Mandatory 7-day hassle-free customer returns and replacements acceptance.',
@@ -926,17 +1156,27 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         showToast(`Congratulations! "${result.vendor.storeName}" has been registered.`);
       }
     } else {
-      alert(result.error || 'Registration failed');
+      setRegKycError(result.error || 'Registration failed');
     }
   };
 
-  // Handle Vendor Profile Update
-  const handleSaveVendorProfile = (e: React.FormEvent) => {
+  // Handle Vendor Profile Update (persists real vendor edits to Backend + Firebase Firestore)
+  const handleSaveVendorProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentVendor) return;
 
-    saveStoredVendors(vendors);
-    showToast('Store profile & verification details updated successfully.');
+    const existingVendor = vendors.find((v) => v.id === currentVendor.id) || currentVendor;
+    const nextVendors = vendors.some((v) => v.id === existingVendor.id)
+      ? vendors.map((v) => (v.id === existingVendor.id ? existingVendor : v))
+      : [existingVendor, ...vendors];
+
+    setVendors(nextVendors);
+    saveStoredVendors(nextVendors);
+    await Promise.all([
+      MarketplaceApiClient.updateVendor(existingVendor.id, existingVendor).catch(() => {}),
+      saveRealVendorToFirestore(existingVendor),
+    ]);
+    showToast('Store profile, KYC & bank settlement details saved to Firebase & Marketplace.');
   };
 
   // Handle Reply to Inquiry
@@ -1073,11 +1313,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
             <button
               type="button"
-              onClick={() => setIsRegisterModalOpen(true)}
+              onClick={() => setShowPortalAuthModal(true)}
               className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-teal-300 font-bold text-xs rounded-xl border border-slate-700 transition flex items-center justify-center gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>New Seller? Register Your Store with GST/Aadhaar</span>
+              <span>New Seller? Register Your Store with Entity KYC &amp; Firebase OTP</span>
             </button>
           </div>
         </main>
@@ -1286,6 +1526,15 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
             })}
           </div>
         </div>
+
+        {/* GLOBAL SERVICE WALLET & 8/10 ORDER PAUSE ALERT BANNER */}
+        <VendorServiceSettlementPanel
+          vendorPhone={currentVendor?.phone}
+          vendorId={currentVendor?.id}
+          vendorEmail={currentVendor?.email}
+          compactBannerOnly
+          onJumpToSettlements={() => setActiveTab('earnings')}
+        />
 
         {/* ========================================================================= */}
         {/* VIEW 1: DASHBOARD OVERVIEW (ALL 14 REQUIRED KPI METRICS + WIDGETS)        */}
@@ -1620,20 +1869,18 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">Business Type</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">Business Legal Constitution *</label>
                     <select
-                      value={currentVendor?.businessType || 'Proprietorship'}
+                      value={normalizeBusinessEntityType(currentVendor?.businessType)}
                       onChange={e => {
                         const updated = vendors.map(v => v.id === currentVendor?.id ? { ...v, businessType: e.target.value as any } : v);
                         setVendors(updated);
                       }}
                       className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-medium"
                     >
-                      <option value="Proprietorship">Proprietorship</option>
-                      <option value="Partnership">Partnership</option>
-                      <option value="Private Limited">Private Limited</option>
-                      <option value="LLP">LLP</option>
-                      <option value="Individual Artisan">Individual Artisan / Craftsperson</option>
+                      {VENDOR_BUSINESS_ENTITY_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>{opt.label}</option>
+                      ))}
                     </select>
                   </div>
                   <div>
@@ -1685,6 +1932,38 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Entity-Specific Statutory Numbers & Required KYC Documents */}
+                {currentVendor && (
+                  <div className="mt-5 pt-4 border-t border-slate-100">
+                    <VendorEntityKycSection
+                      businessType={currentVendor.businessType || 'Sole Proprietorship'}
+                      onBusinessTypeChange={(nextType) => {
+                        const updated = vendors.map((v) =>
+                          v.id === currentVendor.id ? { ...v, businessType: nextType } : v
+                        );
+                        setVendors(updated);
+                      }}
+                      showEntitySelector={false}
+                      statutoryValues={currentVendor.entityRegistrationDetails || {}}
+                      onStatutoryChange={(nextVals) => {
+                        const updated = vendors.map((v) =>
+                          v.id === currentVendor.id ? { ...v, entityRegistrationDetails: nextVals } : v
+                        );
+                        setVendors(updated);
+                      }}
+                      uploadedDocs={currentVendor.kycDocuments || {}}
+                      onUploadedDocsChange={(nextDocs) => {
+                        const updated = vendors.map((v) =>
+                          v.id === currentVendor.id ? { ...v, kycDocuments: nextDocs } : v
+                        );
+                        setVendors(updated);
+                      }}
+                      showStatutoryFields={true}
+                      showDocuments={true}
+                    />
+                  </div>
+                )}
               </div>
 
               {/* Courier Pickup Address (Crucial for multi-vendor fulfillment) */}
@@ -2045,6 +2324,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
             </div>
 
             <form onSubmit={handleAddProductSubmit} className="space-y-6">
+              {productFormError && (
+                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 font-bold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>{productFormError}</span>
+                </div>
+              )}
+
               {/* Product Info */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="sm:col-span-2">
@@ -2052,8 +2338,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Wooden Sensory Math Balancing Scale"
-                    value={newProductForm.name}
+                    value={newProductForm.name || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, name: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-bold"
                   />
@@ -2061,7 +2346,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Category *</label>
                   <select
-                    value={newProductForm.category}
+                    value={newProductForm.category || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, category: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   >
@@ -2072,23 +2357,23 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Descriptions (Auto-populated by Generative AI Assistant or manual) */}
+              {/* Descriptions */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Short Summary</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Short Summary *</label>
                   <textarea
                     rows={2}
-                    placeholder="Crisp 1-sentence benefit highlight for store cards..."
+                    required
                     value={newProductForm.shortDescription || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, shortDescription: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Full Catalog Description &amp; Safety Info</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Full Product Description &amp; Safety Details *</label>
                   <textarea
                     rows={2}
-                    placeholder="Detailed child-safe specs, materials & developmental benefits..."
+                    required
                     value={newProductForm.description || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, description: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
@@ -2104,8 +2389,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     type="number"
                     required
                     min={1}
-                    value={newProductForm.price}
-                    onChange={e => setNewProductForm({ ...newProductForm, price: Number(e.target.value) })}
+                    value={newProductForm.price ?? ''}
+                    onChange={e => setNewProductForm({ ...newProductForm, price: e.target.value === '' ? undefined : Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-bold font-mono"
                   />
                 </div>
@@ -2114,29 +2399,29 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   <input
                     type="number"
                     min={1}
-                    value={newProductForm.regularPrice}
-                    onChange={e => setNewProductForm({ ...newProductForm, regularPrice: Number(e.target.value) })}
+                    value={newProductForm.regularPrice ?? ''}
+                    onChange={e => setNewProductForm({ ...newProductForm, regularPrice: e.target.value === '' ? undefined : Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">GST Tax Rate (%)</label>
                   <select
-                    value={newProductForm.gstRate}
+                    value={newProductForm.gstRate ?? 12}
                     onChange={e => setNewProductForm({ ...newProductForm, gstRate: Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   >
                     <option value={0}>0% (Tax Exempt)</option>
                     <option value={5}>5% (Kids Food / Books)</option>
-                    <option value={12}>12% (Wooden Toys / Safety)</option>
-                    <option value={18}>18% (Electronic Gear)</option>
+                    <option value={12}>12% (Toys / Keepsakes / Safety)</option>
+                    <option value={18}>18% (Electronic Gear / Services)</option>
                   </select>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">HSN Code</label>
                   <input
                     type="text"
-                    value={newProductForm.hsnCode}
+                    value={newProductForm.hsnCode || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, hsnCode: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
                   />
@@ -2151,8 +2436,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     type="number"
                     required
                     min={0}
-                    value={newProductForm.stockQuantity}
-                    onChange={e => setNewProductForm({ ...newProductForm, stockQuantity: Number(e.target.value) })}
+                    value={newProductForm.stockQuantity ?? ''}
+                    onChange={e => setNewProductForm({ ...newProductForm, stockQuantity: e.target.value === '' ? undefined : Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-bold font-mono"
                   />
                 </div>
@@ -2160,7 +2445,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">SKU Code</label>
                   <input
                     type="text"
-                    value={newProductForm.sku}
+                    value={newProductForm.sku || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, sku: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
                   />
@@ -2169,43 +2454,42 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Weight (Grams)</label>
                   <input
                     type="number"
-                    value={newProductForm.weightGrams}
-                    onChange={e => setNewProductForm({ ...newProductForm, weightGrams: Number(e.target.value) })}
+                    min={0}
+                    value={newProductForm.weightGrams ?? ''}
+                    onChange={e => setNewProductForm({ ...newProductForm, weightGrams: e.target.value === '' ? undefined : Number(e.target.value) })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age Label</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Suitable Age Range</label>
                   <input
                     type="text"
-                    placeholder="e.g. Ages 2-5 Years"
-                    value={newProductForm.ageLabel}
+                    value={newProductForm.ageLabel || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, ageLabel: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   />
                 </div>
               </div>
 
-              {/* Image URL or Local/Mobile/GDrive Upload (< 2MB) */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
+              {/* Real Product Photo Upload or Image URL */}
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs font-semibold text-slate-800 flex items-center gap-1.5">
                     <ImageIcon className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Featured Image Artwork</span>
+                    <span>Main Product Photo *</span>
                   </label>
-                  <span className="text-[10px] text-slate-500 font-medium">Max 2 MB (Compressed)</span>
+                  <span className="text-[10px] text-slate-500 font-medium">Upload real product photo or paste HTTPS URL</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="url"
-                    placeholder="Paste image URL (https://...)"
-                    value={newProductForm.featuredImage}
+                    value={newProductForm.featuredImage || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, featuredImage: e.target.value })}
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono bg-white"
                   />
                   <label className="flex items-center justify-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-xs font-bold rounded-lg cursor-pointer transition">
                     <Upload className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Upload from Device / Drive</span>
+                    <span>Upload Photo From Device</span>
                     <input
                       type="file"
                       accept="image/*"
@@ -2220,7 +2504,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                             const canvas = document.createElement('canvas');
                             let w = img.width;
                             let h = img.height;
-                            const maxDim = 1600;
+                            const maxDim = 1000;
                             if (w > maxDim || h > maxDim) {
                               if (w > h) {
                                 h = Math.round((h * maxDim) / w);
@@ -2235,13 +2519,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                             const ctx = canvas.getContext('2d');
                             if (!ctx) return;
                             ctx.drawImage(img, 0, 0, w, h);
-                            let q = 0.85;
+                            let q = 0.8;
                             let dUrl = canvas.toDataURL('image/jpeg', q);
-                            while (Math.round((dUrl.length * 3) / 4) > 1.95 * 1024 * 1024 && q > 0.25) {
-                              q -= 0.12;
+                            while (dUrl.length > 260000 && q > 0.3) {
+                              q -= 0.1;
                               dUrl = canvas.toDataURL('image/jpeg', q);
                             }
-                            setNewProductForm({ ...newProductForm, featuredImage: dUrl });
+                            setNewProductForm((prev) => ({ ...prev, featuredImage: dUrl }));
                           };
                           img.src = event.target?.result as string;
                         };
@@ -2253,7 +2537,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 {newProductForm.featuredImage && (
                   <div className="flex items-center gap-2 mt-1 bg-white p-1.5 rounded-lg border border-slate-200">
                     <img src={newProductForm.featuredImage} alt="Preview" className="w-10 h-10 rounded-md object-cover border" />
-                    <span className="text-[11px] text-slate-600 truncate flex-1">{newProductForm.featuredImage.slice(0, 45)}...</span>
+                    <span className="text-[11px] text-slate-600 truncate flex-1">Main image ready</span>
                     <button
                       type="button"
                       onClick={() => setNewProductForm({ ...newProductForm, featuredImage: '' })}
@@ -2856,6 +3140,12 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         {/* VIEW 9: INCOMING ORDERS                                                   */}
         {/* ========================================================================= */}
         {activeTab === 'incoming_orders' && (
+          <div className="space-y-6">
+            <VendorServiceSettlementPanel
+              vendorPhone={currentVendor?.phone}
+              vendorId={currentVendor?.id}
+              vendorEmail={currentVendor?.email}
+            />
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
               <div>
@@ -2929,6 +3219,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 ))}
               </div>
             )}
+          </div>
           </div>
         )}
 
@@ -3219,6 +3510,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         {/* ========================================================================= */}
         {activeTab === 'earnings' && (
           <div className="space-y-6">
+            <VendorServiceSettlementPanel
+              vendorPhone={currentVendor?.phone}
+              vendorId={currentVendor?.id}
+              vendorEmail={currentVendor?.email}
+            />
             <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Available Wallet Balance</span>
@@ -3732,20 +4028,6 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Business Type</label>
-                  <select
-                    value={regForm.businessType}
-                    onChange={e => setRegForm({ ...regForm, businessType: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
-                  >
-                    <option value="Proprietorship">Proprietorship</option>
-                    <option value="Partnership">Partnership</option>
-                    <option value="Private Limited">Private Limited</option>
-                    <option value="LLP">LLP</option>
-                    <option value="Individual Artisan">Individual Artisan</option>
-                  </select>
-                </div>
-                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Contact Person Name *</label>
                   <input
                     type="text"
@@ -3766,7 +4048,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Email Address *</label>
                   <input
                     type="email"
@@ -3777,6 +4059,31 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
                   />
                 </div>
+              </div>
+
+              {/* Business Entity Constitution & Dynamic Entity-Specific KYC Documents */}
+              <div className="border-t border-slate-200 pt-4">
+                <VendorEntityKycSection
+                  businessType={regForm.businessType}
+                  onBusinessTypeChange={(nextType) => {
+                    setRegForm({ ...regForm, businessType: nextType });
+                    setRegKycError('');
+                  }}
+                  showEntitySelector={true}
+                  statutoryValues={regEntityDetails}
+                  onStatutoryChange={(nextVals) => {
+                    setRegEntityDetails(nextVals);
+                    setRegKycError('');
+                  }}
+                  uploadedDocs={regKycDocs}
+                  onUploadedDocsChange={(nextDocs) => {
+                    setRegKycDocs(nextDocs);
+                    setRegKycError('');
+                  }}
+                  showStatutoryFields={true}
+                  showDocuments={true}
+                  validationError={regKycError}
+                />
               </div>
 
               {/* Pickup Address for Courier Vans */}

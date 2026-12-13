@@ -88,8 +88,8 @@ export default function AdminDashboard({
   const isSuperAdminAuthorized = isAuthorizedSystemAdmin(auth.currentUser?.email, userProfile?.userRole);
   
   // Navigation Menu States
-  // Main Sections: dashboard | users | child-safety | events | woocommerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners | swap-rent
-  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'woocommerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners' | 'swap-rent'>(initialMenu);
+  // Main Sections: dashboard | users | child-safety | events | commerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners | swap-rent
+  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'commerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners' | 'swap-rent'>(initialMenu);
   const [activeSubTab, setActiveSubTab] = useState<string>('all');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
@@ -1717,9 +1717,9 @@ export default function AdminDashboard({
             {/* MENU ITEM: Commerce & Passes */}
             <button
               type="button"
-              onClick={() => { setActiveMenu('woocommerce'); setIsMobileMenuOpen(false); }}
+              onClick={() => { setActiveMenu('commerce'); setIsMobileMenuOpen(false); }}
               className={`w-full flex items-center gap-2.5 px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
-                activeMenu === 'woocommerce'
+                activeMenu === 'commerce'
                   ? 'bg-[#2271b1] text-white font-bold border-l-4 border-white'
                   : 'hover:bg-[#135e96] hover:text-white'
               }`}
@@ -2715,7 +2715,7 @@ export default function AdminDashboard({
                       </h3>
                       <button 
                         type="button" 
-                        onClick={() => setActiveMenu('woocommerce')}
+                        onClick={() => setActiveMenu('commerce')}
                         className="text-[11px] text-[#2271b1] hover:underline"
                       >
                         View Orders →
@@ -3709,7 +3709,7 @@ export default function AdminDashboard({
           {/* ========================================================================= */}
           {/* VIEW D: VERNUNT COMMERCE & STORE INVENTORY DESK                           */}
           {/* ========================================================================= */}
-          {activeMenu === 'woocommerce' && (
+          {activeMenu === 'commerce' && (
             <AdminVernuntCommerceDesk />
           )}
 

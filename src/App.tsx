@@ -4842,7 +4842,7 @@ export default function App() {
               />
             )}
 
-            {/* Tab: Affiliate Partner Center (WooCommerce Affiliate Model) */}
+            {/* Tab: Affiliate Partner Center (Vernunt Affiliate Model) */}
             {activeTab === 'affiliate' && (
               <AffiliateDashboard 
                 userProfile={effectiveProfile}

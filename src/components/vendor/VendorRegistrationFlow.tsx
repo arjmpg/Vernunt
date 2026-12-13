@@ -7,6 +7,8 @@ import {
 } from 'lucide-react';
 import ServiceLevelAgreementModal from '../legal/ServiceLevelAgreementModal.tsx';
 import VendorAgreementModal from '../legal/VendorAgreementModal.tsx';
+import { VendorEntityKycSection } from './VendorEntityKycSection.tsx';
+import type { UploadedKycDoc } from '../../utils/vendorKycRequirements.ts';
 
 interface VendorRegistrationFlowProps {
   step: number;
@@ -97,6 +99,12 @@ interface VendorRegistrationFlowProps {
   agreementAccepted: boolean;
   setAgreementAccepted: (v: boolean) => void;
 
+  // Dynamic Entity Registration & KYC Documents (optional props with internal fallback)
+  entityRegistrationDetails?: Record<string, string>;
+  setEntityRegistrationDetails?: (v: Record<string, string>) => void;
+  kycDocuments?: Record<string, UploadedKycDoc>;
+  setKycDocuments?: (v: Record<string, UploadedKycDoc>) => void;
+
   errors: Record<string, string>;
 }
 
@@ -147,8 +155,19 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
     aadhaarVerified, setAadhaarVerified,
     gstCertificateName, setGstCertificateName,
     agreementAccepted, setAgreementAccepted,
+    entityRegistrationDetails: externalEntityDetails,
+    setEntityRegistrationDetails: setExternalEntityDetails,
+    kycDocuments: externalKycDocs,
+    setKycDocuments: setExternalKycDocs,
     errors
   } = props;
+
+  const [internalEntityDetails, setInternalEntityDetails] = useState<Record<string, string>>({});
+  const [internalKycDocs, setInternalKycDocs] = useState<Record<string, UploadedKycDoc>>({});
+  const entityDetails = externalEntityDetails ?? internalEntityDetails;
+  const setEntityDetails = setExternalEntityDetails ?? setInternalEntityDetails;
+  const kycDocs = externalKycDocs ?? internalKycDocs;
+  const setKycDocs = setExternalKycDocs ?? setInternalKycDocs;
 
   const [showSlaModal, setShowSlaModal] = useState<boolean>(false);
   const [showVendorAgreementModal, setShowVendorAgreementModal] = useState<boolean>(false);
@@ -371,55 +390,55 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
           </div>
 
           {/* 1. Legal Entity & Tax Compliance */}
-          <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-3.5 shadow-2xs">
+          <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-4 shadow-2xs">
             <h4 className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5 pb-2 border-b border-slate-100">
               <FileText className="w-4 h-4 text-indigo-600" />
-              <span>1. Business Entity &amp; Tax Compliance</span>
+              <span>1. Business Entity &amp; Statutory Compliance</span>
             </h4>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="text-[10px] uppercase font-bold text-slate-600 block mb-1">Business Legal Entity</label>
-                <select
-                  value={businessType}
-                  onChange={(e) => setBusinessType(e.target.value)}
-                  className="w-full px-3 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 outline-none"
-                >
-                  <option value="Sole Proprietorship">Sole Proprietorship</option>
-                  <option value="Partnership">Partnership Firm</option>
-                  <option value="LLP">Limited Liability Partnership (LLP)</option>
-                  <option value="Pvt Ltd">Private Limited Company (Pvt Ltd)</option>
-                </select>
-              </div>
+            <VendorEntityKycSection
+              businessType={businessType}
+              onBusinessTypeChange={(nextType) => setBusinessType(nextType)}
+              showEntitySelector={true}
+              statutoryValues={{
+                ...entityDetails,
+                ...(gstin ? { gstin } : {}),
+                ...(pan ? { proprietorPan: pan, firmPan: pan, llpPan: pan, companyPan: pan } : {}),
+              }}
+              onStatutoryChange={(nextVals) => {
+                setEntityDetails(nextVals);
+                if (nextVals.gstin !== undefined) setGstin(nextVals.gstin);
+                const derivedPan =
+                  nextVals.proprietorPan ||
+                  nextVals.firmPan ||
+                  nextVals.llpPan ||
+                  nextVals.companyPan;
+                if (derivedPan !== undefined) setPan(derivedPan);
+              }}
+              uploadedDocs={kycDocs}
+              onUploadedDocsChange={setKycDocs}
+              showStatutoryFields={true}
+              showDocuments={false}
+            />
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-600 block mb-1">
-                  15-Digit GSTIN Number <span className="text-rose-500">*</span>
+                  15-Digit GSTIN Number {businessType !== 'Sole Proprietorship' && <span className="text-rose-500">*</span>}
                 </label>
                 <input
                   type="text"
                   maxLength={15}
                   value={gstin}
-                  onChange={(e) => setGstin(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                  onChange={(e) => {
+                    const val = e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    setGstin(val);
+                    setEntityDetails({ ...entityDetails, gstin: val });
+                  }}
                   placeholder="e.g. 29AAAAA0000A1Z5"
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 uppercase outline-none focus:border-indigo-500"
                 />
                 {errors.vendorGstin && <p className="text-[11px] font-bold text-rose-600 mt-1">{errors.vendorGstin}</p>}
-              </div>
-
-              <div>
-                <label className="text-[10px] uppercase font-bold text-slate-600 block mb-1">
-                  Business / Proprietor PAN <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  maxLength={10}
-                  value={pan}
-                  onChange={(e) => setPan(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                  placeholder="e.g. AAAAA0000A"
-                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 uppercase outline-none focus:border-indigo-500"
-                />
-                {errors.vendorPan && <p className="text-[11px] font-bold text-rose-600 mt-1">{errors.vendorPan}</p>}
               </div>
 
               <div>
@@ -436,6 +455,7 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
                 <span className="text-[9.5px] text-slate-400 block mt-0.5">Required for kid food or safety-marked toys</span>
               </div>
             </div>
+            {errors.vendorPan && <p className="text-[11px] font-bold text-rose-600">{errors.vendorPan}</p>}
           </div>
 
           {/* 2. Warehouse & Shiprocket Dispatch Hub */}
@@ -665,15 +685,50 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
             </div>
           </div>
 
-          {/* Verification Badge */}
+          {/* Dynamic Entity-Specific KYC Document Upload Checklist */}
+          <VendorEntityKycSection
+            businessType={businessType}
+            onBusinessTypeChange={(nextType) => setBusinessType(nextType)}
+            showEntitySelector={false}
+            statutoryValues={entityDetails}
+            onStatutoryChange={setEntityDetails}
+            uploadedDocs={kycDocs}
+            onUploadedDocsChange={(nextDocs) => {
+              setKycDocs(nextDocs);
+              const firstIdDoc =
+                nextDocs.proprietor_aadhaar_kyc ||
+                nextDocs.partner_kyc ||
+                nextDocs.designated_partner_kyc ||
+                nextDocs.pvt_director_kyc ||
+                nextDocs.pub_director_kyc;
+              if (firstIdDoc?.fileName) {
+                setAadhaarDocName(firstIdDoc.fileName);
+                setAadhaarVerified(true);
+              }
+              const firstGstDoc =
+                nextDocs.business_registration_proof ||
+                nextDocs.gst_certificate ||
+                nextDocs.llp_gst_certificate ||
+                nextDocs.pvt_gst_certificate ||
+                nextDocs.pub_gst_certificate;
+              if (firstGstDoc?.fileName) {
+                setGstCertificateName(firstGstDoc.fileName);
+              }
+            }}
+            showStatutoryFields={false}
+            showDocuments={true}
+            validationError={errors.vendorKycDocs}
+          />
+
+          {/* Verification Summary */}
           <div className="p-4 bg-white border border-slate-200 rounded-2xl space-y-3 shadow-2xs">
             <div className="flex items-center justify-between pb-2 border-b border-slate-100">
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-indigo-600" />
-                <span>Authorized Signatory Identity Check</span>
+                <span>Authorized Signatory Summary</span>
               </span>
               <span className="text-[10px] font-black uppercase text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                Aadhaar / DigiLocker
+                {businessType || 'Sole Proprietorship'}
               </span>
             </div>
 

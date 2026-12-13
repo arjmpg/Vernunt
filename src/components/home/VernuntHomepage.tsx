@@ -15,6 +15,7 @@ import { LanguageCode } from '../../utils/dictionary.ts';
 import { autoDetectUserLocality, saveLocalityPreference, BANGALORE_LOCALITIES_GPS, LocalityItem } from '../../utils/geolocation.ts';
 import { scoreProductWithParentML } from '../../utils/parentMlEngine.ts';
 import { deduplicatePlaymates } from '../../utils/deduplicatePlaymates.ts';
+import { isBangaloreOrRuralLocation } from '../../utils/castingServiceUtils.ts';
 
 export interface VernuntHomepageProps {
   userProfile: ChildProfile | null;
@@ -119,10 +120,10 @@ export default function VernuntHomepage({
   onOpenSwapRent,
   onOpenEvents,
   onOpenPlaymates,
-  onOpenParks,
+  onOpenParks: _onOpenParks,
   onOpenCreches,
   onOpenGroups,
-  onOpenTracker,
+  onOpenTracker: _onOpenTracker,
   onOpenCommunity,
   onOpenContactUs,
   onOpenPrivacy,
@@ -246,6 +247,20 @@ export default function VernuntHomepage({
     window.addEventListener('vernunt_products_updated', handleProductsUpdated);
     return () => window.removeEventListener('vernunt_products_updated', handleProductsUpdated);
   }, []);
+
+  const visibleProducts = useMemo(() => {
+    const locObj = selectedLocality as any;
+    const localityStr = typeof selectedLocality === 'string'
+      ? selectedLocality
+      : [locObj?.name, locObj?.city, locObj?.pincode, locObj?.label].filter(Boolean).join(' ');
+    const isBlr = isBangaloreOrRuralLocation(localityStr);
+    return allProducts.filter((p) => {
+      if (p.catalogVisibility === 'hidden') return false;
+      if (p.approvalStatus && p.approvalStatus !== 'approved') return false;
+      if (p.serviceAreaType === 'bangalore_and_rural') return isBlr;
+      return true;
+    });
+  }, [allProducts, selectedLocality]);
 
   // ----------------------------------------------------
   // 4. Wishlist & Cart Persistence
@@ -556,7 +571,7 @@ export default function VernuntHomepage({
   const [dealsCategory, setDealsCategory] = useState<'all' | 'products' | 'classes'>('all');
 
   const featuredDeals = useMemo(() => {
-    const discountedProds = allProducts.filter(p => {
+    const discountedProds = visibleProducts.filter(p => {
       const discount = p.discountPercentage || (p.regularPrice > p.price ? Math.round(((p.regularPrice - p.price) / p.regularPrice) * 100) : 0);
       return discount >= 10;
     }).slice(0, 8);
@@ -566,7 +581,7 @@ export default function VernuntHomepage({
     if (dealsCategory === 'products') return { products: discountedProds, classes: [] };
     if (dealsCategory === 'classes') return { products: [], classes: freeClasses };
     return { products: discountedProds, classes: freeClasses };
-  }, [allProducts, events, dealsCategory]);
+  }, [visibleProducts, events, dealsCategory]);
 
   // ----------------------------------------------------
   // 8. Personalized Recommendations ("Picked for Your Family")
@@ -578,7 +593,7 @@ export default function VernuntHomepage({
   const [showPrefModal, setShowPrefModal] = useState(false);
 
   const personalizedProducts = useMemo(() => {
-    const filtered = allProducts.filter(p => {
+    const filtered = visibleProducts.filter(p => {
       if (prefInterest.toLowerCase().includes('sensory') || prefInterest.toLowerCase().includes('montessori')) {
         return p.tags.some(t => t.toLowerCase().includes('sensory') || t.toLowerCase().includes('montessori') || t.toLowerCase().includes('wooden'));
       }
@@ -590,7 +605,7 @@ export default function VernuntHomepage({
     return [...filtered]
       .sort((a, b) => scoreProductWithParentML(b, userProfile) - scoreProductWithParentML(a, userProfile))
       .slice(0, 6);
-  }, [allProducts, prefInterest, userProfile]);
+  }, [visibleProducts, prefInterest, userProfile]);
 
   // ----------------------------------------------------
   // 9. Unified Search Results Calculation
@@ -611,7 +626,7 @@ export default function VernuntHomepage({
 
     // Search Products
     if (searchCategory === 'all' || searchCategory === 'products') {
-      for (const p of allProducts) {
+      for (const p of visibleProducts) {
         if (p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || p.tags.some(t => t.toLowerCase().includes(q))) {
           list.push({
             id: p.id,
@@ -1291,7 +1306,7 @@ export default function VernuntHomepage({
             ref={productsScrollRef}
             className="flex items-stretch gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-2"
           >
-            {allProducts.slice(0, 10).map((product) => {
+            {visibleProducts.slice(0, 10).map((product) => {
               const isWish = wishlist.includes(product.id);
               const discount = product.discountPercentage ?? (
                 product.regularPrice > product.price 
@@ -2126,36 +2141,50 @@ export default function VernuntHomepage({
 
           <button
             type="button"
-            onClick={() => onOpenParks && onOpenParks()}
-            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-emerald-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
+            onClick={() => onOpenPlaymates && onOpenPlaymates()}
+            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-amber-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl group-hover:scale-105 transition">
-              🌳
+            <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl group-hover:scale-105 transition">
+              👶
             </div>
             <div>
-              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-emerald-700 transition">Bangalore Parks &amp; Play</h5>
-              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">140+ verified neighborhood parks &amp; live playmates</p>
+              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-amber-700 transition">Playtime</h5>
+              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Verified nearby playmates &amp; neighborhood playdates</p>
             </div>
           </button>
 
           <button
             type="button"
-            onClick={() => onOpenTracker && onOpenTracker()}
-            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-emerald-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
+            onClick={() => onOpenEvents && onOpenEvents()}
+            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-indigo-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
           >
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-xl group-hover:scale-105 transition">
-              📊
+            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl group-hover:scale-105 transition">
+              🎪
             </div>
             <div>
-              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-emerald-600 transition">Growth &amp; Vaccines</h5>
-              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Child milestones &amp; pediatric vaccination schedule</p>
+              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-indigo-700 transition">Events</h5>
+              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Kids workshops, weekend camps &amp; hobby classes</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenSwapRent && onOpenSwapRent()}
+            className="p-4 rounded-3xl bg-white border border-slate-200/90 hover:border-emerald-300 hover:shadow-md transition text-left space-y-2 group cursor-pointer"
+          >
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center group-hover:scale-105 transition">
+              <ArrowLeftRight className="w-5 h-5" />
+            </div>
+            <div>
+              <h5 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-emerald-700 transition">Swap / Rent</h5>
+              <p className="text-[11px] text-slate-500 line-clamp-1 mt-0.5">Swap, rent or sell pre-owned kids toys for free</p>
             </div>
           </button>
 
         </section>
 
         {/* ============================================================ */}
-        {/* 10. ABOUT VERNUNT — APP PURPOSE & GOOGLE DATA TRANSPARENCY   */}
+        {/* 10. ABOUT VERNUNT — APP PURPOSE                              */}
         {/* ============================================================ */}
         <section
           id="section-about-vernunt-purpose"
@@ -2175,7 +2204,7 @@ export default function VernuntHomepage({
                 What Vernunt Does for Parents &amp; Families
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                <strong className="text-slate-900">Vernunt</strong> (<span className="font-semibold text-slate-800">app.vernunt.com</span>), operated by <strong className="text-slate-900">Vernunt Ventures LLP</strong>, is a neighborhood parenting and early childhood community web application designed to help verified families in Bengaluru reduce children&apos;s screen time, connect safely for real-world peer play, and circulate pre-owned kids&apos; essentials within their local community.
+                <strong className="text-slate-900">Vernunt</strong> (<span className="font-semibold text-slate-800">app.vernunt.com</span>), operated by <strong className="text-slate-900">Vernunt Ventures</strong>, is a neighborhood parenting and early childhood community web application designed to help verified families in Bengaluru reduce children&apos;s screen time, connect safely for real-world peer play, and circulate pre-owned kids&apos; essentials within their local community.
               </p>
             </div>
 
@@ -2222,54 +2251,32 @@ export default function VernuntHomepage({
               </div>
             </div>
 
-            {/* Direct Legal, Address & Support Details */}
-            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600">
-              <div className="space-y-1 text-[11px] sm:text-xs text-slate-500">
-                <p>
-                  <strong className="text-slate-800">Vernunt Ventures</strong>, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062
-                </p>
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span>
-                    Support:{' '}
-                    <a href="mailto:support@vernunt.com" className="font-semibold text-rose-600 hover:underline">
-                      support@vernunt.com
-                    </a>
-                  </span>
-                  <span>&bull;</span>
-                  <span>
-                    Phone:{' '}
-                    <a href="tel:+918867067531" className="font-semibold text-slate-800 hover:text-rose-600 hover:underline">
-                      +91 88670 67531
-                    </a>
-                  </span>
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-4 shrink-0">
-                <a
-                  href="https://app.vernunt.com/legal/privacy"
-                  onClick={(e) => {
-                    if (onOpenPrivacy) {
-                      e.preventDefault();
-                      onOpenPrivacy();
-                    }
-                  }}
-                  className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
-                >
-                  Privacy Policy
-                </a>
-                <a
-                  href="https://app.vernunt.com/legal/terms"
-                  onClick={(e) => {
-                    if (onOpenTerms) {
-                      e.preventDefault();
-                      onOpenTerms();
-                    }
-                  }}
-                  className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
-                >
-                  Terms of Service
-                </a>
-              </div>
+            {/* Direct Legal Links */}
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-600">
+              <a
+                href="https://app.vernunt.com/legal/privacy"
+                onClick={(e) => {
+                  if (onOpenPrivacy) {
+                    e.preventDefault();
+                    onOpenPrivacy();
+                  }
+                }}
+                className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
+              >
+                Privacy Policy
+              </a>
+              <a
+                href="https://app.vernunt.com/legal/terms"
+                onClick={(e) => {
+                  if (onOpenTerms) {
+                    e.preventDefault();
+                    onOpenTerms();
+                  }
+                }}
+                className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
+              >
+                Terms of Service
+              </a>
             </div>
           </div>
         </section>

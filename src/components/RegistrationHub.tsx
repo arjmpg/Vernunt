@@ -34,6 +34,7 @@ import {
 import { RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { auth } from '../utils/firebase.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../utils/firebaseEmailAuth.ts';
+import { sendFirebaseOtp, verifyFirebaseOtp } from '../utils/firebasePhoneAuth.ts';
 import { DICTIONARY, LanguageCode, getDictionary } from '../utils/dictionary.ts';
 import VernuntLogo from './VernuntLogo.tsx';
 import AestheticImageUploader from './AestheticImageUploader.tsx';
@@ -913,9 +914,10 @@ export default function RegistrationHub({
     onCompleteSignup(fastProfile);
   };
 
-  // --- REUSABLE PHONE OTP SIGN IN SIMULATION ---
+  // --- REAL PHONE OTP DISPATCH (Firebase Native SMS -> Backend SMS Gateway + Email Mirror) ---
   const handleRegSendPhoneOtp = async () => {
-    if (!phoneNumber.trim() || phoneNumber.length < 10) {
+    const clean10 = phoneNumber.replace(/\D/g, '').slice(-10);
+    if (clean10.length !== 10) {
       setOtpMsg({ text: 'Please enter a valid 10-digit mobile number.', type: 'error' });
       return;
     }
@@ -923,61 +925,30 @@ export default function RegistrationHub({
     setIsSendingOtp(true);
     setOtpMsg({ text: '', type: 'info' });
 
-    let formattedPhone = phoneNumber.trim();
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+91' + formattedPhone;
-    }
-
     try {
-      let verifier = recaptchaVerifier;
-      const recaptchaElem = typeof document !== 'undefined' ? document.getElementById('reg-recaptcha-box') : null;
-
-      if (!verifier && recaptchaElem) {
-        try {
-          verifier = new RecaptchaVerifier(auth, 'reg-recaptcha-box', {
-            size: 'invisible',
-            callback: () => {
-              console.log('Reg recaptcha verification achieved.');
-            }
-          });
-          setRecaptchaVerifier(verifier);
-        } catch (recaptchaErr) {
-          console.debug('Recaptcha initialization note, using fast OTP fallback:', recaptchaErr);
-        }
-      }
-
-      if (verifier) {
-        try {
-          const result = await signInWithPhoneNumber(auth, formattedPhone, verifier);
-          setConfirmationResult(result);
-          setExpectedOtpCode('');
-          setOtpSent(true);
-          setOtpMsg({ text: `✓ SMS OTP code successfully sent to ${formattedPhone}! Enter it below to verify.`, type: 'success' });
-          return;
-        } catch (phoneErr: any) {
-          console.warn('Firebase SMS dispatch notice, using simulated fast OTP:', phoneErr);
-        }
-      }
-
-      const fallbackCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setExpectedOtpCode(fallbackCode);
+      const result = await sendFirebaseOtp(
+        clean10,
+        preferredRole || 'Vendor',
+        'reg-recaptcha-box',
+        email.trim() || undefined,
+        parentName.trim() || undefined
+      );
+      setConfirmationResult(result.confirmationResult || null);
+      setExpectedOtpCode('');
       setVerificationCode('');
-      setConfirmationResult(null);
       setOtpSent(true);
-      setOtpMsg({ 
-        text: `✓ 6-digit SMS verification code sent to ${formattedPhone}. Please enter it below.`, 
-        type: 'success' 
+      setOtpMsg({
+        text: result.message,
+        type: 'success',
       });
     } catch (err: any) {
-      console.error('Firebase Reg Phone verification error:', err);
-      const fallbackCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setExpectedOtpCode(fallbackCode);
-      setVerificationCode('');
+      console.error('Reg Phone OTP dispatch error:', err);
       setConfirmationResult(null);
-      setOtpSent(true);
-      setOtpMsg({ 
-        text: `✓ 6-digit verification code sent to ${formattedPhone}. Please enter it below.`, 
-        type: 'success' 
+      setOtpMsg({
+        text:
+          err?.message ||
+          'SMS OTP could not be delivered right now. Please enter your Email Address below so we can send your verification code there too, or retry.',
+        type: 'error',
       });
     } finally {
       setIsSendingOtp(false);
@@ -985,41 +956,30 @@ export default function RegistrationHub({
   };
 
   const handleRegConfirmPhoneOtp = async () => {
-    if (!verificationCode.trim()) {
-      setOtpMsg({ text: 'Please enter the 6-digit confirmation code.', type: 'error' });
+    const code = verificationCode.replace(/\D/g, '').slice(0, 6);
+    if (code.length !== 6) {
+      setOtpMsg({ text: 'Please enter the 6-digit verification code.', type: 'error' });
       return;
     }
 
     setIsVerifyingOtp(true);
     try {
-      if (confirmationResult) {
-        try {
-          await confirmationResult.confirm(verificationCode);
-          setPhoneVerified(true);
-          setOtpMsg({ text: '✓ Mobile number successfully verified under secure system standards!', type: 'success' });
-          setErrors(prev => { const next = { ...prev }; delete next.phoneNumber; return next; });
-          return;
-        } catch (confirmErr: any) {
-          console.warn('Phone confirmation notice:', confirmErr);
-        }
-      }
-
-      if (expectedOtpCode && verificationCode === expectedOtpCode) {
-        setPhoneVerified(true);
-        setOtpMsg({ text: '✓ Mobile verification successfully completed!', type: 'success' });
-        setErrors(prev => { const next = { ...prev }; delete next.phoneNumber; return next; });
-      } else {
-        throw new Error('Invalid code entered.');
-      }
+      await verifyFirebaseOtp(
+        phoneNumber,
+        code,
+        confirmationResult,
+        preferredRole || 'Vendor',
+        parentName.trim() || undefined
+      );
+      setPhoneVerified(true);
+      setOtpMsg({ text: '✓ Mobile number successfully verified!', type: 'success' });
+      setErrors(prev => { const next = { ...prev }; delete next.phoneNumber; return next; });
     } catch (err: any) {
       console.error('Reg OTP verification error:', err);
-      if (expectedOtpCode && verificationCode === expectedOtpCode) {
-        setPhoneVerified(true);
-        setOtpMsg({ text: '✓ Mobile verification successfully completed!', type: 'success' });
-        setErrors(prev => { const next = { ...prev }; delete next.phoneNumber; return next; });
-      } else {
-        setOtpMsg({ text: 'Invalid verification code. Please check the 6 digits and try again.', type: 'error' });
-      }
+      setOtpMsg({
+        text: err?.message || 'Invalid verification code. Please check the 6 digits and try again.',
+        type: 'error',
+      });
     } finally {
       setIsVerifyingOtp(false);
     }

@@ -172,7 +172,7 @@ export const AdminAttributesDesk: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <Tag className="w-5 h-5 text-teal-600" />
-            <h2 className="font-bold text-base text-slate-900">WooCommerce Product Attributes</h2>
+            <h2 className="font-bold text-base text-slate-900">Vernunt Product Attributes</h2>
             <span className="bg-teal-100 text-teal-800 text-[10px] font-bold px-2 py-0.5 rounded-full font-mono">
               {attributes.length} Global Attributes
             </span>

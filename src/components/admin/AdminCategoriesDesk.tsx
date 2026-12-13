@@ -192,7 +192,7 @@ export const AdminCategoriesDesk: React.FC = () => {
         <div>
           <div className="flex items-center gap-2">
             <FolderTree className="w-5 h-5 text-teal-600" />
-            <h2 className="font-bold text-base text-slate-900">WooCommerce Category Manager</h2>
+            <h2 className="font-bold text-base text-slate-900">Vernunt Category Manager</h2>
             <span className="bg-teal-100 text-teal-800 text-[10px] font-bold px-2 py-0.5 rounded-full font-mono">
               {categories.length} Categories
             </span>
@@ -226,7 +226,7 @@ export const AdminCategoriesDesk: React.FC = () => {
 
       {/* Categories Grid / Table */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column: Fast Add Category Form (WooCommerce side panel style) */}
+        {/* Left Column: Fast Add Category Form */}
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-2xs h-fit space-y-4">
           <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
             <Sparkles className="w-4 h-4 text-amber-500" />

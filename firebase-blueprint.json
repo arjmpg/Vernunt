@@ -414,6 +414,106 @@
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "orderId", "status", "amount"]
+    },
+    "VendorProfile": {
+      "title": "VendorProfile",
+      "description": "Real verified seller account including entity constitution, KYC metadata, address, and bank settlement details",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "storeName": { "type": "string" },
+        "ownerName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "businessType": { "type": "string" },
+        "gstNumber": { "type": "string" },
+        "panNumber": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "active", "suspended", "rejected"] },
+        "isVerified": { "type": "boolean" },
+        "address": { "type": "object" },
+        "bankDetails": { "type": "object" },
+        "entityRegistrationDetails": { "type": "object" },
+        "kycDocuments": { "type": "object" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerUid", "storeName", "email"]
+    },
+    "PartnerProfile": {
+      "title": "PartnerProfile",
+      "description": "Real Event Host, Class Academy, or Daycare/Care partner profile",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "portalType": { "type": "string", "enum": ["host", "care"] },
+        "role": { "type": "string" },
+        "representativeName": { "type": "string" },
+        "organizationName": { "type": "string" },
+        "category": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "address": { "type": "object" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerUid", "organizationName", "email"]
+    },
+    "MarketplaceProduct": {
+      "title": "MarketplaceProduct",
+      "description": "Real vendor or admin marketplace product published to Vernunt Shop",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "vendorId": { "type": "string" },
+        "vendorName": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "shortDescription": { "type": "string" },
+        "description": { "type": "string" },
+        "price": { "type": "number" },
+        "regularPrice": { "type": "number" },
+        "stockQuantity": { "type": "integer" },
+        "category": { "type": "string" },
+        "featuredImage": { "type": "string" },
+        "galleryImages": { "type": "array" },
+        "approvalStatus": { "type": "string", "enum": ["approved", "pending", "draft", "rejected"] },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerUid", "name", "price"]
+    },
+    "OtpVerification": {
+      "title": "OtpVerification",
+      "description": "Google Firebase phone authentication verification audit record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "uid": { "type": "string" },
+        "phone": { "type": "string" },
+        "provider": { "type": "string" },
+        "verifiedAt": { "type": "string" }
+      },
+      "required": ["id", "uid", "phone"]
+    },
+    "SmsNotification": {
+      "title": "SmsNotification",
+      "description": "Google Firebase notification log for order, booking, and vendor alerts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "recipientPhone": { "type": "string" },
+        "message": { "type": "string" },
+        "category": { "type": "string" },
+        "provider": { "type": "string" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "userId", "recipientPhone", "message", "category"]
     }
   },
   "firestore": {
@@ -516,6 +616,26 @@
     "/cashfree_payments/{paymentId}": {
       "schema": "CashfreeTransaction",
       "description": "Stores user payment transaction history processed via Cashfree gateway"
+    },
+    "/vendors/{vendorId}": {
+      "schema": "VendorProfile",
+      "description": "Real vendor profiles with strict owner/admin PII isolation"
+    },
+    "/partners/{partnerId}": {
+      "schema": "PartnerProfile",
+      "description": "Real Event Host and Daycare/Care partner profiles with owner/admin isolation"
+    },
+    "/marketplace_products/{productId}": {
+      "schema": "MarketplaceProduct",
+      "description": "Real vendor and admin marketplace catalog products"
+    },
+    "/otp_verifications/{phoneId}": {
+      "schema": "OtpVerification",
+      "description": "Google Firebase phone OTP verification records"
+    },
+    "/sms_notifications/{notifId}": {
+      "schema": "SmsNotification",
+      "description": "Google Firebase SMS and alert notification records"
     }
   }
 }

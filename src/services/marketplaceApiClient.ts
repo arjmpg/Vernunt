@@ -53,34 +53,38 @@ export class MarketplaceApiClient {
         return { success: true, vendor: data.vendor };
       }
       return { success: false, error: data.error || 'Registration failed' };
-    } catch (err: any) {
-      // Local fallback registration
+    } catch {
+      // Local fallback registration using only real submitted vendor data (no fake placeholders)
       const newVendor: VendorProfile = {
         id: 'vend-' + Date.now(),
-        slug: vendorData.storeName?.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'new-store',
-        storeName: vendorData.storeName || 'New Store',
-        ownerName: vendorData.ownerName || vendorData.contactPerson || 'Store Owner',
+        slug: vendorData.storeName?.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'vendor-' + Date.now(),
+        storeName: vendorData.storeName || '',
+        ownerName: vendorData.ownerName || vendorData.contactPerson || '',
         email: vendorData.email || '',
         phone: vendorData.phone || '',
         bio: vendorData.bio || '',
-        logo: vendorData.logo || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-        bannerImage: vendorData.bannerImage || 'https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=1200&auto=format&fit=crop&q=80',
-        businessType: vendorData.businessType || 'Proprietorship',
-        contactPerson: vendorData.contactPerson || vendorData.ownerName,
+        logo: vendorData.logo || '',
+        bannerImage: vendorData.bannerImage || '',
+        businessType: vendorData.businessType || 'Sole Proprietorship',
+        gstNumber: vendorData.gstNumber || '',
+        panNumber: vendorData.panNumber || '',
+        entityRegistrationDetails: vendorData.entityRegistrationDetails || {},
+        kycDocuments: vendorData.kycDocuments || {},
+        contactPerson: vendorData.contactPerson || vendorData.ownerName || '',
         address: vendorData.address || {
-          street: '', city: 'Bengaluru', state: 'Karnataka', pincode: '560001', country: 'India'
+          street: '', city: '', state: '', pincode: '', country: 'India'
         },
         pickupAddress: vendorData.pickupAddress || vendorData.address || {
-          street: '', city: 'Bengaluru', state: 'Karnataka', pincode: '560001', country: 'India'
+          street: '', city: '', state: '', pincode: '', country: 'India'
         },
         status: 'pending',
         isVerified: false,
-        rating: 5.0,
+        rating: 0,
         totalReviews: 0,
         joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
         bankDetails: vendorData.bankDetails || {
-          accountHolder: vendorData.storeName || '',
-          bankName: 'HDFC Bank',
+          accountHolder: vendorData.ownerName || vendorData.storeName || '',
+          bankName: '',
           accountNumber: '',
           ifscCode: '',
           upiId: ''
@@ -93,13 +97,13 @@ export class MarketplaceApiClient {
         totalOrders: 0,
         primaryServiceablePincodes: vendorData.primaryServiceablePincodes || [],
         serviceablePincodes: vendorData.serviceablePincodes || vendorData.primaryServiceablePincodes || [],
-        defaultShippingFee: vendorData.defaultShippingFee || 49,
-        freeShippingThreshold: vendorData.freeShippingThreshold || 499,
-        expressShippingFee: vendorData.expressShippingFee || 89,
+        defaultShippingFee: vendorData.defaultShippingFee ?? 0,
+        freeShippingThreshold: vendorData.freeShippingThreshold ?? 0,
+        expressShippingFee: vendorData.expressShippingFee ?? 0,
         pincodeShippingOverrides: vendorData.pincodeShippingOverrides || {},
         verificationDocuments: vendorData.verificationDocuments || {},
-        slaAccepted: true,
-        slaAcceptedAt: new Date().toISOString()
+        slaAccepted: Boolean(vendorData.slaAccepted),
+        slaAcceptedAt: vendorData.slaAcceptedAt || new Date().toISOString()
       };
       const current = getStoredVendors();
       saveStoredVendors([newVendor, ...current]);

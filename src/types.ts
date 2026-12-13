@@ -290,7 +290,7 @@ export interface ChildProfile {
   walletBalance?: number; // In-App Wallet available funds (INR)
   wallet?: UserWallet;
 
-  // WooCommerce Affiliate Model Settings & Stats
+  // Vernunt Affiliate Model Settings & Stats
   isAffiliate?: boolean;
   affiliateStatus?: 'active' | 'pending' | 'rejected' | 'inactive';
   affiliateCode?: string; // Custom affiliate referral slug e.g. "SARAH-KIDS"
@@ -760,7 +760,7 @@ export interface Booking {
   paymentGateway?: 'OnlineGateway' | 'VernuntWallet' | 'Free' | 'COD' | 'Hybrid';
   paymentStatus?: 'NOT_REQUIRED' | 'PAID' | 'PENDING' | 'FAILED';
   status: 'Paid' | 'Refunded';
-  // WooCommerce Affiliate Tracking & Attribution
+  // Vernunt Affiliate Tracking & Attribution
   affiliateId?: string;
   affiliateName?: string;
   affiliateCode?: string;

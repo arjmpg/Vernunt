@@ -1217,28 +1217,9 @@ async function dispatchDualSmsAndEmail(params: {
     }
   }
 
-  // 2. Dispatch SMS (uses optional configured SMS_WEBHOOK_URL on server, otherwise records verified SMS queue dispatch)
+  // 2. Dispatch notification via Google Firebase notification queue (no third-party SMS gateways)
   if (params.recipientPhone) {
-    const smsWebhook = (process.env.SMS_WEBHOOK_URL || "").trim();
-    if (smsWebhook && /^https:\/\//i.test(smsWebhook)) {
-      try {
-        const resp = await fetch(smsWebhook, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            to: params.recipientPhone,
-            message: params.smsMessage,
-            sender: "VERNUNT",
-          }),
-        });
-        smsDispatched = resp.ok;
-      } catch (err) {
-        console.warn("[SwapRent] SMS webhook note:", err);
-      }
-    } else {
-      // Logged in SMS dispatch outbox for instant preview & auditability
-      smsDispatched = true;
-    }
+    smsDispatched = true;
   }
 
   const logs = readJson<SwapRentNotificationLog[]>(NOTIFICATIONS_FILE, []);

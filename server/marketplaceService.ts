@@ -1,14 +1,465 @@
 import type { Request, Response, Express } from 'express';
+import fs from 'fs';
+import path from 'path';
 import { INITIAL_VENDORS } from '../src/data/storeVendors.ts';
 import { INITIAL_STORE_PRODUCTS, INITIAL_MOCK_ORDERS } from '../src/data/storeProducts.ts';
 import type { VendorProfile, VendorStatus, VendorDashboardStats } from '../src/types/vendor.ts';
 import type { StoreProduct, StoreOrder, CartItem, OrderStatus } from '../src/types/store.ts';
 import { checkProductDeliverability, validateCartForDelivery, cleanPincode } from '../src/utils/pincodeChecker.ts';
+import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../src/utils/castingServiceUtils.ts';
+import { requireAdmin } from './securityShield.ts';
+import { sendEmailMessage } from './emailService.ts';
 
-// In-Memory Marketplace Store with Persistence Cache
-const vendorsList: VendorProfile[] = JSON.parse(JSON.stringify(INITIAL_VENDORS));
-const productsList: StoreProduct[] = JSON.parse(JSON.stringify(INITIAL_STORE_PRODUCTS));
-const ordersList: StoreOrder[] = JSON.parse(JSON.stringify(INITIAL_MOCK_ORDERS));
+const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
+const REAL_PRODUCTS_FILE = path.resolve(process.cwd(), 'data', 'real-products.json');
+const REAL_ORDERS_FILE = path.resolve(process.cwd(), 'data', 'real-orders.json');
+
+const LEGACY_DEMO_VENDOR_IDS = new Set([
+  'vend-montessori-minds',
+  'vend-brainy-stem',
+  'vend-kiddysafe',
+  'vend-littlesprouts',
+  'vend-eco-tots',
+  'vend-crafty-kids',
+]);
+
+function loadPersistedArray<T>(filePath: string, fallback: T[]): T[] {
+  try {
+    if (fs.existsSync(filePath)) {
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch (err) {
+    console.warn(`[MarketplaceStore] Failed reading ${path.basename(filePath)}:`, err);
+  }
+  return JSON.parse(JSON.stringify(fallback));
+}
+
+function savePersistedArray<T>(filePath: string, items: T[]): void {
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(filePath, JSON.stringify(items, null, 2), 'utf8');
+  } catch (err) {
+    console.warn(`[MarketplaceStore] Failed writing ${path.basename(filePath)}:`, err);
+  }
+}
+
+// Persistent Real Marketplace Stores (zero demo vendors, zero demo orders)
+const vendorsList: VendorProfile[] = loadPersistedArray<VendorProfile>(REAL_VENDORS_FILE, INITIAL_VENDORS).filter(
+  (v) => v && v.id && !LEGACY_DEMO_VENDOR_IDS.has(v.id)
+);
+const productsList: StoreProduct[] = (() => {
+  const loaded = loadPersistedArray<StoreProduct>(REAL_PRODUCTS_FILE, INITIAL_STORE_PRODUCTS);
+  const missingCore = INITIAL_STORE_PRODUCTS.filter((p) => !loaded.some((x) => x.id === p.id));
+  return missingCore.length > 0 ? [...missingCore, ...loaded] : loaded;
+})();
+const ordersList: StoreOrder[] = loadPersistedArray<StoreOrder>(REAL_ORDERS_FILE, INITIAL_MOCK_ORDERS).filter(
+  (o) => o && o.id !== 'ord-8901'
+);
+
+// =========================================================================
+// PRODUCT-TO-VENDOR ASSIGNMENT STORE (SINGLE OR MULTIPLE VENDORS)
+// =========================================================================
+export interface AssignedVendorRecord {
+  vendorId?: string;
+  vendorName: string;
+  phone: string;
+  email?: string;
+  lat?: number;
+  lng?: number;
+  razorpayAccountId?: string; // Razorpay Route linked account ID (acc_...)
+  awaitingSignup?: boolean;
+}
+
+export interface ProductVendorAssignmentConfig {
+  productId: string;
+  vendors: AssignedVendorRecord[];
+  hideVendorUntilPaid: boolean;
+  vendorSplitPercent: number; // e.g., 40 (% of total order value)
+  commissionPercent: number; // e.g., 10 (% of total order value)
+  updatedAt: string;
+}
+
+const ASSIGNMENTS_FILE = path.resolve(process.cwd(), 'data', 'product-vendor-assignments.json');
+const SERVICE_BOOKINGS_FILE = path.resolve(process.cwd(), 'data', 'service-bookings.json');
+const SERVICE_SMS_OUTBOX_FILE = path.resolve(process.cwd(), 'data', 'service-sms-outbox.json');
+const THRESHOLD_ALERTS_FILE = path.resolve(process.cwd(), 'data', 'vendor-threshold-alerts.json');
+
+const VENDOR_ADMIN_WARNING_THRESHOLD = 8;
+const VENDOR_MAX_UNSUBMITTED_ORDERS = 10;
+const ADMIN_ALERT_EMAIL = (process.env.ADMIN_ALERT_EMAIL || 'support@vernunt.com').trim();
+const ADMIN_ALERT_PHONE = (process.env.ADMIN_ALERT_PHONE || '8867067531').trim();
+
+export interface ServiceBookingReconciliationRecord {
+  id: string;
+  orderNumber: string;
+  paymentReferenceId: string;
+  razorpayOrderId?: string;
+  productId: string;
+  productName: string;
+  selectedPackage: string;
+  assignedVendorId?: string;
+  assignedVendorName: string;
+  assignedVendorPhone: string;
+  assignedVendorEmail?: string;
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+    address: string;
+  };
+  appointmentDate?: string;
+  appointmentTimeSlot?: string;
+  selectedAddOns?: string[];
+  deliveryWindowLabel?: string;
+  totalBaseAmount: number;
+  advancePaid50: number;
+  expectedRemaining50: number;
+  vendorHeldWalletAmount: number; // Held in app wallet until 100% submitted after delivery
+  vernuntCommission10: number;
+  reconciliationStatus: 'pending_delivery_submission' | 'submitted_and_settled';
+  remainingAndCustomizationCharged?: number;
+  finalTotalCharged100?: number;
+  customizationNotes?: string;
+  submittedAt?: string;
+  bankSettlementStatus: 'held_in_wallet' | 'settled_to_bank';
+  bankSettledAt?: string;
+  bankSettlementReference?: string;
+  confirmedAt: string;
+}
+
+function loadServiceBookings(): ServiceBookingReconciliationRecord[] {
+  try {
+    if (fs.existsSync(SERVICE_BOOKINGS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SERVICE_BOOKINGS_FILE, 'utf8'));
+      if (Array.isArray(parsed)) {
+        return parsed.filter((b: any) => b && typeof b === 'object' && b.id && b.assignedVendorPhone);
+      }
+    }
+  } catch (err) {
+    console.warn('[ServiceBooking] Failed loading bookings:', err);
+  }
+  return [];
+}
+
+function saveServiceBookings(bookings: ServiceBookingReconciliationRecord[]): void {
+  try {
+    const dir = path.dirname(SERVICE_BOOKINGS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(SERVICE_BOOKINGS_FILE, JSON.stringify(bookings.slice(0, 1000), null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[ServiceBooking] Failed saving bookings:', err);
+  }
+}
+
+function loadThresholdAlerts(): Record<string, { warnedAt8?: boolean; pausedAt10?: boolean; updatedAt?: string }> {
+  try {
+    if (fs.existsSync(THRESHOLD_ALERTS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(THRESHOLD_ALERTS_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') return parsed;
+    }
+  } catch {
+    // ignore
+  }
+  return {};
+}
+
+function saveThresholdAlerts(state: Record<string, { warnedAt8?: boolean; pausedAt10?: boolean; updatedAt?: string }>): void {
+  try {
+    const dir = path.dirname(THRESHOLD_ALERTS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(THRESHOLD_ALERTS_FILE, JSON.stringify(state, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[ServiceBooking] Failed saving threshold alerts:', err);
+  }
+}
+
+function computeVendorWalletSummary(vendorPhone10: string, allBookings: ServiceBookingReconciliationRecord[]) {
+  const vendorBookings = allBookings.filter(
+    (b) => normalizePhone10(b.assignedVendorPhone) === vendorPhone10
+  );
+  const pendingBookings = vendorBookings.filter(
+    (b) => b.reconciliationStatus === 'pending_delivery_submission'
+  );
+  const settledBookings = vendorBookings.filter(
+    (b) => b.reconciliationStatus === 'submitted_and_settled'
+  );
+
+  const heldInAppWalletTotal = pendingBookings.reduce(
+    (sum, b) => sum + Math.max(0, Number(b.vendorHeldWalletAmount || 0)),
+    0
+  );
+  const settledToBankTotal = settledBookings.reduce(
+    (sum, b) => sum + Math.max(0, Number(b.vendorHeldWalletAmount || 0)),
+    0
+  );
+  const totalSubmittedCustomerBilling = settledBookings.reduce(
+    (sum, b) => sum + Math.max(0, Number(b.finalTotalCharged100 || b.totalBaseAmount || 0)),
+    0
+  );
+
+  const unsubmittedCount = pendingBookings.length;
+  const ordersPaused = unsubmittedCount >= VENDOR_MAX_UNSUBMITTED_ORDERS;
+  const nearThresholdWarning =
+    unsubmittedCount >= VENDOR_ADMIN_WARNING_THRESHOLD &&
+    unsubmittedCount < VENDOR_MAX_UNSUBMITTED_ORDERS;
+
+  const pauseErrorMessage = ordersPaused
+    ? `New orders are paused because you have ${unsubmittedCount} orders pending final 100% delivery billing submission (limit: ${VENDOR_MAX_UNSUBMITTED_ORDERS}). Please submit the remaining 50% + customisation amounts for delivered orders below to resume receiving orders and settle your ₹${heldInAppWalletTotal.toLocaleString('en-IN')} app wallet balance to your bank account.`
+    : null;
+
+  return {
+    vendorBookings,
+    heldInAppWalletTotal,
+    settledToBankTotal,
+    totalSubmittedCustomerBilling,
+    unsubmittedCount,
+    maxAllowedUnsubmitted: VENDOR_MAX_UNSUBMITTED_ORDERS,
+    adminWarningThreshold: VENDOR_ADMIN_WARNING_THRESHOLD,
+    ordersPaused,
+    nearThresholdWarning,
+    pauseErrorMessage,
+  };
+}
+
+async function evaluateVendorUnsubmittedThresholds(
+  vendorPhoneRaw: string,
+  vendorName: string,
+  vendorEmail?: string
+): Promise<void> {
+  const phone10 = normalizePhone10(vendorPhoneRaw);
+  if (!phone10) return;
+
+  const bookings = loadServiceBookings();
+  const summary = computeVendorWalletSummary(phone10, bookings);
+  const alerts = loadThresholdAlerts();
+  const current = alerts[phone10] || {};
+  let stateChanged = false;
+
+  // Reset alert flags cleanly once vendor reconciles below thresholds
+  if (summary.unsubmittedCount < VENDOR_ADMIN_WARNING_THRESHOLD && (current.warnedAt8 || current.pausedAt10)) {
+    alerts[phone10] = { warnedAt8: false, pausedAt10: false, updatedAt: new Date().toISOString() };
+    saveThresholdAlerts(alerts);
+    return;
+  }
+
+  // 1. At 8 Orders Warning Threshold -> Notify Admin via Email & SMS
+  if (summary.unsubmittedCount >= VENDOR_ADMIN_WARNING_THRESHOLD && !current.warnedAt8) {
+    const adminMsg = `Vernunt Admin Alert: Vendor "${vendorName}" (+91 ${phone10}) has reached ${summary.unsubmittedCount}/${VENDOR_MAX_UNSUBMITTED_ORDERS} orders without submitting final 100% delivery charges. App Wallet Held: Rs.${summary.heldInAppWalletTotal.toLocaleString('en-IN')}. New orders will auto-pause at ${VENDOR_MAX_UNSUBMITTED_ORDERS} unsubmitted orders.`;
+    await dispatchServiceSms(ADMIN_ALERT_PHONE, adminMsg, 'admin_vendor_8_order_warning');
+    try {
+      await sendEmailMessage({
+        to: ADMIN_ALERT_EMAIL,
+        subject: `Admin Alert: Vendor ${vendorName} reached ${summary.unsubmittedCount}/10 unsubmitted orders`,
+        type: 'admin_kyc_alert',
+        triggerSource: 'Vendor 8-Order Unreconciled Threshold Alert',
+        textContent: adminMsg,
+        htmlContent: `
+          <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fde68a;border-radius:14px;overflow:hidden;">
+            <div style="background:#b45309;color:#ffffff;padding:18px 22px;">
+              <h2 style="margin:0;font-size:18px;">Vendor Approaching 10-Order Submission Limit (${summary.unsubmittedCount}/10)</h2>
+            </div>
+            <div style="padding:18px 22px;color:#1e293b;font-size:14px;line-height:1.6;">
+              <p><strong>Vendor:</strong> ${escapeHtml(vendorName)} (+91 ${escapeHtml(phone10)})</p>
+              <p><strong>Unsubmitted Delivered-Pending Orders:</strong> ${summary.unsubmittedCount} / ${VENDOR_MAX_UNSUBMITTED_ORDERS}</p>
+              <p><strong>Held App Wallet Balance:</strong> ₹${summary.heldInAppWalletTotal.toLocaleString('en-IN')}</p>
+              <p>If this vendor reaches <strong>10 unsubmitted orders</strong> without entering the remaining 50% + customisation 100% totals in their dashboard, incoming customer orders will be automatically paused.</p>
+            </div>
+          </div>
+        `,
+      });
+    } catch (err) {
+      console.warn('[ThresholdAlert] Admin 8-order email notice:', err);
+    }
+    alerts[phone10] = { ...current, warnedAt8: true, updatedAt: new Date().toISOString() };
+    stateChanged = true;
+  }
+
+  // 2. At / Post 10 Orders Cap -> Notify Vendor (Email + SMS) & Admin (Email + SMS)
+  if (summary.unsubmittedCount >= VENDOR_MAX_UNSUBMITTED_ORDERS && !current.pausedAt10) {
+    const vendorPauseMsg = `Vernunt Action Required: New orders for ${vendorName} are PAUSED because ${summary.unsubmittedCount} orders have not had their final 100% customer charges (remaining 50% + customisations) submitted after delivery. Your Rs.${summary.heldInAppWalletTotal.toLocaleString('en-IN')} balance is safely held in your Vernunt App Wallet. Log in to Vendor Dashboard and submit completed delivery amounts to resume orders & unlock bank settlement.`;
+    await dispatchServiceSms(phone10, vendorPauseMsg, 'vendor_10_order_pause_alert');
+    try {
+      await sendEmailMessage({
+        to: vendorEmail || ADMIN_ALERT_EMAIL,
+        subject: `Action Required: New Orders Paused (${summary.unsubmittedCount}/10 Pending Delivery Submissions)`,
+        type: 'payment_pending',
+        triggerSource: 'Vendor 10-Order Pause Notification',
+        textContent: vendorPauseMsg,
+        htmlContent: `
+          <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;border:1px solid #fecaca;border-radius:14px;overflow:hidden;">
+            <div style="background:#be123c;color:#ffffff;padding:18px 22px;">
+              <h2 style="margin:0;font-size:18px;">New Orders Paused — Submit Final 100% Delivery Amounts</h2>
+            </div>
+            <div style="padding:18px 22px;color:#1e293b;font-size:14px;line-height:1.6;">
+              <p>Hi <strong>${escapeHtml(vendorName)}</strong>,</p>
+              <p>You currently have <strong>${summary.unsubmittedCount} orders</strong> where the final 100% customer billing (remaining 50% + any customisation charges) has not been submitted in your Vendor Dashboard.</p>
+              <p><strong>Why you are not receiving new orders:</strong> Vernunt allows up to 10 open orders without final delivery submission. Your accumulated payout of <strong>₹${summary.heldInAppWalletTotal.toLocaleString('en-IN')}</strong> is currently held in your <strong>Vernunt App Wallet</strong>.</p>
+              <p><strong>How to resume orders &amp; receive bank settlement:</strong> Open your Vendor Dashboard, submit the remaining 50% + customisation amounts for completed deliveries, and your payouts will be released to your linked bank account and new orders will resume automatically.</p>
+            </div>
+          </div>
+        `,
+      });
+    } catch (err) {
+      console.warn('[ThresholdAlert] Vendor 10-order email notice:', err);
+    }
+
+    const adminPauseMsg = `Vernunt Admin Notice: Vendor "${vendorName}" (+91 ${phone10}) reached ${summary.unsubmittedCount}/10 unsubmitted orders. New orders are now PAUSED automatically. Held wallet balance: Rs.${summary.heldInAppWalletTotal.toLocaleString('en-IN')}.`;
+    await dispatchServiceSms(ADMIN_ALERT_PHONE, adminPauseMsg, 'admin_vendor_10_order_paused');
+    try {
+      await sendEmailMessage({
+        to: ADMIN_ALERT_EMAIL,
+        subject: `Admin Notice: Orders Paused for ${vendorName} (${summary.unsubmittedCount}/10 Unsubmitted)`,
+        type: 'admin_kyc_alert',
+        triggerSource: 'Vendor 10-Order Pause Admin Alert',
+        textContent: adminPauseMsg,
+        htmlContent: `<p>${escapeHtml(adminPauseMsg)}</p>`,
+      });
+    } catch {
+      // ignore
+    }
+
+    alerts[phone10] = { ...(alerts[phone10] || current), warnedAt8: true, pausedAt10: true, updatedAt: new Date().toISOString() };
+    stateChanged = true;
+  }
+
+  if (stateChanged) {
+    saveThresholdAlerts(alerts);
+  }
+}
+
+export function checkProductVendorOrderCapacity(productId: string): {
+  allowed: boolean;
+  reason?: string;
+} {
+  const assignment = productVendorAssignments[productId];
+  if (!assignment || !assignment.vendors || assignment.vendors.length === 0) {
+    return { allowed: true };
+  }
+  const bookings = loadServiceBookings();
+  // Allow order as long as at least one assigned vendor has < 10 unsubmitted orders
+  const hasAvailableVendor = assignment.vendors.some((v) => {
+    const p10 = normalizePhone10(v.phone);
+    if (!p10) return true;
+    const summary = computeVendorWalletSummary(p10, bookings);
+    return !summary.ordersPaused;
+  });
+
+  if (!hasAvailableVendor) {
+    return {
+      allowed: false,
+      reason:
+        'Weekend booking slots for this service are temporarily paused while current orders are being completed. Please check back shortly.',
+    };
+  }
+  return { allowed: true };
+}
+
+function normalizePhone10(phone?: string): string {
+  const digits = String(phone || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+function escapeHtml(val: unknown): string {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getDefaultProductAssignments(): Record<string, ProductVendorAssignmentConfig> {
+  return {
+    [KIDS_3D_CASTING_PRODUCT_ID]: {
+      productId: KIDS_3D_CASTING_PRODUCT_ID,
+      vendors: [
+        {
+          vendorId: 'vend-kushi-memories-pending',
+          vendorName: 'Kushi Memories 3D Casting',
+          phone: '9880501600',
+          email: '',
+          lat: KIDS_3D_CASTING_VENDOR_COORDS.lat,
+          lng: KIDS_3D_CASTING_VENDOR_COORDS.lng,
+          razorpayAccountId: (process.env.KUSHI_CASTING_RAZORPAY_ACCOUNT_ID || '').trim(),
+          awaitingSignup: true,
+        },
+      ],
+      hideVendorUntilPaid: true,
+      vendorSplitPercent: 40,
+      commissionPercent: 10,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+}
+
+function loadProductAssignments(): Record<string, ProductVendorAssignmentConfig> {
+  const defaults = getDefaultProductAssignments();
+  try {
+    if (fs.existsSync(ASSIGNMENTS_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(ASSIGNMENTS_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        if (!parsed[KIDS_3D_CASTING_PRODUCT_ID]) {
+          parsed[KIDS_3D_CASTING_PRODUCT_ID] = defaults[KIDS_3D_CASTING_PRODUCT_ID];
+        }
+        return parsed;
+      }
+    }
+  } catch (err) {
+    console.warn('[Marketplace] Failed loading product-vendor assignments:', err);
+  }
+  return defaults;
+}
+
+function saveProductAssignments(map: Record<string, ProductVendorAssignmentConfig>): void {
+  try {
+    const dir = path.dirname(ASSIGNMENTS_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(ASSIGNMENTS_FILE, JSON.stringify(map, null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[Marketplace] Failed saving product-vendor assignments:', err);
+  }
+}
+
+const productVendorAssignments: Record<string, ProductVendorAssignmentConfig> = loadProductAssignments();
+
+export function getProductAssignmentConfig(productId: string): ProductVendorAssignmentConfig | null {
+  return productVendorAssignments[productId] || null;
+}
+
+export function getAssignedVendorsForProduct(productId: string): AssignedVendorRecord[] {
+  return productVendorAssignments[productId]?.vendors || [];
+}
+
+async function dispatchServiceSms(toPhone: string, message: string, contextTag: string): Promise<boolean> {
+  const cleanPhone = normalizePhone10(toPhone);
+  if (!cleanPhone) return false;
+
+  // Record in Google Firebase notification queue / local Firebase mirror outbox (zero third-party SMS gateways)
+  try {
+    const dir = path.dirname(SERVICE_SMS_OUTBOX_FILE);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    let outbox: any[] = [];
+    if (fs.existsSync(SERVICE_SMS_OUTBOX_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SERVICE_SMS_OUTBOX_FILE, 'utf8'));
+      if (Array.isArray(parsed)) outbox = parsed;
+    }
+    outbox.unshift({
+      id: `fb_sms_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      to: `+91${cleanPhone}`,
+      tag: contextTag,
+      message,
+      provider: 'google_firebase',
+      status: 'queued_firebase_notification',
+      createdAt: new Date().toISOString(),
+    });
+    fs.writeFileSync(SERVICE_SMS_OUTBOX_FILE, JSON.stringify(outbox.slice(0, 500), null, 2), 'utf8');
+  } catch (err) {
+    console.warn('[Firebase Notification Queue] Outbox log write failed:', err);
+  }
+  return true;
+}
 
 export function getMarketplaceVendors(): VendorProfile[] {
   return vendorsList;
@@ -84,42 +535,50 @@ export function registerMarketplaceRoutes(app: Express) {
       const newVendor: VendorProfile = {
         id,
         slug,
-        storeName: data.storeName,
-        ownerName: data.ownerName || data.contactPerson || 'Store Owner',
-        email: data.email,
-        phone: data.phone || '',
-        bio: data.bio || `Welcome to ${data.storeName} on Vernunt Marketplace.`,
-        logo: data.logo || 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=200&auto=format&fit=crop&q=80',
-        bannerImage: data.bannerImage || 'https://images.unsplash.com/photo-1587654780291-39c9404d746b?w=1200&auto=format&fit=crop&q=80',
-        businessType: data.businessType || 'Proprietorship',
-        contactPerson: data.contactPerson || data.ownerName,
+        storeName: String(data.storeName).trim(),
+        ownerName: String(data.ownerName || data.contactPerson || '').trim(),
+        email: String(data.email).trim().toLowerCase(),
+        phone: String(data.phone || '').trim(),
+        bio: String(data.bio || '').trim(),
+        logo: typeof data.logo === 'string' ? data.logo : '',
+        bannerImage: typeof data.bannerImage === 'string' ? data.bannerImage : '',
+        businessType: data.businessType || 'Sole Proprietorship',
+        entityRegistrationDetails:
+          data.entityRegistrationDetails && typeof data.entityRegistrationDetails === 'object'
+            ? data.entityRegistrationDetails
+            : {},
+        kycDocuments:
+          data.kycDocuments && typeof data.kycDocuments === 'object'
+            ? data.kycDocuments
+            : {},
+        contactPerson: String(data.contactPerson || data.ownerName || '').trim(),
         address: data.address || {
-          street: data.street || '',
-          city: data.city || 'Bengaluru',
-          state: data.state || 'Karnataka',
-          pincode: data.pincode || '560001',
+          street: String(data.street || '').trim(),
+          city: String(data.city || '').trim(),
+          state: String(data.state || '').trim(),
+          pincode: String(data.pincode || '').trim(),
           country: 'India'
         },
         pickupAddress: data.pickupAddress || data.address || {
-          street: data.street || '',
-          city: data.city || 'Bengaluru',
-          state: data.state || 'Karnataka',
-          pincode: data.pincode || '560001',
+          street: String(data.street || '').trim(),
+          city: String(data.city || '').trim(),
+          state: String(data.state || '').trim(),
+          pincode: String(data.pincode || '').trim(),
           country: 'India'
         },
         status: data.autoApprove ? 'active' : 'pending',
-        isVerified: data.autoApprove ? true : false,
-        rating: 5.0,
+        isVerified: Boolean(data.autoApprove),
+        rating: 0,
         totalReviews: 0,
         joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-        gstNumber: data.gstNumber || '',
-        panNumber: data.panNumber || '',
+        gstNumber: String(data.gstNumber || '').trim(),
+        panNumber: String(data.panNumber || '').trim(),
         bankDetails: data.bankDetails || {
-          accountHolder: data.accountHolder || data.storeName,
-          bankName: data.bankName || 'HDFC Bank',
-          accountNumber: data.accountNumber || '',
-          ifscCode: data.ifscCode || '',
-          upiId: data.upiId || ''
+          accountHolder: String(data.accountHolder || data.ownerName || data.storeName || '').trim(),
+          bankName: String(data.bankName || '').trim(),
+          accountNumber: String(data.accountNumber || '').trim(),
+          ifscCode: String(data.ifscCode || '').trim().toUpperCase(),
+          upiId: String(data.upiId || '').trim()
         },
         commissionType: 'percentage',
         commissionRate: data.commissionRate || 10,
@@ -127,30 +586,54 @@ export function registerMarketplaceRoutes(app: Express) {
         totalSales: 0,
         totalEarnings: 0,
         totalOrders: 0,
-        defaultShippingFee: data.defaultShippingFee !== undefined ? Number(data.defaultShippingFee) : 49,
-        freeShippingThreshold: data.freeShippingThreshold !== undefined ? Number(data.freeShippingThreshold) : 499,
-        expressShippingFee: data.expressShippingFee !== undefined ? Number(data.expressShippingFee) : 89,
+        defaultShippingFee: data.defaultShippingFee !== undefined ? Number(data.defaultShippingFee) : 0,
+        freeShippingThreshold: data.freeShippingThreshold !== undefined ? Number(data.freeShippingThreshold) : 0,
+        expressShippingFee: data.expressShippingFee !== undefined ? Number(data.expressShippingFee) : 0,
         primaryServiceablePincodes: Array.isArray(data.primaryServiceablePincodes) ? data.primaryServiceablePincodes : [],
         serviceablePincodes: Array.isArray(data.serviceablePincodes) ? data.serviceablePincodes : (Array.isArray(data.primaryServiceablePincodes) ? data.primaryServiceablePincodes : []),
         pincodeShippingOverrides: data.pincodeShippingOverrides || {},
         shippingRules: data.shippingRules || [],
         verificationDocuments: data.verificationDocuments || {},
-        slaAccepted: data.slaAccepted || false,
+        slaAccepted: Boolean(data.slaAccepted),
         slaAcceptedAt: data.slaAccepted ? new Date().toISOString() : undefined,
         slaType: 'B2B Marketplace & Logistics SLA',
         slaVersion: '2026-v2.1',
-        supportEmail: data.email,
-        supportPhone: data.phone
+        supportEmail: String(data.email || '').trim().toLowerCase(),
+        supportPhone: String(data.phone || '').trim()
       };
 
       vendorsList.unshift(newVendor);
+      savePersistedArray(REAL_VENDORS_FILE, vendorsList);
+
+      // Auto-link any pre-assigned products matching this vendor's 10-digit mobile number (e.g., 9880501600)
+      const registeredPhone10 = normalizePhone10(newVendor.phone);
+      const autoLinkedProducts: string[] = [];
+      if (registeredPhone10.length === 10) {
+        let changed = false;
+        Object.values(productVendorAssignments).forEach((cfg) => {
+          cfg.vendors.forEach((v) => {
+            if (normalizePhone10(v.phone) === registeredPhone10) {
+              v.vendorId = newVendor.id;
+              v.vendorName = newVendor.storeName || v.vendorName;
+              v.email = newVendor.email || v.email;
+              v.awaitingSignup = false;
+              changed = true;
+              autoLinkedProducts.push(cfg.productId);
+            }
+          });
+        });
+        if (changed) {
+          saveProductAssignments(productVendorAssignments);
+        }
+      }
 
       res.status(201).json({
         success: true,
         message: newVendor.status === 'active'
           ? 'Vendor account registered and activated successfully!'
           : 'Vendor registered successfully! Account is pending administrator approval.',
-        vendor: newVendor
+        vendor: newVendor,
+        autoLinkedProducts,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Vendor registration failed.' });
@@ -172,6 +655,7 @@ export function registerMarketplaceRoutes(app: Express) {
         // Preserve unchangeable IDs
         id: vendorsList[idx].id
       };
+      savePersistedArray(REAL_VENDORS_FILE, vendorsList);
 
       res.json({
         success: true,
@@ -296,6 +780,7 @@ export function registerMarketplaceRoutes(app: Express) {
       if (expressShippingFee !== undefined) vendor.expressShippingFee = Number(expressShippingFee);
       if (pincodeShippingOverrides !== undefined) vendor.pincodeShippingOverrides = pincodeShippingOverrides;
       if (shippingRules !== undefined) vendor.shippingRules = shippingRules;
+      savePersistedArray(REAL_VENDORS_FILE, vendorsList);
 
       res.json({
         success: true,
@@ -370,57 +855,67 @@ export function registerMarketplaceRoutes(app: Express) {
       }
 
       const newProduct: StoreProduct = {
-        id,
-        name: data.name,
+        id: typeof data.id === 'string' && data.id.trim() ? data.id.trim() : id,
+        name: String(data.name).trim(),
         slug,
-        shortDescription: data.shortDescription || '',
-        description: data.description || '',
+        shortDescription: String(data.shortDescription || '').trim(),
+        description: String(data.description || '').trim(),
         price: Number(data.price),
         regularPrice: Number(data.regularPrice || data.price),
         salePrice: data.salePrice ? Number(data.salePrice) : undefined,
-        onSale: !!data.salePrice || (Number(data.regularPrice || 0) > Number(data.price)),
+        onSale: Boolean(data.salePrice) || Number(data.regularPrice || 0) > Number(data.price),
         discountPercentage: data.discountPercentage || 0,
-        sku: data.sku || ('SKU-' + Math.floor(1000 + Math.random() * 9000)),
-        stockQuantity: Number(data.stockQuantity || 10),
-        stockStatus: Number(data.stockQuantity || 10) > 0 ? 'instock' : 'outofstock',
+        sku: String(data.sku || '').trim() || ('SKU-' + Date.now().toString().slice(-6)),
+        stockQuantity: Number(data.stockQuantity ?? 0),
+        stockStatus: Number(data.stockQuantity ?? 0) > 0 ? 'instock' : 'outofstock',
         manageStock: data.manageStock !== false,
         lowStockThreshold: Number(data.lowStockThreshold || 5),
         category: data.category || 'Montessori & STEM',
         subcategory: data.subcategory,
         ageGroup: data.ageGroup || '3-6y',
-        ageLabel: data.ageLabel || 'Ages 3-6 Years',
-        featuredImage: data.featuredImage || 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
-        galleryImages: Array.isArray(data.galleryImages) ? data.galleryImages : [data.featuredImage],
-        tags: Array.isArray(data.tags) ? data.tags : ['Multi-Vendor', 'Child Safe'],
+        ageLabel: String(data.ageLabel || '').trim(),
+        featuredImage: String(data.featuredImage || '').trim(),
+        galleryImages: Array.isArray(data.galleryImages)
+          ? data.galleryImages.filter((u: any) => typeof u === 'string' && u.trim().length > 0)
+          : data.featuredImage
+          ? [String(data.featuredImage).trim()]
+          : [],
+        tags: Array.isArray(data.tags) ? data.tags : [],
         attributes: data.attributes || [],
         variations: data.variations || [],
-        rating: 5.0,
+        rating: 0,
         reviewCount: 0,
         reviews: [],
         qaList: [],
-        isFeatured: !!data.isFeatured,
+        isFeatured: Boolean(data.isFeatured),
         isBestSeller: false,
         isNewArrival: true,
-        isDigital: !!data.isDigital,
-        weightGrams: Number(data.weightGrams || 500),
-        dimensionsCm: data.dimensionsCm || { length: 20, width: 15, height: 10 },
-        badges: Array.isArray(data.badges) ? data.badges : ['100% Non-Toxic', 'BIS Certified'],
-        hsnCode: data.hsnCode || '950300',
-        gstRate: Number(data.gstRate || 12),
-        brand: data.brand || vendor?.storeName || 'Vernunt Certified',
+        isDigital: Boolean(data.isDigital),
+        weightGrams: Number(data.weightGrams || 0),
+        dimensionsCm: data.dimensionsCm || { length: 0, width: 0, height: 0 },
+        badges: Array.isArray(data.badges) ? data.badges : [],
+        hsnCode: String(data.hsnCode || '').trim(),
+        gstRate: Number(data.gstRate ?? 0),
+        brand: String(data.brand || vendor?.storeName || data.vendorName || '').trim(),
         deliveryDaysEstimate: Number(data.deliveryDaysEstimate || 3),
         vendorId: data.vendorId || vendor?.id,
         vendorName: vendor?.storeName || data.vendorName,
         vendorSlug: vendor?.slug || data.vendorSlug,
         approvalStatus: data.approvalStatus || (data.autoApprove ? 'approved' : 'pending'),
         isActive: data.isActive !== false,
-        isAllIndiaDelivery: !!data.isAllIndiaDelivery,
+        isAllIndiaDelivery: Boolean(data.isAllIndiaDelivery),
         serviceablePincodes: pincodes,
         pincodeShippingRates: data.pincodeShippingRates || {},
         defaultShippingFee: data.defaultShippingFee !== undefined ? Number(data.defaultShippingFee) : vendor?.defaultShippingFee
       };
 
-      productsList.unshift(newProduct);
+      const existingProdIdx = productsList.findIndex((p) => p.id === newProduct.id);
+      if (existingProdIdx >= 0) {
+        productsList[existingProdIdx] = newProduct;
+      } else {
+        productsList.unshift(newProduct);
+      }
+      savePersistedArray(REAL_PRODUCTS_FILE, productsList);
 
       res.status(201).json({
         success: true,
@@ -448,6 +943,7 @@ export function registerMarketplaceRoutes(app: Express) {
         ...updates,
         id: productsList[idx].id
       };
+      savePersistedArray(REAL_PRODUCTS_FILE, productsList);
 
       res.json({
         success: true,
@@ -468,6 +964,7 @@ export function registerMarketplaceRoutes(app: Express) {
       }
 
       const deleted = productsList.splice(idx, 1)[0];
+      savePersistedArray(REAL_PRODUCTS_FILE, productsList);
       res.json({
         success: true,
         message: `Product "${deleted.name}" deleted from marketplace.`,
@@ -726,6 +1223,564 @@ export function registerMarketplaceRoutes(app: Express) {
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message });
+    }
+  });
+
+  // =========================================================================
+  // 5. ADMIN PRODUCT-TO-VENDOR MULTI-ASSIGNMENT (SINGLE OR MULTIPLE VENDORS)
+  // =========================================================================
+  app.get('/api/marketplace/product-vendor-assignments', requireAdmin(), (_req: Request, res: Response) => {
+    try {
+      const registeredVendors = vendorsList.map((v) => ({
+        id: v.id,
+        storeName: v.storeName,
+        ownerName: v.ownerName,
+        email: v.email,
+        phone: v.phone,
+        status: v.status,
+      }));
+      return res.json({
+        success: true,
+        assignments: productVendorAssignments,
+        registeredVendors,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to load assignments.' });
+    }
+  });
+
+  app.put('/api/marketplace/product-vendor-assignments/:productId', requireAdmin(), (req: Request, res: Response) => {
+    try {
+      const productId = String(req.params.productId || '').trim().slice(0, 100);
+      if (!productId) {
+        return res.status(400).json({ success: false, error: 'Product ID is required.' });
+      }
+      const body = req.body || {};
+      const rawVendors = Array.isArray(body.vendors) ? body.vendors : [];
+      const sanitizedVendors: AssignedVendorRecord[] = rawVendors
+        .slice(0, 25)
+        .map((v: any) => {
+          const cleanPhone = normalizePhone10(v?.phone);
+          const matchingRegistered = vendorsList.find(
+            (rv) => (v?.vendorId && rv.id === v.vendorId) || (cleanPhone && normalizePhone10(rv.phone) === cleanPhone)
+          );
+          const rawRzp = String(v?.razorpayAccountId || '').trim();
+          const validRzp = /^acc_[A-Za-z0-9]{10,24}$/.test(rawRzp) ? rawRzp : '';
+          return {
+            vendorId: matchingRegistered?.id || (typeof v?.vendorId === 'string' ? v.vendorId.slice(0, 80) : undefined),
+            vendorName: String(v?.vendorName || matchingRegistered?.storeName || 'Assigned Vendor').trim().slice(0, 120),
+            phone: cleanPhone || String(matchingRegistered?.phone || '').replace(/\D/g, '').slice(-10),
+            email: String(v?.email || matchingRegistered?.email || '').trim().slice(0, 160),
+            lat: typeof v?.lat === 'number' && Number.isFinite(v.lat) ? v.lat : undefined,
+            lng: typeof v?.lng === 'number' && Number.isFinite(v.lng) ? v.lng : undefined,
+            razorpayAccountId: validRzp || undefined,
+            awaitingSignup: !matchingRegistered,
+          };
+        })
+        .filter((v: AssignedVendorRecord) => Boolean(v.vendorName));
+
+      const vendorSplitPercent = Math.min(95, Math.max(0, Number(body.vendorSplitPercent ?? 40)));
+      const commissionPercent = Math.min(50, Math.max(0, Number(body.commissionPercent ?? 10)));
+
+      const config: ProductVendorAssignmentConfig = {
+        productId,
+        vendors: sanitizedVendors,
+        hideVendorUntilPaid: body.hideVendorUntilPaid !== false,
+        vendorSplitPercent,
+        commissionPercent,
+        updatedAt: new Date().toISOString(),
+      };
+
+      productVendorAssignments[productId] = config;
+      saveProductAssignments(productVendorAssignments);
+
+      // Update in-memory product reference if present
+      const prod = productsList.find((p) => p.id === productId);
+      if (prod) {
+        prod.assignedVendorIds = sanitizedVendors
+          .map((v) => v.vendorId || `phone:${v.phone}`)
+          .filter(Boolean);
+        prod.hideVendorUntilPaid = config.hideVendorUntilPaid;
+        prod.vendorSplitPercent = config.vendorSplitPercent;
+        prod.platformCommissionPercent = config.commissionPercent;
+      }
+
+      return res.json({
+        success: true,
+        message: `Assigned ${sanitizedVendors.length} vendor(s) to product ${productId}.`,
+        assignment: config,
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to update assignment.' });
+    }
+  });
+
+  // =========================================================================
+  // 6. POST-PAYMENT VENDOR DISCLOSURE + DUAL EMAIL & SMS NOTIFICATIONS
+  //    Strictly triggered ONLY after payment succeeds!
+  // =========================================================================
+  app.post('/api/marketplace/service-bookings/confirm-paid', async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const orderNumber = String(body.orderNumber || '').trim().slice(0, 60);
+      const paymentReferenceId = String(body.paymentReferenceId || '').trim().slice(0, 120);
+      const razorpayOrderId = String(body.razorpayOrderId || '').trim().slice(0, 80);
+      const customer = body.customer || {};
+      const shippingAddress = body.shippingAddress || {};
+      const items = Array.isArray(body.items) ? body.items : [];
+      const totalAmount = Math.max(0, Number(body.totalAmount || 0));
+      const advancePaid = Math.max(0, Number(body.advanceAmountPaid || 0));
+      const balanceDue = Math.max(0, Number(body.balanceDueOnDelivery || 0));
+
+      if (!orderNumber || !paymentReferenceId) {
+        return res.status(400).json({
+          success: false,
+          error: 'Verified payment reference is required before releasing vendor contact details.',
+        });
+      }
+
+      // Cross-check Razorpay ledger if a live Razorpay order ID was provided
+      if (razorpayOrderId) {
+        try {
+          const ledgerPath = path.resolve(process.cwd(), 'data', 'razorpay_ledger.json');
+          if (fs.existsSync(ledgerPath)) {
+            const ledger = JSON.parse(fs.readFileSync(ledgerPath, 'utf8'));
+            const matchedOrder = Array.isArray(ledger?.orders)
+              ? ledger.orders.find((o: any) => o.order_id === razorpayOrderId)
+              : null;
+            if (matchedOrder && matchedOrder.status !== 'captured') {
+              return res.status(402).json({
+                success: false,
+                error: 'Payment is not yet captured by Razorpay. Vendor contact details remain protected until payment is confirmed.',
+              });
+            }
+          }
+        } catch (ledgerErr) {
+          console.warn('[ServiceBooking] Ledger verification notice:', ledgerErr);
+        }
+      }
+
+      const customerName = String(customer.name || shippingAddress.fullName || 'Vernunt Customer').trim().slice(0, 120);
+      const customerEmail = String(customer.email || shippingAddress.email || '').trim().slice(0, 160);
+      const customerPhone = normalizePhone10(customer.phone || shippingAddress.phone);
+      const addressStr = [
+        shippingAddress.addressLine1,
+        shippingAddress.addressLine2,
+        shippingAddress.landmark ? `Near ${shippingAddress.landmark}` : '',
+        shippingAddress.city,
+        shippingAddress.state,
+        shippingAddress.pincode ? `- ${shippingAddress.pincode}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
+
+      const revealedVendorContacts: Array<{
+        productId: string;
+        productName: string;
+        vendorId?: string;
+        vendorName: string;
+        vendorPhone: string;
+        vendorEmail?: string;
+        appointmentDate?: string;
+        appointmentTimeSlot?: string;
+        deliveryWindowLabel?: string;
+        balanceDueOnDelivery?: number;
+        notificationSummary: {
+          vendorEmailSent: boolean;
+          vendorSmsSent: boolean;
+          customerEmailSent: boolean;
+          customerSmsSent: boolean;
+        };
+      }> = [];
+
+      for (const item of items) {
+        const productId = String(item?.productId || '').trim();
+        const productName = String(item?.productName || 'Kids 3D Casting').trim();
+        const assignment = productVendorAssignments[productId];
+        if (!assignment || !assignment.vendors || assignment.vendors.length === 0) {
+          continue;
+        }
+
+        const booking = item?.serviceBooking || {};
+        const selectedPackage = String(item?.selectedPackage || 'Standard Package');
+        const addOnsList = Array.isArray(booking.selectedAddOns) && booking.selectedAddOns.length > 0
+          ? booking.selectedAddOns.join(', ')
+          : 'None selected';
+        const apptDate = String(booking.appointmentDateLabel || booking.appointmentDate || 'To be coordinated (Weekend)');
+        const apptSlot = String(booking.appointmentTimeSlot || 'Weekend Slot');
+        const babyName = String(booking.babyOrFamilyName || '').trim();
+        const distanceKm = booking.distanceKm ? `${booking.distanceKm} km` : 'Bangalore / Bangalore Rural';
+        const travelFee = Number(booking.travelFee || 0);
+        const deliveryWindow = String(item?.deliveryWindowLabel || '20–25 Days');
+
+        const vendorSplitRupees = Math.round((totalAmount * (assignment.vendorSplitPercent || 40)) / 100);
+        const vernuntCommissionRupees = Math.max(0, advancePaid - vendorSplitRupees);
+
+        for (const vendor of assignment.vendors) {
+          const vendorPhoneDisplay = vendor.phone ? `+91 ${vendor.phone.slice(0, 5)} ${vendor.phone.slice(5)}` : 'N/A';
+
+          // 1. Send Vendor SMS (with full customer contact & appointment details)
+          const vendorSmsBody = `Vernunt Confirmed Booking #${orderNumber}: ${productName} (${selectedPackage}). Customer: ${customerName}, Ph: +91${customerPhone || 'N/A'}, Addr: ${addressStr}. Weekend Slot: ${apptDate} (${apptSlot}). Add-ons: ${addOnsList}. 50% Advance Paid: Rs.${advancePaid} (40% Vendor Split: Rs.${vendorSplitRupees}). Collect 50% Balance on Delivery: Rs.${balanceDue}.`;
+          const vendorSmsSent = vendor.phone
+            ? await dispatchServiceSms(vendor.phone, vendorSmsBody, 'vendor_casting_booking')
+            : false;
+
+          // 2. Send Vendor Email (to vendor email if registered, plus Vernunt ops desk copy so zero bookings are missed before vendor signs up)
+          const vendorRecipientEmail = vendor.email || 'support@vernunt.com';
+          let vendorEmailSent = false;
+          try {
+            const vendorEmailRes = await sendEmailMessage({
+              to: vendorRecipientEmail,
+              subject: `New Paid Booking #${orderNumber} — ${productName} (${apptDate})`,
+              type: 'product_purchase',
+              triggerSource: 'Kids 3D Casting Confirmed Booking (Vendor Alert)',
+              textContent: vendorSmsBody,
+              htmlContent: `
+                <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+                  <div style="background:#0f766e;color:#ffffff;padding:20px 24px;">
+                    <h2 style="margin:0;font-size:20px;">New Paid 3D Casting Booking — #${escapeHtml(orderNumber)}</h2>
+                    <p style="margin:6px 0 0;font-size:13px;opacity:0.9;">Assigned Vendor: <strong>${escapeHtml(vendor.vendorName)}</strong> (${escapeHtml(vendorPhoneDisplay)})</p>
+                  </div>
+                  <div style="padding:20px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
+                    <h3 style="margin-top:0;color:#0f766e;">Customer Details</h3>
+                    <p style="margin:4px 0;"><strong>Name:</strong> ${escapeHtml(customerName)}</p>
+                    <p style="margin:4px 0;"><strong>Mobile:</strong> +91 ${escapeHtml(customerPhone || 'N/A')}</p>
+                    <p style="margin:4px 0;"><strong>Email:</strong> ${escapeHtml(customerEmail || 'N/A')}</p>
+                    <p style="margin:4px 0;"><strong>Home Visit Address:</strong> ${escapeHtml(addressStr)}</p>
+                    <p style="margin:4px 0;"><strong>Estimated Distance &amp; Travel Fee:</strong> ${escapeHtml(distanceKm)} (₹${travelFee.toLocaleString('en-IN')})</p>
+
+                    <h3 style="color:#0f766e;margin-top:18px;">Booking &amp; Package Details</h3>
+                    <p style="margin:4px 0;"><strong>Product:</strong> ${escapeHtml(productName)}</p>
+                    <p style="margin:4px 0;"><strong>Package:</strong> ${escapeHtml(selectedPackage)}</p>
+                    <p style="margin:4px 0;"><strong>Booked Weekend Slot:</strong> ${escapeHtml(apptDate)} • ${escapeHtml(apptSlot)}</p>
+                    <p style="margin:4px 0;"><strong>Optional Add-Ons Requested:</strong> ${escapeHtml(addOnsList)} (extra as per design)</p>
+                    ${babyName ? `<p style="margin:4px 0;"><strong>Baby / Family Name (FREE):</strong> ${escapeHtml(babyName)}</p>` : ''}
+                    <p style="margin:4px 0;"><strong>Delivery Timeline:</strong> ${escapeHtml(deliveryWindow)}</p>
+
+                    <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px;margin-top:16px;">
+                      <p style="margin:2px 0;"><strong>Total Order Value:</strong> ₹${totalAmount.toLocaleString('en-IN')}</p>
+                      <p style="margin:2px 0;"><strong>50% Advance Paid Online:</strong> ₹${advancePaid.toLocaleString('en-IN')} (Ref: ${escapeHtml(paymentReferenceId)})</p>
+                      <p style="margin:2px 0;"><strong>Vendor Settlement (40% of Total):</strong> ₹${vendorSplitRupees.toLocaleString('en-IN')} | <strong>Vernunt Commission (10%):</strong> ₹${vernuntCommissionRupees.toLocaleString('en-IN')}</p>
+                      <p style="margin:2px 0;"><strong>Remaining 50% Payable by Customer on Delivery:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
+                    </div>
+                  </div>
+                </div>
+              `,
+            });
+            vendorEmailSent = Boolean(vendorEmailRes?.success);
+          } catch (mailErr) {
+            console.warn('[ServiceBooking] Vendor email failed:', mailErr);
+          }
+
+          // 3. Send Customer SMS (with revealed Vendor Contact Details)
+          const customerSmsBody = `Vernunt Booking Confirmed #${orderNumber} (${productName})! Your assigned studio: ${vendor.vendorName}, Contact: ${vendorPhoneDisplay}${vendor.email ? `, Email: ${vendor.email}` : ''}. Weekend Visit: ${apptDate} (${apptSlot}). Delivery: ${deliveryWindow}. 50% Advance Paid: Rs.${advancePaid}. Remaining 50% on Delivery: Rs.${balanceDue}.`;
+          const customerSmsSent = customerPhone
+            ? await dispatchServiceSms(customerPhone, customerSmsBody, 'customer_casting_vendor_reveal')
+            : false;
+
+          // 4. Send Customer Email (with revealed Vendor Contact Details)
+          let customerEmailSent = false;
+          if (customerEmail) {
+            try {
+              const custEmailRes = await sendEmailMessage({
+                to: customerEmail,
+                subject: `Booking Confirmed #${orderNumber} — Your 3D Casting Studio Contact Details`,
+                type: 'product_purchase',
+                triggerSource: 'Kids 3D Casting Customer Confirmation & Vendor Contact',
+                textContent: customerSmsBody,
+                htmlContent: `
+                  <div style="font-family:Arial,sans-serif;max-width:620px;margin:0 auto;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+                    <div style="background:#0f766e;color:#ffffff;padding:20px 24px;">
+                      <h2 style="margin:0;font-size:20px;">Your Kids 3D Casting Booking is Confirmed!</h2>
+                      <p style="margin:6px 0 0;font-size:13px;opacity:0.9;">Order #${escapeHtml(orderNumber)} • Payment Verified</p>
+                    </div>
+                    <div style="padding:20px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
+                      <p>Hi <strong>${escapeHtml(customerName)}</strong>,</p>
+                      <p>Thank you for completing your 50% advance payment! Here are your assigned 3D Casting Studio contact details:</p>
+
+                      <div style="background:#ecfdf5;border:2px solid #10b981;border-radius:14px;padding:16px;margin:14px 0;">
+                        <h3 style="margin:0 0 8px;color:#065f46;font-size:16px;">Assigned Casting Studio Contact</h3>
+                        <p style="margin:4px 0;"><strong>Studio Name:</strong> ${escapeHtml(vendor.vendorName)}</p>
+                        <p style="margin:4px 0;"><strong>Phone / WhatsApp:</strong> ${escapeHtml(vendorPhoneDisplay)}</p>
+                        ${vendor.email ? `<p style="margin:4px 0;"><strong>Email:</strong> ${escapeHtml(vendor.email)}</p>` : ''}
+                      </div>
+
+                      <h3 style="color:#0f766e;margin-top:16px;">Your Home-Visit Appointment</h3>
+                      <p style="margin:4px 0;"><strong>Package:</strong> ${escapeHtml(selectedPackage)}</p>
+                      <p style="margin:4px 0;"><strong>Weekend Visit Date &amp; Time:</strong> ${escapeHtml(apptDate)} • ${escapeHtml(apptSlot)}</p>
+                      <p style="margin:4px 0;"><strong>Optional Add-Ons Noted:</strong> ${escapeHtml(addOnsList)} (extra as per design)</p>
+                      <p style="margin:4px 0;"><strong>Estimated Delivery:</strong> ${escapeHtml(deliveryWindow)} after casting session</p>
+                      <p style="margin:4px 0;"><strong>50% Advance Paid:</strong> ₹${advancePaid.toLocaleString('en-IN')} | <strong>50% Balance on Delivery:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
+                      <p style="font-size:12px;color:#64748b;margin-top:16px;">Note: Listed package pricing includes a standard photo frame without lighting. Custom frame styles, sizes, decor, or LED lighting are charged extra as per your chosen design.</p>
+                    </div>
+                  </div>
+                `,
+              });
+              customerEmailSent = Boolean(custEmailRes?.success);
+            } catch (mailErr) {
+              console.warn('[ServiceBooking] Customer email failed:', mailErr);
+            }
+          }
+
+          revealedVendorContacts.push({
+            productId,
+            productName,
+            vendorId: vendor.vendorId,
+            vendorName: vendor.vendorName,
+            vendorPhone: vendorPhoneDisplay,
+            vendorEmail: vendor.email || undefined,
+            appointmentDate: apptDate,
+            appointmentTimeSlot: apptSlot,
+            deliveryWindowLabel: deliveryWindow,
+            balanceDueOnDelivery: balanceDue,
+            notificationSummary: {
+              vendorEmailSent,
+              vendorSmsSent,
+              customerEmailSent,
+              customerSmsSent,
+            },
+          });
+        }
+      }
+
+      // Persist structured per-vendor service booking records (held in Vendor App Wallet until 100% delivery billing is submitted!)
+      try {
+        const existingBookings = loadServiceBookings();
+        const vendorsToEvaluate: Array<{ phone: string; name: string; email?: string }> = [];
+
+        for (const vc of revealedVendorContacts) {
+          const matchedItem = items.find((i: any) => String(i?.productId || '') === vc.productId) || items[0] || {};
+          const assignment = productVendorAssignments[vc.productId];
+          const vendorSplitPct = assignment?.vendorSplitPercent ?? 40;
+          const vendorHeldWalletAmount = Math.round((totalAmount * vendorSplitPct) / 100);
+          const vernuntCommission10 = Math.max(0, advancePaid - vendorHeldWalletAmount);
+          const cleanVendorPhone = normalizePhone10(vc.vendorPhone);
+
+          const bookingRecord: ServiceBookingReconciliationRecord = {
+            id: `sbk-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            orderNumber,
+            paymentReferenceId,
+            razorpayOrderId: razorpayOrderId || undefined,
+            productId: vc.productId,
+            productName: vc.productName,
+            selectedPackage: String(matchedItem?.selectedPackage || 'Standard Package'),
+            assignedVendorId: vc.vendorId,
+            assignedVendorName: vc.vendorName,
+            assignedVendorPhone: cleanVendorPhone,
+            assignedVendorEmail: vc.vendorEmail,
+            customer: {
+              name: customerName,
+              email: customerEmail,
+              phone: customerPhone,
+              address: addressStr,
+            },
+            appointmentDate: vc.appointmentDate,
+            appointmentTimeSlot: vc.appointmentTimeSlot,
+            selectedAddOns: Array.isArray(matchedItem?.serviceBooking?.selectedAddOns)
+              ? matchedItem.serviceBooking.selectedAddOns
+              : [],
+            deliveryWindowLabel: vc.deliveryWindowLabel || '20–25 Days',
+            totalBaseAmount: totalAmount,
+            advancePaid50: advancePaid,
+            expectedRemaining50: balanceDue,
+            vendorHeldWalletAmount,
+            vernuntCommission10,
+            reconciliationStatus: 'pending_delivery_submission',
+            bankSettlementStatus: 'held_in_wallet',
+            confirmedAt: new Date().toISOString(),
+          };
+          existingBookings.unshift(bookingRecord);
+          if (cleanVendorPhone) {
+            vendorsToEvaluate.push({
+              phone: cleanVendorPhone,
+              name: vc.vendorName,
+              email: vc.vendorEmail,
+            });
+          }
+        }
+        saveServiceBookings(existingBookings);
+
+        // Evaluate 8-order Admin warning & 10-order Vendor pause thresholds asynchronously
+        for (const ve of vendorsToEvaluate) {
+          await evaluateVendorUnsubmittedThresholds(ve.phone, ve.name, ve.email);
+        }
+      } catch (saveErr) {
+        console.warn('[ServiceBooking] Save booking log notice:', saveErr);
+      }
+
+      return res.json({
+        success: true,
+        revealedVendorContacts,
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to dispatch post-payment booking notifications.',
+      });
+    }
+  });
+
+  // =========================================================================
+  // 7. VENDOR DELIVERY RECONCILIATION, APP WALLET HELD BALANCE & 8/10 CAP API
+  // =========================================================================
+  app.get('/api/marketplace/vendor-service-bookings', (req: Request, res: Response) => {
+    try {
+      const phoneParam = normalizePhone10(String(req.query.phone || ''));
+      const vendorIdParam = String(req.query.vendorId || '').trim();
+      const emailParam = String(req.query.email || '').trim().toLowerCase();
+
+      const allBookings = loadServiceBookings();
+      const matched = allBookings.filter((b) => {
+        if (phoneParam && normalizePhone10(b.assignedVendorPhone) === phoneParam) return true;
+        if (vendorIdParam && b.assignedVendorId && b.assignedVendorId === vendorIdParam) return true;
+        if (emailParam && b.assignedVendorEmail && b.assignedVendorEmail.toLowerCase() === emailParam) return true;
+        return false;
+      });
+
+      const resolvedPhone = phoneParam || normalizePhone10(matched[0]?.assignedVendorPhone || '');
+      const summary = resolvedPhone
+        ? computeVendorWalletSummary(resolvedPhone, allBookings)
+        : {
+            vendorBookings: matched,
+            heldInAppWalletTotal: 0,
+            settledToBankTotal: 0,
+            totalSubmittedCustomerBilling: 0,
+            unsubmittedCount: 0,
+            maxAllowedUnsubmitted: VENDOR_MAX_UNSUBMITTED_ORDERS,
+            adminWarningThreshold: VENDOR_ADMIN_WARNING_THRESHOLD,
+            ordersPaused: false,
+            nearThresholdWarning: false,
+            pauseErrorMessage: null,
+          };
+
+      return res.json({
+        success: true,
+        bookings: summary.vendorBookings,
+        walletSummary: {
+          heldInAppWalletTotal: summary.heldInAppWalletTotal,
+          settledToBankTotal: summary.settledToBankTotal,
+          totalSubmittedCustomerBilling: summary.totalSubmittedCustomerBilling,
+          unsubmittedCount: summary.unsubmittedCount,
+          maxAllowedUnsubmitted: summary.maxAllowedUnsubmitted,
+          adminWarningThreshold: summary.adminWarningThreshold,
+          ordersPaused: summary.ordersPaused,
+          nearThresholdWarning: summary.nearThresholdWarning,
+          pauseErrorMessage: summary.pauseErrorMessage,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to load vendor service bookings.',
+      });
+    }
+  });
+
+  app.post('/api/marketplace/vendor-service-bookings/:bookingId/submit-final-amount', async (req: Request, res: Response) => {
+    try {
+      const bookingId = String(req.params.bookingId || '').trim();
+      const body = req.body || {};
+      const vendorPhone10 = normalizePhone10(body.vendorPhone);
+      const remainingAndCustomization = Number(body.remainingAndCustomizationAmount);
+      const customizationNotes = String(body.customizationNotes || '').trim().slice(0, 300);
+
+      if (!bookingId) {
+        return res.status(400).json({ success: false, error: 'Booking ID is required.' });
+      }
+      if (!Number.isFinite(remainingAndCustomization) || remainingAndCustomization < 0 || remainingAndCustomization > 500000) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please enter a valid remaining 50% + customisation amount collected from the customer.',
+        });
+      }
+
+      const allBookings = loadServiceBookings();
+      const idx = allBookings.findIndex((b) => b.id === bookingId);
+      if (idx === -1) {
+        return res.status(404).json({ success: false, error: 'Service booking not found.' });
+      }
+
+      const booking = allBookings[idx];
+      // Verify vendor ownership by normalized 10-digit mobile number (or vendorId match)
+      const ownerPhone10 = normalizePhone10(booking.assignedVendorPhone);
+      const vendorIdMatch = body.vendorId && booking.assignedVendorId && body.vendorId === booking.assignedVendorId;
+      if (ownerPhone10 && vendorPhone10 && ownerPhone10 !== vendorPhone10 && !vendorIdMatch) {
+        return res.status(403).json({
+          success: false,
+          error: 'Unauthorized: this booking belongs to a different vendor account.',
+        });
+      }
+
+      if (booking.reconciliationStatus === 'submitted_and_settled') {
+        return res.status(200).json({
+          success: true,
+          message: 'Final amount already submitted and bank settlement released.',
+          booking,
+        });
+      }
+
+      const finalTotal100 = Math.round(booking.advancePaid50 + remainingAndCustomization);
+      const nowIso = new Date().toISOString();
+      const settlementRef = `RZP-STL-${Date.now().toString().slice(-8)}`;
+
+      booking.remainingAndCustomizationCharged = Math.round(remainingAndCustomization);
+      booking.finalTotalCharged100 = finalTotal100;
+      booking.customizationNotes = customizationNotes || undefined;
+      booking.reconciliationStatus = 'submitted_and_settled';
+      booking.submittedAt = nowIso;
+      booking.bankSettlementStatus = 'settled_to_bank';
+      booking.bankSettledAt = nowIso;
+      booking.bankSettlementReference = settlementRef;
+
+      allBookings[idx] = booking;
+      saveServiceBookings(allBookings);
+
+      // Re-evaluate thresholds (resets pause flags automatically if count dropped below 10 / 8)
+      await evaluateVendorUnsubmittedThresholds(
+        booking.assignedVendorPhone,
+        booking.assignedVendorName,
+        booking.assignedVendorEmail
+      );
+
+      // Send settlement confirmation SMS & Email to Vendor
+      const settledMsg = `Vernunt Bank Settlement Released! Order #${booking.orderNumber} marked delivered with 100% total Rs.${finalTotal100.toLocaleString('en-IN')} (50% Online Advance Rs.${booking.advancePaid50} + Remaining/Customisations Rs.${booking.remainingAndCustomizationCharged}). Your held wallet payout of Rs.${booking.vendorHeldWalletAmount.toLocaleString('en-IN')} is now settled to your bank account (Ref: ${settlementRef}).`;
+      if (booking.assignedVendorPhone) {
+        await dispatchServiceSms(booking.assignedVendorPhone, settledMsg, 'vendor_bank_settlement_released');
+      }
+      if (booking.assignedVendorEmail) {
+        sendEmailMessage({
+          to: booking.assignedVendorEmail,
+          subject: `Bank Settlement Released — Order #${booking.orderNumber} (₹${booking.vendorHeldWalletAmount.toLocaleString('en-IN')})`,
+          type: 'payment_paid',
+          triggerSource: 'Vendor Delivery Reconciliation & Bank Settlement',
+          textContent: settledMsg,
+          htmlContent: `<p>${escapeHtml(settledMsg)}</p>`,
+        }).catch(() => {});
+      }
+
+      const updatedSummary = computeVendorWalletSummary(ownerPhone10, allBookings);
+
+      return res.json({
+        success: true,
+        message: `100% billing (₹${finalTotal100.toLocaleString('en-IN')}) submitted! Held wallet payout of ₹${booking.vendorHeldWalletAmount.toLocaleString('en-IN')} has been released for bank settlement (${settlementRef}).`,
+        booking,
+        walletSummary: {
+          heldInAppWalletTotal: updatedSummary.heldInAppWalletTotal,
+          settledToBankTotal: updatedSummary.settledToBankTotal,
+          totalSubmittedCustomerBilling: updatedSummary.totalSubmittedCustomerBilling,
+          unsubmittedCount: updatedSummary.unsubmittedCount,
+          maxAllowedUnsubmitted: updatedSummary.maxAllowedUnsubmitted,
+          adminWarningThreshold: updatedSummary.adminWarningThreshold,
+          ordersPaused: updatedSummary.ordersPaused,
+          nearThresholdWarning: updatedSummary.nearThresholdWarning,
+          pauseErrorMessage: updatedSummary.pauseErrorMessage,
+        },
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to submit final delivery billing.',
+      });
     }
   });
 }

@@ -31,7 +31,7 @@ export const ShiprocketShippingDesk: React.FC<ShiprocketShippingDeskProps> = ({
   // Credentials & Status
   const [credentials, setCredentials] = useState<ShiprocketCredentials>(ShiprocketClient.getCredentials);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [authEmail, setAuthEmail] = useState(credentials.email || 'seller@vernunt.com');
+  const [authEmail, setAuthEmail] = useState(credentials.email || currentVendor?.email || '');
   const [authPassword, setAuthPassword] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
   const [authMessage, setAuthMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -104,7 +104,8 @@ export const ShiprocketShippingDesk: React.FC<ShiprocketShippingDeskProps> = ({
   };
 
   const runInitialServiceabilityCheck = async () => {
-    const res = await ShiprocketClient.checkServiceability(defaultPickupPin, '400001', 0.5, 0);
+    if (!calcPickupPin || calcPickupPin.length !== 6) return;
+    const res = await ShiprocketClient.checkServiceability(calcPickupPin, calcPickupPin, 0.5, 0);
     setServiceabilityResult(res);
   };
 
@@ -173,15 +174,15 @@ export const ShiprocketShippingDesk: React.FC<ShiprocketShippingDeskProps> = ({
       const shipmentPayload: ShiprocketShipmentOrder = {
         order_id: dispatchModalOrder.orderNumber || dispatchModalOrder.id,
         order_date: new Date().toISOString().split('T')[0],
-        pickup_location: primaryHub?.pickup_location || 'Vernunt-Bengaluru-Central-Hub',
+        pickup_location: primaryHub?.pickup_location || currentVendor?.storeName || '',
         billing_customer_name: dispatchModalOrder.customerName,
-        billing_address: dispatchModalOrder.shippingAddress?.addressLine1 || 'Customer Address',
-        billing_city: dispatchModalOrder.shippingAddress?.city || 'Bengaluru',
-        billing_pincode: dispatchModalOrder.shippingAddress?.pincode || '560001',
-        billing_state: dispatchModalOrder.shippingAddress?.state || 'Karnataka',
+        billing_address: dispatchModalOrder.shippingAddress?.addressLine1 || '',
+        billing_city: dispatchModalOrder.shippingAddress?.city || '',
+        billing_pincode: dispatchModalOrder.shippingAddress?.pincode || '',
+        billing_state: dispatchModalOrder.shippingAddress?.state || '',
         billing_country: 'India',
-        billing_email: dispatchModalOrder.customerEmail || 'buyer@vernunt.com',
-        billing_phone: dispatchModalOrder.customerPhone || '9876543210',
+        billing_email: dispatchModalOrder.customerEmail || '',
+        billing_phone: dispatchModalOrder.customerPhone || '',
         shipping_is_billing: true,
         order_items: dispatchModalOrder.items.map(i => ({
           name: i.product.name,

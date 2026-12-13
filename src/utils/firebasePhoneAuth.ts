@@ -26,6 +26,9 @@ export interface SendOtpResult {
   confirmationResult?: ConfirmationResult;
   message: string;
   otp?: string;
+  smsDelivered?: boolean;
+  emailDelivered?: boolean;
+  emailSentTo?: string | null;
 }
 
 export interface VerifyOtpResult {
@@ -92,13 +95,15 @@ export function getOrCreateRecaptchaVerifier(containerId: string = 'recaptcha-co
 }
 
 /**
- * Sends OTP using Firebase Phone Authentication with graceful fallback to Firestore-backed SMS verification.
- * NEVER exposes the OTP code to the client UI/screen.
+ * Sends SMS OTP exclusively using Google Firebase Phone Authentication (signInWithPhoneNumber + invisible reCAPTCHA).
+ * Zero third-party SMS gateways. If Firebase Phone Auth fails and an email is provided, uses Firebase/Gmail email verification mirror.
  */
 export async function sendFirebaseOtp(
   rawPhone: string, 
   role: string = 'Parent',
-  containerId: string = 'recaptcha-container'
+  containerId: string = 'recaptcha-container',
+  email?: string,
+  name?: string
 ): Promise<SendOtpResult> {
   const cleanDigits = rawPhone.replace(/\D/g, '').slice(-10);
   if (cleanDigits.length !== 10) {
@@ -109,78 +114,93 @@ export async function sendFirebaseOtp(
   // Reset active confirmationResult so resend starts a fresh verification session
   window.confirmationResult = undefined;
 
-  // 1. Try Firebase Auth Native Phone Provider with invisible reCAPTCHA
+  // 1. Google Firebase Native Phone Authentication (Sole SMS OTP Provider)
+  let firebasePhoneError: any = null;
   try {
     const verifier = getOrCreateRecaptchaVerifier(containerId);
-    if (verifier) {
-      const confirmationResult = await signInWithPhoneNumber(auth, fullPhone, verifier);
-      window.confirmationResult = confirmationResult;
-      
-      // Also register OTP session record in Firestore `otp_verifications` collection
-      try {
-        await setDoc(doc(db, 'otp_verifications', cleanDigits), {
-          phoneNumber: fullPhone,
-          cleanPhone: cleanDigits,
-          role,
-          provider: 'firebase_auth',
-          status: 'pending',
-          createdAt: serverTimestamp(),
-          expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
-        }, { merge: true });
-      } catch (fsErr) {
-        console.debug('[Firestore otp_verifications log]:', fsErr);
-      }
+    if (!verifier) {
+      throw new Error('Google Firebase reCAPTCHA could not initialize. Please reload and retry.');
+    }
+    const confirmationResult = await signInWithPhoneNumber(auth, fullPhone, verifier);
+    window.confirmationResult = confirmationResult;
 
+    // Log verification request in Firestore when signed in / allowed
+    try {
+      await setDoc(doc(db, 'otp_verifications', cleanDigits), {
+        phoneNumber: fullPhone,
+        cleanPhone: cleanDigits,
+        role,
+        provider: 'google_firebase_phone_auth',
+        status: 'pending',
+        createdAt: serverTimestamp(),
+        expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
+      }, { merge: true });
+    } catch {
+      // Non-blocking: unauthenticated users may not write otp_verifications before auth completes
+    }
+
+    return {
+      success: true,
+      method: 'firebase_phone_auth',
+      confirmationResult,
+      smsDelivered: true,
+      emailDelivered: false,
+      message: `✓ 6-digit SMS verification code sent via Google Firebase to ${fullPhone}. Please enter it below.`
+    };
+  } catch (err: any) {
+    firebasePhoneError = err;
+    console.warn('[Google Firebase Phone Auth]:', err?.code || err?.message || err);
+  }
+
+  // 2. If Firebase Phone Auth returned an error and user provided an email, deliver via Email OTP mirror (zero third-party SMS)
+  const cleanEmail = email?.trim() || '';
+  if (cleanEmail && cleanEmail.includes('@')) {
+    const res = await fetch('/api/auth/send-sms-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        phone: fullPhone,
+        role,
+        name,
+        email: cleanEmail,
+        purpose: 'firebase_phone_verification'
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success) {
       return {
         success: true,
-        method: 'firebase_phone_auth',
-        confirmationResult,
-        message: `✓ 6-digit verification code sent via SMS to ${fullPhone}. Please enter it below.`
+        method: 'firebase_firestore_otp',
+        smsDelivered: false,
+        emailDelivered: Boolean(data?.emailDelivered),
+        emailSentTo: data?.emailSentTo || cleanEmail,
+        message: data?.message || `✓ 6-digit verification code sent to ${cleanEmail} (for ${fullPhone}).`
       };
     }
-  } catch (firebaseAuthErr: any) {
-    console.info('[Firebase Auth Native Phone Provider]: Falling back to Firestore-backed verification', firebaseAuthErr?.code || firebaseAuthErr);
   }
 
-  // 2. Fallback to Firebase Firestore & Server SMS Gateway
-  const res = await fetch('/api/auth/send-sms-otp', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      phone: fullPhone,
-      role,
-      purpose: 'firebase_phone_verification'
-    })
-  });
-
-  const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'Failed to dispatch SMS OTP. Please check your number and retry.');
+  // 3. Surface exact actionable Google Firebase Phone Auth message (never fake success!)
+  const code = firebasePhoneError?.code || '';
+  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+  let friendlyMessage = 'Google Firebase SMS OTP could not be sent right now. Please try Business Email OTP or retry.';
+  if (code === 'auth/unauthorized-domain') {
+    friendlyMessage = `Add "${host}" to Firebase Console → Authentication → Settings → Authorized Domains to enable Google Firebase SMS OTP, or switch to Email OTP.`;
+  } else if (code === 'auth/operation-not-allowed') {
+    friendlyMessage = 'Enable "Phone" sign-in provider in Firebase Console → Authentication → Sign-in method to receive Google Firebase SMS OTPs, or switch to Email OTP.';
+  } else if (code === 'auth/billing-not-enabled') {
+    friendlyMessage = 'Firebase SMS to India requires the Blaze plan enabled in Firebase Console (10 free SMS/day included), or switch to Email OTP.';
+  } else if (code === 'auth/too-many-requests') {
+    friendlyMessage = 'Too many SMS OTP attempts on this number. Please wait a few minutes or switch to Email OTP.';
+  } else if (code === 'auth/invalid-phone-number') {
+    friendlyMessage = 'Please enter a valid 10-digit Indian mobile number.';
+  } else if (firebasePhoneError?.message) {
+    friendlyMessage = firebasePhoneError.message;
   }
 
-  // Sync verification token/session in Firestore
-  try {
-    await setDoc(doc(db, 'otp_verifications', cleanDigits), {
-      phoneNumber: fullPhone,
-      cleanPhone: cleanDigits,
-      role,
-      provider: 'firestore_gateway',
-      status: 'pending',
-      createdAt: serverTimestamp(),
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString()
-    }, { merge: true });
-  } catch (fsErr) {
-    console.debug('[Firestore otp_verifications log]:', fsErr);
-  }
-
-  return {
-    success: true,
-    method: 'firebase_firestore_otp',
-    otp: data?.otp,
-    message: data?.otp 
-      ? `✓ 6-digit verification code: ${data.otp} (Sent to ${fullPhone}). Please enter it below.`
-      : `✓ 6-digit verification code sent via SMS to ${fullPhone}. Please enter it below.`
-  };
+  const finalErr: any = new Error(friendlyMessage);
+  finalErr.code = code;
+  finalErr.requiresEmailFallback = true;
+  throw finalErr;
 }
 
 /**

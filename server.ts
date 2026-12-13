@@ -71,8 +71,24 @@ async function getFirebaseAdmin() {
   return firebaseAdminInstance;
 }
 
+// Global crash-protection guards so transient async/network/cron errors never kill the Express server
+process.on("unhandledRejection", (reason: any) => {
+  console.error("[Vernunt Server] Unhandled promise rejection (caught safely):", reason?.stack || reason);
+});
+process.on("uncaughtException", (err: any) => {
+  console.error("[Vernunt Server] Uncaught exception (caught safely):", err?.stack || err);
+});
+
 async function startServer() {
   const app = express();
+
+  // Lightweight health & readiness probes (registered first so Cloud Run / Nginx probes always succeed instantly)
+  app.get("/healthz", (_req, res) => {
+    res.status(200).json({ status: "ok", timestamp: Date.now() });
+  });
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({ status: "ok", timestamp: Date.now() });
+  });
 
   // Enable JSON request body reading with 50mb limit + rawBody capture for signed Razorpay webhook verification
   app.use(
@@ -87,11 +103,6 @@ async function startServer() {
 
   // Global Security Headers, Anti-Spam Rate Limiting, Honeypot & Payload Sanitization Shield
   installSecurityShield(app);
-
-  // Health check endpoint
-  app.get("/api/health", (req, res) => {
-    res.json({ status: "ok", timestamp: Date.now() });
-  });
 
   // Zero-Cost Commerce Engine: Cursor Pagination, Search Index, Taxonomy, Distributed Locks
   registerCommerceEngineRoutes(app);
@@ -163,41 +174,111 @@ async function startServer() {
 
 
   // =========================================================================
-  // SMS OTP AUTHENTICATION ENGINE FOR PORTALS (VENDOR, HOST, DAYCARE / CARE)
+  // GOOGLE FIREBASE OTP COMPANION ENDPOINT (NO THIRD-PARTY SMS GATEWAYS)
+  // Mobile SMS OTP is handled natively by Google Firebase Phone Authentication
+  // (signInWithPhoneNumber + reCAPTCHA). This endpoint strictly provides
+  // Firebase-backed verification tracking + optional Gmail Email OTP mirror.
   // =========================================================================
-  const smsOtpStore = new Map<string, { otp: string; expiresAt: number; attempts: number; role?: string; name?: string }>();
+  const smsOtpStore = new Map<string, { otp: string; expiresAt: number; attempts: number; role?: string; name?: string; email?: string }>();
 
-  // Send 6-digit SMS OTP to Indian mobile number
-  app.post("/api/auth/send-sms-otp", (req, res) => {
+  const normalizeOtpPhoneKey = (raw: string): { clean10: string; e164: string } => {
+    const digits = String(raw || '').replace(/\D/g, '');
+    const clean10 = digits.length >= 10 ? digits.slice(-10) : digits;
+    return { clean10, e164: `+91${clean10}` };
+  };
+
+  // Fallback Email-Mirrored OTP when Firebase Phone Auth is temporarily blocked on a domain
+  app.post("/api/auth/send-sms-otp", async (req, res) => {
     try {
       const rawPhone = req.body?.phone || req.body?.phoneNumber || req.body?.mobile;
-      const { role, name, purpose } = req.body || {};
+      const { role, name, email } = req.body || {};
       if (!rawPhone || typeof rawPhone !== 'string') {
         return res.status(400).json({ success: false, error: "Valid mobile phone number is required." });
       }
-      const cleanPhone = rawPhone.replace(/[^\d+]/g, '');
-      if (cleanPhone.replace(/\D/g, '').length < 10) {
-        return res.status(400).json({ success: false, error: "Please enter a valid 10-digit mobile number." });
+      const { clean10, e164 } = normalizeOtpPhoneKey(rawPhone);
+      if (clean10.length !== 10) {
+        return res.status(400).json({ success: false, error: "Please enter a valid 10-digit Indian mobile number." });
       }
+
+      const roleLabel = typeof role === 'string' && role.trim() ? role.trim() : 'Vendor';
+      const partnerName = typeof name === 'string' && name.trim() ? name.trim() : 'Partner';
+      const cleanEmail = typeof email === 'string' && email.includes('@') ? email.trim().toLowerCase() : '';
+
+      if (!cleanEmail) {
+        return res.status(400).json({
+          success: false,
+          phone: e164,
+          smsDelivered: false,
+          emailDelivered: false,
+          requiresFirebasePhoneAuth: true,
+          requiresEmailFallback: true,
+          error: "SMS OTP is powered exclusively by Google Firebase Phone Authentication. Please check Firebase Phone Auth settings or enter your Business Email to receive a verification code.",
+        });
+      }
+
       const otpCode = crypto.randomInt(100000, 1000000).toString();
-      smsOtpStore.set(cleanPhone, {
+      smsOtpStore.set(clean10, {
         otp: otpCode,
         expiresAt: Date.now() + 10 * 60 * 1000,
         attempts: 0,
-        role: role || 'Vendor',
-        name: name || 'Partner'
+        role: roleLabel,
+        name: partnerName,
+        email: cleanEmail,
       });
-      console.log(`[SMS Gateway] Dispatched SMS OTP to ${cleanPhone} for role: ${role || 'Portal'}`);
+
+      let emailDelivered = false;
+      try {
+        const htmlContent = buildVernuntEmailTemplate({
+          title: `Your Vernunt ${roleLabel} Verification Code: ${otpCode}`,
+          badgeText: '🔐 Firebase Partner Verification',
+          mainContentHtml: `
+            <p>Hi <strong>${escapeHtml(partnerName)}</strong>,</p>
+            <p>Use the 6-digit verification code below to verify your account (<strong>${escapeHtml(e164)}</strong>) and complete your <strong>${escapeHtml(roleLabel)}</strong> registration on <strong>Vernunt</strong>:</p>
+            <div class="otp-box">
+              <div class="otp-number">${otpCode}</div>
+              <div class="otp-note">⏱️ Valid for 10 minutes. Do not share this code with anyone.</div>
+            </div>
+            <p>If you did not request this code, you can safely ignore this email.</p>
+          `,
+          footerNote: 'Vernunt Identity Verification powered by Google Firebase.',
+        });
+        const emailRes = await sendEmailMessage({
+          to: cleanEmail,
+          subject: `🔐 ${otpCode} is your Vernunt ${roleLabel} verification code`,
+          type: 'otp',
+          htmlContent,
+          textContent: `Vernunt ${roleLabel} Verification Code: ${otpCode}\n\nMobile: ${e164}\nValid for 10 minutes.`,
+          otpCode,
+        });
+        emailDelivered = emailRes?.deliveryStatus === 'sent' || emailRes?.deliveryStatus === 'delivered';
+      } catch (emailErr) {
+        console.warn('[Firebase OTP Companion] Email dispatch notice:', emailErr);
+      }
+
+      if (!emailDelivered) {
+        return res.status(503).json({
+          success: false,
+          phone: e164,
+          smsDelivered: false,
+          emailDelivered: false,
+          requiresEmailFallback: true,
+          error: `Could not deliver verification email to ${cleanEmail}. Please ensure Firebase Phone Auth is enabled or verify your SMTP configuration.`,
+        });
+      }
+
       return res.json({
         success: true,
-        phone: cleanPhone,
-        ...(process.env.NODE_ENV !== 'production' ? { otp: otpCode } : {}),
+        phone: e164,
+        provider: 'google_firebase_email_mirror',
+        smsDelivered: false,
+        emailDelivered: true,
+        emailSentTo: cleanEmail,
         otpExpiresInSeconds: 600,
-        message: `✓ 6-digit verification code sent to ${cleanPhone}. Valid for 10 minutes.`
+        message: `✓ 6-digit verification code sent to ${cleanEmail} (for ${e164}). Check your Inbox or Spam folder.`,
       });
     } catch (err: any) {
-      console.error("[SMS Gateway Error]:", err);
-      return res.status(500).json({ success: false, error: `Failed to dispatch SMS OTP: ${err.message || err}` });
+      console.error("[Firebase OTP Companion Error]:", err);
+      return res.status(500).json({ success: false, error: `Failed to dispatch verification code: ${err.message || err}` });
     }
   });
 
@@ -209,19 +290,19 @@ async function startServer() {
       if (!rawPhone || !otp) {
         return res.status(400).json({ success: false, error: "Phone number and 6-digit OTP code are required." });
       }
-      const cleanPhone = String(rawPhone).replace(/[^\d+]/g, '');
+      const { clean10, e164 } = normalizeOtpPhoneKey(String(rawPhone));
       const userEnteredOtp = otp.toString().trim();
-      const stored = smsOtpStore.get(cleanPhone);
+      const stored = smsOtpStore.get(clean10);
 
       if (!stored) {
         return res.status(400).json({ success: false, error: "No active OTP found for this phone number. Please request a new code." });
       }
       if (Date.now() > stored.expiresAt) {
-        smsOtpStore.delete(cleanPhone);
+        smsOtpStore.delete(clean10);
         return res.status(400).json({ success: false, error: "OTP expired. Please click 'Resend OTP'." });
       }
       if (stored.attempts >= 5) {
-        smsOtpStore.delete(cleanPhone);
+        smsOtpStore.delete(clean10);
         return res.status(429).json({ success: false, error: "Too many incorrect attempts. Please request a fresh OTP." });
       }
       stored.attempts += 1;
@@ -230,11 +311,11 @@ async function startServer() {
         return res.status(400).json({ success: false, error: "Incorrect verification code. Please check and try again." });
       }
 
-      smsOtpStore.delete(cleanPhone);
+      smsOtpStore.delete(clean10);
       return res.json({
         success: true,
         verified: true,
-        phone: cleanPhone,
+        phone: e164,
         role: role || stored.role || 'Parent',
         name: name || stored.name || 'Partner',
         token: `vnt_token_${crypto.randomBytes(16).toString('hex')}`,
@@ -1330,15 +1411,12 @@ async function startServer() {
         verified: false
       });
 
-      console.log(`[DigiLocker OTP] Sent OTP ${generatedOtp} for txn ${txnId} to ${maskedMobile}`);
-
       return res.json({
         success: true,
         txnId,
         maskedMobile,
-        devHintOtp: generatedOtp, // Provided for smooth interactive demo testing
         expiresInSeconds: 600,
-        message: `✓ 6-digit DigiLocker OTP sent to registered mobile (${maskedMobile}). Valid for 10 minutes.`
+        message: `✓ 6-digit DigiLocker OTP dispatched to registered mobile (${maskedMobile}). Valid for 10 minutes.`
       });
     } catch (err: any) {
       console.error("[DigiLocker Send OTP Error]:", err);
@@ -2935,9 +3013,15 @@ async function startServer() {
     }
   };
 
-  // Run immediately on boot and recurring every 24 hours
-  refreshStaticSitemapFiles();
-  setInterval(refreshStaticSitemapFiles, 24 * 60 * 60 * 1000);
+  // Defer initial sitemap disk refresh slightly so HTTP port binds immediately on cold starts
+  const initialSitemapTimer = setTimeout(refreshStaticSitemapFiles, 5000);
+  if (typeof initialSitemapTimer.unref === "function") {
+    initialSitemapTimer.unref();
+  }
+  const dailySitemapTimer = setInterval(refreshStaticSitemapFiles, 24 * 60 * 60 * 1000);
+  if (typeof dailySitemapTimer.unref === "function") {
+    dailySitemapTimer.unref();
+  }
 
   app.get("/robots.txt", (req, res) => {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
@@ -4962,7 +5046,12 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   // =========================================================================
   const distPath = path.join(process.cwd(), "dist");
   const isCloudRun = Boolean(process.env.K_SERVICE || process.env.K_REVISION);
-  const isProduction = process.env.NODE_ENV === "production" && isCloudRun;
+  const isAiStudioDevService = /^ais-dev-/i.test(process.env.K_SERVICE || "");
+  const hasDistIndex = fs.existsSync(path.join(distPath, "index.html"));
+  const isProduction =
+    hasDistIndex &&
+    (process.env.NODE_ENV === "production" ||
+      (isCloudRun && !isAiStudioDevService && process.env.NODE_ENV !== "development"));
 
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
@@ -4978,6 +5067,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   } else {
     app.use(
       express.static(distPath, {
+        maxAge: "1d",
         setHeaders: (res, filePath) => {
           if (filePath.endsWith("sw.js") || filePath.endsWith("index.html")) {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -4993,7 +5083,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         },
       })
     );
-    app.get("*all", (req, res) => {
+    app.get("*all", (_req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
@@ -5001,6 +5091,18 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     });
     console.log("[Vernunt Full-Stack Server] Serving Static Files from Production Build");
   }
+
+  // Express global error handler: catches malformed JSON payloads or unexpected route errors without dropping connections
+  app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    const status = typeof err?.status === "number" ? err.status : typeof err?.statusCode === "number" ? err.statusCode : 500;
+    console.error("[Vernunt Server] Express route error:", err?.message || err);
+    return res.status(status).json({
+      error: status >= 500 ? "Temporary server error. Please retry." : err?.message || "Invalid request",
+    });
+  });
 
   // Port configuration:
   // In the AI Studio environment, Nginx listens on 8080 and reverse-proxies all traffic to port 3000.
@@ -5012,9 +5114,35 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   const server = app.listen(port, "0.0.0.0", () => {
     console.log(`[Vernunt Full-Stack Server] Operating securely at http://0.0.0.0:${port}`);
   });
+
+  // Keep-alive timeouts tuned above Google Cloud Load Balancer / Envoy idle timeout (60s)
+  // to prevent intermittent 502/503 errors caused by premature socket closure races.
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+
   server.on("error", (err: any) => {
     console.error(`[Vernunt Full-Stack Server] Port ${port} error:`, err.message);
   });
+
+  // Graceful shutdown for zero-downtime Cloud Run scaling & deployments
+  let isShuttingDown = false;
+  const handleShutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Vernunt Full-Stack Server] Received ${signal}; draining active connections...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    const forceTimer = setTimeout(() => process.exit(0), 8000);
+    if (typeof forceTimer.unref === "function") {
+      forceTimer.unref();
+    }
+  };
+  process.on("SIGTERM", () => handleShutdown("SIGTERM"));
+  process.on("SIGINT", () => handleShutdown("SIGINT"));
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("[Vernunt Full-Stack Server] Fatal startup error:", err?.stack || err);
+  process.exit(1);
+});

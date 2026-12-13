@@ -92,6 +92,60 @@ export interface StoreProduct {
   defaultShippingFee?: number;
   isFreeShipping?: boolean;
   shippingFee?: number;
+  // Service-booking, geo-fencing & split-payment metadata (e.g., Kids 3D Casting)
+  isServiceBookingProduct?: boolean;
+  serviceAreaType?: 'all_india' | 'bangalore_and_rural' | 'specific_pincodes';
+  hideVendorUntilPaid?: boolean;
+  weekendOnlyBooking?: boolean;
+  bookingAvailability?: 'weekends_only' | 'all_days' | 'weekdays_only';
+  customBookingTimeSlots?: string[];
+  deliveryWindowLabel?: string; // e.g., '20–25 Days'
+  advancePaymentPercent?: number; // e.g., 50
+  vendorSplitPercent?: number; // e.g., 40 (of total)
+  platformCommissionPercent?: number; // e.g., 10 (of total)
+  includedFreeItems?: string[];
+  optionalAddOns?: Array<{ id: string; label: string; description: string; pricingNote: string; extraPrice?: number }>;
+  materialsTable?: Array<{ component: string; materialUsed: string; purposeAndSafety: string }>;
+  frameCustomizationNote?: string;
+  assignedVendorIds?: string[];
+  distanceTravelTiers?: Array<{ maxKm: number; fee: number; label?: string }>;
+  vendorOriginCoords?: { lat: number; lng: number };
+  // Full Customisable Product Studio fields
+  productType?: 'simple' | 'variable' | 'service_booking' | 'grouped' | 'digital' | 'external';
+  catalogVisibility?: 'visible' | 'catalog' | 'search' | 'hidden';
+  saleStartDate?: string;
+  saleEndDate?: string;
+  taxStatus?: 'taxable' | 'shipping' | 'none';
+  gtinBarcode?: string;
+  allowBackorders?: 'no' | 'notify' | 'yes';
+  soldIndividually?: boolean;
+  shippingClass?: 'standard' | 'express' | 'heavy' | 'free' | 'distance_visit';
+  upsellProductIds?: string[];
+  crossSellProductIds?: string[];
+  groupedProductIds?: string[];
+  externalUrl?: string;
+  externalButtonText?: string;
+  downloadLimit?: number;
+  downloadExpiryDays?: number;
+  purchaseNote?: string;
+  menuOrder?: number;
+  enableReviews?: boolean;
+  customFields?: Array<{ key: string; value: string }>;
+  seoTitle?: string;
+  seoDescription?: string;
+}
+
+export interface CartItemServiceBooking {
+  appointmentDate: string; // YYYY-MM-DD (weekend only)
+  appointmentDateLabel?: string;
+  appointmentTimeSlot: string;
+  selectedAddOns: string[];
+  customerPincode?: string;
+  distanceKm?: number;
+  travelFee?: number;
+  travelTierLabel?: string;
+  babyOrFamilyName?: string;
+  specialNotes?: string;
 }
 
 export interface CartItem {
@@ -107,6 +161,7 @@ export interface CartItem {
   totalPrice: number;
   vendorId?: string;
   vendorName?: string;
+  serviceBooking?: CartItemServiceBooking;
 }
 
 export interface DimensionalShippingRules {
@@ -272,6 +327,25 @@ export interface OrderStatusHistory {
   location?: string;
 }
 
+export interface RevealedVendorContact {
+  productId: string;
+  productName: string;
+  vendorId?: string;
+  vendorName: string;
+  vendorPhone: string;
+  vendorEmail?: string;
+  appointmentDate?: string;
+  appointmentTimeSlot?: string;
+  deliveryWindowLabel?: string;
+  balanceDueOnDelivery?: number;
+  notificationSummary?: {
+    vendorEmailSent?: boolean;
+    vendorSmsSent?: boolean;
+    customerEmailSent?: boolean;
+    customerSmsSent?: boolean;
+  };
+}
+
 export interface StoreOrder {
   id: string;
   orderNumber: string; // e.g., 'VRN-2026-8901'
@@ -296,6 +370,15 @@ export interface StoreOrder {
   paymentMethod: PaymentMethod;
   walletAmountUsed?: number;
   onlineAmountPaid?: number;
+  advanceAmountPaid?: number;
+  balanceDueOnDelivery?: number;
+  splitSettlement?: {
+    vendorSplitAmount: number; // 40% of total
+    vernuntCommissionAmount: number; // 10% of total
+    routeTransferAttached?: boolean;
+    status?: string;
+  };
+  revealedVendorContacts?: RevealedVendorContact[];
   paymentStatus: 'paid' | 'pending' | 'failed' | 'refunded';
   paymentReferenceId?: string; // UPI ref or Gateway txn id
   orderStatus: OrderStatus;

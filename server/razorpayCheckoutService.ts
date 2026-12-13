@@ -4,6 +4,19 @@ import fs from 'fs';
 import path from 'path';
 import Razorpay from 'razorpay';
 import { requireAdmin } from './securityShield.ts';
+import { getProductAssignmentConfig, checkProductVendorOrderCapacity } from './marketplaceService.ts';
+
+export interface RazorpaySplitSettlementInfo {
+  totalOrderRupees: number;
+  advanceRupees: number;
+  vendorSplitRupees: number;
+  vernuntCommissionRupees: number;
+  vendorSplitPaise: number;
+  vendorRazorpayAccountId?: string;
+  vendorName?: string;
+  routeTransferAttached: boolean;
+  status: 'held_in_app_wallet_via_route' | 'pending_vendor_route_onboarding';
+}
 
 export interface RazorpayLedgerOrder {
   order_id: string;
@@ -29,6 +42,7 @@ export interface RazorpayLedgerOrder {
   createdAt: string;
   updatedAt: string;
   capturedAt?: string;
+  splitSettlement?: RazorpaySplitSettlementInfo;
 }
 
 export interface RazorpayLedgerPlan {
@@ -809,7 +823,7 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         });
       }
 
-      const { amount, currency = 'INR', receipt, description, channel, notes, customer } = req.body || {};
+      const { amount, currency = 'INR', receipt, description, channel, notes, customer, splitPayment } = req.body || {};
       const parsedAmount = typeof amount === 'number' ? Math.round(amount) : parseInt(String(amount), 10);
 
       if (!Number.isFinite(parsedAmount) || parsedAmount < 100 || parsedAmount > 50_000_000) {
@@ -838,7 +852,9 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         });
       }
 
-      const rzpOrder = await razorpay.orders.create({
+      // Server-authoritative Razorpay Route Split Settlement (40% Vendor / 10% Vernunt on 50% Advance)
+      let splitSettlement: RazorpaySplitSettlementInfo | undefined;
+      const orderCreatePayload: Record<string, any> = {
         amount: parsedAmount,
         currency: 'INR',
         receipt: cleanReceipt,
@@ -847,7 +863,79 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
           channel: cleanChannel,
           source: 'vernunt_live_checkout',
         },
-      });
+      };
+
+      if (splitPayment && typeof splitPayment === 'object' && Array.isArray(splitPayment.productIds) && splitPayment.productIds.length > 0) {
+        const primaryProductId = sanitizeText(splitPayment.productIds[0], 100);
+
+        // Enforce 10-order unsubmitted cap before accepting a new booking payment
+        const capacityCheck = checkProductVendorOrderCapacity(primaryProductId);
+        if (!capacityCheck.allowed) {
+          return res.status(409).json({
+            success: false,
+            code: 'VENDOR_CAPACITY_PAUSED',
+            error: capacityCheck.reason || 'Booking slots are temporarily paused.',
+          });
+        }
+
+        const assignment = getProductAssignmentConfig(primaryProductId);
+        const primaryVendor = assignment?.vendors?.[0];
+
+        const vendorSplitPct = assignment?.vendorSplitPercent ?? 40;
+        const commissionPct = assignment?.commissionPercent ?? 10;
+        const advanceRupees = Number((parsedAmount / 100).toFixed(2));
+        const totalOrderRupees = Math.max(
+          advanceRupees,
+          Number(splitPayment.totalOrderAmountRupees) || Math.round(advanceRupees * 2)
+        );
+
+        // Compute vendor's 40% of total (capped strictly below parsedAmount so Vernunt retains commission)
+        const rawVendorSplitPaise = Math.round(totalOrderRupees * vendorSplitPct); // totalRupees * (pct/100) * 100 paise
+        const maxVendorSplitPaise = Math.max(0, Math.round(parsedAmount * (vendorSplitPct / Math.max(1, vendorSplitPct + commissionPct))));
+        const vendorSplitPaise = Math.min(rawVendorSplitPaise, maxVendorSplitPaise, Math.max(0, parsedAmount - 100));
+        const vendorSplitRupees = Number((vendorSplitPaise / 100).toFixed(2));
+        const vernuntCommissionRupees = Number(Math.max(0, advanceRupees - vendorSplitRupees).toFixed(2));
+
+        const linkedAccId = primaryVendor?.razorpayAccountId || '';
+        const hasValidRouteAccount = /^acc_[A-Za-z0-9]{10,24}$/.test(linkedAccId) && vendorSplitPaise >= 100;
+
+        if (hasValidRouteAccount) {
+          orderCreatePayload.transfers = [
+            {
+              account: linkedAccId,
+              amount: vendorSplitPaise,
+              currency: 'INR',
+              notes: {
+                product_id: primaryProductId,
+                vendor_name: sanitizeText(primaryVendor?.vendorName, 80),
+                split_rule: `${vendorSplitPct}% vendor (held in wallet until 100% delivery billing submitted) / ${commissionPct}% Vernunt commission`,
+              },
+              // Hold settlement in Razorpay Route / App Wallet until vendor submits remaining 50% + customisation 100% total after delivery
+              on_hold: true,
+            },
+          ];
+        }
+
+        orderCreatePayload.notes.split_mode = hasValidRouteAccount
+          ? 'razorpay_route_held_until_delivery'
+          : 'held_in_app_wallet_pending_route';
+        orderCreatePayload.notes.vendor_split_inr = String(vendorSplitRupees);
+        orderCreatePayload.notes.vernunt_commission_inr = String(vernuntCommissionRupees);
+
+        splitSettlement = {
+          totalOrderRupees,
+          advanceRupees,
+          vendorSplitRupees,
+          vernuntCommissionRupees,
+          vendorSplitPaise,
+          vendorRazorpayAccountId: hasValidRouteAccount ? linkedAccId : undefined,
+          vendorName: primaryVendor?.vendorName,
+          routeTransferAttached: hasValidRouteAccount,
+          status: hasValidRouteAccount ? 'held_in_app_wallet_via_route' : 'pending_vendor_route_onboarding',
+        };
+      }
+
+      const rzpOrder = await razorpay.orders.create(orderCreatePayload as any);
 
       const now = new Date().toISOString();
       const ledger = readLedger();
@@ -871,6 +959,7 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         status: 'created',
         createdAt: now,
         updatedAt: now,
+        splitSettlement,
       };
       ledger.orders.push(record);
       writeLedger(ledger);
@@ -884,6 +973,16 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         currency: 'INR',
         receipt: cleanReceipt,
         status: rzpOrder.status,
+        split_settlement: splitSettlement
+          ? {
+              totalOrderRupees: splitSettlement.totalOrderRupees,
+              advanceRupees: splitSettlement.advanceRupees,
+              vendorSplitRupees: splitSettlement.vendorSplitRupees,
+              vernuntCommissionRupees: splitSettlement.vernuntCommissionRupees,
+              routeTransferAttached: splitSettlement.routeTransferAttached,
+              status: splitSettlement.status,
+            }
+          : undefined,
       });
     } catch (error: any) {
       console.error('[Razorpay] Create Order Error:', error);

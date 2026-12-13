@@ -210,6 +210,79 @@ service cloud.firestore {
         && (!('cashfreePaymentId' in data) || (data.cashfreePaymentId is string && data.cashfreePaymentId.size() <= 128));
     }
 
+    // Entity validator: VendorProfile
+    function isValidVendorProfile(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.ownerUid is string
+        && data.ownerUid.size() <= 128
+        && data.storeName is string
+        && data.storeName.size() > 0
+        && data.storeName.size() <= 200
+        && data.email is string
+        && data.email.size() <= 180
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30))
+        && (!('businessType' in data) || (data.businessType is string && data.businessType.size() <= 80))
+        && (!('status' in data) || (data.status in ['pending', 'active', 'suspended', 'rejected']))
+        && (!('isVerified' in data) || data.isVerified is bool);
+    }
+
+    // Entity validator: PartnerProfile
+    function isValidPartnerProfile(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.ownerUid is string
+        && data.ownerUid.size() <= 128
+        && data.organizationName is string
+        && data.organizationName.size() > 0
+        && data.organizationName.size() <= 200
+        && data.email is string
+        && data.email.size() <= 180
+        && (!('portalType' in data) || (data.portalType in ['host', 'care']))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 30));
+    }
+
+    // Entity validator: MarketplaceProduct
+    function isValidMarketplaceProduct(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.ownerUid is string
+        && data.ownerUid.size() <= 128
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 250
+        && (data.price is int || data.price is float)
+        && data.price >= 0
+        && (!('stockQuantity' in data) || ((data.stockQuantity is int || data.stockQuantity is float) && data.stockQuantity >= 0))
+        && (!('approvalStatus' in data) || (data.approvalStatus in ['approved', 'pending', 'draft', 'rejected']))
+        && (!('isActive' in data) || data.isActive is bool);
+    }
+
+    // Entity validator: OtpVerification
+    function isValidOtpVerification(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.uid is string
+        && data.uid.size() <= 128
+        && data.phone is string
+        && data.phone.size() <= 30;
+    }
+
+    // Entity validator: SmsNotification
+    function isValidSmsNotification(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.userId is string
+        && data.userId.size() <= 128
+        && data.recipientPhone is string
+        && data.recipientPhone.size() <= 30
+        && data.message is string
+        && data.message.size() > 0
+        && data.message.size() <= 2000
+        && data.category is string
+        && data.category.size() <= 100;
+    }
+
     // ----------------- COLLECTIONS -----------------
 
     // System Admins Collection: Read only by verified Admin; Write completely disabled from client
@@ -480,6 +553,69 @@ service cloud.firestore {
         resource.data.userId == request.auth.uid
       ));
       allow create: if isSignedIn();
+      allow update, delete: if isAdmin();
+    }
+
+    // Real Vendor Profiles: Strict owner/admin read & write isolation (protects KYC & bank PII)
+    match /vendors/{vendorId} {
+      allow get, list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidVendorProfile(incoming())
+        && (incoming().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || (
+          (!('status' in incoming()) || incoming().status == 'pending') &&
+          (!('isVerified' in incoming()) || incoming().isVerified == false)
+        ));
+      allow update: if isSignedIn()
+        && isValidVendorProfile(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || (
+          incoming().ownerUid == existing().ownerUid &&
+          (!('status' in incoming()) || incoming().status == existing().status || incoming().status == 'pending') &&
+          (!('isVerified' in incoming()) || incoming().isVerified == existing().isVerified || incoming().isVerified == false)
+        ));
+      allow delete: if isAdmin();
+    }
+
+    // Real Event Host & Daycare/Care Partner Profiles: Owner or Admin only
+    match /partners/{partnerId} {
+      allow get, list: if isSignedIn() && (resource.data.ownerUid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidPartnerProfile(incoming())
+        && (incoming().ownerUid == request.auth.uid || isAdmin());
+      allow update: if isSignedIn()
+        && isValidPartnerProfile(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || incoming().ownerUid == existing().ownerUid);
+      allow delete: if isAdmin();
+    }
+
+    // Real Marketplace Products Catalog: Public read, authenticated owner or Admin create/update/delete
+    match /marketplace_products/{productId} {
+      allow get, list: if true;
+      allow create: if isSignedIn()
+        && isValidMarketplaceProduct(incoming())
+        && (incoming().ownerUid == request.auth.uid || isAdmin());
+      allow update: if isSignedIn()
+        && isValidMarketplaceProduct(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || incoming().ownerUid == existing().ownerUid);
+      allow delete: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // Google Firebase Phone OTP Verification Audit Records: Owner or Admin only
+    match /otp_verifications/{phoneId} {
+      allow get, list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidOtpVerification(incoming()) && incoming().uid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Google Firebase SMS & Alert Notifications: Recipient owner or Admin only
+    match /sms_notifications/{notifId} {
+      allow get, list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidSmsNotification(incoming())
+        && (incoming().userId == request.auth.uid || isAdmin());
       allow update, delete: if isAdmin();
     }
   }

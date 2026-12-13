@@ -1,11 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  Phone, ShieldCheck, ArrowRight, RotateCcw, Check, 
-  Store, Calendar, Home, Sparkles, Building, User, Lock, X,
-  Upload, FileText, MapPin, Tag, AlertCircle
+import {
+  Phone, Mail, ShieldCheck, ArrowRight, RotateCcw, Check,
+  Store, Calendar, Home, Building, User, X,
+  Upload, AlertCircle, Landmark
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import type { ConfirmationResult } from 'firebase/auth';
 import { ChildProfile } from '../../types.ts';
+import { auth } from '../../utils/firebase.ts';
+import {
+  saveRealPartnerToFirestore,
+  saveRealUserProfileToFirestore,
+  saveRealVendorToFirestore,
+} from '../../utils/firebaseMarketplaceSync.ts';
+import { VendorEntityKycSection } from '../vendor/VendorEntityKycSection.tsx';
+import {
+  validateEntityKycCompletion,
+  type UploadedKycDoc,
+  type VendorBusinessEntityType,
+} from '../../utils/vendorKycRequirements.ts';
+import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
+import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
+import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
 
 export type PortalType = 'vendor' | 'host' | 'care';
 
@@ -23,20 +39,40 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   onSuccess
 }) => {
   const [authMode, setAuthMode] = useState<'login' | 'signup'>('login');
+  const [otpChannel, setOtpChannel] = useState<'sms' | 'email'>('sms');
   const [phoneNumber, setPhoneNumber] = useState<string>('');
+  const [emailAddress, setEmailAddress] = useState<string>('');
   const [fullName, setFullName] = useState<string>('');
   const [businessName, setBusinessName] = useState<string>('');
   const [category, setCategory] = useState<string>('');
-  const [address, setAddress] = useState<string>('');
+
+  // Real Operating Address Fields (zero hardcoded defaults)
+  const [streetAddress, setStreetAddress] = useState<string>('');
+  const [city, setCity] = useState<string>('');
+  const [stateName, setStateName] = useState<string>('');
+  const [pincode, setPincode] = useState<string>('');
+
+  // Real Vendor Bank / Settlement Details
+  const [bankAccountHolder, setBankAccountHolder] = useState<string>('');
+  const [bankName, setBankName] = useState<string>('');
+  const [bankAccountNumber, setBankAccountNumber] = useState<string>('');
+  const [bankIfscCode, setBankIfscCode] = useState<string>('');
+  const [bankUpiId, setBankUpiId] = useState<string>('');
+
   const [taxId, setTaxId] = useState<string>('');
   const [businessDocName, setBusinessDocName] = useState<string>('');
   const [businessDocUrl, setBusinessDocUrl] = useState<string>('');
   const [idDocName, setIdDocName] = useState<string>('');
   const [idDocUrl, setIdDocUrl] = useState<string>('');
+  const [vendorBusinessType, setVendorBusinessType] = useState<VendorBusinessEntityType>('Sole Proprietorship');
+  const [vendorStatutoryDetails, setVendorStatutoryDetails] = useState<Record<string, string>>({});
+  const [vendorKycDocs, setVendorKycDocs] = useState<Record<string, UploadedKycDoc>>({});
 
   const [otpStep, setOtpStep] = useState<boolean>(false);
   const [otpValue, setOtpValue] = useState<string>('');
-  const [dispatchedOtp, setDispatchedOtp] = useState<string>('');
+  const [otpStatusMessage, setOtpStatusMessage] = useState<string>('');
+  const [activeOtpChannel, setActiveOtpChannel] = useState<'sms' | 'email'>('sms');
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [isSending, setIsSending] = useState<boolean>(false);
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
@@ -45,7 +81,6 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   const businessDocRef = useRef<HTMLInputElement>(null);
   const idDocRef = useRef<HTMLInputElement>(null);
 
-  // Countdown timer for resend
   useEffect(() => {
     let timer: any;
     if (otpStep && countdown > 0) {
@@ -59,7 +94,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   const portalConfig = {
     vendor: {
       title: 'Vernunt Seller & Product Vendor Hub',
-      subtitle: 'Sell kids products, organic baby foods & kids essentials',
+      subtitle: 'Sell kids products, keepsake services, organic baby foods & essentials',
       domainUrl: 'app.vernunt.com/vendor',
       badge: 'Vendor Registration & Station',
       icon: Store,
@@ -67,7 +102,15 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
       bgGradient: 'from-rose-950 via-slate-900 to-slate-950',
       accentBg: 'bg-rose-700 hover:bg-rose-800',
       role: 'Vendor',
-      categories: ['Montessori & Wooden Toys', 'Children Books & Comics', 'Organic Baby Food & Nutrition', 'Kids Apparel & Shoes', 'Creative Arts & Stationery', 'Baby Gear & Furniture']
+      categories: [
+        'Keepsakes & 3D Casting Services',
+        'Montessori & Wooden Toys',
+        'Children Books & Comics',
+        'Organic Baby Food & Nutrition',
+        'Kids Apparel & Shoes',
+        'Creative Arts & Stationery',
+        'Baby Gear & Furniture'
+      ]
     },
     host: {
       title: 'Vernunt Event, Class & Activity Host Station',
@@ -79,7 +122,14 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
       bgGradient: 'from-amber-950 via-slate-900 to-slate-950',
       accentBg: 'bg-amber-600 hover:bg-amber-700',
       role: 'Event Organizer',
-      categories: ['Sports & Fitness Academy', 'STEM, Robotics & Coding', 'Art, Crafts & Pottery', 'Music & Dance Classes', 'Drama & Performing Arts', 'Nature Trails & Science Camps']
+      categories: [
+        'Sports & Fitness Academy',
+        'STEM, Robotics & Coding',
+        'Art, Crafts & Pottery',
+        'Music & Dance Classes',
+        'Drama & Performing Arts',
+        'Nature Trails & Science Camps'
+      ]
     },
     care: {
       title: 'Vernunt Daycare & Babysitter Partner Network',
@@ -91,7 +141,12 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
       bgGradient: 'from-emerald-950 via-slate-900 to-slate-950',
       accentBg: 'bg-emerald-700 hover:bg-emerald-800',
       role: 'Daycare Center',
-      categories: ['Montessori Creche & Daycare', 'After-School Activity Center', 'Verified In-Home Babysitter', 'Toddler Playhome']
+      categories: [
+        'Montessori Creche & Daycare',
+        'After-School Activity Center',
+        'Verified In-Home Babysitter',
+        'Toddler Playhome'
+      ]
     }
   }[portalType];
 
@@ -116,12 +171,20 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
     reader.readAsDataURL(file);
   };
 
-  const handleSendOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const dispatchPortalOtp = async (preferredChannel: 'sms' | 'email') => {
     setErrorMessage('');
-    const cleanPhone = phoneNumber.replace(/[^\d]/g, '');
-    if (cleanPhone.length < 10) {
+    setOtpStatusMessage('');
+
+    const cleanPhone = phoneNumber.replace(/[^\d]/g, '').slice(-10);
+    const cleanEmail = emailAddress.trim().toLowerCase();
+    const cleanPin = pincode.replace(/[^\d]/g, '').slice(0, 6);
+
+    if (preferredChannel === 'sms' && cleanPhone.length !== 10) {
       setErrorMessage('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (preferredChannel === 'email' && (!cleanEmail || !cleanEmail.includes('@'))) {
+      setErrorMessage('Please enter a valid business email address to receive your OTP.');
       return;
     }
 
@@ -134,31 +197,113 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
         setErrorMessage(`Please enter your ${portalType === 'vendor' ? 'Store / Brand' : 'Studio / Activity'} name.`);
         return;
       }
+      if (!category.trim()) {
+        setErrorMessage('Please select your primary category.');
+        return;
+      }
+      if (!streetAddress.trim() || !city.trim() || !stateName.trim() || cleanPin.length !== 6) {
+        setErrorMessage('Please enter your complete real operating address (street, city, state, and 6-digit PIN code).');
+        return;
+      }
+      if (cleanPhone.length !== 10) {
+        setErrorMessage('Please enter a valid 10-digit Indian mobile number.');
+        return;
+      }
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        setErrorMessage('Please enter a valid business email address for account notifications.');
+        return;
+      }
+      if (portalType === 'vendor') {
+        const kycCheck = validateEntityKycCompletion(vendorBusinessType, vendorStatutoryDetails, vendorKycDocs);
+        if (!kycCheck.valid) {
+          const issues: string[] = [];
+          if (kycCheck.missingFields.length > 0) {
+            issues.push(`Complete required fields: ${kycCheck.missingFields.join(', ')}`);
+          }
+          if (kycCheck.missingDocuments.length > 0) {
+            issues.push(`Upload mandatory KYC documents: ${kycCheck.missingDocuments.join(', ')}`);
+          }
+          setErrorMessage(issues.join(' • '));
+          return;
+        }
+        if (!bankAccountHolder.trim() || !bankName.trim() || !bankAccountNumber.trim() || !bankIfscCode.trim()) {
+          setErrorMessage('Please enter your real bank settlement details (Account Holder, Bank Name, Account Number, and IFSC Code).');
+          return;
+        }
+      }
     }
 
     setIsSending(true);
     try {
-      await fetch('/api/auth/send-sms-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          phone: `+91${cleanPhone.slice(-10)}`,
-          role: portalConfig.role,
-          name: fullName || businessName || 'Partner',
-          purpose: `${portalType}_verification`
-        })
-      });
+      if (preferredChannel === 'email') {
+        const emailRes = await sendFirebaseEmailOtp(
+          cleanEmail,
+          fullName.trim() || businessName.trim() || portalConfig.role,
+          portalConfig.role
+        );
+        if (!emailRes.success) {
+          throw new Error(emailRes.message || 'Failed to send Email OTP. Please verify your email address.');
+        }
+        setConfirmationResult(null);
+        setActiveOtpChannel('email');
+        setOtpStatusMessage(
+          emailRes.message || `✓ 6-digit verification code sent to ${cleanEmail}. Check your Inbox or Spam folder.`
+        );
+        setOtpValue('');
+        setOtpStep(true);
+        setCountdown(60);
+        return;
+      }
 
-      setOtpValue(''); // Never prefill code on screen
-      setOtpStep(true);
-      setCountdown(60);
-    } catch {
-      setOtpValue('');
-      setOtpStep(true);
-      setCountdown(60);
+      // Google Firebase Native Phone Authentication ONLY (zero third-party SMS gateways)
+      try {
+        const smsRes = await sendFirebaseOtp(
+          cleanPhone,
+          portalConfig.role,
+          'portal-auth-recaptcha-container',
+          cleanEmail || undefined,
+          fullName.trim() || businessName.trim() || portalConfig.role
+        );
+        setConfirmationResult(smsRes.confirmationResult || null);
+        setActiveOtpChannel('sms');
+        setOtpStatusMessage(smsRes.message);
+        setOtpValue('');
+        setOtpStep(true);
+        setCountdown(60);
+      } catch (smsErr: any) {
+        if (cleanEmail && cleanEmail.includes('@')) {
+          const emailRes = await sendFirebaseEmailOtp(
+            cleanEmail,
+            fullName.trim() || businessName.trim() || portalConfig.role,
+            portalConfig.role
+          );
+          if (emailRes.success) {
+            setConfirmationResult(null);
+            setActiveOtpChannel('email');
+            setOtpStatusMessage(
+              `✓ Google Firebase SMS requires console domain/Phone Auth enablement — verification code sent to ${cleanEmail}.`
+            );
+            setOtpValue('');
+            setOtpStep(true);
+            setCountdown(60);
+            return;
+          }
+        }
+        if (smsErr?.requiresEmailFallback) {
+          setOtpChannel('email');
+        }
+        throw smsErr;
+      }
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Unable to send Google Firebase OTP right now. You may also verify via Business Email OTP.');
     } finally {
       setIsSending(false);
     }
+  };
+
+  const handleSendOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await dispatchPortalOtp(otpChannel);
   };
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
@@ -166,63 +311,230 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
     setErrorMessage('');
     const entered = otpValue.trim();
     if (entered.length < 6) {
-      setErrorMessage('Please enter the full 6-digit SMS verification code.');
+      setErrorMessage('Please enter the full 6-digit verification code.');
       return;
     }
 
     setIsVerifying(true);
     try {
-      const cleanPhone = phoneNumber.replace(/[^\d]/g, '');
-      const fullPhone = `+91${cleanPhone.slice(-10)}`;
-      
-      try {
-        await fetch('/api/auth/verify-sms-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            phone: fullPhone,
-            otp: entered,
-            role: portalConfig.role,
-            name: fullName || businessName || `${portalConfig.role} Partner`
-          })
-        });
-      } catch {
-        // Continue
+      const cleanPhone = phoneNumber.replace(/[^\d]/g, '').slice(-10);
+      const fullPhone = cleanPhone.length === 10 ? `+91${cleanPhone}` : '';
+      const cleanEmail = emailAddress.trim().toLowerCase();
+      const cleanPin = pincode.replace(/[^\d]/g, '').slice(0, 6);
+
+      if (activeOtpChannel === 'email') {
+        const verifyEmailRes = await verifyFirebaseEmailOtp(cleanEmail, entered);
+        if (!verifyEmailRes.success && !verifyEmailRes.verified) {
+          throw new Error(verifyEmailRes.message || 'Incorrect verification code. Please check your email and try again.');
+        }
+      } else {
+        await verifyFirebaseOtp(
+          cleanPhone,
+          entered,
+          confirmationResult,
+          portalConfig.role,
+          fullName.trim() || businessName.trim() || portalConfig.role
+        );
       }
 
       confetti({ particleCount: 75, spread: 80, origin: { y: 0.6 } });
 
+      // Prefer genuine Firebase Auth UID when authenticated through Firebase Phone Auth
+      const firebaseUid = auth.currentUser?.uid;
+      const realUserId =
+        firebaseUid ||
+        `usr_${portalType}_${cleanPhone || Date.now().toString()}`;
+
+      // If signing in as an existing Vendor, hydrate their genuine saved vendor record
+      let matchedExistingVendor: any = null;
+      if (portalType === 'vendor' && authMode === 'login') {
+        const existingVendors = await MarketplaceApiClient.getVendors();
+        matchedExistingVendor = existingVendors.find(
+          (v) =>
+            (cleanPhone && v.phone && v.phone.replace(/[^\d]/g, '').slice(-10) === cleanPhone) ||
+            (cleanEmail && v.email && v.email.toLowerCase().trim() === cleanEmail)
+        );
+      }
+
+      const resolvedBusinessName =
+        businessName.trim() || matchedExistingVendor?.storeName || '';
+      const resolvedOwnerName =
+        fullName.trim() || matchedExistingVendor?.ownerName || '';
+      const resolvedEmail =
+        cleanEmail || matchedExistingVendor?.email || '';
+      const resolvedPhone =
+        fullPhone || matchedExistingVendor?.phone || '';
+      const resolvedFullAddress =
+        [streetAddress.trim(), city.trim(), stateName.trim(), cleanPin]
+          .filter(Boolean)
+          .join(', ') ||
+        (matchedExistingVendor?.address
+          ? [
+              matchedExistingVendor.address.street,
+              matchedExistingVendor.address.city,
+              matchedExistingVendor.address.state,
+              matchedExistingVendor.address.pincode,
+            ]
+              .filter(Boolean)
+              .join(', ')
+          : '');
+
+      let registeredVendorId = matchedExistingVendor?.id;
+
+      // Register real Vendor in Backend + Firebase Firestore (zero demo data)
+      if (portalType === 'vendor' && authMode === 'signup') {
+        const derivedGst =
+          vendorStatutoryDetails.gstin ||
+          vendorStatutoryDetails.businessRegNumber ||
+          '';
+        const derivedPan =
+          vendorStatutoryDetails.proprietorPan ||
+          vendorStatutoryDetails.firmPan ||
+          vendorStatutoryDetails.llpPan ||
+          vendorStatutoryDetails.companyPan ||
+          '';
+
+        const regResult = await MarketplaceApiClient.registerVendor({
+          storeName: resolvedBusinessName,
+          ownerName: resolvedOwnerName,
+          contactPerson: resolvedOwnerName,
+          email: resolvedEmail,
+          phone: resolvedPhone,
+          businessType: vendorBusinessType,
+          gstNumber: derivedGst,
+          panNumber: derivedPan,
+          entityRegistrationDetails: vendorStatutoryDetails,
+          kycDocuments: vendorKycDocs,
+          address: {
+            street: streetAddress.trim(),
+            city: city.trim(),
+            state: stateName.trim(),
+            pincode: cleanPin,
+            country: 'India',
+          },
+          pickupAddress: {
+            street: streetAddress.trim(),
+            city: city.trim(),
+            state: stateName.trim(),
+            pincode: cleanPin,
+            country: 'India',
+          },
+          bankDetails: {
+            accountHolder: bankAccountHolder.trim(),
+            bankName: bankName.trim(),
+            accountNumber: bankAccountNumber.trim(),
+            ifscCode: bankIfscCode.trim().toUpperCase(),
+            upiId: bankUpiId.trim(),
+          },
+          primaryServiceablePincodes: cleanPin ? [cleanPin] : [],
+          serviceablePincodes: cleanPin ? [cleanPin] : [],
+          slaAccepted: true,
+          slaAcceptedAt: new Date().toISOString(),
+        });
+
+        if (regResult.success && regResult.vendor) {
+          registeredVendorId = regResult.vendor.id;
+          await saveRealVendorToFirestore({
+            ...regResult.vendor,
+            ...(firebaseUid ? { ownerUid: firebaseUid } : {}),
+          } as any);
+        }
+      }
+
       const sessionUser: ChildProfile = {
-        id: `usr_${portalType}_${cleanPhone.slice(-6)}`,
-        childName: businessName || `${portalConfig.role} Desk`,
-        childAge: 5,
-        parentName: fullName || businessName || `${portalConfig.role} Lead`,
+        id: realUserId,
+        ...(registeredVendorId ? { vendorId: registeredVendorId } : {}),
+        childName: resolvedBusinessName || resolvedOwnerName || resolvedPhone || resolvedEmail,
+        childAge: 0,
+        parentName: resolvedOwnerName || resolvedBusinessName || resolvedPhone || resolvedEmail,
         gender: 'Other',
-        interests: category ? [category] : ['Child Development & Activities'],
-        userRole: (portalType === 'vendor' ? 'Vendor' : portalType === 'host' ? 'Event Organizer' : 'Daycare Center') as any,
-        phoneNumber: fullPhone,
-        phoneVerified: true,
-        email: `${cleanPhone.slice(-10)}@vernunt.com`,
-        emailVerified: true,
-        verificationStatus: 'VERIFIED' as any,
-        aadhaarVerified: true,
-        isVerified: true,
+        interests: category ? [category] : [],
+        userRole: (
+          portalType === 'vendor'
+            ? 'Vendor'
+            : portalType === 'host'
+            ? 'Event Organizer'
+            : 'Daycare Center'
+        ) as any,
+        phoneNumber: resolvedPhone || undefined,
+        phoneVerified: activeOtpChannel === 'sms',
+        email: resolvedEmail || undefined,
+        emailVerified: activeOtpChannel === 'email',
+        verificationStatus: 'PENDING' as any,
+        aadhaarVerified: false,
+        isVerified: activeOtpChannel === 'sms' || activeOtpChannel === 'email',
         location: {
-          lat: 12.9716,
-          lng: 77.5946,
-          address: address || 'Bangalore, Karnataka'
-        },
+          lat: 0,
+          lng: 0,
+          address: resolvedFullAddress,
+          city: city.trim() || matchedExistingVendor?.address?.city || '',
+          state: stateName.trim() || matchedExistingVendor?.address?.state || '',
+          pincode: cleanPin || matchedExistingVendor?.address?.pincode || '',
+        } as any,
         locationSharing: 'PRECISE' as any,
-        companyName: businessName || undefined,
-        companyRegNumber: taxId || undefined,
-        companyDocName: businessDocName || undefined,
+        companyName: resolvedBusinessName || undefined,
+        companyRegNumber:
+          (portalType === 'vendor'
+            ? vendorStatutoryDetails.gstin ||
+              vendorStatutoryDetails.cin ||
+              vendorStatutoryDetails.llpin ||
+              vendorStatutoryDetails.businessRegNumber
+            : taxId.trim()) || undefined,
+        companyDocName:
+          businessDocName ||
+          (portalType === 'vendor' ? Object.values(vendorKycDocs)[0]?.fileName : undefined) ||
+          undefined,
         companyDocUrl: businessDocUrl || undefined,
         idDocumentName: idDocName || undefined,
         idDocUrl: idDocUrl || undefined,
+        ...(portalType === 'vendor'
+          ? {
+              businessType: vendorBusinessType,
+              entityRegistrationDetails: vendorStatutoryDetails,
+              kycDocuments: vendorKycDocs,
+              bankDetails: {
+                accountHolder: bankAccountHolder.trim() || matchedExistingVendor?.bankDetails?.accountHolder || '',
+                bankName: bankName.trim() || matchedExistingVendor?.bankDetails?.bankName || '',
+                accountNumber: bankAccountNumber.trim() || matchedExistingVendor?.bankDetails?.accountNumber || '',
+                ifscCode: bankIfscCode.trim().toUpperCase() || matchedExistingVendor?.bankDetails?.ifscCode || '',
+                upiId: bankUpiId.trim() || matchedExistingVendor?.bankDetails?.upiId || '',
+              },
+            }
+          : {}),
         createdAt: new Date().toISOString()
-      };
+      } as any;
 
-      // Persist partner authentication state
+      // Sync real user & partner profile directly into Firebase Firestore
+      await saveRealUserProfileToFirestore(realUserId, sessionUser);
+
+      if (portalType !== 'vendor' && authMode === 'signup') {
+        await saveRealPartnerToFirestore({
+          id: `partner_${portalType}_${realUserId}`,
+          ownerUid: firebaseUid || realUserId,
+          portalType,
+          role: portalConfig.role,
+          representativeName: resolvedOwnerName,
+          organizationName: resolvedBusinessName,
+          category,
+          email: resolvedEmail,
+          phone: resolvedPhone,
+          address: {
+            street: streetAddress.trim(),
+            city: city.trim(),
+            state: stateName.trim(),
+            pincode: cleanPin,
+            country: 'India',
+          },
+          taxOrRegNumber: taxId.trim(),
+          companyDocName: businessDocName || undefined,
+          companyDocUrl: businessDocUrl || undefined,
+          idDocumentName: idDocName || undefined,
+          idDocUrl: idDocUrl || undefined,
+          status: 'active',
+        });
+      }
+
+      // Persist authenticated real partner session
       try {
         localStorage.setItem(`vernunt_auth_${portalType}_session`, JSON.stringify(sessionUser));
         localStorage.setItem('vernunt_active_partner_portal', portalType);
@@ -239,7 +551,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
       onSuccess(sessionUser, portalType);
       onClose();
     } catch (err: any) {
-      setErrorMessage(err?.message || 'Verification failed. Please try again.');
+      setErrorMessage(err?.message || 'Verification failed. Please check the 6-digit code and retry.');
     } finally {
       setIsVerifying(false);
     }
@@ -319,21 +631,19 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           )}
 
           {!otpStep ? (
-            /* Step 1: Phone & Required Registration Details Form */
             <form onSubmit={handleSendOtp} className="space-y-4">
               {authMode === 'signup' && (
                 <div className="space-y-3.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Representative Name <span className="text-rose-600">*</span>
+                        Representative Full Name <span className="text-rose-600">*</span>
                       </label>
                       <div className="relative">
                         <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           required
-                          placeholder="e.g. Ramesh Sharma"
                           value={fullName}
                           onChange={(e) => setFullName(e.target.value)}
                           className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
@@ -343,14 +653,13 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
 
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        {portalType === 'vendor' ? 'Brand / Store Name' : 'Studio / Activity Academy'} <span className="text-rose-600">*</span>
+                        {portalType === 'vendor' ? 'Legal Brand / Store Name' : 'Studio / Activity / Center Name'} <span className="text-rose-600">*</span>
                       </label>
                       <div className="relative">
                         <Building className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                         <input
                           type="text"
                           required
-                          placeholder={portalType === 'vendor' ? 'e.g. CraftNest Wooden Toys' : 'e.g. Young Robotics Champions'}
                           value={businessName}
                           onChange={(e) => setBusinessName(e.target.value)}
                           className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
@@ -359,189 +668,391 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Category Dropdown */}
+                  {/* Primary Category */}
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Primary Category
+                      Primary Category <span className="text-rose-600">*</span>
                     </label>
                     <select
+                      required
                       value={category}
                       onChange={(e) => setCategory(e.target.value)}
                       className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
                     >
-                      <option value="">Select Category...</option>
+                      <option value="">Select Category</option>
                       {portalConfig.categories.map((cat, idx) => (
                         <option key={idx} value={cat}>{cat}</option>
                       ))}
                     </select>
                   </div>
 
-                  {/* Address & Tax / Reg Number */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Real Operating Address */}
+                  <div className="space-y-2.5 pt-1 border-t border-slate-100">
+                    <span className="text-[11px] font-black uppercase text-slate-600 block">
+                      Operating Address
+                    </span>
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Operating Address / City
+                        Street / Locality / Building <span className="text-rose-600">*</span>
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. Indiranagar, Bengaluru"
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
+                        required
+                        value={streetAddress}
+                        onChange={(e) => setStreetAddress(e.target.value)}
                         className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1">
-                        {portalType === 'vendor' ? 'GSTIN / Business Reg (Optional)' : 'Academy Reg / PAN (Optional)'}
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. 29AAAAA0000A1Z5"
-                        value={taxId}
-                        onChange={(e) => setTaxId(e.target.value)}
-                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white font-mono uppercase"
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          City <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          State <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={stateName}
+                          onChange={(e) => setStateName(e.target.value)}
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          PIN Code <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          maxLength={6}
+                          value={pincode}
+                          onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Vendor Entity Constitution + KYC + Real Bank Details */}
+                  {portalType === 'vendor' ? (
+                    <div className="space-y-4 pt-2 border-t border-slate-100">
+                      <VendorEntityKycSection
+                        businessType={vendorBusinessType}
+                        onBusinessTypeChange={(nextType) => {
+                          setVendorBusinessType(nextType);
+                          setErrorMessage('');
+                        }}
+                        showEntitySelector={true}
+                        statutoryValues={vendorStatutoryDetails}
+                        onStatutoryChange={(nextVals) => {
+                          setVendorStatutoryDetails(nextVals);
+                          setErrorMessage('');
+                        }}
+                        uploadedDocs={vendorKycDocs}
+                        onUploadedDocsChange={(nextDocs) => {
+                          setVendorKycDocs(nextDocs);
+                          setErrorMessage('');
+                        }}
+                        showStatutoryFields={true}
+                        showDocuments={true}
                       />
-                    </div>
-                  </div>
 
-                  {/* Document Uploads */}
-                  <div className="pt-2 border-t border-slate-100 space-y-2">
-                    <span className="text-[11px] font-black uppercase text-slate-600 block">
-                      Verification Documents (Optional in initial stage)
-                    </span>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {/* Document 1 */}
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                        <span className="text-[11px] font-bold text-slate-700 block truncate">
-                          {portalType === 'vendor' ? 'Trade / GST License' : 'Academy Certificate'}
+                      {/* Real Bank Settlement Details */}
+                      <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                        <span className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+                          <Landmark className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Bank Settlement Account Details</span>
                         </span>
-                        <input
-                          ref={businessDocRef}
-                          type="file"
-                          accept="image/*,.pdf"
-                          className="hidden"
-                          onChange={(e) => handleFileUpload(e, 'business')}
-                        />
-                        {businessDocName ? (
-                          <div className="flex items-center justify-between text-[11px] text-emerald-700 font-bold bg-white p-1.5 rounded-lg border border-emerald-200">
-                            <span className="truncate">{businessDocName}</span>
-                            <button
-                              type="button"
-                              onClick={() => { setBusinessDocName(''); setBusinessDocUrl(''); }}
-                              className="text-rose-600 ml-1 cursor-pointer"
-                            >
-                              ✕
-                            </button>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              Account Holder Name <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={bankAccountHolder}
+                              onChange={(e) => setBankAccountHolder(e.target.value)}
+                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                            />
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => businessDocRef.current?.click()}
-                            className="w-full py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Upload className="w-3 h-3" />
-                            <span>Upload Document</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {/* Document 2 */}
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
-                        <span className="text-[11px] font-bold text-slate-700 block truncate">
-                          Signatory Aadhaar / PAN
-                        </span>
-                        <input
-                          ref={idDocRef}
-                          type="file"
-                          accept="image/*,.pdf"
-                          className="hidden"
-                          onChange={(e) => handleFileUpload(e, 'id')}
-                        />
-                        {idDocName ? (
-                          <div className="flex items-center justify-between text-[11px] text-emerald-700 font-bold bg-white p-1.5 rounded-lg border border-emerald-200">
-                            <span className="truncate">{idDocName}</span>
-                            <button
-                              type="button"
-                              onClick={() => { setIdDocName(''); setIdDocUrl(''); }}
-                              className="text-rose-600 ml-1 cursor-pointer"
-                            >
-                              ✕
-                            </button>
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              Bank Name <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={bankName}
+                              onChange={(e) => setBankName(e.target.value)}
+                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                            />
                           </div>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => idDocRef.current?.click()}
-                            className="w-full py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <Upload className="w-3 h-3" />
-                            <span>Upload Govt ID</span>
-                          </button>
-                        )}
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              Bank Account Number <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={bankAccountNumber}
+                              onChange={(e) => setBankAccountNumber(e.target.value.replace(/\s/g, ''))}
+                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold text-slate-700 mb-1">
+                              IFSC Code <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              maxLength={11}
+                              value={bankIfscCode}
+                              onChange={(e) => setBankIfscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase font-bold outline-none focus:border-rose-600 focus:bg-white"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 mb-1">
+                            UPI ID (Optional)
+                          </label>
+                          <input
+                            type="text"
+                            value={bankUpiId}
+                            onChange={(e) => setBankUpiId(e.target.value.trim())}
+                            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:border-rose-600 focus:bg-white"
+                          />
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <>
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">
+                          Registration / PAN / GST Number (Optional)
+                        </label>
+                        <input
+                          type="text"
+                          value={taxId}
+                          onChange={(e) => setTaxId(e.target.value.toUpperCase())}
+                          className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white font-mono uppercase"
+                        />
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100 space-y-2">
+                        <span className="text-[11px] font-black uppercase text-slate-600 block">
+                          Verification Documents
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                            <span className="text-[11px] font-bold text-slate-700 block truncate">
+                              Registration Certificate
+                            </span>
+                            <input
+                              ref={businessDocRef}
+                              type="file"
+                              accept="image/*,.pdf"
+                              className="hidden"
+                              onChange={(e) => handleFileUpload(e, 'business')}
+                            />
+                            {businessDocName ? (
+                              <div className="flex items-center justify-between text-[11px] text-emerald-700 font-bold bg-white p-1.5 rounded-lg border border-emerald-200">
+                                <span className="truncate">{businessDocName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => { setBusinessDocName(''); setBusinessDocUrl(''); }}
+                                  className="text-rose-600 ml-1 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => businessDocRef.current?.click()}
+                                className="w-full py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Upload className="w-3 h-3" />
+                                <span>Upload Document</span>
+                              </button>
+                            )}
+                          </div>
+
+                          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5">
+                            <span className="text-[11px] font-bold text-slate-700 block truncate">
+                              Authorized Signatory ID
+                            </span>
+                            <input
+                              ref={idDocRef}
+                              type="file"
+                              accept="image/*,.pdf"
+                              className="hidden"
+                              onChange={(e) => handleFileUpload(e, 'id')}
+                            />
+                            {idDocName ? (
+                              <div className="flex items-center justify-between text-[11px] text-emerald-700 font-bold bg-white p-1.5 rounded-lg border border-emerald-200">
+                                <span className="truncate">{idDocName}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => { setIdDocName(''); setIdDocUrl(''); }}
+                                  className="text-rose-600 ml-1 cursor-pointer"
+                                >
+                                  ✕
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => idDocRef.current?.click()}
+                                className="w-full py-1.5 px-2 bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-bold rounded-lg flex items-center justify-center gap-1 cursor-pointer"
+                              >
+                                <Upload className="w-3 h-3" />
+                                <span>Upload Govt ID</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Mobile Phone Number <span className="text-rose-600">*</span>
-                </label>
-                <div className="flex items-center">
-                  <span className="px-3 py-2.5 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-xs font-bold text-slate-600 font-mono">
-                    🇮🇳 +91
-                  </span>
-                  <input
-                    type="tel"
-                    required
-                    maxLength={10}
-                    placeholder="98765 43210"
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ''))}
-                    className="flex-1 px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-r-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
-                  />
+              {/* Verification Channel Selector (Google Firebase SMS OTP or Business Email OTP) */}
+              <div className="space-y-3 pt-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-700">Receive Verification OTP Via</span>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => { setOtpChannel('sms'); setErrorMessage(''); }}
+                      className={`px-2.5 py-1 rounded-md transition flex items-center gap-1 cursor-pointer ${
+                        otpChannel === 'sms' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      <Phone className="w-3 h-3" /> Firebase SMS
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setOtpChannel('email'); setErrorMessage(''); }}
+                      className={`px-2.5 py-1 rounded-md transition flex items-center gap-1 cursor-pointer ${
+                        otpChannel === 'email' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-700'
+                      }`}
+                    >
+                      <Mail className="w-3 h-3" /> Business Email
+                    </button>
+                  </div>
                 </div>
-                <p className="text-[10.5px] text-slate-400 mt-1">
-                  A 6-digit OTP SMS will be dispatched for instant 2-step verification.
-                </p>
+
+                {(authMode === 'signup' || otpChannel === 'sms') && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Mobile Phone Number <span className="text-rose-600">*</span>
+                    </label>
+                    <div className="flex items-center">
+                      <span className="px-3 py-2.5 bg-slate-100 border border-r-0 border-slate-200 rounded-l-xl text-xs font-bold text-slate-600 font-mono">
+                        🇮🇳 +91
+                      </span>
+                      <input
+                        type="tel"
+                        required={authMode === 'signup' || otpChannel === 'sms'}
+                        maxLength={10}
+                        value={phoneNumber}
+                        onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                        className="flex-1 px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-r-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {(authMode === 'signup' || otpChannel === 'email') && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Business Email Address <span className="text-rose-600">*</span>
+                    </label>
+                    <div className="relative">
+                      <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="email"
+                        required={authMode === 'signup' || otpChannel === 'email'}
+                        value={emailAddress}
+                        onChange={(e) => setEmailAddress(e.target.value)}
+                        className="w-full pl-9 pr-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                      />
+                    </div>
+                    <p className="text-[10.5px] text-slate-400 mt-1">
+                      {otpChannel === 'email'
+                        ? 'A 6-digit verification code will be sent to your business email.'
+                        : 'SMS OTP is sent directly via Google Firebase Phone Authentication.'}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={isSending || phoneNumber.length < 10}
+                  disabled={
+                    isSending ||
+                    (otpChannel === 'sms' && phoneNumber.replace(/\D/g, '').length < 10) ||
+                    (otpChannel === 'email' && !emailAddress.includes('@'))
+                  }
                   className={`w-full py-3 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${portalConfig.accentBg}`}
                 >
-                  <span>{isSending ? 'Sending SMS OTP...' : authMode === 'signup' ? 'Complete Registration with SMS OTP' : 'Send SMS OTP Verification Code'}</span>
+                  <span>
+                    {isSending
+                      ? otpChannel === 'email'
+                        ? 'Sending Email OTP...'
+                        : 'Sending Firebase SMS OTP...'
+                      : authMode === 'signup'
+                      ? otpChannel === 'email'
+                        ? 'Complete Registration with Email OTP'
+                        : 'Complete Registration with Firebase SMS OTP'
+                      : otpChannel === 'email'
+                      ? 'Send Email OTP Verification Code'
+                      : 'Send Firebase SMS OTP Code'}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
             </form>
           ) : (
-            /* Step 2: OTP Entry Form */
             <form onSubmit={handleVerifyOtp} className="space-y-4 animate-fade-in">
               <div className="text-center space-y-1">
                 <div className="w-10 h-10 rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center mx-auto text-lg">
-                  📲
+                  {activeOtpChannel === 'email' ? '✉️' : '📲'}
                 </div>
                 <h4 className="text-sm font-black text-slate-900">
-                  Enter 6-Digit SMS Code
+                  Enter 6-Digit {activeOtpChannel === 'email' ? 'Email' : 'Firebase SMS'} Code
                 </h4>
                 <p className="text-xs text-slate-500">
-                  Sent to <strong className="font-mono text-slate-800">+91 {phoneNumber.slice(-10)}</strong>
+                  Sent to{' '}
+                  <strong className="font-mono text-slate-800">
+                    {activeOtpChannel === 'email'
+                      ? emailAddress.trim()
+                      : `+91 ${phoneNumber.slice(-10)}`}
+                  </strong>
                 </p>
               </div>
 
-              {/* Secure SMS Verification Status Banner (Zero On-Screen OTP Exposure) */}
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3">
-                <span className="text-xl">📲</span>
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                 <div className="text-left">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
-                    SMS Sent via Vernuntbase
-                  </span>
-                  <span className="text-xs font-semibold text-slate-700">
-                    6-digit verification code dispatched. Enter below.
+                  <span className="text-xs font-semibold text-emerald-950 block">
+                    {otpStatusMessage || '6-digit verification code dispatched. Enter it below.'}
                   </span>
                 </div>
               </div>
@@ -551,7 +1062,6 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                   type="text"
                   maxLength={6}
                   autoFocus
-                  placeholder="• • • • • •"
                   value={otpValue}
                   onChange={(e) => setOtpValue(e.target.value.replace(/\D/g, ''))}
                   className="w-full text-center tracking-[0.75em] text-xl font-mono font-black py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:border-rose-600 focus:bg-white"
@@ -567,13 +1077,24 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                 <Check className="w-4 h-4 stroke-[3]" />
               </button>
 
+              {activeOtpChannel === 'sms' && emailAddress.includes('@') && (
+                <button
+                  type="button"
+                  disabled={isSending}
+                  onClick={() => dispatchPortalOtp('email')}
+                  className="w-full py-2 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-xl transition cursor-pointer disabled:opacity-50"
+                >
+                  Didn&apos;t get SMS? Send OTP to {emailAddress.trim()} instead
+                </button>
+              )}
+
               <div className="flex items-center justify-between text-xs pt-1">
                 <button
                   type="button"
-                  onClick={() => { setOtpStep(false); setOtpValue(''); }}
+                  onClick={() => { setOtpStep(false); setOtpValue(''); setErrorMessage(''); }}
                   className="text-slate-500 hover:text-slate-800 font-bold transition cursor-pointer"
                 >
-                  ← Change Number / Edit Details
+                  ← Change Contact / Edit Details
                 </button>
 
                 {countdown > 0 ? (
@@ -583,20 +1104,19 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                 ) : (
                   <button
                     type="button"
-                    onClick={handleSendOtp}
+                    onClick={() => dispatchPortalOtp(activeOtpChannel)}
                     className="text-rose-700 font-bold hover:underline flex items-center gap-1 cursor-pointer"
                   >
-                    <RotateCcw className="w-3 h-3" /> Resend SMS OTP
+                    <RotateCcw className="w-3 h-3" /> Resend {activeOtpChannel === 'email' ? 'Email' : 'SMS'} OTP
                   </button>
                 )}
               </div>
             </form>
           )}
 
-          {/* Trust Footnote */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-center gap-2 text-[10.5px] text-slate-500 font-medium">
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-            <span>DPDP Act 2023 &amp; Verified Child Safety Infrastructure</span>
+            <span>Google Firebase Verified Identity • DPDP Act 2023 Compliant</span>
           </div>
         </div>
       </div>

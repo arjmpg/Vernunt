@@ -611,7 +611,7 @@ export default function EventOrganizerCheckInStation({
     };
   }, []);
 
-  // Export Attendees to CSV (WooEvents / WooCommerce Events format)
+  // Export Attendees to CSV (Vernunt Events format)
   const exportAttendeesCSV = () => {
     const headers = [
       'Ticket Number',
