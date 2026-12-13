@@ -1341,14 +1341,14 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 </div>
 
                 {loading ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {[1, 2, 3].map((n) => (
-                      <div key={n} className="bg-white rounded-2xl border border-stone-200 overflow-hidden animate-pulse">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div key={n} className="bg-white rounded-xl sm:rounded-2xl border border-stone-200 overflow-hidden animate-pulse">
                         <div className="aspect-[4/3] bg-stone-100" />
-                        <div className="p-5 space-y-3">
-                          <div className="h-3 bg-stone-100 rounded w-1/3" />
-                          <div className="h-5 bg-stone-100 rounded w-4/5" />
-                          <div className="h-4 bg-stone-100 rounded w-2/3" />
+                        <div className="p-2.5 sm:p-5 space-y-2 sm:space-y-3">
+                          <div className="h-2.5 sm:h-3 bg-stone-100 rounded w-1/3" />
+                          <div className="h-4 sm:h-5 bg-stone-100 rounded w-4/5" />
+                          <div className="h-3 sm:h-4 bg-stone-100 rounded w-2/3" />
                         </div>
                       </div>
                     ))}
@@ -1380,7 +1380,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                  <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
                     {filteredAndSortedGroups.map((group) => {
                       const quoteCount = group.quotes.length;
                       const lead = group.leadQuote;
@@ -1397,7 +1397,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                             setActiveProductGroupKey(group.groupKey);
                             window.scrollTo({ top: 0, behavior: 'smooth' });
                           }}
-                          className="bg-white rounded-2xl border border-stone-200 overflow-hidden flex flex-col hover:border-stone-400 hover:shadow-md transition-all cursor-pointer group"
+                          className="bg-white rounded-xl sm:rounded-2xl border border-stone-200 overflow-hidden flex flex-col hover:border-stone-400 hover:shadow-md transition-all cursor-pointer group"
                         >
                           {/* Uniform 4:3 Studio Image Frame */}
                           <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden">
@@ -1410,136 +1410,159 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                 (e.currentTarget as HTMLImageElement).style.display = 'none';
                               }}
                             />
-                            <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-stone-200/80 text-[11px] font-bold text-stone-800">
+                            <div className="absolute top-1.5 left-1.5 sm:top-3 sm:left-3 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded sm:rounded-md bg-white/95 backdrop-blur-sm border border-stone-200/80 text-[9px] sm:text-[11px] font-bold text-stone-800 leading-tight max-w-[62%] truncate">
                               {modeLabel}
                             </div>
-                            <div className="absolute top-3 right-3 px-2 py-1 rounded-md bg-emerald-50/95 backdrop-blur-sm border border-emerald-200/80 text-[10px] font-bold text-emerald-800 inline-flex items-center gap-1">
-                              <ShieldCheck className="w-3 h-3" />
-                              Vernunt Verified
+                            <div
+                              title="Vernunt Verified"
+                              className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded sm:rounded-md bg-emerald-50/95 backdrop-blur-sm border border-emerald-200/80 text-[9px] sm:text-[10px] font-bold text-emerald-800 inline-flex items-center gap-0.5 sm:gap-1 leading-tight"
+                            >
+                              <ShieldCheck className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                              <span className="hidden sm:inline">Vernunt </span>Verified
                             </div>
                             {quoteCount > 1 && (
-                              <div className="absolute bottom-3 left-3 px-2.5 py-1 rounded-md bg-stone-900/90 backdrop-blur-sm text-white text-[11px] font-bold tabular-nums">
-                                {quoteCount} User Quotes Available
+                              <div className="absolute bottom-1.5 left-1.5 sm:bottom-3 sm:left-3 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded sm:rounded-md bg-stone-900/90 backdrop-blur-sm text-white text-[9px] sm:text-[11px] font-bold tabular-nums leading-tight">
+                                <span className="sm:hidden">{quoteCount} Quotes</span>
+                                <span className="hidden sm:inline">{quoteCount} User Quotes Available</span>
                               </div>
                             )}
                           </div>
 
-                          <div className="p-5 flex-1 flex flex-col">
+                          <div className="p-2.5 sm:p-5 flex-1 flex flex-col">
                             {/* Brand Kicker & Metadata */}
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-indigo-700 truncate">
+                            <div className="flex items-center justify-between gap-1.5 sm:gap-2">
+                              <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.08em] sm:tracking-[0.12em] text-indigo-700 truncate">
                                 {group.brand}
                               </span>
-                              <span className="text-[11px] font-medium text-stone-500 shrink-0">
+                              <span className="hidden sm:inline text-[11px] font-medium text-stone-500 shrink-0">
                                 {group.category} · {group.gender}
                               </span>
                             </div>
 
-                            <h3 className="mt-1.5 text-base font-bold text-stone-900 leading-snug line-clamp-2 group-hover:text-indigo-800 transition-colors">
+                            <h3 className="mt-1 sm:mt-1.5 text-xs sm:text-base font-bold text-stone-900 leading-snug line-clamp-2 group-hover:text-indigo-800 transition-colors">
                               {group.title}
                             </h3>
 
-                            <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-stone-500">
+                            <div className="mt-0.5 sm:mt-1 flex flex-wrap items-center gap-x-1.5 sm:gap-x-2 gap-y-0.5 text-[10px] sm:text-xs text-stone-500">
                               <span>Ages {group.ageGroup}</span>
                               {lead.ecdAgeBracket && (
-                                <span className="font-semibold text-indigo-700">
+                                <span className="hidden sm:inline font-semibold text-indigo-700">
                                   · ECD {lead.ecdAgeBracket}
                                 </span>
                               )}
                               {lead.aiPreScreened && (
-                                <span className="font-semibold text-emerald-700">
+                                <span className="hidden sm:inline font-semibold text-emerald-700">
                                   · AI Pre-Screened
                                 </span>
                               )}
                             </div>
 
                             {group.category === 'Consumables' && lead.expiryDate && (
-                              <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700">
-                                <CalendarClock className="w-3.5 h-3.5" />
-                                Factory Sealed · Exp {lead.expiryDate}
+                              <p className="mt-1 inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold text-indigo-700 truncate">
+                                <CalendarClock className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
+                                <span className="truncate">Sealed · Exp {lead.expiryDate}</span>
                               </p>
                             )}
 
                             {/* Condition Tags Available */}
-                            <div className="mt-2.5 flex flex-wrap gap-1.5">
-                              {group.availableConditions.map((cond) => {
+                            <div className="mt-1.5 sm:mt-2.5 flex flex-wrap gap-1 sm:gap-1.5">
+                              {group.availableConditions.slice(0, 2).map((cond) => {
                                 const style = getConditionBadgeStyle(cond);
                                 return (
                                   <span
                                     key={`${group.groupKey}-${cond}`}
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold ${style.badgeClass}`}
+                                    className={`inline-flex items-center gap-1 px-1.5 sm:px-2 py-0.5 rounded sm:rounded-md border text-[9px] sm:text-[10px] font-semibold ${style.badgeClass}`}
                                   >
                                     <span className={`w-1.5 h-1.5 rounded-full ${style.dotColor}`} />
                                     {cond}
                                   </span>
                                 );
                               })}
+                              {group.availableConditions.length > 2 && (
+                                <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md border border-stone-200 bg-stone-50 text-[10px] font-semibold text-stone-600">
+                                  +{group.availableConditions.length - 2} more
+                                </span>
+                              )}
                             </div>
 
-                            {/* Pricing Grid: Buy Pre-Owned & Rent + MRP */}
-                            <div className="mt-4 pt-3.5 border-t border-stone-100 grid grid-cols-2 gap-3">
-                              <div>
+                            {/* Pricing Grid: Stacked clean rows on 2-col mobile, 2 columns on sm+ */}
+                            <div className="mt-2.5 sm:mt-4 pt-2 sm:pt-3.5 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-2 gap-1.5 sm:gap-3">
+                              <div className="flex items-baseline justify-between gap-1 sm:block">
                                 {group.hasBuy && group.lowestBuyPrice !== null ? (
                                   <>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700">
-                                      Buy Pre-Owned
+                                    <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-emerald-700 shrink-0">
+                                      <span className="sm:hidden">Buy</span>
+                                      <span className="hidden sm:inline">Buy Pre-Owned</span>
                                     </p>
-                                    <p className="text-base font-extrabold text-emerald-800 tabular-nums">
-                                      {quoteCount > 1
-                                        ? `From ${formatInr(group.lowestBuyPrice)}`
-                                        : formatInr(group.lowestBuyPrice)}
-                                    </p>
-                                    <p className="text-[11px] text-stone-400 tabular-nums">
-                                      <span className="line-through">MRP {formatInr(group.minMrp)}</span>
-                                      {group.hasSwap ? ' · Swap' : ''}
-                                    </p>
+                                    <div className="text-right sm:text-left">
+                                      <p className="text-xs sm:text-base font-extrabold text-emerald-800 tabular-nums leading-tight">
+                                        {quoteCount > 1
+                                          ? `From ${formatInr(group.lowestBuyPrice)}`
+                                          : formatInr(group.lowestBuyPrice)}
+                                      </p>
+                                      <p className="hidden sm:block text-[11px] text-stone-400 tabular-nums">
+                                        <span className="line-through">MRP {formatInr(group.minMrp)}</span>
+                                        {group.hasSwap ? ' · Swap' : ''}
+                                      </p>
+                                    </div>
                                   </>
                                 ) : (
                                   <>
-                                    <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                                      Listed MRP
+                                    <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-stone-400 shrink-0">
+                                      <span className="sm:hidden">MRP</span>
+                                      <span className="hidden sm:inline">Listed MRP</span>
                                     </p>
-                                    <p className="text-base font-extrabold text-stone-900 tabular-nums">
-                                      {formatInr(group.minMrp)}
-                                    </p>
-                                    {group.hasSwap && (
-                                      <p className="text-[11px] text-stone-500 tabular-nums">
-                                        Swap eligible
+                                    <div className="text-right sm:text-left">
+                                      <p className="text-xs sm:text-base font-extrabold text-stone-900 tabular-nums leading-tight">
+                                        {formatInr(group.minMrp)}
                                       </p>
-                                    )}
+                                      {group.hasSwap && (
+                                        <p className="hidden sm:block text-[11px] text-stone-500 tabular-nums">
+                                          Swap eligible
+                                        </p>
+                                      )}
+                                    </div>
                                   </>
                                 )}
                               </div>
 
-                              <div className="text-right">
-                                <p className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
-                                  {group.hasRent
-                                    ? quoteCount > 1
-                                      ? `Rent (${group.lowestRentPeriod})`
-                                      : `Rent (${group.lowestRentPeriod})`
-                                    : 'Availability'}
+                              <div className="flex items-baseline justify-between gap-1 sm:block sm:text-right">
+                                <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-stone-400 shrink-0">
+                                  {group.hasRent ? (
+                                    <>
+                                      <span className="sm:hidden">Rent</span>
+                                      <span className="hidden sm:inline">{`Rent (${group.lowestRentPeriod})`}</span>
+                                    </>
+                                  ) : (
+                                    'Mode'
+                                  )}
                                 </p>
                                 {group.hasRent && group.lowestRentPrice !== null ? (
-                                  <>
-                                    <p className="text-lg font-extrabold text-indigo-700 tabular-nums">
-                                      {quoteCount > 1 ? `From ${formatInr(group.lowestRentPrice)}` : formatInr(group.lowestRentPrice)}
+                                  <div className="text-right">
+                                    <p className="text-xs sm:text-lg font-extrabold text-indigo-700 tabular-nums leading-tight">
+                                      {quoteCount > 1
+                                        ? `From ${formatInr(group.lowestRentPrice)}`
+                                        : formatInr(group.lowestRentPrice)}
+                                      <span className="sm:hidden text-[10px] font-semibold text-indigo-500">
+                                        /{group.lowestRentPeriod === 'Monthly' ? 'mo' : group.lowestRentPeriod.toLowerCase()}
+                                      </span>
                                     </p>
                                     {quoteCount > 1 && group.highestRentPrice && group.highestRentPrice > group.lowestRentPrice ? (
-                                      <p className="text-[11px] text-stone-500 tabular-nums">
+                                      <p className="hidden sm:block text-[11px] text-stone-500 tabular-nums">
                                         Up to {formatInr(group.highestRentPrice)}/{group.lowestRentPeriod.toLowerCase()}
                                       </p>
                                     ) : (
-                                      <p className="text-[11px] text-stone-500">
+                                      <p className="hidden sm:block text-[11px] text-stone-500">
                                         Per {group.lowestRentPeriod.toLowerCase()}
                                       </p>
                                     )}
-                                  </>
+                                  </div>
                                 ) : (
-                                  <p className="text-xs font-semibold text-stone-600 mt-1">
+                                  <p className="text-[11px] sm:text-xs font-semibold text-stone-600 sm:mt-1">
                                     {group.hasSwap && group.hasBuy
-                                      ? 'Swap or Buy'
+                                      ? 'Swap / Buy'
                                       : group.hasBuy
-                                      ? 'Buy Pre-Owned'
+                                      ? 'Buy Now'
                                       : 'Swap Only'}
                                   </p>
                                 )}
@@ -1547,7 +1570,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                             </div>
 
                             {/* Action Button — Opens Product Page with All Quotes & Photos */}
-                            <div className="mt-auto pt-4">
+                            <div className="mt-auto pt-2.5 sm:pt-4">
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1555,14 +1578,19 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                   setActiveProductGroupKey(group.groupKey);
                                   window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
-                                className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                                className="w-full inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-2 sm:py-2.5 sm:px-4 rounded-lg sm:rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] sm:text-xs font-bold transition-colors cursor-pointer"
                               >
-                                <span>
+                                <span className="sm:hidden truncate">
+                                  {quoteCount > 1
+                                    ? `Compare (${quoteCount})`
+                                    : 'View Details'}
+                                </span>
+                                <span className="hidden sm:inline">
                                   {quoteCount > 1
                                     ? `Compare ${quoteCount} Quotes & Photos`
                                     : 'View Details · Swap, Rent or Buy'}
                                 </span>
-                                <ChevronRight className="w-3.5 h-3.5" />
+                                <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                               </button>
                             </div>
                           </div>

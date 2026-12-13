@@ -419,8 +419,9 @@ export function registerPrivacyComplianceRoutes(app: Express) {
         metadata: {
           exportTimestamp: new Date().toISOString(),
           regulation: 'Digital Personal Data Protection (DPDP) Act, 2023 — Sections 11 & 12',
-          dataFiduciary: 'Vernunt Ventures LLP (https://app.vernunt.com)',
-          grievanceOfficer: 'grievance@vernunt.com',
+          dataFiduciary: 'Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 (https://app.vernunt.com)',
+          grievanceOfficer: 'support@vernunt.com',
+          supportPhone: '+91 88670 67531',
           subjectId: cleanUserId || 'anonymous',
           email: cleanEmail || 'unspecified'
         },

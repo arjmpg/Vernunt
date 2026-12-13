@@ -47,13 +47,13 @@ export async function generateVendorAgreementPdfDoc(data: VendorAgreementData): 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.text('VERNUNT VENTURES LLP', margin, 16);
+    doc.text('VERNUNT VENTURES', margin, 16);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
     doc.setTextColor(textMuted[0], textMuted[1], textMuted[2]);
-    doc.text('Corporate Reg: Indiranagar, Bengaluru, Karnataka 560038 • CIN: U72900KA2026PTC184920', margin, 20);
-    doc.text('Official Email: legal@vernunt.com • Marketplace Operations Desk', margin, 24);
+    doc.text('Registered Address: Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062', margin, 20);
+    doc.text('Support: support@vernunt.com • Phone: +91 88670 67531', margin, 24);
 
     // Reference ID badge on right
     doc.setFillColor(bgLight[0], bgLight[1], bgLight[2]);
@@ -418,8 +418,9 @@ export async function generateVendorAgreementPdfDoc(data: VendorAgreementData): 
   doc.setFontSize(6.8);
   doc.setTextColor(textDark[0], textDark[1], textDark[2]);
   doc.text('Verified Corporate Escrow & Merchant Node', col2X + 5, sigY + 44);
-  doc.text('Indiranagar, Bengaluru 560038, Karnataka', col2X + 5, sigY + 49);
-  doc.text(`Ref ID: ${data.agreementId || 'VRN-AGR-2026-0001'}`, col2X + 5, sigY + 54);
+  doc.text('Vernunt Ventures, Ground Floor, 7th Main,', col2X + 5, sigY + 49);
+  doc.text('Narayana Nagar 2nd Block, BENGALURU, 560062', col2X + 5, sigY + 53);
+  doc.text(`Ref ID: ${data.agreementId || 'VRN-AGR-2026-0001'}`, col2X + 5, sigY + 57);
 
   drawFooter(3, 3);
 

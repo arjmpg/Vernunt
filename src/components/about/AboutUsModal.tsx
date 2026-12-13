@@ -77,7 +77,7 @@ export const LEADERSHIP_TEAM: TeamMember[] = [
       'Verified Founder',
       'Bengaluru HQ Desk'
     ],
-    contactEmail: 'founder@vernunt.com'
+    contactEmail: 'support@vernunt.com'
   },
   {
     id: 'niranjan-kumar',
@@ -106,7 +106,7 @@ export const LEADERSHIP_TEAM: TeamMember[] = [
       'Engineering Alumni',
       'Compliance Officer'
     ],
-    contactEmail: 'compliance@vernunt.com'
+    contactEmail: 'support@vernunt.com'
   },
   {
     id: 'krishna-prasad',
@@ -135,7 +135,7 @@ export const LEADERSHIP_TEAM: TeamMember[] = [
       '15+ Yrs Retail Veteran',
       'Growth Strategist'
     ],
-    contactEmail: 'growth@vernunt.com'
+    contactEmail: 'support@vernunt.com'
   }
 ];
 
@@ -377,7 +377,7 @@ export const AboutUsModal: React.FC<AboutUsModalProps> = ({
                     </h5>
                   </div>
                   <p className="text-xs text-slate-600">
-                    Vernunt Ventures LLP &bull; Indiranagar, Bengaluru, Karnataka 560038
+                    Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 &bull; support@vernunt.com &bull; +91 88670 67531
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Compliant with DPDP Act 2023, MeitY Guidelines, and DigiLocker Govt of India ID Verification.

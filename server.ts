@@ -4272,8 +4272,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             </div>
 
             <p style="font-size:12.5px;color:#64748b;margin-bottom:0;">
-              Vernunt Ventures LLP &bull; Indiranagar, Bengaluru 560038, Karnataka<br>
-              Direct Legal Support: <a href="mailto:legal@vernunt.com" style="color:#be123c;">legal@vernunt.com</a>
+              Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br>
+              Support: <a href="mailto:support@vernunt.com" style="color:#be123c;">support@vernunt.com</a> &bull; Phone: <a href="tel:+918867067531" style="color:#334155;">+91 88670 67531</a>
             </p>
           </div>
         </div>
@@ -4791,7 +4791,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         <h3>1. No Platform Supervision</h3>
         <p>Vernunt does not host, organize, insure, or staff in-person playdates or park outings. Parents must accompany children and independently inspect venues.</p>
         <h3>2. Emergency Helpline</h3>
-        <p>In case of any emergency, call 112 (National Emergency), 1098 (Childline India), or 108 (Ambulance). Report safety concerns to safety@vernunt.com.</p>
+        <p>In case of any emergency, call 112 (National Emergency), 1098 (Childline India), or 108 (Ambulance). Report safety concerns to support@vernunt.com or +91 88670 67531.</p>
       `
     },
     shipping: {
@@ -4836,9 +4836,9 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       contentHtml: `
         <div class="alert-box">
           <h4>APPOINTED STATUTORY GRIEVANCE OFFICER</h4>
-          <p>Nodal Grievance Redressal Officer, Vernunt Ventures LLP<br/>
-          Corporate Address: Indiranagar 100ft Road, Bengaluru, Karnataka 560038, India<br/>
-          Official Email: <strong>grievance@vernunt.com</strong> &bull; <strong>legal@vernunt.com</strong></p>
+          <p>Nodal Grievance Redressal Officer, Vernunt Ventures<br/>
+          Registered Address: Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br/>
+          Official Support Email: <strong>support@vernunt.com</strong> &bull; Support Phone: <strong>+91 88670 67531</strong></p>
         </div>
         <h3>1. Statutory Turnaround</h3>
         <p>Acknowledgment within 24 hours. Resolution within 15 days. CSAM/safety takedowns within 24 hours.</p>
@@ -4853,7 +4853,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <p>Vernunt strictly prohibits any form of child abuse, exploitation, grooming, or inappropriate communications. Immediate law enforcement reporting to cybercrime.gov.in and police authorities.</p>
         </div>
         <h3>1. Emergency Helplines</h3>
-        <p>National Emergency: 112 &bull; Childline: 1098 &bull; Cyber Helpline: 1930 &bull; safety@vernunt.com</p>
+        <p>National Emergency: 112 &bull; Childline: 1098 &bull; Cyber Helpline: 1930 &bull; Support: support@vernunt.com &bull; +91 88670 67531</p>
       `
     },
     "seller-terms": {

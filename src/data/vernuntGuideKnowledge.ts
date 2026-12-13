@@ -538,7 +538,7 @@ const KNOWLEDGE_TOPICS: KnowledgeTopic[] = [
         'Section 5 & 6: Read the itemized Privacy Notice in English + 7 Indian languages and toggle or withdraw optional consents in one click.',
         'Section 9 (Child Safety): Child profiles stay private by default, locations are fuzzed (1.5–2 km), raw Aadhaar numbers are masked, and zero targeted ads or tracking apply to minors.',
         'Section 11 & 12: Download your full personal data & processor disclosure JSON, correct profile details, or permanently erase a child profile or your full account.',
-        'Section 13 & 14: Register a family Nominee (Right to Nominate) or file a statutory Grievance with our Data Protection Officer (grievance@vernunt.com) with DPBI escalation notice.',
+        'Section 13 & 14: Register a family Nominee (Right to Nominate) or file a statutory Grievance with our Data Protection Officer (support@vernunt.com) with DPBI escalation notice.',
       ],
       actions: [
         { id: 'open_privacy_center', label: 'Open DPDP Privacy Center', primary: true },

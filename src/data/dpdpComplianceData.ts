@@ -45,7 +45,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'You may withdraw any optional consent at any time from Privacy & Data Rights Center with the same ease as granting it.',
     grievanceNote:
-      'Nodal Grievance / Data Protection Officer: grievance@vernunt.com (24-hr acknowledgment, 15-day redressal). If unresolved, you may escalate to the Data Protection Board of India (DPBI).',
+      'Nodal Grievance / Data Protection Officer: support@vernunt.com (24-hr acknowledgment, 15-day redressal). If unresolved, you may escalate to the Data Protection Board of India (DPBI).',
     signupCheckboxLabel:
       'I have read the DPDP Act 2023 Privacy Notice and freely consent to Vernunt processing my personal data for account verification and requested platform services.',
     parentalAttestationLabel:
@@ -70,7 +70,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'ಯಾವುದೇ ಐಚ್ಛಿಕ ಒಪ್ಪಿಗೆಯನ್ನು ಗೌಪ್ಯತಾ ಕೇಂದ್ರದಿಂದ ಒಂದೇ ಕ್ಲಿಕ್‌ನಲ್ಲಿ ಯಾವಾಗ ಬೇಕಾದರೂ ಹಿಂಪಡೆಯಬಹುದು.',
     grievanceNote:
-      'ಕುಂದುಕೊರತೆ ಅಧಿಕಾರಿ: grievance@vernunt.com (24 ಗಂಟೆಗಳಲ್ಲಿ ಸ್ವೀಕೃತಿ, 15 ದಿನಗಳಲ್ಲಿ ಪರಿಹಾರ). ಪರಿಹಾರವಾಗದಿದ್ದರೆ ಭಾರತೀಯ ದತ್ತಾಂಶ ಸಂರಕ್ಷಣಾ ಮಂಡಳಿಗೆ (DPBI) ದೂರು ಸಲ್ಲಿಸಬಹುದು.',
+      'ಕುಂದುಕೊರತೆ ಅಧಿಕಾರಿ: support@vernunt.com (24 ಗಂಟೆಗಳಲ್ಲಿ ಸ್ವೀಕೃತಿ, 15 ದಿನಗಳಲ್ಲಿ ಪರಿಹಾರ). ಪರಿಹಾರವಾಗದಿದ್ದರೆ ಭಾರತೀಯ ದತ್ತಾಂಶ ಸಂರಕ್ಷಣಾ ಮಂಡಳಿಗೆ (DPBI) ದೂರು ಸಲ್ಲಿಸಬಹುದು.',
     signupCheckboxLabel:
       'ನಾನು ಡಿಪಿಡಿಪಿ ಕಾಯ್ದೆ 2023 ಗೌಪ್ಯತಾ ಸೂಚನೆಯನ್ನು ಓದಿದ್ದೇನೆ ಮತ್ತು ಖಾತೆ ಹಾಗೂ ಸೇವೆಗಳಿಗಾಗಿ ನನ್ನ ಮಾಹಿತಿ ಸಂಸ್ಕರಿಸಲು ಒಪ್ಪಿಗೆ ನೀಡುತ್ತೇನೆ.',
     parentalAttestationLabel:
@@ -95,7 +95,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'आप गोपनीयता एवं डेटा अधिकार केंद्र से किसी भी वैकल्पिक सहमति को उतनी ही आसानी से वापस ले सकते हैं जितनी आसानी से दी गई थी।',
     grievanceNote:
-      'शिकायत अधिकारी: grievance@vernunt.com (24 घंटे में पावती, 15 दिन में समाधान)। असंतुष्ट होने पर भारतीय डेटा संरक्षण बोर्ड (DPBI) में शिकायत की जा सकती है।',
+      'शिकायत अधिकारी: support@vernunt.com (24 घंटे में पावती, 15 दिन में समाधान)। असंतुष्ट होने पर भारतीय डेटा संरक्षण बोर्ड (DPBI) में शिकायत की जा सकती है।',
     signupCheckboxLabel:
       'मैंने डीपीडीपी अधिनियम 2023 गोपनीयता सूचना पढ़ ली है और खाते व सेवाओं के लिए अपने डेटा के प्रसंस्करण की सहमति देता/देती हूँ।',
     parentalAttestationLabel:
@@ -120,7 +120,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'எந்தவொரு விருப்ப ஒப்புதலையும் தனியுரிமை மையத்தில் ஒரு கிளிக்கில் எப்போது வேண்டுமானாலும் திரும்பப் பெறலாம்.',
     grievanceNote:
-      'குறைதீர் அதிகாரி: grievance@vernunt.com (24 மணி நேரத்தில் ஒப்புகை, 15 நாட்களில் தீர்வு). இந்திய தரவு பாதுகாப்பு வாரியத்திலும் (DPBI) முறையிடலாம்.',
+      'குறைதீர் அதிகாரி: support@vernunt.com (24 மணி நேரத்தில் ஒப்புகை, 15 நாட்களில் தீர்வு). இந்திய தரவு பாதுகாப்பு வாரியத்திலும் (DPBI) முறையிடலாம்.',
     signupCheckboxLabel:
       'DPDP சட்டம் 2023 தனியுரிமை அறிவிப்பைப் படித்து, கணக்கு மற்றும் சேவைகளுக்காக என் தரவைச் செயலாக்க ஒப்புக்கொள்கிறேன்.',
     parentalAttestationLabel:
@@ -145,7 +145,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'ఏదైనా ఐచ్ఛిక సమ్మతిని ప్రైవసీ సెంటర్ నుండి ఒక్క క్లిక్‌తో ఎప్పుడైనా ఉపసంహరించుకోవచ్చు.',
     grievanceNote:
-      'ఫిర్యాదు అధికారి: grievance@vernunt.com (24 గంటల్లో నిర్ధారణ, 15 రోజుల్లో పరిష్కారం). పరిష్కారం కాకపోతే భారత డేటా ప్రొటెక్షన్ బోర్డు (DPBI)ని సంప్రదించవచ్చు.',
+      'ఫిర్యాదు అధికారి: support@vernunt.com (24 గంటల్లో నిర్ధారణ, 15 రోజుల్లో పరిష్కారం). పరిష్కారం కాకపోతే భారత డేటా ప్రొటెక్షన్ బోర్డు (DPBI)ని సంప్రదించవచ్చు.',
     signupCheckboxLabel:
       'నేను DPDP చట్టం 2023 గోప్యతా నోటీసును చదివాను మరియు ఖాతా & సేవల కోసం నా డేటా ప్రాసెసింగ్‌కు సమ్మతిస్తున్నాను.',
     parentalAttestationLabel:
@@ -170,7 +170,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'गोपनीयता केंद्रातून तुम्ही कोणतीही ऐच्छिक संमती एका क्लिकवर केव्हाही मागे घेऊ शकता.',
     grievanceNote:
-      'तक्रार निवारण अधिकारी: grievance@vernunt.com (24 तासांत पोचपावती, 15 दिवसांत निवारण). त्यानंतर भारतीय डेटा संरक्षण मंडळाकडे (DPBI) तक्रार करता येते.',
+      'तक्रार निवारण अधिकारी: support@vernunt.com (24 तासांत पोचपावती, 15 दिवसांत निवारण). त्यानंतर भारतीय डेटा संरक्षण मंडळाकडे (DPBI) तक्रार करता येते.',
     signupCheckboxLabel:
       'मी DPDP कायदा 2023 गोपनीयता सूचना वाचली आहे आणि खाते व सेवांसाठी माझ्या डेटाच्या प्रक्रियेस संमती देतो/देते.',
     parentalAttestationLabel:
@@ -195,7 +195,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'ഏത് ഐച്ഛിക സമ്മതവും പ്രൈവസി സെന്ററിൽ നിന്ന് ഒരൊറ്റ ക്ലിക്കിൽ എപ്പോൾ വേണമെങ്കിലും പിൻവലിക്കാം.',
     grievanceNote:
-      'പരാതി പരിഹാര ഓഫീസർ: grievance@vernunt.com (24 മണിക്കൂറിനുള്ളിൽ അറിയിപ്പ്, 15 ദിവസത്തിനുള്ളിൽ പരിഹാരം). തുടർന്ന് ഡാറ്റാ പ്രൊട്ടക്ഷൻ ബോർഡ് ഓഫ് ഇന്ത്യയെ (DPBI) സമീപിക്കാം.',
+      'പരാതി പരിഹാര ഓഫീസർ: support@vernunt.com (24 മണിക്കൂറിനുള്ളിൽ അറിയിപ്പ്, 15 ദിവസത്തിനുള്ളിൽ പരിഹാരം). തുടർന്ന് ഡാറ്റാ പ്രൊട്ടക്ഷൻ ബോർഡ് ഓഫ് ഇന്ത്യയെ (DPBI) സമീപിക്കാം.',
     signupCheckboxLabel:
       'DPDP നിയമം 2023 സ്വകാര്യതാ അറിയിപ്പ് വായിക്കുകയും അക്കൗണ്ടിനും സേവനങ്ങൾക്കുമായി എന്റെ ഡാറ്റ പ്രോസസ്സ് ചെയ്യാൻ സമ്മതിക്കുകയും ചെയ്യുന്നു.',
     parentalAttestationLabel:
@@ -220,7 +220,7 @@ export const DPDP_NOTICE_TRANSLATIONS: Record<DpdpNoticeLanguageCode, DpdpNotice
     withdrawalNote:
       'যেকোনো ঐচ্ছিক সম্মতি গোপনীয়তা কেন্দ্র থেকে এক ক্লিকেই যেকোনো সময় প্রত্যাহার করা যাবে।',
     grievanceNote:
-      'অভিযোগ কর্মকর্তা: grievance@vernunt.com (24 ঘণ্টায় প্রাপ্তিস্বীকার, 15 দিনে নিষ্পত্তি)। প্রয়োজনে ভারতের ডেটা প্রোটেকশন বোর্ডে (DPBI) অভিযোগ করা যাবে।',
+      'অভিযোগ কর্মকর্তা: support@vernunt.com (24 ঘণ্টায় প্রাপ্তিস্বীকার, 15 দিনে নিষ্পত্তি)। প্রয়োজনে ভারতের ডেটা প্রোটেকশন বোর্ডে (DPBI) অভিযোগ করা যাবে।',
     signupCheckboxLabel:
       'আমি DPDP আইন 2023 গোপনীয়তা বিজ্ঞপ্তি পড়েছি এবং অ্যাকাউন্ট ও পরিষেবার জন্য আমার তথ্য প্রক্রিয়াকরণে সম্মতি দিচ্ছি।',
     parentalAttestationLabel:
@@ -407,11 +407,12 @@ export const DPDP_DATA_PRINCIPAL_DUTIES: string[] = [
 
 export const DPDP_DPO_CONTACT = {
   designation: 'Nodal Grievance & Data Protection Officer (India)',
-  organization: 'Vernunt Ventures LLP',
-  email: 'grievance@vernunt.com',
-  privacyEmail: 'privacy@vernunt.com',
-  safetyEmail: 'safety@vernunt.com',
-  address: 'Indiranagar 100ft Road, Bengaluru, Karnataka 560038, India',
+  organization: 'Vernunt Ventures',
+  email: 'support@vernunt.com',
+  privacyEmail: 'support@vernunt.com',
+  safetyEmail: 'support@vernunt.com',
+  phone: '+91 88670 67531',
+  address: 'Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062',
   acknowledgmentSla: 'Within 24 hours',
   redressalSla: 'Within 15 days (24 hours for child safety takedowns)',
   dpbiNote:

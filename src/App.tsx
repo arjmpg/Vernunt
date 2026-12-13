@@ -935,7 +935,7 @@ export default function App() {
     }
   }, [userProfile]);
 
-  // Automated Daily Google Drive Rolling Backup Check (Deletes Yesterday, Updates Today)
+  // Automated Daily Full-App Google Drive Rolling Backup Check (Keeps latest 2 daily backups; deletes Day 1 when Day 3 runs)
   useEffect(() => {
     const runAutoDailyBackupIfDue = async () => {
       try {
@@ -943,24 +943,33 @@ export default function App() {
         if (!autoEnabled) return;
 
         const token = getGoogleAccessToken();
-        if (!token) return; // Not authorized with Drive yet
+        if (!token) return; // Only runs automatically when Drive is connected in this session
 
-        const todayStr = new Date().toISOString().split('T')[0];
+        const todayStr = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata',
+          year: 'numeric',
+          month: '2-digit',
+          day: '2-digit',
+        }).format(new Date());
         const lastBackupDate = localStorage.getItem('vernunt_last_daily_drive_backup_date');
 
         if (lastBackupDate !== todayStr) {
-          console.log('[Auto Daily Drive Backup] Daily backup due for', todayStr, '- executing rolling backup...');
-          const result = await createDailyRollingBackup();
-          console.log('[Auto Daily Drive Backup] Successfully saved:', result.file.name, 'Purged older files:', result.purgedFiles.length);
+          console.log('[Auto Daily Drive Backup] Daily full-app backup due for', todayStr, '- executing 2-day rolling backup...');
+          const result = await createDailyRollingBackup(false);
+          console.log('[Auto Daily Drive Backup] Saved:', result.file.name, 'Purged expired (>2 days):', result.purgedFiles.length);
         }
       } catch (err) {
         console.warn('[Auto Daily Drive Backup] Background runner note:', err);
       }
     };
 
-    // Run 5 seconds after boot to let auth and network settle
+    // Check 5 seconds after boot and every 30 minutes while admin session is open
     const timer = setTimeout(runAutoDailyBackupIfDue, 5000);
-    return () => clearTimeout(timer);
+    const interval = setInterval(runAutoDailyBackupIfDue, 30 * 60 * 1000);
+    return () => {
+      clearTimeout(timer);
+      clearInterval(interval);
+    };
   }, []);
 
   // 1. Firebase Auth Session Synchronization (High-Performance, Non-Blocking)
@@ -4044,7 +4053,7 @@ export default function App() {
 
             <div className="pt-2 flex flex-col gap-2 select-none">
               <a
-                href="mailto:safety@vernunt.com?subject=Profile%20Suspension%20Appeal"
+                href="mailto:support@vernunt.com?subject=Profile%20Suspension%20Appeal"
                 className="w-full py-3 bg-rose-500 hover:bg-rose-650 text-white font-serif font-black text-xs rounded-2xl shadow-md tracking-wider transition uppercase"
               >
                 Submit Official Verification Appeal
@@ -4326,6 +4335,16 @@ export default function App() {
                 }}
                 onOpenContactUs={() => {
                   setShowNotificationDrawer(true);
+                }}
+                onOpenPrivacy={() => {
+                  setLegalModalTab('privacy');
+                  setShowLegalModal(true);
+                  window.history.pushState({}, '', '/legal/privacy');
+                }}
+                onOpenTerms={() => {
+                  setLegalModalTab('terms');
+                  setShowLegalModal(true);
+                  window.history.pushState({}, '', '/legal/terms');
                 }}
                 onSelectPlaymate={(p) => {
                   setSelectedPlaymate(p);
@@ -4966,97 +4985,95 @@ export default function App() {
       </main>
 
       {/* Persistent global footer with safe clearance for fixed bottom navigation */}
-      <footer 
-        id="global-page-footer" 
-        className={`bg-white border-t border-slate-200/90 pt-1 text-slate-600 transition-all ${
-          appMode === 'dashboard' 
-            ? 'pb-40 sm:pb-44 md:pb-48 portrait:pb-[calc(10rem+20px)] sm:portrait:pb-[calc(11rem+20px)] md:portrait:pb-[calc(12rem+20px)]' 
+      <footer
+        id="global-page-footer"
+        className={`bg-slate-950 border-t border-slate-800/80 pt-10 sm:pt-12 text-slate-300 transition-all ${
+          appMode === 'dashboard'
+            ? 'pb-40 sm:pb-44 md:pb-48 portrait:pb-[calc(10rem+20px)] sm:portrait:pb-[calc(11rem+20px)] md:portrait:pb-[calc(12rem+20px)]'
             : 'pb-16 sm:pb-20 portrait:pb-[calc(4rem+20px)] sm:portrait:pb-[calc(5rem+20px)]'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
-          {/* Top Footer Strip: Brand + India's Child-Safe Community */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-200/80 pb-4">
-            <div className="flex items-center gap-2.5 flex-wrap">
-              <VernuntLogo size="sm" />
-              <span className="text-[11px] font-bold text-slate-500 hidden sm:inline">&bull; India's Child-Safe Community</span>
+          {/* Top Row: Brand Identity + Compact Mobile App Strip */}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-slate-800/80">
+            <div className="space-y-3 max-w-xl">
+              <div className="flex items-center gap-3 flex-wrap">
+                <div className="bg-white rounded-xl px-2.5 py-1 inline-flex items-center shadow-sm">
+                  <VernuntLogo size="xs" />
+                </div>
+                <span className="text-xs font-medium text-slate-400">
+                  India&apos;s Verified Child-Safe Parent Network
+                </span>
+              </div>
+              <p className="text-xs sm:text-[13px] text-slate-400 leading-relaxed">
+                Verified neighborhood kids playmate radar, zero-fee pre-owned swap &amp; rent exchange, and trusted family community across Bengaluru.
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] font-medium text-slate-400">
+                <span className="inline-flex items-center gap-1.5">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  DigiLocker Verified
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  DPDP 2023 &amp; COPPA Safe
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Fingerprint className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  Ghost Privacy
+                </span>
+              </div>
+            </div>
+
+            {/* Compact App Download Strip */}
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 w-full lg:w-auto lg:min-w-[390px] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-semibold text-white">Vernunt on Mobile</p>
+                <span className="text-[11px] text-slate-400">Android v1.0.0 &middot; iOS Web App</span>
+              </div>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex items-center gap-2 flex-1 min-w-0">
+                  <a
+                    href="/api/download/android-apk"
+                    download="vernunt-app.apk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex-1 min-w-0 min-h-[40px] py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Android APK</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setShowAndroidPlayStoreModal(true)}
+                    title="Android Install Guide"
+                    className="min-h-[40px] px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700/70 text-slate-200 rounded-xl text-xs font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                  >
+                    Guide
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  id="btn-footer-ios-install"
+                  onClick={() => setShowIosAppModal(true)}
+                  className="w-full sm:w-auto min-h-[40px] py-2 px-3.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-xl text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Apple className="w-3.5 h-3.5 shrink-0" />
+                  <span>Install on iOS</span>
+                </button>
+              </div>
             </div>
           </div>
 
-          {/* Structured 4-Column Navigation & Info Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 lg:gap-10 text-left pt-2">
-            
-            {/* Column 1: Brand, Mission & Security */}
-            <div className="space-y-4">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200/80 pb-2">
-                About Vernunt
+          {/* Balanced 2-Column Mobile / 4-Column Desktop Navigation Grid */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-8 py-8 text-left">
+
+            {/* Column 1: Explore */}
+            <div>
+              <h4 className="text-[13px] font-semibold text-white mb-3">
+                Explore
               </h4>
-              <p className="text-xs text-slate-600 leading-relaxed font-normal">
-                India's verified neighborhood kids playmate radar, safe childcare network, and verified parent community.
-              </p>
-              
-              <div className="space-y-2 pt-1 text-[11px] text-slate-600">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                  <span>DigiLocker Govt ID Verified Parents</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>DPDP Act 2023 &amp; COPPA Child Safe</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Fingerprint className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                  <span>Zero-Knowledge Contact Ghost Privacy</span>
-                </div>
-              </div>
-
-              <div className="pt-1.5 flex flex-col items-start gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAboutUsModal(true);
-                    window.history.pushState({}, '', '/about');
-                  }}
-                  className="text-xs font-bold text-indigo-700 hover:text-indigo-900 hover:underline inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Users className="w-3.5 h-3.5 text-indigo-600" />
-                  <span>Meet Our Leadership Team</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('about');
-                    window.history.pushState({}, '', '/about');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-xs font-medium text-slate-600 hover:text-indigo-700 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <span>About Vernunt &amp; Our Story</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowChildComplianceModal(true);
-                    window.history.pushState({}, '', '/safety');
-                  }}
-                  className="text-xs font-bold text-rose-700 hover:text-rose-800 hover:underline inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                >
-                  <span>Safety &amp; Compliance Standards</span>
-                  <ArrowRight className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-
-            {/* Column 2: Platform Features */}
-            <div className="space-y-3.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200/80 pb-2">
-                Platform Features
-              </h4>
-              <ul className="space-y-2.5 text-xs">
+              <ul className="space-y-2 text-xs sm:text-[13px]">
                 <li>
                   <button
                     type="button"
@@ -5066,25 +5083,9 @@ export default function App() {
                       window.history.pushState({}, '', '/radar');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="hover:text-[#6D3FE8] transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-[#6D3FE8]/10 text-[#6D3FE8] flex items-center justify-center text-xs shrink-0">🎯</span>
-                    <span>Playmate Radar (Nearby Match)</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('radar');
-                      setPlaymateSubCategory('parks');
-                      window.history.pushState({}, '', '/parks');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="hover:text-emerald-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs shrink-0">🌳</span>
-                    <span>Bangalore Parks &amp; Play</span>
+                    Playmate Radar
                   </button>
                 </li>
                 <li>
@@ -5096,12 +5097,62 @@ export default function App() {
                       window.history.pushState({}, '', '/swap-rent');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="hover:text-indigo-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-300 font-medium hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-indigo-50 text-indigo-700 flex items-center justify-center text-xs shrink-0">
-                      <ArrowLeftRight className="w-3 h-3" />
-                    </span>
-                    <span>Swap / Rent Kids Products</span>
+                    Swap / Rent Kids Products
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('store');
+                      window.history.pushState({}, '', '/store');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Vernunt Store &amp; Play Gear
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('events');
+                      window.history.pushState({}, '', '/events');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Events, Workshops &amp; Camps
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('radar');
+                      setPlaymateSubCategory('parks');
+                      window.history.pushState({}, '', '/parks');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Bangalore Parks &amp; Play
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('groups');
+                      window.history.pushState({}, '', '/groups');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Vernunt Groups &amp; Pods
                   </button>
                 </li>
                 {ENABLE_CRECHES_UI && (
@@ -5114,55 +5165,21 @@ export default function App() {
                         window.history.pushState({}, '', '/creches');
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="hover:text-blue-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                      className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                     >
-                      <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center text-xs shrink-0">🏫</span>
-                      <span>Nearby Crèches &amp; Daycares</span>
+                      Nearby Crèches &amp; Daycares
                     </button>
                   </li>
                 )}
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('events');
-                      window.history.pushState({}, '', '/events');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="hover:text-orange-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-orange-50 text-orange-600 flex items-center justify-center text-xs shrink-0">🎉</span>
-                    <span>Events, Workshops &amp; Camps</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('groups');
-                      window.history.pushState({}, '', '/groups');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="hover:text-[#6D3FE8] transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-[#6D3FE8]/10 text-[#6D3FE8] flex items-center justify-center text-xs shrink-0">🌸</span>
-                    <span>Vernunt Groups &amp; Neighborhood Pods</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('store');
-                      window.history.pushState({}, '', '/store');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="hover:text-[#6D3FE8] transition flex items-center gap-2 cursor-pointer font-semibold text-slate-700 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-[#6D3FE8]/10 text-[#6D3FE8] flex items-center justify-center text-xs shrink-0">🛍️</span>
-                    <span>Vernunt Store &amp; Play Gear</span>
-                  </button>
-                </li>
+              </ul>
+            </div>
+
+            {/* Column 2: Community & Partners */}
+            <div>
+              <h4 className="text-[13px] font-semibold text-white mb-3">
+                Community &amp; Partners
+              </h4>
+              <ul className="space-y-2 text-xs sm:text-[13px]">
                 <li>
                   <button
                     type="button"
@@ -5173,10 +5190,34 @@ export default function App() {
                       window.history.pushState({}, '', '/knowledge');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="hover:text-amber-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center text-xs shrink-0">📚</span>
-                    <span>1,000+ Child Growth Guides</span>
+                    1,000+ Child Growth Guides
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('about');
+                      window.history.pushState({}, '', '/about');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    About Vernunt &amp; Our Story
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAboutUsModal(true);
+                      window.history.pushState({}, '', '/about');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Meet Our Leadership Team
                   </button>
                 </li>
                 <li>
@@ -5184,10 +5225,9 @@ export default function App() {
                     type="button"
                     id="btn-footer-vendor-portal"
                     onClick={() => handleOpenPortal('vendor')}
-                    className="hover:text-rose-700 transition flex items-center gap-2 cursor-pointer text-slate-700 font-semibold text-left"
+                    className="text-slate-300 font-medium hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-rose-50 text-rose-600 flex items-center justify-center text-xs shrink-0">🏪</span>
-                    <span>Product Vendor Registration &amp; Login</span>
+                    Product Vendor Portal
                   </button>
                 </li>
                 <li>
@@ -5195,21 +5235,32 @@ export default function App() {
                     type="button"
                     id="btn-footer-host-portal"
                     onClick={() => handleOpenPortal('host')}
-                    className="hover:text-amber-700 transition flex items-center gap-2 cursor-pointer text-slate-700 font-semibold text-left"
+                    className="text-slate-300 font-medium hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center text-xs shrink-0">🎪</span>
-                    <span>Event, Classes &amp; Host Registration</span>
+                    Event &amp; Host Registration
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowContactUsModal(true);
+                      window.history.pushState({}, '', '/contact');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Help &amp; Support Hub
                   </button>
                 </li>
               </ul>
             </div>
 
-            {/* Column 3: Trust, Safety & Support */}
-            <div className="space-y-3.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200/80 pb-2">
-                Trust &amp; Governance
+            {/* Column 3: Safety & Privacy */}
+            <div>
+              <h4 className="text-[13px] font-semibold text-white mb-3">
+                Safety &amp; Privacy
               </h4>
-              <ul className="space-y-2.5 text-xs">
+              <ul className="space-y-2 text-xs sm:text-[13px]">
                 <li>
                   <button
                     type="button"
@@ -5217,52 +5268,21 @@ export default function App() {
                       setShowChildComplianceModal(true);
                       window.history.pushState({}, '', '/safety');
                     }}
-                    className="hover:text-emerald-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-300 font-medium hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center text-xs shrink-0">🛡️</span>
-                    <span>COPPA &amp; DPDP Safety Protocols</span>
+                    Safety &amp; Compliance Standards
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
                     onClick={() => {
-                      setShowContactsPrivacyModal(true);
-                      window.history.pushState({}, '', '/privacy-mode');
+                      setShowChildComplianceModal(true);
+                      window.history.pushState({}, '', '/safety');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-700 flex items-center justify-center text-xs shrink-0">🔒</span>
-                    <span>Contacts Privacy &amp; Ghost Mode</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    id="btn-footer-tac-toggle"
-                    onClick={() => {
-                      setLegalModalTab('terms');
-                      setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/terms');
-                    }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-700 flex items-center justify-center text-xs shrink-0">📄</span>
-                    <span>Terms &amp; Conditions (Safe Harbor)</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLegalModalTab('privacy');
-                      setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/privacy');
-                    }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-emerald-50 text-emerald-700 flex items-center justify-center text-xs shrink-0">🔒</span>
-                    <span>Privacy Policy (DPDP Act 2023)</span>
+                    COPPA &amp; DPDP Protocols
                   </button>
                 </li>
                 <li>
@@ -5273,66 +5293,34 @@ export default function App() {
                       setShowDpdpPrivacyModal(true);
                       window.history.pushState({}, '', '/dpdp-rights');
                     }}
-                    className="hover:text-emerald-700 transition flex items-center gap-2 cursor-pointer text-slate-700 font-semibold text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs shrink-0">⚖️</span>
-                    <span>DPDP Data Rights, Consent &amp; Nominee Center</span>
+                    DPDP Data Rights &amp; Nominee
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
                     onClick={() => {
-                      setLegalModalTab('cookie');
+                      setLegalModalTab('privacy');
                       setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/cookie');
+                      window.history.pushState({}, '', '/legal/privacy');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-700 flex items-center justify-center text-xs shrink-0">🍪</span>
-                    <span>Cookie &amp; Consent Preferences</span>
+                    Privacy Policy (DPDP 2023)
                   </button>
                 </li>
                 <li>
                   <button
                     type="button"
                     onClick={() => {
-                      setLegalModalTab('safety');
-                      setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/safety');
+                      setShowContactsPrivacyModal(true);
+                      window.history.pushState({}, '', '/privacy-mode');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-rose-50 text-rose-700 flex items-center justify-center text-xs shrink-0">🛡️</span>
-                    <span>Safety &amp; Meetup Release</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLegalModalTab('shipping');
-                      setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/shipping');
-                    }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-blue-50 text-blue-700 flex items-center justify-center text-xs shrink-0">🚚</span>
-                    <span>Shipping &amp; Logistics Policy</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLegalModalTab('refund');
-                      setShowLegalModal(true);
-                      window.history.pushState({}, '', '/legal/refund');
-                    }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-purple-50 text-purple-700 flex items-center justify-center text-xs shrink-0">🔄</span>
-                    <span>Returns &amp; Refund Policy</span>
+                    Contacts &amp; Ghost Mode
                   </button>
                 </li>
                 <li>
@@ -5343,10 +5331,84 @@ export default function App() {
                       setShowLegalModal(true);
                       window.history.pushState({}, '', '/legal/child-safety');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-red-50 text-red-700 flex items-center justify-center text-xs shrink-0">🚨</span>
-                    <span>POCSO &amp; Child Protection</span>
+                    POCSO &amp; Child Protection
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 4: Policies & Legal */}
+            <div>
+              <h4 className="text-[13px] font-semibold text-white mb-3">
+                Policies &amp; Legal
+              </h4>
+              <ul className="space-y-2 text-xs sm:text-[13px]">
+                <li>
+                  <button
+                    type="button"
+                    id="btn-footer-tac-toggle"
+                    onClick={() => {
+                      setLegalModalTab('terms');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/terms');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Terms &amp; Conditions
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('safety');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/safety');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Safety &amp; Meetup Release
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('shipping');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/shipping');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Shipping &amp; Logistics Policy
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('refund');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/refund');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Returns &amp; Refund Policy
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('cookie');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/cookie');
+                    }}
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Cookie &amp; Consent Settings
                   </button>
                 </li>
                 <li>
@@ -5357,10 +5419,9 @@ export default function App() {
                       setShowLegalModal(true);
                       window.history.pushState({}, '', '/legal/seller-terms');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-teal-50 text-teal-700 flex items-center justify-center text-xs shrink-0">🏪</span>
-                    <span>Marketplace Seller Indemnity</span>
+                    Seller Indemnity Terms
                   </button>
                 </li>
                 <li>
@@ -5371,102 +5432,35 @@ export default function App() {
                       setShowLegalModal(true);
                       window.history.pushState({}, '', '/legal/groups-privacy');
                     }}
-                    className="hover:text-slate-900 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
+                    className="text-slate-400 hover:text-white transition-colors cursor-pointer text-left leading-snug"
                   >
-                    <span className="w-5 h-5 rounded-md bg-amber-50 text-amber-700 flex items-center justify-center text-xs shrink-0">💬</span>
-                    <span>Groups &amp; Chat Safe Harbor</span>
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowContactUsModal(true);
-                      window.history.pushState({}, '', '/contact');
-                    }}
-                    className="hover:text-rose-700 transition flex items-center gap-2 cursor-pointer text-slate-600 text-left"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-rose-50 text-rose-600 flex items-center justify-center text-xs shrink-0">💬</span>
-                    <span>Help &amp; Support Hub</span>
+                    Groups &amp; Chat Safe Harbor
                   </button>
                 </li>
               </ul>
             </div>
 
-            {/* Column 4: Vernunt Mobile Apps */}
-            <div className="space-y-3.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-200/80 pb-2">
-                Vernunt on Mobile
-              </h4>
-              <p className="text-[11px] text-slate-500 leading-snug">
-                Instant push alerts, encrypted offline sync &amp; live radar on your smartphone.
-              </p>
-
-              {/* Android Card */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Smartphone className="w-4 h-4 text-emerald-600" />
-                    <span className="text-xs font-bold text-slate-900">Vernunt Android</span>
-                  </div>
-                  <span className="text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">v1.0.0</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <a
-                    href="/api/download/android-apk"
-                    download="vernunt-app.apk"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download APK</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setShowAndroidPlayStoreModal(true)}
-                    className="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition cursor-pointer"
-                  >
-                    Guide
-                  </button>
-                </div>
-              </div>
-
-              {/* iOS Card */}
-              <div className="bg-white border border-slate-200/90 rounded-2xl p-3.5 space-y-2.5 shadow-2xs">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Apple className="w-4 h-4 text-slate-800" />
-                    <span className="text-xs font-bold text-slate-900">Vernunt iOS</span>
-                  </div>
-                  <span className="text-[10px] font-bold bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-full">Web App</span>
-                </div>
-                <button
-                  type="button"
-                  id="btn-footer-ios-install"
-                  onClick={() => setShowIosAppModal(true)}
-                  className="w-full py-2 px-3 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 shadow-2xs transition cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5 text-white" />
-                  <span>Install on iPhone / iPad</span>
-                </button>
-              </div>
-            </div>
-
           </div>
 
-          {/* Bottom Sub-Footer Bar */}
-          <div className="border-t border-slate-200/90 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+          {/* Bottom Legal & Copyright Bar */}
+          <div className="border-t border-slate-800/80 pt-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-400">
             <div className="text-center md:text-left space-y-1">
-              <p className="font-medium text-slate-600">
-                &copy; {new Date().getFullYear()} <strong className="text-slate-900">Vernunt Ventures LLP</strong> (vernunt.com &bull; app.vernunt.com). All Rights Reserved.
+              <p>
+                &copy; {new Date().getFullYear()} <strong className="text-white font-semibold">Vernunt Ventures</strong>, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062
               </p>
               <p className="text-[11px] text-slate-400">
-                India's Verified Kids Playmate Radar &amp; Childcare Network. Protected by Indian copyright &amp; trademark laws.
+                Support:{' '}
+                <a href="mailto:support@vernunt.com" className="text-slate-200 hover:text-white underline underline-offset-2">
+                  support@vernunt.com
+                </a>{' '}
+                &middot;{' '}
+                <a href="tel:+918867067531" className="text-slate-200 hover:text-white underline underline-offset-2">
+                  +91 88670 67531
+                </a>
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-4 gap-y-2 text-xs font-semibold text-slate-600">
+            <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-4 gap-y-1.5 text-xs font-medium text-slate-400">
               <button
                 type="button"
                 id="footer-link-terms"
@@ -5475,10 +5469,11 @@ export default function App() {
                   setShowLegalModal(true);
                   window.history.pushState({}, '', '/legal/terms');
                 }}
-                className="hover:text-rose-700 hover:underline transition cursor-pointer flex items-center gap-1"
+                className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>Terms and Conditions</span>
+                Terms
               </button>
+              <span aria-hidden="true" className="text-slate-700">&middot;</span>
               <button
                 type="button"
                 id="footer-link-privacy"
@@ -5487,10 +5482,11 @@ export default function App() {
                   setShowLegalModal(true);
                   window.history.pushState({}, '', '/legal/privacy');
                 }}
-                className="hover:text-rose-700 hover:underline transition cursor-pointer flex items-center gap-1"
+                className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>Privacy Policy</span>
+                Privacy
               </button>
+              <span aria-hidden="true" className="text-slate-700">&middot;</span>
               <button
                 type="button"
                 id="footer-link-child-safety"
@@ -5498,10 +5494,11 @@ export default function App() {
                   setShowChildComplianceModal(true);
                   window.history.pushState({}, '', '/safety');
                 }}
-                className="hover:text-rose-700 hover:underline transition cursor-pointer flex items-center gap-1"
+                className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>Child Safety</span>
+                Child Safety
               </button>
+              <span aria-hidden="true" className="text-slate-700">&middot;</span>
               <button
                 type="button"
                 id="footer-link-contact-support"
@@ -5509,9 +5506,9 @@ export default function App() {
                   setShowContactUsModal(true);
                   window.history.pushState({}, '', '/contact');
                 }}
-                className="hover:text-rose-700 hover:underline transition cursor-pointer flex items-center gap-1"
+                className="hover:text-white transition-colors cursor-pointer whitespace-nowrap"
               >
-                <span>Contact Support</span>
+                Contact Support
               </button>
             </div>
           </div>

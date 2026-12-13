@@ -412,7 +412,7 @@ export default function LegalPolicyModal({
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-sm font-serif">5. Sections 11–14 Rights: Access, Correction, Erasure, Grievance &amp; Nomination</h4>
                   <p className="mt-1">
-                    Data Principals hold enforceable rights to: (a) <strong>Access &amp; Export</strong> all stored personal data plus our complete list of Third-Party Data Processors (Section 11); (b) <strong>Correct &amp; Permanently Erase</strong> child profiles or full parent accounts across active storage and uploaded KYC documents (Section 12); (c) submit a statutory <strong>Grievance</strong> to our Nodal Data Protection &amp; Grievance Officer (<code>grievance@vernunt.com</code> — 24h acknowledgement, 15-day resolution) with escalation right to the <strong>Data Protection Board of India (DPBI)</strong> (Section 13); and (d) <strong>Nominate</strong> a trusted adult to exercise data rights in the event of death or incapacity (Section 14).
+                    Data Principals hold enforceable rights to: (a) <strong>Access &amp; Export</strong> all stored personal data plus our complete list of Third-Party Data Processors (Section 11); (b) <strong>Correct &amp; Permanently Erase</strong> child profiles or full parent accounts across active storage and uploaded KYC documents (Section 12); (c) submit a statutory <strong>Grievance</strong> to our Nodal Data Protection &amp; Grievance Officer (<code>support@vernunt.com</code> — 24h acknowledgement, 15-day resolution) with escalation right to the <strong>Data Protection Board of India (DPBI)</strong> (Section 13); and (d) <strong>Nominate</strong> a trusted adult to exercise data rights in the event of death or incapacity (Section 14).
                   </p>
                 </div>
 
@@ -729,12 +729,10 @@ export default function LegalPolicyModal({
               <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3">
                 <h4 className="font-bold text-slate-900 text-sm">Designated Grievance &amp; Compliance Officer</h4>
                 <div className="space-y-1.5 text-xs text-slate-700">
-                  <p><strong>Name / Designation:</strong> Nodal Grievance Redressal Officer, Vernunt Ventures LLP</p>
-                  <p><strong>Corporate Address:</strong> Indiranagar 100ft Road, Bengaluru, Karnataka 560038, India</p>
-                  <p><strong>Customer Care Support:</strong> <a href="mailto:support@vernunt.com" className="text-rose-600 font-bold underline">support@vernunt.com</a></p>
-                  <p><strong>Grievance Redressal Contact:</strong> <a href="mailto:grievance@vernunt.com" className="text-indigo-600 font-bold underline">grievance@vernunt.com</a> &bull; <a href="mailto:legal@vernunt.com" className="text-indigo-600 font-bold underline">legal@vernunt.com</a></p>
-                  <p><strong>Real Estate Support Email:</strong> <a href="mailto:estate@vernunt.com" className="text-emerald-700 font-bold underline">estate@vernunt.com</a></p>
-                  <p><strong>Child Safety Escalations:</strong> <a href="mailto:safety@vernunt.com" className="text-rose-600 font-bold underline">safety@vernunt.com</a></p>
+                  <p><strong>Name / Designation:</strong> Nodal Grievance Redressal Officer, Vernunt Ventures</p>
+                  <p><strong>Registered Address:</strong> Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062</p>
+                  <p><strong>Official Support Email (All Enquiries, Grievance, Privacy &amp; Safety):</strong> <a href="mailto:support@vernunt.com" className="text-rose-600 font-bold underline">support@vernunt.com</a></p>
+                  <p><strong>Support Contact Number:</strong> <a href="tel:+918867067531" className="text-slate-900 font-bold underline">+91 88670 67531</a></p>
                 </div>
               </div>
 
@@ -748,7 +746,7 @@ export default function LegalPolicyModal({
               </div>
 
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[11px] text-amber-900">
-                <strong>Notice &amp; Takedown Procedure:</strong> Any copyright owner, parent, or government authority seeking content removal must submit a formal notice detailing the URL, exact content description, and basis of infringement or violation to <code>grievance@vernunt.com</code>.
+                <strong>Notice &amp; Takedown Procedure:</strong> Any copyright owner, parent, or government authority seeking content removal must submit a formal notice detailing the URL, exact content description, and basis of infringement or violation to <code>support@vernunt.com</code>.
               </div>
             </div>
           )}
@@ -786,7 +784,7 @@ export default function LegalPolicyModal({
                 <div>
                   <h4 className="font-extrabold text-slate-900 text-sm font-serif">3. Emergency Child Protection Contacts</h4>
                   <p className="mt-1">
-                    National Emergency: <strong>112</strong> &bull; Childline India: <strong>1098</strong> &bull; Cyber Crime Helpline: <strong>1930</strong>. Platform Safety Escalations: <code>safety@vernunt.com</code>.
+                    National Emergency: <strong>112</strong> &bull; Childline India: <strong>1098</strong> &bull; Cyber Crime Helpline: <strong>1930</strong>. Platform Safety Escalations: <code>support@vernunt.com</code> &bull; <strong>+91 88670 67531</strong>.
                   </p>
                 </div>
               </div>

@@ -1,9 +1,8 @@
-import { collection, getDocs, doc, setDoc, writeBatch } from 'firebase/firestore';
-import { db, auth, getGoogleAccessToken, setGoogleAccessToken, triggerGoogleSignIn } from '../utils/firebase.ts';
+import { collection, getDocs, doc, setDoc } from 'firebase/firestore';
+import { db, auth, getGoogleAccessToken, setGoogleAccessToken, triggerGoogleDriveSignIn } from '../utils/firebase.ts';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { logSecurityThreat } from '../utils/security.ts';
 import { authFetch } from '../utils/adminAuthHeaders.ts';
-import { ChildProfile, CommunityEvent } from '../types.ts';
 
 export type BackupType = 'MANUAL_PERMANENT' | 'DAILY_ROLLING' | 'FULL_CODEBASE' | 'MASTER_FULL_ARCHIVE';
 
@@ -105,13 +104,38 @@ const BACKUP_FOLDER_NAME = 'Vernunt Playdates App Backups - Official';
 const OAUTH_CLIENT_ID = (firebaseConfig as any).oAuthClientId || '';
 
 /**
+ * Rolling daily backup retention count:
+ * Keep the 2 most recent distinct daily backups (e.g., Tomorrow + Day After Tomorrow)
+ * and automatically delete Day 1 once Day 3's backup succeeds.
+ */
+export const MAX_DAILY_ROLLING_BACKUPS = 2;
+
+export function getIstTodayDateString(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(date);
+  } catch {
+    return date.toISOString().split('T')[0];
+  }
+}
+
+function extractDateKeyFromBackupName(name: string, fallbackIso?: string): string {
+  const match = String(name || '').match(/(\d{4}-\d{2}-\d{2})/);
+  if (match && match[1]) return match[1];
+  return String(fallbackIso || '').slice(0, 10) || 'unknown';
+}
+
+/**
  * Designated Google Drive backup accounts requested by administrators:
- * 1. vernunt@gmail.com
- * 2. dharshikmogalip@gmail.com
  */
 export const TARGET_GDRIVE_ACCOUNTS = [
   'vernunt@gmail.com',
-  'dharshikmogalip@gmail.com'
+  'dharshikmogalip@gmail.com',
+  'arjunmpgupta@gmail.com',
 ];
 
 /**
@@ -182,10 +206,23 @@ export async function getValidDriveAccessToken(interactive = true): Promise<stri
     throw new Error('Google Drive is not connected. Please connect your Google Account.');
   }
 
-  // Use Google Identity Services token client for incremental Drive scope
+  // Primary: Firebase Auth GoogleAuthProvider with drive.file scope (official Workspace pattern)
+  try {
+    const authResult = await triggerGoogleDriveSignIn();
+    if (authResult?.accessToken) {
+      return authResult.accessToken;
+    }
+  } catch (firebaseDriveErr: any) {
+    const code = firebaseDriveErr?.code || '';
+    if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      throw new Error('Google Drive sign-in popup was closed before completing.');
+    }
+    console.warn('[Google Drive Auth] Firebase popup note, falling back to GIS token client:', firebaseDriveErr);
+  }
+
+  // Fallback: Google Identity Services token client for incremental Drive scope
   return new Promise((resolve, reject) => {
     if (typeof window === 'undefined' || !(window as any).google?.accounts?.oauth2) {
-      // If GIS script is not present, inject it dynamically
       const script = document.createElement('script');
       script.src = 'https://accounts.google.com/gsi/client';
       script.async = true;
@@ -525,39 +562,195 @@ export async function createManualPermanentBackup(note?: string): Promise<{ file
 }
 
 /**
- * 2. DAILY AUTOMATED ROLLING BACKUP
- * Uploads today's backup and permanently deletes yesterday's / older daily rolling backups.
+ * Preview which existing Google Drive daily rolling backups will be kept vs. deleted
+ * under the exact 2-day rolling retention policy when today's backup runs.
  */
-export async function createDailyRollingBackup(): Promise<{ file: any; snapshot: FullAppBackupSnapshot; purgedFiles: string[] }> {
-  const accessToken = await getValidDriveAccessToken(true);
+export function previewDailyRollingRetention(
+  existingFiles: DriveBackupFile[],
+  todayDateStr: string = getIstTodayDateString()
+): { keptFiles: DriveBackupFile[]; filesToDelete: DriveBackupFile[] } {
+  const dailyFiles = existingFiles
+    .filter(
+      (f) =>
+        f.backupType === 'DAILY_ROLLING' ||
+        f.name?.includes('Vernunt_DAILY_FULL_APP_Backup_') ||
+        f.name?.includes('Vernunt_DAILY_ROLLING_Backup_')
+    )
+    .sort((a, b) => new Date(b.createdTime).getTime() - new Date(a.createdTime).getTime());
+
+  const keptDates = new Set<string>([todayDateStr]);
+  const keptFiles: DriveBackupFile[] = [];
+  const filesToDelete: DriveBackupFile[] = [];
+
+  for (const f of dailyFiles) {
+    const fDate = extractDateKeyFromBackupName(f.name, f.createdTime);
+    if (fDate === todayDateStr) {
+      // Earlier run from today will be replaced by the fresh backup for today
+      filesToDelete.push(f);
+    } else if (!keptDates.has(fDate) && keptDates.size < MAX_DAILY_ROLLING_BACKUPS) {
+      keptDates.add(fDate);
+      keptFiles.push(f);
+    } else {
+      filesToDelete.push(f);
+    }
+  }
+
+  return { keptFiles, filesToDelete };
+}
+
+/**
+ * 2. DAILY AUTOMATED ROLLING FULL-APP + DATA BACKUP (2-DAY ROLLING RETENTION)
+ * Uploads today's FULL APP (complete codebase + server data + all Firestore collections)
+ * so downloading & re-uploading restores the entire app + data live.
+ * Keeps the 2 most recent daily backups (e.g., Tomorrow + Day After Tomorrow)
+ * and automatically deletes Today's / older daily backups once a 3rd day is created.
+ */
+export async function createDailyRollingBackup(
+  interactiveAuth: boolean = true
+): Promise<{
+  file: any;
+  snapshot: FullAppBackupSnapshot;
+  purgedFiles: string[];
+  includesCodebase: boolean;
+  codebaseFilesCount: number;
+}> {
+  const accessToken = await getValidDriveAccessToken(interactiveAuth);
   const folderId = await getOrCreateDriveBackupFolder(accessToken);
-  const snapshot = await collectFullAppSnapshot('DAILY_ROLLING');
 
-  const todayStr = snapshot.metadata.backupDate; // YYYY-MM-DD
-  const fileName = `Vernunt_DAILY_ROLLING_Backup_${todayStr}.json`;
+  const todayStr = getIstTodayDateString();
+  const [databaseSnapshot, codebaseBundle] = await Promise.all([
+    collectFullAppSnapshot(
+      'DAILY_ROLLING',
+      'Daily Automated Full App + Data Backup (2-Day Rolling Retention)'
+    ),
+    fetchCodebaseBundle().catch((err) => {
+      console.warn('[Daily Drive Backup] Codebase bundle fallback note:', err);
+      return null;
+    }),
+  ]);
 
-  // Step A: Upload today's fresh backup
-  const file = await uploadJsonFileToDrive(accessToken, folderId, fileName, snapshot, false);
+  databaseSnapshot.metadata.backupDate = todayStr;
+  if (codebaseBundle) {
+    databaseSnapshot.metadata.stats.codebaseFilesCount = codebaseBundle.manifest.totalFiles;
+    databaseSnapshot.metadata.stats.codebaseLinesOfCode = codebaseBundle.manifest.totalLinesOfCode;
+  }
 
-  // Step B: Query Google Drive folder for old daily rolling backups to delete
+  const fileName = `Vernunt_DAILY_FULL_APP_Backup_${todayStr}.json`;
+
+  const payloadToUpload = codebaseBundle
+    ? {
+        archiveType: 'MASTER_FULL_APP_AND_CODEBASE',
+        backupType: 'DAILY_ROLLING',
+        retentionPolicy: 'KEEP_LATEST_2_DAYS',
+        createdAt: databaseSnapshot.metadata.createdAt,
+        backupDate: todayStr,
+        version: '1.0.0',
+        appName: 'Vernunt Playdates & Community',
+        exportedBy: auth.currentUser?.email || 'admin@vernunt.com',
+        summary: {
+          totalFiles: codebaseBundle.manifest.totalFiles,
+          totalLinesOfCode: codebaseBundle.manifest.totalLinesOfCode,
+          totalDocuments: databaseSnapshot.metadata.stats.totalDocuments,
+        },
+        codebase: codebaseBundle,
+        database: databaseSnapshot,
+      }
+    : databaseSnapshot;
+
+  // Step A: Upload today's fresh FULL APP + DATA backup
+  const fileContent = JSON.stringify(payloadToUpload, null, 2);
+  const uploadMeta = {
+    name: fileName,
+    parents: [folderId],
+    description: JSON.stringify({
+      backupType: 'DAILY_ROLLING',
+      archiveType: codebaseBundle ? 'MASTER_FULL_APP_AND_CODEBASE' : 'DATABASE_ONLY',
+      isPermanent: false,
+      retentionDays: MAX_DAILY_ROLLING_BACKUPS,
+      createdAt: databaseSnapshot.metadata.createdAt,
+      backupDate: todayStr,
+      totalDocuments: databaseSnapshot.metadata.stats.totalDocuments,
+      totalFiles: codebaseBundle?.manifest.totalFiles || 0,
+      totalLinesOfCode: codebaseBundle?.manifest.totalLinesOfCode || 0,
+      targetAccounts: TARGET_GDRIVE_ACCOUNTS,
+      note: 'Automated Daily Full App + Data Backup (2-Day Rolling Retention)',
+    }),
+    mimeType: 'application/json',
+  };
+
+  const boundary = '-------314159265358979323846';
+  const delimiter = `\r\n--${boundary}\r\n`;
+  const closeDelimiter = `\r\n--${boundary}--`;
+  const multipartRequestBody =
+    delimiter +
+    'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+    JSON.stringify(uploadMeta) +
+    delimiter +
+    'Content-Type: application/json\r\n\r\n' +
+    fileContent +
+    closeDelimiter;
+
+  const uploadRes = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,size,createdTime,modifiedTime,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': `multipart/related; boundary=${boundary}`,
+      },
+      body: multipartRequestBody,
+    }
+  );
+
+  if (!uploadRes.ok) {
+    const errorTxt = await uploadRes.text();
+    throw new Error(`Google Drive daily full backup upload failed: ${errorTxt}`);
+  }
+
+  const file = await uploadRes.json();
+
+  // Share uploaded daily backup with target owner accounts
+  shareFileWithTargetAccounts(accessToken, file.id).catch((err) => {
+    console.debug('Daily backup share note:', err);
+  });
+
+  // Step B: 2-DAY ROLLING RETENTION CLEANUP
+  // Keep ONLY the newest 2 distinct daily backups (e.g., Tomorrow + Day After Tomorrow)
+  // and delete Today's / older daily backups once a 3rd day is saved!
   const purgedFiles: string[] = [];
   try {
-    const query = encodeURIComponent(`'${folderId}' in parents and name contains 'Vernunt_DAILY_ROLLING_Backup_' and trashed = false`);
-    const listRes = await fetch(`https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,createdTime)&orderBy=createdTime desc`, {
-      headers: { Authorization: `Bearer ${accessToken}` }
-    });
+    const query = encodeURIComponent(
+      `'${folderId}' in parents and (name contains 'Vernunt_DAILY_FULL_APP_Backup_' or name contains 'Vernunt_DAILY_ROLLING_Backup_') and trashed = false`
+    );
+    const listRes = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${query}&fields=files(id,name,createdTime)&orderBy=createdTime desc&pageSize=100`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      }
+    );
 
     if (listRes.ok) {
       const data = await listRes.json();
-      const files: any[] = data.files || [];
+      const files: Array<{ id: string; name: string; createdTime?: string }> = data.files || [];
 
-      // Keep only today's new file; delete all previous rolling backups (yesterday, etc.)
+      const keptDates = new Set<string>([todayStr]);
+      const keepIds = new Set<string>([file.id]);
+
+      for (const existing of files) {
+        if (keepIds.has(existing.id)) continue;
+        const fDate = extractDateKeyFromBackupName(existing.name, existing.createdTime);
+        if (!keptDates.has(fDate) && keptDates.size < MAX_DAILY_ROLLING_BACKUPS) {
+          keptDates.add(fDate);
+          keepIds.add(existing.id);
+        }
+      }
+
       for (const oldFile of files) {
-        if (oldFile.id !== file.id) {
+        if (!keepIds.has(oldFile.id)) {
           try {
             const delRes = await fetch(`https://www.googleapis.com/drive/v3/files/${oldFile.id}`, {
               method: 'DELETE',
-              headers: { Authorization: `Bearer ${accessToken}` }
+              headers: { Authorization: `Bearer ${accessToken}` },
             });
             if (delRes.ok || delRes.status === 204) {
               purgedFiles.push(oldFile.name || oldFile.id);
@@ -569,7 +762,7 @@ export async function createDailyRollingBackup(): Promise<{ file: any; snapshot:
       }
     }
   } catch (cleanErr) {
-    console.warn('Backup Cleaner: Note during rolling purge cycle:', cleanErr);
+    console.warn('Backup Cleaner: Note during 2-day rolling purge cycle:', cleanErr);
   }
 
   // Update local daily checkpoint
@@ -583,12 +776,18 @@ export async function createDailyRollingBackup(): Promise<{ file: any; snapshot:
   // Record audit log
   await logSecurityThreat(
     'DRIVE_BACKUP_CREATED',
-    `Daily Rolling Google Drive Backup Executed: "${fileName}". Purged ${purgedFiles.length} older daily backup(s).`,
+    `Daily Full-App Rolling Google Drive Backup Executed: "${fileName}" (${codebaseBundle?.manifest.totalFiles || 0} app files, ${databaseSnapshot.metadata.stats.totalDocuments} records). Kept latest 2 days; purged ${purgedFiles.length} expired daily backup(s).`,
     'LOW',
     false
   );
 
-  return { file, snapshot, purgedFiles };
+  return {
+    file,
+    snapshot: databaseSnapshot,
+    purgedFiles,
+    includesCodebase: Boolean(codebaseBundle),
+    codebaseFilesCount: codebaseBundle?.manifest.totalFiles || 0,
+  };
 }
 
 /**
@@ -623,12 +822,12 @@ export async function listDriveBackups(): Promise<DriveBackupFile[]> {
     let detectedType: BackupType = 'MANUAL_PERMANENT';
     if (parsedDesc.backupType) {
       detectedType = parsedDesc.backupType;
+    } else if (f.name?.includes('DAILY_FULL_APP') || f.name?.includes('DAILY_ROLLING')) {
+      detectedType = 'DAILY_ROLLING';
     } else if (f.name?.includes('FULL_CODEBASE')) {
       detectedType = 'FULL_CODEBASE';
     } else if (f.name?.includes('MASTER_FULL_APP') || f.name?.includes('MASTER_ARCHIVE')) {
       detectedType = 'MASTER_FULL_ARCHIVE';
-    } else if (f.name?.includes('DAILY_ROLLING')) {
-      detectedType = 'DAILY_ROLLING';
     }
 
     const isPermanent = parsedDesc.isPermanent ?? (detectedType !== 'DAILY_ROLLING');

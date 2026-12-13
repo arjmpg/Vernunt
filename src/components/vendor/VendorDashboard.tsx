@@ -3454,8 +3454,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   Dedicated assistance for catalog approval, banking questions, and custom API logistics.
                 </p>
                 <div className="flex flex-wrap gap-4 text-xs font-semibold text-teal-800 pt-1">
-                  <span>📧 merchant-support@vernunt.com</span>
-                  <span>📞 1800-VERNUNT (Mon-Sat 9 AM - 7 PM)</span>
+                  <span>📧 support@vernunt.com</span>
+                  <span>📞 +91 88670 67531 (Mon-Sun 8 AM - 10 PM IST)</span>
                   <span>💬 WhatsApp Seller Helpline</span>
                 </div>
               </div>

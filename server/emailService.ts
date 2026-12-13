@@ -936,7 +936,7 @@ export function buildProductCancelledHtml(order: any, reason?: string, refundDet
     `}
 
     <p style="font-size:13px;color:#64748b;">
-      If you did not request this cancellation or have questions regarding your refund, please contact Vernunt Parent Support at <a href="mailto:support@vernunt.com">support@vernunt.com</a> or +91 8073749074.
+      If you did not request this cancellation or have questions regarding your refund, please contact Vernunt Parent Support at <a href="mailto:support@vernunt.com">support@vernunt.com</a> or +91 88670 67531.
     </p>
   `;
 }

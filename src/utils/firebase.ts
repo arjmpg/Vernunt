@@ -32,12 +32,13 @@ googleProvider.setCustomParameters({
   prompt: 'select_account'
 });
 
-// In-memory & local cache for Google OAuth Access Token
+// Strictly in-memory cache for Google OAuth Access Token (cleared automatically on sign-out)
 let cachedAccessToken: string | null = null;
 try {
-  cachedAccessToken = localStorage.getItem('vernunt_google_oauth_token');
-} catch (e) {
-  console.debug('Token read cache note:', e);
+  // Clean up any legacy token previously saved in localStorage
+  localStorage.removeItem('vernunt_google_oauth_token');
+} catch {
+  // ignore storage cleanup errors
 }
 
 export function getGoogleAccessToken(): string | null {
@@ -46,15 +47,6 @@ export function getGoogleAccessToken(): string | null {
 
 export function setGoogleAccessToken(token: string | null) {
   cachedAccessToken = token;
-  try {
-    if (token) {
-      localStorage.setItem('vernunt_google_oauth_token', token);
-    } else {
-      localStorage.removeItem('vernunt_google_oauth_token');
-    }
-  } catch (e) {
-    console.debug('Token write cache note:', e);
-  }
 }
 
 // Clear token on sign out
@@ -63,6 +55,22 @@ auth.onAuthStateChanged((user) => {
     setGoogleAccessToken(null);
   }
 });
+
+// Dedicated Google Drive incremental scope sign-in via Firebase Auth popup (in-memory token only)
+export async function triggerGoogleDriveSignIn(): Promise<{ user: any; accessToken: string } | null> {
+  const driveProvider = new GoogleAuthProvider();
+  driveProvider.addScope('https://www.googleapis.com/auth/drive.file');
+  driveProvider.setCustomParameters({
+    prompt: 'consent select_account',
+  });
+  const result = await signInWithPopup(auth, driveProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    return null;
+  }
+  setGoogleAccessToken(credential.accessToken);
+  return { user: result.user, accessToken: credential.accessToken };
+}
 
 // Standard login popup trigger with fallback handling and clean provider initialization
 export async function triggerGoogleSignIn() {
@@ -76,7 +84,6 @@ export async function triggerGoogleSignIn() {
     const result = await signInWithPopup(auth, provider);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (credential?.accessToken) {
-      cachedAccessToken = credential.accessToken;
       setGoogleAccessToken(credential.accessToken);
     }
     return result.user;

@@ -52,6 +52,7 @@ import {
   exportMasterArchiveToGoogleDrive,
   downloadCodebaseLocally,
   downloadMasterArchiveLocally,
+  previewDailyRollingRetention,
   TARGET_GDRIVE_ACCOUNTS,
   DriveBackupFile, 
   FullAppBackupSnapshot,
@@ -132,9 +133,15 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
   const [isRestoringUpload, setIsRestoringUpload] = useState<boolean>(false);
   const [uploadRestoreSuccess, setUploadRestoreSuccess] = useState<any | null>(null);
 
-  // Server-side Nightly Backup Status
+  // Server-side Nightly Backup Status & Confirmation Modals (no window.confirm)
   const [nightlyStatus, setNightlyStatus] = useState<any | null>(null);
   const [isTriggeringNightly, setIsTriggeringNightly] = useState<boolean>(false);
+  const [confirmUploadRestoreOpen, setConfirmUploadRestoreOpen] = useState<boolean>(false);
+  const [confirmDailyRollingInfo, setConfirmDailyRollingInfo] = useState<{
+    keptFiles: DriveBackupFile[];
+    filesToDelete: DriveBackupFile[];
+  } | null>(null);
+  const [copiedCronUrl, setCopiedCronUrl] = useState<boolean>(false);
 
   // Initial Load: Check token, load backups & fetch nightly status
   useEffect(() => {
@@ -160,20 +167,28 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
     setIsTriggeringNightly(true);
     setAuthError(null);
     try {
-      const res = await authFetch('/api/backup/run-nightly', { method: 'POST' });
+      const driveToken = getGoogleAccessToken();
+      const headers: Record<string, string> = {};
+      if (driveToken) {
+        headers['X-Google-Drive-Token'] = driveToken;
+      }
+      const res = await authFetch('/api/backup/run-nightly', {
+        method: 'POST',
+        headers,
+      });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to trigger nightly backup.');
+        throw new Error(data.error || 'Failed to trigger daily cron backup.');
       }
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-      showSuccess(`✓ Automated Nightly Backup created successfully! Snapshot file: ${data.fileName}`);
+      showSuccess(data.message || `Daily full-app backup created: ${data.fileName}`);
       await fetchNightlyStatus();
       if (driveAccount) {
         const files = await listDriveBackups();
         setBackupFiles(files);
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Failed to run nightly backup.');
+      setAuthError(err.message || 'Failed to run daily cron backup.');
     } finally {
       setIsTriggeringNightly(false);
     }
@@ -242,15 +257,17 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
     reader.readAsText(file);
   };
 
-  const handleExecuteUploadedRestore = async () => {
+  const handleExecuteUploadedRestore = () => {
     if (!uploadedBackupFile || !uploadedBackupPreview?.rawPayload) {
       setAuthError('No valid backup file selected for restore.');
       return;
     }
+    setConfirmUploadRestoreOpen(true);
+  };
 
-    const confirmMsg = `Are you sure you want to restore "${uploadedBackupFile.name}"? This will update the live application codebase and sync ${uploadedBackupPreview.totalDocs} database records into live Firestore.`;
-    if (!window.confirm(confirmMsg)) return;
-
+  const confirmAndRunUploadedRestore = async () => {
+    if (!uploadedBackupFile || !uploadedBackupPreview?.rawPayload) return;
+    setConfirmUploadRestoreOpen(false);
     setIsRestoringUpload(true);
     setAuthError(null);
 
@@ -265,7 +282,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
         timestamp: new Date().toLocaleTimeString(),
         errors: result.errors
       });
-      showSuccess(`✓ Full application and data restored live from "${uploadedBackupFile.name}"!`);
+      showSuccess(`Full application and data restored live from "${uploadedBackupFile.name}"!`);
     } catch (err: any) {
       setAuthError(`Restore failed: ${err.message || err}`);
     } finally {
@@ -341,19 +358,22 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
     }
   };
 
-  // 2. Trigger Daily Rolling Backup (Delete Yesterday, Update Today)
-  const handleCreateDailyBackup = async () => {
+  // 2. Trigger Daily Full-App Rolling Backup (Keep Latest 2 Days; Delete Day 1 when Day 3 runs)
+  const executeDailyRollingBackup = async () => {
+    setConfirmDailyRollingInfo(null);
     setIsCreatingDaily(true);
     setAuthError(null);
     try {
-      const { file, snapshot, purgedFiles } = await createDailyRollingBackup();
+      const { file, snapshot, purgedFiles, codebaseFilesCount } = await createDailyRollingBackup(true);
       confetti({ particleCount: 60, spread: 60, origin: { y: 0.6 } });
       
       const purgeMsg = purgedFiles.length > 0 
-        ? ` (Automatically deleted ${purgedFiles.length} yesterday/older daily backup)` 
-        : '';
+        ? ` (Deleted ${purgedFiles.length} backup older than 2 days; latest 2 days retained)` 
+        : ' (Retaining up to 2 most recent daily backups)';
 
-      showSuccess(`Today's Daily Rolling Backup "${file.name}" saved to Google Drive!${purgeMsg}`);
+      showSuccess(
+        `Today's Full-App Daily Backup "${file.name}" saved to Google Drive (${codebaseFilesCount} code/data files + ${snapshot.metadata.stats.totalDocuments} DB records)!${purgeMsg}`
+      );
       
       setLastDailyDate(snapshot.metadata.backupDate);
       setLastDailyTime(snapshot.metadata.createdAt);
@@ -362,10 +382,20 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
       const files = await listDriveBackups();
       setBackupFiles(files);
     } catch (err: any) {
-      setAuthError(err?.message || 'Failed to run daily rolling backup');
+      setAuthError(err?.message || 'Failed to run daily rolling full-app backup');
     } finally {
       setIsCreatingDaily(false);
     }
+  };
+
+  const handleCreateDailyBackup = async () => {
+    const preview = previewDailyRollingRetention(backupFiles);
+    if (preview.filesToDelete.length > 0) {
+      // Explicit confirmation before removing older Google Drive daily backup(s)
+      setConfirmDailyRollingInfo(preview);
+      return;
+    }
+    await executeDailyRollingBackup();
   };
 
   // Open Restore Modal and preview snapshot contents
@@ -687,7 +717,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
         </div>
       </div>
 
-      {/* AUTOMATED EVERY NIGHT BACKUP STATUS & ACTIONS */}
+      {/* AUTOMATED DAILY CRON JOB STATUS & 2-DAY ROLLING RETENTION */}
       <div className="bg-white rounded-3xl p-5 border border-slate-200 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -695,33 +725,102 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
               <Clock className="w-5 h-5 text-emerald-600" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-slate-900 font-serif">Everyday Night Automated Backup</h4>
-              <p className="text-xs text-slate-500">Scheduled to update every day at night (02:00 AM IST) & keep cloud backup current</p>
+              <h4 className="text-sm font-bold text-slate-900 font-serif">Daily Full-App Cron Job (2-Day Rolling Retention)</h4>
+              <p className="text-xs text-slate-500">
+                Backs up full app code, server data &amp; Firestore every day at 02:00 AM IST &middot; Keeps latest 2 days (Day 1 deleted when Day 3 runs)
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[10px] font-black uppercase">
-              ● Active &amp; Scheduled
+              Cron Active · 0 2 * * * IST
             </span>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-200/80 text-xs">
           <div>
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Schedule</span>
-            <p className="font-bold text-slate-800 mt-0.5">Every Night (Daily 02:00 AM IST)</p>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Cron Schedule</span>
+            <p className="font-bold text-slate-800 mt-0.5">{nightlyStatus?.cronExpression || '0 2 * * * (Asia/Kolkata)'}</p>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Last Nightly Snapshot</span>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Retention Rule</span>
+            <p className="font-bold text-emerald-700 mt-0.5">Keep Latest 2 Daily Backups</p>
+          </div>
+          <div>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Last Cron Backup</span>
             <p className="font-bold text-slate-800 mt-0.5">
               {nightlyStatus?.lastBackupAt ? new Date(nightlyStatus.lastBackupAt).toLocaleString() : 'Ready to run'}
             </p>
           </div>
           <div>
-            <span className="text-[10px] font-bold uppercase text-slate-400 block">Snapshot Size</span>
-            <p className="font-bold text-slate-800 mt-0.5">{nightlyStatus?.lastBackupSizeFormatted || '1.8 MB (Full Package)'}</p>
+            <span className="text-[10px] font-bold uppercase text-slate-400 block">Google Drive Auto-Sync</span>
+            <p className="font-bold text-slate-800 mt-0.5">
+              {nightlyStatus?.driveAutoSyncConfigured
+                ? 'Unattended Service Account Ready'
+                : driveAccount
+                  ? 'Connected via Admin Drive'
+                  : 'Connect Drive or Add Service Key'}
+            </p>
           </div>
         </div>
+
+        {/* External Cron Webhook Endpoint */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-900 text-slate-100 rounded-xl text-xs">
+          <div className="truncate">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mr-2">Cron Webhook</span>
+            <code className="font-mono text-[11px] text-slate-200">
+              POST {typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com'}/api/cron/daily-backup
+            </code>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const url = `${typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com'}/api/cron/daily-backup`;
+              navigator.clipboard?.writeText(url).catch(() => {});
+              setCopiedCronUrl(true);
+              setTimeout(() => setCopiedCronUrl(false), 2000);
+            }}
+            className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-100 rounded-lg text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            {copiedCronUrl ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+            <span>{copiedCronUrl ? 'Copied' : 'Copy URL'}</span>
+          </button>
+        </div>
+
+        {/* Retained 2-Day Local Snapshots */}
+        {Array.isArray(nightlyStatus?.retainedLocalFiles) && nightlyStatus.retainedLocalFiles.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+              Retained Daily Snapshots on Server ({nightlyStatus.retainedLocalFiles.length} / 2 Days Max)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              {nightlyStatus.retainedLocalFiles.map((snap: { fileName: string; dateStr: string; sizeFormatted: string }) => (
+                <div
+                  key={snap.fileName}
+                  className="flex items-center justify-between gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-slate-800 truncate">{snap.fileName}</p>
+                    <p className="text-[10px] text-slate-500">{snap.dateStr} &middot; {snap.sizeFormatted}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadProtectedFile(`/api/backup/download/${encodeURIComponent(snap.fileName)}`, snap.fileName).catch((err) =>
+                        setAuthError(err?.message || 'Admin sign-in required to download backup.')
+                      );
+                    }}
+                    className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-[11px] font-bold text-slate-700 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Download</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5 pt-1">
           <button
@@ -734,12 +833,12 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             {isTriggeringNightly ? (
               <>
                 <RotateCw className="w-3.5 h-3.5 animate-spin" />
-                <span>Running Nightly Backup...</span>
+                <span>Running Daily Full Backup...</span>
               </>
             ) : (
               <>
                 <Zap className="w-3.5 h-3.5" />
-                <span>Run Nightly Backup Now</span>
+                <span>Run Daily Cron Backup Now</span>
               </>
             )}
           </button>
@@ -747,14 +846,14 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
           <button
             type="button"
             onClick={() => {
-              downloadProtectedFile('/api/backup/download-latest', 'vernunt-latest-backup.json').catch((err) =>
+              downloadProtectedFile('/api/backup/download-latest', 'vernunt-latest-full-backup.json').catch((err) =>
                 setAuthError(err?.message || 'Admin sign-in required to download backup.')
               );
             }}
             className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer border border-slate-200"
           >
             <Download className="w-3.5 h-3.5 text-slate-600" />
-            <span>Download Latest Nightly Backup (.json)</span>
+            <span>Download Latest Full Backup (.json)</span>
           </button>
         </div>
       </div>
@@ -973,7 +1072,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
           </button>
         </div>
 
-        {/* CARD 2: Daily Automated Rolling Backup (Delete Yesterday, Update Today) */}
+        {/* CARD 2: Daily Automated 2-Day Rolling Full-App Backup */}
         <div className="bg-white rounded-3xl p-6 border-2 border-emerald-100 shadow-sm hover:shadow-md transition space-y-4 flex flex-col justify-between">
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-2">
@@ -982,14 +1081,14 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
               </div>
               <span className="px-2.5 py-1 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-wider rounded-full flex items-center gap-1 border border-emerald-200">
                 <Zap className="w-3 h-3 text-emerald-600" />
-                Daily Rolling Mode
+                2-Day Rolling Full Backup
               </span>
             </div>
 
             <div>
-              <h4 className="text-base font-bold text-slate-800 font-serif">2. Daily Rolling Auto-Backup</h4>
+              <h4 className="text-base font-bold text-slate-800 font-serif">2. Daily Rolling Full App &amp; Data Backup</h4>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Executes every day. Saves today's full database snapshot and <strong className="text-slate-700">automatically purges yesterday's backup file</strong> to keep your cloud storage clean.
+                Saves the <strong className="text-slate-700">entire app codebase + server data + Firestore database</strong> to Google Drive daily. Keeps the <strong className="text-slate-700">2 most recent days</strong> (Day 1 + Day 2), then on Day 3 automatically deletes Day 1 so Day 2 &amp; Day 3 stay safe.
               </p>
             </div>
 
@@ -999,7 +1098,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                   <RotateCw className="w-3.5 h-3.5 text-emerald-600" />
                   Rolling Retention Logic:
                 </span>
-                <span className="text-emerald-800 font-extrabold">Delete Yesterday & Save Today</span>
+                <span className="text-emerald-800 font-extrabold">Keep Latest 2 Days Only</span>
               </div>
               
               <div className="text-[10px] text-slate-600 space-y-1">
@@ -1011,7 +1110,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                 </div>
                 <div className="flex items-center justify-between">
                   <span>Daily Scheduler:</span>
-                  <span className="font-extrabold text-emerald-700">Active (Checks on boot & daily)</span>
+                  <span className="font-extrabold text-emerald-700">Active (02:00 AM IST + Session Sync)</span>
                 </div>
               </div>
             </div>
@@ -1019,8 +1118,8 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             {/* Auto Schedule Switch */}
             <div className="flex items-center justify-between p-3 bg-slate-50 rounded-2xl border border-slate-200">
               <div className="space-y-0.5">
-                <p className="text-xs font-bold text-slate-800">Automated Daily Sync</p>
-                <p className="text-[10px] text-slate-500">Run automatically once per calendar day</p>
+                <p className="text-xs font-bold text-slate-800">Automated Daily Drive Sync</p>
+                <p className="text-[10px] text-slate-500">Auto-upload full app &amp; prune backups older than 2 days</p>
               </div>
               <button
                 type="button"
@@ -1048,12 +1147,12 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             {isCreatingDaily ? (
               <>
                 <RotateCw className="w-4 h-4 animate-spin text-white" />
-                <span>Running Daily Backup & Purging Yesterday's File...</span>
+                <span>Backing Up Full App &amp; Updating 2-Day Window...</span>
               </>
             ) : (
               <>
                 <Zap className="w-4 h-4 text-white" />
-                <span>Run Today's Daily Backup Now</span>
+                <span>Run Today&apos;s Daily Full Backup Now</span>
               </>
             )}
           </button>
@@ -1847,6 +1946,100 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
               </div>
             ) : null}
 
+          </div>
+        </div>
+      )}
+
+      {/* CONFIRMATION MODAL: UPLOAD & LIVE RESTORE */}
+      {confirmUploadRestoreOpen && uploadedBackupFile && uploadedBackupPreview && (
+        <div className="fixed inset-0 z-[95] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-amber-100 text-amber-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-bold text-slate-900">Confirm Full App &amp; Data Restore</h4>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Restore <strong>{uploadedBackupFile.name}</strong>? This will update{' '}
+                  <strong>{uploadedBackupPreview.totalFiles}</strong> application/data files and synchronize{' '}
+                  <strong>{uploadedBackupPreview.totalDocs}</strong> Firestore database records into the live app.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmUploadRestoreOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmAndRunUploadedRestore}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Confirm &amp; Restore Live
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* CONFIRMATION MODAL: DAILY ROLLING 2-DAY CLEANUP IN GOOGLE DRIVE */}
+      {confirmDailyRollingInfo && (
+        <div className="fixed inset-0 z-[95] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-md w-full p-6 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2.5 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                <RefreshCcw className="w-5 h-5" />
+              </div>
+              <div>
+                <h4 className="text-base font-bold text-slate-900">Confirm Daily Full Backup &amp; 2-Day Cleanup</h4>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Today&apos;s full-app backup will be uploaded to Google Drive. Under the <strong>2-day rolling policy</strong>,{' '}
+                  {confirmDailyRollingInfo.filesToDelete.length} older daily backup file(s) will be permanently deleted from Google Drive once the upload completes:
+                </p>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 space-y-1 max-h-32 overflow-y-auto">
+              <p className="text-[10px] font-bold uppercase text-rose-700">Will Be Deleted After Upload</p>
+              {confirmDailyRollingInfo.filesToDelete.map((f) => (
+                <p key={f.id} className="text-xs font-mono text-rose-900 truncate">
+                  {f.name}
+                </p>
+              ))}
+            </div>
+
+            {confirmDailyRollingInfo.keptFiles.length > 0 && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-1">
+                <p className="text-[10px] font-bold uppercase text-emerald-700">Kept Alongside Today&apos;s New Backup</p>
+                {confirmDailyRollingInfo.keptFiles.map((f) => (
+                  <p key={f.id} className="text-xs font-mono text-emerald-900 truncate">
+                    {f.name}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDailyRollingInfo(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={executeDailyRollingBackup}
+                className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+              >
+                Upload &amp; Apply 2-Day Retention
+              </button>
+            </div>
           </div>
         </div>
       )}

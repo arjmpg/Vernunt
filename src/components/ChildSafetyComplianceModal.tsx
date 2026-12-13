@@ -413,7 +413,7 @@ export default function ChildSafetyComplianceModal({
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-1 text-slate-600 text-[11px]">
                 <span className="font-bold text-slate-800">Vernunt Rapid Incident Escalation:</span>
                 <p>
-                  Our internal Trust & Safety review team responds to all flagged incidents in under 15 minutes. Contact our designated Child Safety Officer at: <strong className="text-indigo-600 font-mono">safety@vernunt.com</strong>.
+                  Our internal Trust &amp; Safety review team responds to all flagged incidents in under 15 minutes. Contact our support team at <strong className="text-indigo-600 font-mono">support@vernunt.com</strong> or <strong className="text-slate-900 font-mono">+91 88670 67531</strong>.
                 </p>
               </div>
             </div>

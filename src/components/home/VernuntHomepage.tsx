@@ -38,6 +38,8 @@ export interface VernuntHomepageProps {
   onOpenTracker?: () => void;
   onOpenCommunity?: () => void;
   onOpenContactUs?: () => void;
+  onOpenPrivacy?: () => void;
+  onOpenTerms?: () => void;
   onSelectPlaymate?: (playmate: ChildProfile) => void;
   onOpenAuthModal?: () => void;
   language?: LanguageCode;
@@ -123,6 +125,8 @@ export default function VernuntHomepage({
   onOpenTracker,
   onOpenCommunity,
   onOpenContactUs,
+  onOpenPrivacy,
+  onOpenTerms,
   onSelectPlaymate,
   onOpenAuthModal,
   language = 'en',
@@ -1236,45 +1240,6 @@ export default function VernuntHomepage({
         </section>
 
         {/* ============================================================ */}
-        {/* PROMINENT SWAP / RENT / SELL PRE-OWNED TOYS ZERO-FEE BANNER  */}
-        {/* ============================================================ */}
-        <section id="section-swap-rent-free-banner">
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={() => onOpenSwapRent && onOpenSwapRent()}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && onOpenSwapRent) {
-                e.preventDefault();
-                onOpenSwapRent();
-              }
-            }}
-            className="w-full rounded-2xl bg-gradient-to-r from-emerald-900 via-teal-800 to-emerald-900 text-white p-4 sm:p-5 shadow-md border border-emerald-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 cursor-pointer hover:brightness-105 transition-all"
-          >
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className="w-11 h-11 rounded-2xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
-                <ArrowLeftRight className="w-6 h-6 text-amber-300" />
-              </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
-                  0% Seller Charges · ₹0 Listing Fee
-                </p>
-                <h2 className="text-base sm:text-lg font-extrabold tracking-tight text-white leading-snug">
-                  Swap / Rent / Sell Pre-Owned Toys with Zero Charges — For Free!
-                </h2>
-                <p className="text-xs text-emerald-100/90 mt-0.5">
-                  List toys, books, strollers &amp; kids gear in Bengaluru for free and keep 100% of your earnings.
-                </p>
-              </div>
-            </div>
-            <span className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold shadow-xs self-start sm:self-center">
-              <span>Explore Swap / Rent</span>
-              <ChevronRight className="w-4 h-4" />
-            </span>
-          </div>
-        </section>
-
-        {/* ============================================================ */}
         {/* 4. KIDS PRODUCTS CAROUSEL — "LITTLE ESSENTIALS"              */}
         {/* ============================================================ */}
         <section id="section-products" className="space-y-4">
@@ -2187,6 +2152,126 @@ export default function VernuntHomepage({
             </div>
           </button>
 
+        </section>
+
+        {/* ============================================================ */}
+        {/* 10. ABOUT VERNUNT — APP PURPOSE & GOOGLE DATA TRANSPARENCY   */}
+        {/* ============================================================ */}
+        <section
+          id="section-about-vernunt-purpose"
+          aria-labelledby="vernunt-app-purpose-heading"
+          className="pt-4 pb-6"
+        >
+          <div className="rounded-3xl bg-white border border-slate-200/90 shadow-sm p-5 sm:p-8 space-y-6">
+            {/* Header & Plain-English Purpose Statement */}
+            <div className="space-y-2.5 max-w-4xl">
+              <p className="text-[11px] font-black uppercase tracking-[0.14em] text-rose-600">
+                About Vernunt &bull; Application Purpose
+              </p>
+              <h2
+                id="vernunt-app-purpose-heading"
+                className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight"
+              >
+                What Vernunt Does for Parents &amp; Families
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <strong className="text-slate-900">Vernunt</strong> (<span className="font-semibold text-slate-800">app.vernunt.com</span>), operated by <strong className="text-slate-900">Vernunt Ventures LLP</strong>, is a neighborhood parenting and early childhood community web application designed to help verified families in Bengaluru reduce children&apos;s screen time, connect safely for real-world peer play, and circulate pre-owned kids&apos; essentials within their local community.
+              </p>
+            </div>
+
+            {/* 4 Core Capabilities */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-rose-600">
+                  <Users className="w-4 h-4 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Verified Playmates &amp; Parks</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                  Connect with age-matched neighborhood playmates, explore verified local parks, and coordinate safe parent-supervised outdoor playdates.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-emerald-600">
+                  <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Toys Swap, Rent &amp; Resale</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                  Swap, rent monthly, or buy and sell pre-owned toys, books, strollers, and kids&apos; gear with neighborhood families at zero listing charges.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-indigo-600">
+                  <Calendar className="w-4 h-4 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Events, Classes &amp; Groups</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                  Discover and book local children&apos;s workshops, weekend camps, hobby classes, and moderated neighborhood parent community groups.
+                </p>
+              </div>
+
+              <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-1.5">
+                <div className="flex items-center gap-2 text-amber-600">
+                  <ShoppingBag className="w-4 h-4 shrink-0" />
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Kids Store &amp; Growth Guides</h3>
+                </div>
+                <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
+                  Shop curated non-toxic kids&apos; essentials and track early childhood developmental milestones, nutrition guides, and vaccination schedules.
+                </p>
+              </div>
+            </div>
+
+            {/* Direct Legal, Address & Support Details */}
+            <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-slate-600">
+              <div className="space-y-1 text-[11px] sm:text-xs text-slate-500">
+                <p>
+                  <strong className="text-slate-800">Vernunt Ventures</strong>, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062
+                </p>
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span>
+                    Support:{' '}
+                    <a href="mailto:support@vernunt.com" className="font-semibold text-rose-600 hover:underline">
+                      support@vernunt.com
+                    </a>
+                  </span>
+                  <span>&bull;</span>
+                  <span>
+                    Phone:{' '}
+                    <a href="tel:+918867067531" className="font-semibold text-slate-800 hover:text-rose-600 hover:underline">
+                      +91 88670 67531
+                    </a>
+                  </span>
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 shrink-0">
+                <a
+                  href="https://app.vernunt.com/legal/privacy"
+                  onClick={(e) => {
+                    if (onOpenPrivacy) {
+                      e.preventDefault();
+                      onOpenPrivacy();
+                    }
+                  }}
+                  className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
+                >
+                  Privacy Policy
+                </a>
+                <a
+                  href="https://app.vernunt.com/legal/terms"
+                  onClick={(e) => {
+                    if (onOpenTerms) {
+                      e.preventDefault();
+                      onOpenTerms();
+                    }
+                  }}
+                  className="font-bold text-slate-800 hover:text-rose-600 underline underline-offset-2 transition"
+                >
+                  Terms of Service
+                </a>
+              </div>
+            </div>
+          </div>
         </section>
 
       </main>

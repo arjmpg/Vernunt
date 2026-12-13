@@ -183,92 +183,30 @@ export const ContactUsModal: React.FC<ContactUsModalProps> = ({
           {/* OFFICIAL CONTACT CHANNELS GRID */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             
-            {/* 1. Official Support & Escalation Desks */}
+            {/* 1. Official Support Email */}
             <div className="bg-rose-50/70 border border-rose-200/80 rounded-2xl p-4.5 space-y-3 flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-xs">
                     <Mail className="w-4 h-4" />
                   </div>
-                  <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">Official Desks</span>
+                  <span className="text-[10px] font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">Official Desk</span>
                 </div>
                 <div>
-                  <h4 className="font-serif font-black text-slate-900 text-sm">Official Email Channels</h4>
-                  <p className="text-xs text-slate-600">Parent care &amp; grievance support desks</p>
+                  <h4 className="font-serif font-black text-slate-900 text-sm">Official Support Email</h4>
+                  <p className="text-xs text-slate-600">Customer care, privacy, safety &amp; all enquiries</p>
                 </div>
-                <div className="space-y-1.5">
-                  <div className="bg-white p-2 rounded-xl border border-rose-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Customer Care:</span>
-                      <code className="font-mono font-bold text-rose-900 text-[11px]">support@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:support@vernunt.com?subject=Vernunt%20Customer%20Care%20Query"
-                      className="p-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
+                <div className="bg-white p-2.5 rounded-xl border border-rose-200 flex items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="text-[10px] text-slate-500 font-bold block">All Support &amp; Enquiries:</span>
+                    <code className="font-mono font-bold text-rose-900 text-xs">support@vernunt.com</code>
                   </div>
-                  <div className="bg-white p-2 rounded-xl border border-indigo-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Grievance &amp; Compliance:</span>
-                      <code className="font-mono font-bold text-indigo-900 text-[11px]">grievance@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:grievance@vernunt.com?subject=Vernunt%20Grievance%20Notice"
-                      className="p-1 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
-                  </div>
-                  <div className="bg-white p-2 rounded-xl border border-emerald-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Privacy &amp; DPDP Rights:</span>
-                      <code className="font-mono font-bold text-emerald-900 text-[11px]">privacy@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:privacy@vernunt.com?subject=Vernunt%20DPDP%20Data%20Privacy%20Request"
-                      className="p-1 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
-                  </div>
-                  <div className="bg-white p-2 rounded-xl border border-red-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Child Safety &amp; POCSO Desk:</span>
-                      <code className="font-mono font-bold text-red-900 text-[11px]">safety@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:safety@vernunt.com?subject=Vernunt%20Child%20Safety%20Escalation"
-                      className="p-1 rounded bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
-                  </div>
-                  <div className="bg-white p-2 rounded-xl border border-purple-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Legal &amp; IP Notices:</span>
-                      <code className="font-mono font-bold text-purple-900 text-[11px]">legal@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:legal@vernunt.com?subject=Vernunt%20Legal%20Notice"
-                      className="p-1 rounded bg-purple-50 hover:bg-purple-100 text-purple-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
-                  </div>
-                  <div className="bg-white p-2 rounded-xl border border-amber-200 flex items-center justify-between gap-1.5 text-xs">
-                    <div>
-                      <span className="text-[10px] text-slate-500 font-bold block">Real Estate Support:</span>
-                      <code className="font-mono font-bold text-amber-900 text-[11px]">estate@vernunt.com</code>
-                    </div>
-                    <a
-                      href="mailto:estate@vernunt.com?subject=Vernunt%20Daycare%20Real%20Estate%20Enquiry"
-                      className="p-1 rounded bg-amber-50 hover:bg-amber-100 text-amber-700 text-[11px] font-bold"
-                    >
-                      Email
-                    </a>
-                  </div>
+                  <a
+                    href="mailto:support@vernunt.com?subject=Vernunt%20Support%20Query"
+                    className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold shrink-0"
+                  >
+                    Email
+                  </a>
                 </div>
               </div>
               <div className="pt-2 border-t border-rose-100 flex items-center justify-between text-[11px] text-slate-500 font-medium">
@@ -277,27 +215,21 @@ export const ContactUsModal: React.FC<ContactUsModalProps> = ({
               </div>
             </div>
 
-            {/* 2. Toll-Free & Office Phone */}
+            {/* 2. Support Contact Number */}
             <div className="bg-amber-50/70 border border-amber-200/80 rounded-2xl p-4.5 space-y-3 flex flex-col justify-between hover:shadow-md transition">
               <div className="space-y-2">
                 <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs">
                   <Phone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="font-serif font-black text-slate-900 text-sm">Helpline Numbers</h4>
-                  <p className="text-xs text-slate-600">Toll-Free India & Bangalore Tech Desk</p>
+                  <h4 className="font-serif font-black text-slate-900 text-sm">Support Contact Number</h4>
+                  <p className="text-xs text-slate-600">Direct Vernunt Customer Support Desk</p>
                 </div>
-                <div className="bg-white p-2 rounded-xl border border-amber-200 space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500 font-medium">Toll Free:</span>
-                    <a href="tel:18008376868" className="font-mono font-bold text-slate-900 hover:text-amber-700">
-                      1800-VERNUNT
-                    </a>
-                  </div>
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-500 font-medium">Bengaluru:</span>
-                    <a href="tel:08045685437" className="font-mono font-bold text-slate-900 hover:text-amber-700">
-                      +91 (080) 4568-5437
+                <div className="bg-white p-2.5 rounded-xl border border-amber-200">
+                  <div className="flex items-center justify-between text-xs gap-2">
+                    <span className="text-slate-500 font-medium">Phone:</span>
+                    <a href="tel:+918867067531" className="font-mono font-bold text-slate-900 hover:text-amber-700">
+                      +91 88670 67531
                     </a>
                   </div>
                 </div>
@@ -318,10 +250,12 @@ export const ContactUsModal: React.FC<ContactUsModalProps> = ({
                 </div>
                 <div>
                   <h4 className="font-serif font-black text-slate-900 text-sm">Registered Office</h4>
-                  <p className="text-xs text-slate-600">Karnataka Technology & Child Safety Hub</p>
+                  <p className="text-xs text-slate-600">Vernunt Ventures Registered Address</p>
                 </div>
-                <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-2 rounded-xl border border-slate-200">
-                  Vernunt Ventures LLP, 100 Feet Road, Indiranagar, Bengaluru, Karnataka 560038
+                <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-2.5 rounded-xl border border-slate-200">
+                  Vernunt Ventures, Ground Floor<br />
+                  7th Main, Narayana Nagar 2nd Block<br />
+                  BENGALURU, 560062
                 </p>
               </div>
               <div className="pt-2 border-t border-slate-200 flex items-center gap-1.5 text-[10px] text-emerald-700 font-bold">

@@ -415,7 +415,7 @@ export const VendorAgreementModal: React.FC<VendorAgreementModalProps> = ({
                 FULL TEXT: VERNUNT MARKETPLACE MERCHANT SERVICE &amp; SELLER AGREEMENT
               </h4>
               <p>
-                This Agreement is between <strong>Vernunt Ventures LLP</strong>, having its registered office in Indiranagar, Bengaluru 560038, Karnataka ("Vernunt") AND the registered Seller specified below ("Merchant").
+                This Agreement is between <strong>Vernunt Ventures</strong>, having its registered office at Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 ("Vernunt") AND the registered Seller specified below ("Merchant").
               </p>
               <p>
                 <strong>1. Non-Exclusive Listing:</strong> Vernunt grants the Merchant a non-exclusive license to list and sell approved child-centric products on the Vernunt Marketplace platform.
