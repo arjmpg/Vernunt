@@ -74,7 +74,7 @@ export function normalizeBusinessEntityType(raw?: string): VendorBusinessEntityT
 export const VENDOR_ENTITY_ONBOARDING_SPECS: Record<VendorBusinessEntityType, EntityOnboardingSpec> = {
   'Sole Proprietorship': {
     entityType: 'Sole Proprietorship',
-    summary: 'Individual proprietor KYC, business registration proof (GST / Udyam MSME / Shop Act), and bank account verification.',
+    summary: 'Individual proprietor KYC, bank account verification, and optional business registration proof (GST / Udyam MSME / Shop Act).',
     statutoryFields: [
       {
         key: 'proprietorPan',
@@ -93,11 +93,11 @@ export const VENDOR_ENTITY_ONBOARDING_SPECS: Record<VendorBusinessEntityType, En
       },
       {
         key: 'businessRegNumber',
-        label: 'GSTIN / Udyam MSME / Shop & Establishment Reg. No.',
+        label: 'GSTIN / Udyam MSME / Shop & Establishment Reg. No. (Optional)',
         placeholder: 'e.g. 29ABCDE1234F1Z5 or UDYAM-KA-03-0012345',
-        required: true,
+        required: false,
         uppercase: true,
-        helperText: 'Any valid government registration proof of the proprietorship',
+        helperText: 'Optional for Sole Proprietorship — enter if you have GST, Udyam MSME, or Shop Act registration',
       },
     ],
     requiredDocuments: [
@@ -117,9 +117,9 @@ export const VENDOR_ENTITY_ONBOARDING_SPECS: Record<VendorBusinessEntityType, En
       },
       {
         id: 'business_registration_proof',
-        label: 'Business Registration Proof (GST / Udyam / Shop Act)',
-        description: 'GST Registration Certificate, Udyam MSME Certificate, or Shop & Establishment License',
-        required: true,
+        label: 'Business Registration Proof (GST / Udyam / Shop Act) (Optional)',
+        description: 'Optional — GST Registration Certificate, Udyam MSME Certificate, or Shop & Establishment License if available',
+        required: false,
         acceptedFormats: '.pdf,.jpg,.jpeg,.png',
       },
       {

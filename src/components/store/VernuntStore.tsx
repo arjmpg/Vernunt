@@ -4336,7 +4336,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     title={selectedProduct.name}
                     vendorOrBrand={selectedProduct.vendorName || selectedProduct.brand || 'Vernunt'}
                     priceLabel={`₹${selectedProduct.price.toLocaleString('en-IN')}`}
-                    shareUrl={`${window.location.origin}/product/${encodeURIComponent(selectedProduct.slug || selectedProduct.id)}`}
+                    shareUrl={`${window.location.origin}/product/${encodeURIComponent(selectedProduct.slug || selectedProduct.id)}?v=2`}
                     onFeedback={(msg) => showToast(msg)}
                   />
 

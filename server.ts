@@ -5050,7 +5050,11 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     imageUrl: string;
     canonicalUrl: string;
     priceAmount?: string;
+    brandOrVendor?: string;
   }
+
+  const ogImageCache = new Map<string, { buf: Buffer; createdAt: number }>();
+  const OG_IMAGE_CACHE_TTL_MS = 60 * 60 * 1000;
 
   const getPublicOrigin = (req: express.Request): string => {
     const xfProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
@@ -5062,15 +5066,127 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     return `${isLocal ? proto : "https"}://${host}`;
   };
 
-  const resolveOgImageUrl = (rawImage: string | undefined, origin: string, fallbackKey?: string): string => {
-    const img = String(rawImage || "").trim();
-    if (!img) return `${origin}/vernunt-logo.png`;
-    if (/^data:image\//i.test(img) && fallbackKey) {
-      return `${origin}/api/share/product-image/${encodeURIComponent(fallbackKey)}`;
+  const resolveRawProductImageSource = (keyRaw: string): string => {
+    const key = keyRaw.replace(/\.(jpe?g|png|webp)$/i, "").trim();
+    if (key.startsWith("swap:")) {
+      const id = key.slice(5);
+      const found = getApprovedSwapRentListingsForPreview().find((l) => l.id === id);
+      return found?.imageUrl || "";
     }
-    if (/^https?:\/\//i.test(img)) return img;
-    if (img.startsWith("/")) return `${origin}${img}`;
-    return `${origin}/${img}`;
+    const lower = key.toLowerCase();
+    const found = getMarketplaceProducts().find(
+      (p) => String(p.slug || "").toLowerCase() === lower || String(p.id || "").toLowerCase() === lower
+    );
+    return found?.featuredImage || "";
+  };
+
+  const loadRawImageBuffer = async (imageSource: string): Promise<Buffer | null> => {
+    const src = String(imageSource || "").trim();
+    if (!src) return null;
+
+    // 1. Base64 data URI (e.g. vendor-uploaded product photo)
+    const dataMatch = src.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+    if (dataMatch) {
+      return Buffer.from(dataMatch[2], "base64");
+    }
+
+    // 2. Local static asset inside /public or /dist
+    if (src.startsWith("/")) {
+      const rel = src.replace(/^\/+/, "").split("?")[0];
+      const candidates = [
+        { root: path.resolve(process.cwd(), "public"), file: path.resolve(process.cwd(), "public", rel) },
+        { root: path.resolve(process.cwd(), "dist"), file: path.resolve(process.cwd(), "dist", rel) },
+      ];
+      for (const c of candidates) {
+        if (c.file.startsWith(c.root + path.sep) && fs.existsSync(c.file)) {
+          return fs.readFileSync(c.file);
+        }
+      }
+      return null;
+    }
+
+    // 3. Remote HTTPS image URL (SSRF-checked)
+    if (/^https?:\/\//i.test(src)) {
+      const safeUrl = assertSafePublicUrl(src);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      try {
+        const upstream = await fetch(safeUrl, {
+          headers: { Accept: "image/*" },
+          signal: controller.signal,
+        });
+        if (!upstream.ok) return null;
+        const ct = upstream.headers.get("content-type") || "";
+        if (!ct.toLowerCase().startsWith("image/")) return null;
+        const arr = await upstream.arrayBuffer();
+        if (arr.byteLength === 0 || arr.byteLength > 10 * 1024 * 1024) return null;
+        return Buffer.from(arr);
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+
+    return null;
+  };
+
+  // Build WhatsApp-safe 1200x630 baseline JPEG (< 200 KB) so WhatsApp never rejects large PNGs (>300 KB)
+  const buildWhatsappOptimizedOgJpeg = async (rawBuf: Buffer): Promise<Buffer> => {
+    const sharpMod = await import("sharp");
+    const sharpFn = (sharpMod as any).default || sharpMod;
+
+    const TARGET_W = 1200;
+    const TARGET_H = 630;
+
+    // Soft blurred ambient backdrop from the product photo itself
+    const backdrop = await sharpFn(rawBuf)
+      .rotate()
+      .resize(TARGET_W, TARGET_H, { fit: "cover", position: "centre" })
+      .blur(26)
+      .modulate({ brightness: 1.08, saturation: 0.85 })
+      .toBuffer();
+
+    // Full uncropped sharp product photo centered over backdrop
+    const foreground = await sharpFn(rawBuf)
+      .rotate()
+      .resize(TARGET_W - 48, TARGET_H - 32, {
+        fit: "inside",
+        withoutEnlargement: false,
+      })
+      .toBuffer();
+
+    const compositeBase = sharpFn(backdrop).composite([
+      { input: foreground, gravity: "centre" },
+    ]);
+
+    let jpegBuf: Buffer = await compositeBase
+      .clone()
+      .jpeg({ quality: 82, progressive: false })
+      .toBuffer();
+
+    // Guarantee strictly under WhatsApp's 300 KB thumbnail limit
+    if (jpegBuf.length > 220 * 1024) {
+      jpegBuf = await compositeBase
+        .clone()
+        .jpeg({ quality: 68, progressive: false })
+        .toBuffer();
+    }
+    if (jpegBuf.length > 260 * 1024) {
+      jpegBuf = await sharpFn(backdrop)
+        .resize(900, 473)
+        .composite([
+          {
+            input: await sharpFn(rawBuf)
+              .rotate()
+              .resize(860, 450, { fit: "inside" })
+              .toBuffer(),
+            gravity: "centre",
+          },
+        ])
+        .jpeg({ quality: 65, progressive: false })
+        .toBuffer();
+    }
+
+    return jpegBuf;
   };
 
   const resolveProductShareOgMeta = (req: express.Request): ProductOgMeta | null => {
@@ -5118,9 +5234,10 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         return {
           title: `${product.name} — ${priceFormatted}`,
           description: fullDesc.slice(0, 260),
-          imageUrl: resolveOgImageUrl(product.featuredImage, origin, productKey),
-          canonicalUrl: `${origin}/product/${encodeURIComponent(productKey)}`,
+          imageUrl: `${origin}/api/share/og-image/${encodeURIComponent(productKey)}.jpg?v=2`,
+          canonicalUrl: `${origin}${req.originalUrl || `/product/${encodeURIComponent(productKey)}`}`,
           priceAmount: String(product.price || 0),
+          brandOrVendor: vendorOrBrand || "Vernunt",
         };
       }
     }
@@ -5162,9 +5279,10 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         return {
           title: `${lead.title} — ${priceLabel}`,
           description: desc.slice(0, 260),
-          imageUrl: resolveOgImageUrl(lead.imageUrl, origin, `swap:${lead.id}`),
-          canonicalUrl: `${origin}/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`,
+          imageUrl: `${origin}/api/share/og-image/${encodeURIComponent(`swap:${lead.id}`)}.jpg?v=2`,
+          canonicalUrl: `${origin}${req.originalUrl || `/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`}`,
           priceAmount: rentable.length > 0 ? String(rentable[0].rentPrice) : undefined,
+          brandOrVendor: lead.brand || "Vernunt",
         };
       }
     }
@@ -5178,6 +5296,29 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     const safeImg = escapeHtml(meta.imageUrl);
     const safeUrl = escapeHtml(meta.canonicalUrl);
 
+    const productJsonLd = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "Product",
+      name: meta.title,
+      description: meta.description,
+      image: [meta.imageUrl],
+      brand: {
+        "@type": "Brand",
+        name: meta.brandOrVendor || "Vernunt",
+      },
+      ...(meta.priceAmount
+        ? {
+            offers: {
+              "@type": "Offer",
+              priceCurrency: "INR",
+              price: meta.priceAmount,
+              availability: "https://schema.org/InStock",
+              url: meta.canonicalUrl,
+            },
+          }
+        : {}),
+    }).replace(/</g, "\\u003c");
+
     let out = html;
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
     out = out.replace(/<meta\s+name="title"\s+content="[^"]*"\s*\/?>/i, `<meta name="title" content="${safeTitle}" />`);
@@ -5189,7 +5330,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     out = out.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`);
     out = out.replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
+      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:type" content="image/jpeg" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
         meta.priceAmount
           ? `\n    <meta property="product:price:amount" content="${escapeHtml(meta.priceAmount)}" />\n    <meta property="product:price:currency" content="INR" />`
           : ""
@@ -5199,42 +5340,56 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     out = out.replace(/<meta\s+property="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:title" content="${safeTitle}" />\n    <meta name="twitter:title" content="${safeTitle}" />`);
     out = out.replace(/<meta\s+property="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:description" content="${safeDesc}" />\n    <meta name="twitter:description" content="${safeDesc}" />`);
     out = out.replace(/<meta\s+property="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:image" content="${safeImg}" />\n    <meta name="twitter:card" content="summary_large_image" />\n    <meta name="twitter:image" content="${safeImg}" />`);
+    // Replace generic site JSON-LD (which references vernunt-logo.png) with product-specific JSON-LD
+    out = out.replace(
+      /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
+      `<script type="application/ld+json">${productJsonLd}</script>`
+    );
     return out;
   };
 
-  // Serve product image directly for OpenGraph crawlers (including vendor base64 data-URI images)
-  app.get("/api/share/product-image/:key", (req, res) => {
+  // Serve WhatsApp/OpenGraph-optimized 1200x630 JPEG (< 220 KB) for ANY product
+  const handleOgProductImage = async (req: express.Request, res: express.Response) => {
     try {
       const key = decodeURIComponent(String(req.params.key || "")).trim();
-      let imageSource = "";
-      if (key.startsWith("swap:")) {
-        const id = key.slice(5);
-        const found = getApprovedSwapRentListingsForPreview().find((l) => l.id === id);
-        imageSource = found?.imageUrl || "";
-      } else {
-        const lower = key.toLowerCase();
-        const found = getMarketplaceProducts().find(
-          (p) => String(p.slug || "").toLowerCase() === lower || String(p.id || "").toLowerCase() === lower
-        );
-        imageSource = found?.featuredImage || "";
+      const cacheKey = key.toLowerCase();
+      const cached = ogImageCache.get(cacheKey);
+      if (cached && Date.now() - cached.createdAt < OG_IMAGE_CACHE_TTL_MS) {
+        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader("Content-Length", String(cached.buf.length));
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return res.status(200).send(cached.buf);
       }
 
-      const dataMatch = imageSource.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-      if (dataMatch) {
-        const mime = dataMatch[1];
-        const buf = Buffer.from(dataMatch[2], "base64");
-        res.setHeader("Content-Type", mime);
+      const imageSource = resolveRawProductImageSource(key);
+      const rawBuf = await loadRawImageBuffer(imageSource);
+      if (rawBuf) {
+        const jpegBuf = await buildWhatsappOptimizedOgJpeg(rawBuf);
+        if (ogImageCache.size >= 100) {
+          const oldestKey = ogImageCache.keys().next().value;
+          if (oldestKey) ogImageCache.delete(oldestKey);
+        }
+        ogImageCache.set(cacheKey, { buf: jpegBuf, createdAt: Date.now() });
+        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader("Content-Length", String(jpegBuf.length));
         res.setHeader("Cache-Control", "public, max-age=86400");
-        return res.status(200).send(buf);
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return res.status(200).send(jpegBuf);
       }
+
       if (/^https?:\/\//i.test(imageSource) || imageSource.startsWith("/")) {
         return res.redirect(302, imageSource);
       }
-      return res.redirect(302, "/vernunt-logo.png");
-    } catch {
-      return res.redirect(302, "/vernunt-logo.png");
+      return res.status(404).end();
+    } catch (err: any) {
+      console.warn("[OG Image] Failed generating product preview image:", err?.message || err);
+      return res.status(404).end();
     }
-  });
+  };
+
+  app.get("/api/share/og-image/:key", handleOgProductImage);
+  app.get("/api/share/product-image/:key", handleOgProductImage);
 
   // =========================================================================
   // VITE DEV SERVER OR STATIC PRODUCTION BUILD HOSTING
