@@ -659,7 +659,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
             ? newProductForm.serviceablePincodes
             : currentVendor?.serviceablePincodes || [],
         pincodeShippingRates: {},
-        defaultShippingFee: Number(newProductForm.defaultShippingFee ?? currentVendor?.defaultShippingFee ?? 0)
+        defaultShippingFee: Number(newProductForm.defaultShippingFee ?? currentVendor?.defaultShippingFee ?? 0),
+        createdAt: new Date().toISOString()
       } as StoreProduct;
 
       // Persist real product to Backend API + Google Firebase Firestore

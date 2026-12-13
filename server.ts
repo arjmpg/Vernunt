@@ -7,7 +7,7 @@ import { execSync } from "child_process";
 import { registerCommerceEngineRoutes } from "./server/commerceEngine.ts";
 import { registerShiprocketRoutes } from "./server/shiprocketService.ts";
 import { registerPrivacyComplianceRoutes } from "./server/privacyComplianceService.ts";
-import { registerMarketplaceRoutes } from "./server/marketplaceService.ts";
+import { registerMarketplaceRoutes, getMarketplaceProducts } from "./server/marketplaceService.ts";
 import {
   registerEmailRoutes,
   sendEmailMessage,
@@ -31,7 +31,7 @@ import { registerParentMlRoutes } from "./server/parentMlService.ts";
 import { registerMarketplaceAiRoutes } from "./server/marketplaceAiService.ts";
 import { registerGoogleSyncRoutes } from "./server/googleSyncService.ts";
 import { registerGoogleWalletRoutes } from "./server/googleWalletService.ts";
-import { registerSwapRentRoutes } from "./server/swapRentService.ts";
+import { registerSwapRentRoutes, getApprovedSwapRentListingsForPreview } from "./server/swapRentService.ts";
 import {
   installSecurityShield,
   authenticateRequest,
@@ -5042,6 +5042,201 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   });
 
   // =========================================================================
+  // DYNAMIC PRODUCT SHARE IMAGE & OPEN GRAPH METADATA (WhatsApp / Social Previews)
+  // =========================================================================
+  interface ProductOgMeta {
+    title: string;
+    description: string;
+    imageUrl: string;
+    canonicalUrl: string;
+    priceAmount?: string;
+  }
+
+  const getPublicOrigin = (req: express.Request): string => {
+    const xfProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+    const proto = xfProto || req.protocol || "https";
+    const host = String(req.headers["x-forwarded-host"] || req.headers.host || "app.vernunt.com")
+      .split(",")[0]
+      .trim();
+    const isLocal = /^localhost(?::|$)|^127\.0\.0\.1(?::|$)/i.test(host);
+    return `${isLocal ? proto : "https"}://${host}`;
+  };
+
+  const resolveOgImageUrl = (rawImage: string | undefined, origin: string, fallbackKey?: string): string => {
+    const img = String(rawImage || "").trim();
+    if (!img) return `${origin}/vernunt-logo.png`;
+    if (/^data:image\//i.test(img) && fallbackKey) {
+      return `${origin}/api/share/product-image/${encodeURIComponent(fallbackKey)}`;
+    }
+    if (/^https?:\/\//i.test(img)) return img;
+    if (img.startsWith("/")) return `${origin}${img}`;
+    return `${origin}/${img}`;
+  };
+
+  const resolveProductShareOgMeta = (req: express.Request): ProductOgMeta | null => {
+    const origin = getPublicOrigin(req);
+    const reqPath = req.path || "";
+    const pathProductMatch = reqPath.match(/^\/product\/([^/?#]+)/i);
+    const rawProductKey =
+      (pathProductMatch ? decodeURIComponent(pathProductMatch[1]) : "") ||
+      (typeof req.query.product === "string" ? req.query.product.trim() : "");
+
+    if (rawProductKey) {
+      const normalizedKey = rawProductKey.toLowerCase();
+      const allProducts = getMarketplaceProducts();
+      const product = allProducts.find(
+        (p) =>
+          String(p.slug || "").toLowerCase() === normalizedKey ||
+          String(p.id || "").toLowerCase() === normalizedKey
+      );
+      if (product) {
+        const priceFormatted = `₹${Number(product.price || 0).toLocaleString("en-IN")}`;
+        const mrpPart =
+          product.regularPrice && product.regularPrice > product.price
+            ? ` (MRP ₹${Number(product.regularPrice).toLocaleString("en-IN")}${
+                product.discountPercentage ? `, ${product.discountPercentage}% OFF` : ""
+              })`
+            : "";
+        const vendorOrBrand = product.vendorName || product.brand || "";
+        const deliveryPart = product.deliveryWindowLabel
+          ? ` • Delivery: ${product.deliveryWindowLabel}`
+          : product.isFreeShipping
+          ? " • Free Shipping"
+          : "";
+        const shortDesc = String(product.shortDescription || product.description || "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const descPrefix = [
+          vendorOrBrand ? `By ${vendorOrBrand}` : "",
+          `${priceFormatted}${mrpPart}${deliveryPart}`,
+        ]
+          .filter(Boolean)
+          .join(" • ");
+        const fullDesc = shortDesc ? `${descPrefix}. ${shortDesc}` : descPrefix;
+        const productKey = product.slug || product.id;
+
+        return {
+          title: `${product.name} — ${priceFormatted}`,
+          description: fullDesc.slice(0, 260),
+          imageUrl: resolveOgImageUrl(product.featuredImage, origin, productKey),
+          canonicalUrl: `${origin}/product/${encodeURIComponent(productKey)}`,
+          priceAmount: String(product.price || 0),
+        };
+      }
+    }
+
+    const rawSwapKey = typeof req.query.swap === "string" ? req.query.swap.trim() : "";
+    if (rawSwapKey) {
+      const clean = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      const targetNorm = rawSwapKey.toLowerCase();
+      const swapListings = getApprovedSwapRentListingsForPreview();
+      const matched = swapListings.filter((item) => {
+        const gk = `${clean(item.brand || item.brandOrAuthor || "verified")}::${clean(item.title)}`;
+        const slugTitle = item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+        return (
+          gk === targetNorm ||
+          item.id.toLowerCase() === targetNorm ||
+          slugTitle === targetNorm
+        );
+      });
+
+      if (matched.length > 0) {
+        const sorted = [...matched].sort((a, b) => (a.rentPrice || a.mrp) - (b.rentPrice || b.mrp));
+        const lead = sorted[0];
+        const rentable = sorted.filter((q) => q.rentPrice > 0 && (q.availableForRent || /rent|both|all/i.test(q.listingMode)));
+        const periodSuffix =
+          lead.rentPeriod === "Weekly" ? "/wk" : lead.rentPeriod === "Bi-Weekly" ? "/2wk" : "/mo";
+        const priceLabel =
+          rentable.length > 0
+            ? `${matched.length > 1 ? "From " : ""}₹${rentable[0].rentPrice.toLocaleString("en-IN")}${periodSuffix}`
+            : lead.buyPrice && lead.buyPrice > 0
+            ? `₹${lead.buyPrice.toLocaleString("en-IN")}`
+            : "Swap Available";
+        const mrpPart = lead.mrp > 0 ? ` (MRP ₹${lead.mrp.toLocaleString("en-IN")})` : "";
+        const desc = `${lead.brand} • ${lead.category} (${lead.ageGroup}) • ${priceLabel}${mrpPart}. ${String(
+          lead.description || ""
+        )
+          .replace(/\s+/g, " ")
+          .trim()}`;
+
+        return {
+          title: `${lead.title} — ${priceLabel}`,
+          description: desc.slice(0, 260),
+          imageUrl: resolveOgImageUrl(lead.imageUrl, origin, `swap:${lead.id}`),
+          canonicalUrl: `${origin}/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`,
+          priceAmount: rentable.length > 0 ? String(rentable[0].rentPrice) : undefined,
+        };
+      }
+    }
+
+    return null;
+  };
+
+  const injectProductOpenGraphMeta = (html: string, meta: ProductOgMeta): string => {
+    const safeTitle = escapeHtml(meta.title);
+    const safeDesc = escapeHtml(meta.description);
+    const safeImg = escapeHtml(meta.imageUrl);
+    const safeUrl = escapeHtml(meta.canonicalUrl);
+
+    let out = html;
+    out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`);
+    out = out.replace(/<meta\s+name="title"\s+content="[^"]*"\s*\/?>/i, `<meta name="title" content="${safeTitle}" />`);
+    out = out.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`);
+    out = out.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${safeUrl}" />`);
+    out = out.replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="product" />`);
+    out = out.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`);
+    out = out.replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`);
+    out = out.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`);
+    out = out.replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
+        meta.priceAmount
+          ? `\n    <meta property="product:price:amount" content="${escapeHtml(meta.priceAmount)}" />\n    <meta property="product:price:currency" content="INR" />`
+          : ""
+      }`
+    );
+    out = out.replace(/<meta\s+property="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:url" content="${safeUrl}" />`);
+    out = out.replace(/<meta\s+property="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:title" content="${safeTitle}" />\n    <meta name="twitter:title" content="${safeTitle}" />`);
+    out = out.replace(/<meta\s+property="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:description" content="${safeDesc}" />\n    <meta name="twitter:description" content="${safeDesc}" />`);
+    out = out.replace(/<meta\s+property="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:image" content="${safeImg}" />\n    <meta name="twitter:card" content="summary_large_image" />\n    <meta name="twitter:image" content="${safeImg}" />`);
+    return out;
+  };
+
+  // Serve product image directly for OpenGraph crawlers (including vendor base64 data-URI images)
+  app.get("/api/share/product-image/:key", (req, res) => {
+    try {
+      const key = decodeURIComponent(String(req.params.key || "")).trim();
+      let imageSource = "";
+      if (key.startsWith("swap:")) {
+        const id = key.slice(5);
+        const found = getApprovedSwapRentListingsForPreview().find((l) => l.id === id);
+        imageSource = found?.imageUrl || "";
+      } else {
+        const lower = key.toLowerCase();
+        const found = getMarketplaceProducts().find(
+          (p) => String(p.slug || "").toLowerCase() === lower || String(p.id || "").toLowerCase() === lower
+        );
+        imageSource = found?.featuredImage || "";
+      }
+
+      const dataMatch = imageSource.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+      if (dataMatch) {
+        const mime = dataMatch[1];
+        const buf = Buffer.from(dataMatch[2], "base64");
+        res.setHeader("Content-Type", mime);
+        res.setHeader("Cache-Control", "public, max-age=86400");
+        return res.status(200).send(buf);
+      }
+      if (/^https?:\/\//i.test(imageSource) || imageSource.startsWith("/")) {
+        return res.redirect(302, imageSource);
+      }
+      return res.redirect(302, "/vernunt-logo.png");
+    } catch {
+      return res.redirect(302, "/vernunt-logo.png");
+    }
+  });
+
+  // =========================================================================
   // VITE DEV SERVER OR STATIC PRODUCTION BUILD HOSTING
   // =========================================================================
   const distPath = path.join(process.cwd(), "dist");
@@ -5062,11 +5257,30 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       },
       appType: "spa",
     });
+
+    // Inject product-specific OpenGraph tags for shared product links in dev mode too
+    app.use(async (req, res, next) => {
+      if (req.method !== "GET") return next();
+      const ogMeta = resolveProductShareOgMeta(req);
+      if (!ogMeta) return next();
+      try {
+        const rawHtml = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const withOg = injectProductOpenGraphMeta(transformed, ogMeta);
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        return res.status(200).send(withOg);
+      } catch (err) {
+        return next(err);
+      }
+    });
+
     app.use(vite.middlewares);
     console.log("[Vernunt Full-Stack Server] Loaded Vite Development Middleware");
   } else {
     app.use(
       express.static(distPath, {
+        index: false,
         maxAge: "1d",
         setHeaders: (res, filePath) => {
           if (filePath.endsWith("sw.js") || filePath.endsWith("index.html")) {
@@ -5083,11 +5297,22 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         },
       })
     );
-    app.get("*all", (_req, res) => {
+    app.get("*all", (req, res) => {
       res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       res.setHeader("Pragma", "no-cache");
       res.setHeader("Expires", "0");
-      res.sendFile(path.join(distPath, "index.html"));
+      const ogMeta = resolveProductShareOgMeta(req);
+      if (ogMeta) {
+        try {
+          const rawHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
+          const withOg = injectProductOpenGraphMeta(rawHtml, ogMeta);
+          res.setHeader("Content-Type", "text/html; charset=utf-8");
+          return res.status(200).send(withOg);
+        } catch {
+          // fall back to static index.html
+        }
+      }
+      return res.sendFile(path.join(distPath, "index.html"));
     });
     console.log("[Vernunt Full-Stack Server] Serving Static Files from Production Build");
   }

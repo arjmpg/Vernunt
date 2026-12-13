@@ -843,6 +843,8 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
         deliveryWindowLabel: deliveryWindowLabel.trim() || undefined,
         approvalStatus,
         isActive: approvalStatus === 'approved',
+        createdAt: editingProduct?.createdAt || new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
         catalogVisibility,
         productType,
         saleStartDate: saleStartDate || undefined,

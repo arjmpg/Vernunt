@@ -1459,6 +1459,49 @@ async function reconcileSwapRentTimers(): Promise<void> {
   return timerSweepInFlight;
 }
 
+export function getApprovedSwapRentListingsForPreview(): Array<{
+  id: string;
+  title: string;
+  brand: string;
+  brandOrAuthor: string;
+  category: string;
+  ageGroup: string;
+  condition: string;
+  description: string;
+  imageUrl: string;
+  mrp: number;
+  rentPrice: number;
+  rentPeriod: string;
+  buyPrice?: number;
+  listingMode: string;
+  availableForSwap?: boolean;
+  availableForRent?: boolean;
+  availableForBuy?: boolean;
+}> {
+  const listings = seedListingsIfEmpty();
+  return listings
+    .filter((l) => l.status === "APPROVED")
+    .map((l) => ({
+      id: l.id,
+      title: l.title,
+      brand: l.brand || l.brandOrAuthor || "Vernunt",
+      brandOrAuthor: l.brandOrAuthor || l.brand || "Vernunt",
+      category: l.category,
+      ageGroup: l.ageGroup,
+      condition: l.condition,
+      description: l.description,
+      imageUrl: l.imageUrl,
+      mrp: l.mrp,
+      rentPrice: l.rentPrice,
+      rentPeriod: l.rentPeriod,
+      buyPrice: l.buyPrice,
+      listingMode: l.listingMode,
+      availableForSwap: l.availableForSwap,
+      availableForRent: l.availableForRent,
+      availableForBuy: l.availableForBuy,
+    }));
+}
+
 export function registerSwapRentRoutes(app: Express): void {
   // Background 1-minute scheduler for hourly reminders (24h) and 30-minute payment expiries
   if (!reminderSchedulerStarted) {

@@ -80,6 +80,8 @@ interface SwapRentPortalProps {
   userProfile: ChildProfile | null;
   onRequireAuth: () => void;
   selectedLocality?: LocalityItem | null;
+  initialProductGroupKey?: string | null;
+  onClearInitialProductGroupKey?: () => void;
   onExploreShop?: () => void;
   onOpenLocationPicker?: () => void;
 }
@@ -192,6 +194,8 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   userProfile,
   onRequireAuth,
   selectedLocality,
+  initialProductGroupKey,
+  onClearInitialProductGroupKey,
   onExploreShop,
   onOpenLocationPicker,
 }) => {
@@ -428,6 +432,34 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
     () => allProductGroups.find((g) => g.groupKey === activeProductGroupKey) || null,
     [allProductGroups, activeProductGroupKey]
   );
+
+  // Auto-open a specific Swap & Rent product page when navigated from Home carousel or shared link (?swap=...)
+  useEffect(() => {
+    if (allProductGroups.length === 0) return;
+    let targetKey = initialProductGroupKey || '';
+    if (!targetKey && typeof window !== 'undefined') {
+      try {
+        targetKey = new URLSearchParams(window.location.search).get('swap') || '';
+      } catch {
+        targetKey = '';
+      }
+    }
+    if (!targetKey) return;
+    const normalizedTarget = targetKey.trim().toLowerCase();
+    const matched = allProductGroups.find(
+      (g) =>
+        g.groupKey.toLowerCase() === normalizedTarget ||
+        g.quotes.some((q) => q.id.toLowerCase() === normalizedTarget) ||
+        g.title.toLowerCase().replace(/[^a-z0-9]+/g, '-') === normalizedTarget
+    );
+    if (matched) {
+      setActiveSubTab('browse');
+      setActiveProductGroupKey(matched.groupKey);
+      if (initialProductGroupKey && onClearInitialProductGroupKey) {
+        onClearInitialProductGroupKey();
+      }
+    }
+  }, [initialProductGroupKey, allProductGroups, onClearInitialProductGroupKey]);
 
   const hasActiveFilters =
     categoryFilter !== 'All' ||

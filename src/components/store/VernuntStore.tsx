@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
-  ShoppingBag, Search, Filter, Star, Heart, Share2, Check, ShieldCheck,
+  ShoppingBag, Search, Filter, Star, Heart, Check, ShieldCheck,
   Truck, ArrowRight, X, Plus, Minus, Trash2, Tag, Sparkles, AlertCircle,
   Package, ChevronRight, CheckCircle2, RotateCcw, MapPin, Eye,
   CreditCard, Smartphone, DollarSign, Clock, HelpCircle, MessageCircle,
@@ -66,6 +66,7 @@ import {
   getNextAvailableWeekendIso,
   isBangaloreOrRuralLocation,
 } from '../../utils/castingServiceUtils.ts';
+import { ProductShareControl } from '../common/ProductShareControl.tsx';
 import {
   semanticRankProducts,
   fetchAiSemanticSearch,
@@ -706,11 +707,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     };
   }, [selectedProduct]);
 
-  // Open product automatically when arriving via a shared product link (?product=slug-or-id)
+  // Open product automatically when arriving via a shared product link (?product=slug-or-id or /product/slug)
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      const sharedKey = params.get('product');
+      const pathMatch = window.location.pathname.match(/^\/product\/([^/?#]+)/i);
+      const sharedKey = params.get('product') || (pathMatch ? decodeURIComponent(pathMatch[1]) : '');
       if (!sharedKey || selectedProduct) return;
       const found = products.find(
         (p) => p.id === sharedKey || p.slug === sharedKey
@@ -723,35 +725,6 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       // ignore invalid URL params
     }
   }, [products]);
-
-  const handleShareProduct = async (product: StoreProduct) => {
-    const shareUrl = `${window.location.origin}/?tab=shop&product=${encodeURIComponent(
-      product.slug || product.id
-    )}`;
-    const shareText = `Check out ${product.name} on Vernunt — ₹${product.price.toLocaleString('en-IN')}`;
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: product.name,
-          text: shareText,
-          url: shareUrl,
-        });
-        return;
-      }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
-    }
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(`${shareText}\n${shareUrl}`);
-        showToast('Product link copied! Ready to share.');
-        return;
-      }
-    } catch {
-      // fallback below
-    }
-    showToast(`Share link: ${shareUrl}`);
-  };
 
   // Review Form in Detail Modal
   const [showReviewForm, setShowReviewForm] = useState<boolean>(false);
@@ -774,8 +747,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [isCheckoutOpen, setIsCheckoutOpen] = useState<boolean>(false);
   const [checkoutStep, setCheckoutStep] = useState<1 | 2 | 3 | 4>(1); // 1: Address, 2: Shipping, 3: Payment, 4: Success
 
-  // Handle direct navigation to checkout or cart
+  // Handle direct navigation to checkout, cart, or a specific product from Home page
   useEffect(() => {
+    if (!initialAction) return;
     if (initialAction === 'checkout') {
       setIsCheckoutOpen(true);
       setCheckoutStep(1);
@@ -783,8 +757,16 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     } else if (initialAction === 'cart') {
       setIsCartOpen(true);
       if (onClearInitialAction) onClearInitialAction();
+    } else if (initialAction.startsWith('product:')) {
+      const targetId = initialAction.slice('product:'.length);
+      const found = products.find((p) => p.id === targetId || p.slug === targetId);
+      if (found) {
+        setSelectedProduct(found);
+        setDetailActiveImage(found.featuredImage);
+        if (onClearInitialAction) onClearInitialAction();
+      }
     }
-  }, [initialAction]);
+  }, [initialAction, products]);
   const isUserLoggedIn = Boolean(userProfile && userProfile.id && userProfile.id !== 'guest-explorer');
 
   // Load previously saved checkout address if previously mentioned in cart checkout
@@ -4349,15 +4331,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     </div>
                   )}
 
-                  {/* Share Product Button below images for EVERY product */}
-                  <button
-                    type="button"
-                    onClick={() => handleShareProduct(selectedProduct)}
-                    className="w-full py-2 px-3.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 hover:border-slate-300 text-slate-700 text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer active:scale-[0.99]"
-                  >
-                    <Share2 className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Share Product</span>
-                  </button>
+                  {/* Share Product (Links & Social Share) below images for EVERY product */}
+                  <ProductShareControl
+                    title={selectedProduct.name}
+                    vendorOrBrand={selectedProduct.vendorName || selectedProduct.brand || 'Vernunt'}
+                    priceLabel={`₹${selectedProduct.price.toLocaleString('en-IN')}`}
+                    shareUrl={`${window.location.origin}/product/${encodeURIComponent(selectedProduct.slug || selectedProduct.id)}`}
+                    onFeedback={(msg) => showToast(msg)}
+                  />
 
                   {/* Safety & Quality Badges (For service products, tucked cleanly inside Details accordion below to reduce clutter) */}
                   {!selectedProduct.isServiceBookingProduct && (

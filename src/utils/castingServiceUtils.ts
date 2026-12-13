@@ -357,13 +357,22 @@ const NON_BANGALORE_CITY_KEYWORDS = [
  * Supports pincodes 560xxx (Bangalore Urban), 561xxx & 562xxx (Bangalore Rural),
  * Bangalore/Bengaluru locality names, and coordinates within ~65 km of Bengaluru center.
  */
-export function isBangaloreOrRuralLocation(loc?: Partial<LocalityItem> | null): boolean {
+export function isBangaloreOrRuralLocation(
+  loc?: (Partial<LocalityItem> & { label?: string }) | string | null
+): boolean {
   if (!loc) return true; // Safe default before detection completes
 
-  const city = String(loc.city || '').toLowerCase().trim();
-  const name = String(loc.name || '').toLowerCase().trim();
-  const pincode = String(loc.pincode || '').replace(/\D/g, '').trim();
-  const combinedText = `${city} ${name}`.trim();
+  const isString = typeof loc === 'string';
+  const rawStr = isString ? loc.toLowerCase().trim() : '';
+  const city = isString ? rawStr : String(loc.city || '').toLowerCase().trim();
+  const name = isString
+    ? rawStr
+    : String(loc.name || loc.label || '').toLowerCase().trim();
+  const pincodeMatch = isString ? rawStr.match(/\b(\d{6})\b/) : null;
+  const pincode = isString
+    ? (pincodeMatch ? pincodeMatch[1] : '')
+    : String(loc.pincode || '').replace(/\D/g, '').trim();
+  const combinedText = `${city} ${name} ${rawStr}`.trim();
 
   // Explicit non-Bangalore city rejection first (unless pincode is explicitly 560/561/562)
   const isBangalorePincode = /^56[012]\d{3}$/.test(pincode);
@@ -395,6 +404,7 @@ export function isBangaloreOrRuralLocation(loc?: Partial<LocalityItem> | null): 
 
   // Coordinate fallback: within 65 km of Bengaluru center (covers Urban + Rural)
   if (
+    !isString &&
     typeof loc.lat === 'number' &&
     typeof loc.lng === 'number' &&
     Number.isFinite(loc.lat) &&

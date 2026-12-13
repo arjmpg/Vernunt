@@ -531,12 +531,19 @@ export default function App() {
         if (params.get('tab') === 'help' || params.get('tab') === 'sop' || path.startsWith('/help') || path.startsWith('/sop')) {
           return 'help';
         }
-        if (params.get('tab') === 'store' || path.startsWith('/store')) {
+        if (
+          params.get('tab') === 'store' ||
+          params.get('tab') === 'shop' ||
+          Boolean(params.get('product')) ||
+          path.startsWith('/store') ||
+          path.startsWith('/product/')
+        ) {
           return 'store';
         }
         if (
           params.get('tab') === 'swap_rent' ||
           params.get('tab') === 'swap' ||
+          Boolean(params.get('swap')) ||
           path.startsWith('/swap-rent') ||
           path.startsWith('/swap')
         ) {
@@ -1209,7 +1216,10 @@ export default function App() {
               !!params.get('event') ||
               !!params.get('id') ||
               params.get('tab') === 'store' ||
+              params.get('tab') === 'shop' ||
+              !!params.get('product') ||
               params.get('tab') === 'swap_rent' ||
+              !!params.get('swap') ||
               params.get('portal') === 'vendor' ||
               params.get('portal') === 'host' ||
               (ENABLE_CRECHES_UI && params.get('portal') === 'care') ||
@@ -1220,6 +1230,8 @@ export default function App() {
             )) || (
               path.startsWith('/events') ||
               path.startsWith('/store') ||
+              path.startsWith('/product/') ||
+              path.startsWith('/swap') ||
               path.startsWith('/vendor') ||
               path.startsWith('/host') ||
               path.startsWith('/care') ||
@@ -1235,6 +1247,10 @@ export default function App() {
               setActiveTab('events');
             } else if (params?.get('portal') === 'admin' || params?.get('tab') === 'admin' || path.startsWith('/admin')) {
               setActiveTab('admin');
+            } else if (params?.get('tab') === 'store' || params?.get('tab') === 'shop' || params?.get('product') || path.startsWith('/store') || path.startsWith('/product/')) {
+              setActiveTab('store');
+            } else if (params?.get('tab') === 'swap_rent' || params?.get('tab') === 'swap' || params?.get('swap') || path.startsWith('/swap')) {
+              setActiveTab('swap_rent');
             }
           } else {
             clearAuthSession();
@@ -1609,6 +1625,16 @@ export default function App() {
   const [eventsList, setEventsList] = useState<CommunityEvent[]>(MOCK_EVENTS);
   const activeEventsList = useMemo(() => filterActiveEvents(eventsList), [eventsList]);
   const [storeInitialAction, setStoreInitialAction] = useState<string | undefined>(undefined);
+  const [swapRentInitialProductKey, setSwapRentInitialProductKey] = useState<string | null>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        return new URLSearchParams(window.location.search).get('swap');
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  });
   const [selectedGuideSlug, setSelectedGuideSlug] = useState<string | undefined>(undefined);
 
   const handleAddEvent = (newEvent: CommunityEvent) => {
@@ -4274,13 +4300,16 @@ export default function App() {
                 onOpenStore={(catOrAction) => {
                   if (catOrAction === 'checkout' || catOrAction === 'cart') {
                     setStoreInitialAction(catOrAction);
+                  } else if (catOrAction && typeof catOrAction === 'string') {
+                    setStoreInitialAction(`product:${catOrAction}`);
                   } else {
                     setStoreInitialAction(undefined);
                   }
                   setActiveTab('store');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                onOpenSwapRent={() => {
+                onOpenSwapRent={(productGroupKey) => {
+                  setSwapRentInitialProductKey(productGroupKey || null);
                   setActiveTab('swap_rent');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
@@ -4920,6 +4949,8 @@ export default function App() {
                 userProfile={userProfile}
                 onRequireAuth={() => setShowParentAuthModal(true)}
                 selectedLocality={selectedLocality}
+                initialProductGroupKey={swapRentInitialProductKey}
+                onClearInitialProductGroupKey={() => setSwapRentInitialProductKey(null)}
                 onExploreShop={() => {
                   setActiveTab('store');
                   window.scrollTo({ top: 0, behavior: 'smooth' });

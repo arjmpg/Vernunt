@@ -413,6 +413,7 @@ Booking & Delivery Info:
     optionalAddOns: CASTING_ADDONS,
     materialsTable: CASTING_MATERIALS_TABLE,
     assignedVendorIds: ['vend-kushi-memories-pending'],
+    createdAt: '2026-12-13T00:00:00.000Z',
   },
   {
     id: 'prod-teether-01',
@@ -2578,6 +2579,7 @@ export const getStoredProducts = (): StoreProduct[] => {
           (!p.isServiceBookingProduct ||
             !p.materialsTable ||
             !p.frameCustomizationNote ||
+            !p.createdAt ||
             (p.description && (p.description.includes('Optional Add-On Pricing') || /weekend/i.test(p.description))) ||
             p.vendorName !== 'Kushi Memories 3D Casting' ||
             (p.badges && p.badges.some((b) => /weekend/i.test(b))) ||

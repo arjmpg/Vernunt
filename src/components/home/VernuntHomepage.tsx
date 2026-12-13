@@ -10,12 +10,15 @@ import VernuntLogo from '../VernuntLogo.tsx';
 import type { ChildProfile, CommunityEvent } from '../../types.ts';
 import type { StoreProduct, CartItem, StoreCoupon } from '../../types/store.ts';
 import { CartSlideOverDrawer } from '../store/CartSlideOverDrawer.tsx';
-import { getStoredProducts } from '../../data/storeProducts.ts';
+import { getStoredProducts, saveStoredProducts } from '../../data/storeProducts.ts';
 import { LanguageCode } from '../../utils/dictionary.ts';
 import { autoDetectUserLocality, saveLocalityPreference, BANGALORE_LOCALITIES_GPS, LocalityItem } from '../../utils/geolocation.ts';
 import { scoreProductWithParentML } from '../../utils/parentMlEngine.ts';
 import { deduplicatePlaymates } from '../../utils/deduplicatePlaymates.ts';
 import { isBangaloreOrRuralLocation } from '../../utils/castingServiceUtils.ts';
+import { fetchSwapRentCatalog, type PublicSwapRentListing } from '../../utils/swapRentApi.ts';
+import { loadRealProductsFromFirestore } from '../../utils/firebaseMarketplaceSync.ts';
+import { groupListingsByProduct, type GroupedSwapRentProduct } from '../swap/SwapRentProductPage.tsx';
 
 export interface VernuntHomepageProps {
   userProfile: ChildProfile | null;
@@ -30,7 +33,7 @@ export interface VernuntHomepageProps {
   onGoogleSignIn?: () => void;
   onSelectGoogleAccount?: (account: { email: string; displayName: string; photoURL?: string; role?: string }) => void;
   onOpenStore?: (categoryOrProductId?: string) => void;
-  onOpenSwapRent?: () => void;
+  onOpenSwapRent?: (productGroupKey?: string) => void;
   onOpenEvents?: (eventIdOrCategory?: string) => void;
   onOpenPlaymates?: (playmateId?: string) => void;
   onOpenParks?: () => void;
@@ -235,7 +238,7 @@ export default function VernuntHomepage({
     }
   });
 
-  // Sync products if updated in localStorage
+  // Sync products if updated in localStorage AND hydrate newly onboarded vendor/admin products on mount
   useEffect(() => {
     const handleProductsUpdated = () => {
       try {
@@ -245,15 +248,47 @@ export default function VernuntHomepage({
       }
     };
     window.addEventListener('vernunt_products_updated', handleProductsUpdated);
-    return () => window.removeEventListener('vernunt_products_updated', handleProductsUpdated);
+
+    let mounted = true;
+    const syncLiveProducts = async () => {
+      try {
+        const [fsProds, apiRes] = await Promise.all([
+          loadRealProductsFromFirestore().catch(() => []),
+          fetch('/api/marketplace/products').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        ]);
+        const apiProds: StoreProduct[] = apiRes?.success && Array.isArray(apiRes.products) ? apiRes.products : [];
+        if (!mounted || (fsProds.length === 0 && apiProds.length === 0)) return;
+
+        setAllProducts((prev) => {
+          const map = new Map<string, StoreProduct>();
+          prev.forEach((p) => {
+            if (p && p.id) map.set(p.id, p);
+          });
+          [...apiProds, ...fsProds].forEach((p) => {
+            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
+              const existing = map.get(p.id);
+              // Keep richer seed metadata (e.g. Kids 3D Casting gallery/createdAt) while adopting newer onboarded fields
+              map.set(p.id, existing ? { ...existing, ...p, createdAt: p.createdAt || existing.createdAt } : p);
+            }
+          });
+          const merged = Array.from(map.values());
+          saveStoredProducts(merged);
+          return merged;
+        });
+      } catch {
+        // non-blocking
+      }
+    };
+    syncLiveProducts();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener('vernunt_products_updated', handleProductsUpdated);
+    };
   }, []);
 
   const visibleProducts = useMemo(() => {
-    const locObj = selectedLocality as any;
-    const localityStr = typeof selectedLocality === 'string'
-      ? selectedLocality
-      : [locObj?.name, locObj?.city, locObj?.pincode, locObj?.label].filter(Boolean).join(' ');
-    const isBlr = isBangaloreOrRuralLocation(localityStr);
+    const isBlr = isBangaloreOrRuralLocation(selectedLocality);
     return allProducts.filter((p) => {
       if (p.catalogVisibility === 'hidden') return false;
       if (p.approvalStatus && p.approvalStatus !== 'approved') return false;
@@ -261,6 +296,84 @@ export default function VernuntHomepage({
       return true;
     });
   }, [allProducts, selectedLocality]);
+
+  // Newly onboarded products (up to 10 across all categories, strictly sorted newest onboarded first)
+  const newProductsList = useMemo(() => {
+    if (visibleProducts.length === 0) return [];
+    const getOnboardTimestamp = (p: StoreProduct): number => {
+      if (p.createdAt) {
+        const ts = new Date(p.createdAt).getTime();
+        if (Number.isFinite(ts) && ts > 0) return ts;
+      }
+      if (p.updatedAt) {
+        const ts = new Date(p.updatedAt).getTime();
+        if (Number.isFinite(ts) && ts > 0) return ts;
+      }
+      // Vendor/Admin created products often use `prod-<epochMs>` IDs
+      const idEpochMatch = String(p.id || '').match(/(\d{13})$/);
+      if (idEpochMatch) {
+        const ts = Number(idEpochMatch[1]);
+        if (Number.isFinite(ts) && ts > 1_600_000_000_000) return ts;
+      }
+      return 0;
+    };
+
+    const sortedByNewest = [...visibleProducts]
+      .map((product, index) => ({
+        product,
+        index,
+        onboardTs: getOnboardTimestamp(product),
+      }))
+      .sort((a, b) => {
+        if (b.onboardTs !== a.onboardTs) return b.onboardTs - a.onboardTs;
+        const aNew = a.product.isNewArrival ? 1 : 0;
+        const bNew = b.product.isNewArrival ? 1 : 0;
+        if (bNew !== aNew) return bNew - aNew;
+        return a.index - b.index;
+      })
+      .map((entry) => entry.product);
+
+    return sortedByNewest.slice(0, 10);
+  }, [visibleProducts]);
+
+  // Swap & Rent live listings for Homepage Carousel (grouped into unique products without showing variations)
+  const [swapRentListings, setSwapRentListings] = useState<PublicSwapRentListing[]>([]);
+  const [isLoadingSwapRent, setIsLoadingSwapRent] = useState<boolean>(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoadingSwapRent(true);
+    fetchSwapRentCatalog({
+      userId: userProfile?.id,
+      category: 'All',
+      mode: 'all',
+    })
+      .then((res) => {
+        if (!cancelled) {
+          setSwapRentListings(res.listings || []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setSwapRentListings([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoadingSwapRent(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [userProfile?.id]);
+
+  // Deduplicate Swap & Rent variations into single products (e.g., Jack N Jill Grand Baby Car Seat shown ONCE)
+  const groupedSwapRentProducts = useMemo<GroupedSwapRentProduct[]>(() => {
+    if (swapRentListings.length === 0) return [];
+    const grouped = groupListingsByProduct(swapRentListings);
+    return grouped.slice(0, 10);
+  }, [swapRentListings]);
 
   // ----------------------------------------------------
   // 4. Wishlist & Cart Persistence
@@ -729,6 +842,8 @@ export default function VernuntHomepage({
   };
 
   const productsScrollRef = useRef<HTMLDivElement>(null);
+  const newProductsScrollRef = useRef<HTMLDivElement>(null);
+  const swapRentScrollRef = useRef<HTMLDivElement>(null);
   const playmatesScrollRef = useRef<HTMLDivElement>(null);
   const eventsScrollRef = useRef<HTMLDivElement>(null);
   const dealsScrollRef = useRef<HTMLDivElement>(null);
@@ -1383,20 +1498,383 @@ export default function VernuntHomepage({
                     </div>
                   </div>
 
-                  {/* Add to Cart CTA */}
+                  {/* Add to Cart / Book Now CTA */}
                   <div className="pt-3 mt-2 border-t border-slate-100">
                     <button
                       type="button"
-                      onClick={(e) => handleAddToCart(product, e)}
+                      onClick={(e) => {
+                        if (product.isServiceBookingProduct) {
+                          e.stopPropagation();
+                          onOpenStore && onOpenStore(product.id);
+                          return;
+                        }
+                        handleAddToCart(product, e);
+                      }}
                       className="w-full py-1.5 sm:py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold rounded-xl transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer"
                     >
                       <ShoppingBag className="w-3.5 h-3.5" />
-                      <span>Add to Cart</span>
+                      <span>{product.isServiceBookingProduct ? 'Book Now' : 'Add to Cart'}</span>
                     </button>
                   </div>
                 </div>
               );
             })}
+          </div>
+        </section>
+
+        {/* ============================================================ */}
+        {/* 4B. NEW PRODUCTS CAROUSEL (Up to 10 across all categories)   */}
+        {/* ============================================================ */}
+        {newProductsList.length > 0 && (
+          <section id="section-new-products" className="space-y-4">
+            <div className="flex items-end justify-between">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xl">✨</span>
+                  <h3 className="text-lg sm:text-2xl font-black text-slate-900 font-serif">
+                    New Products
+                  </h3>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                  Freshly onboarded picks across all categories.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => onOpenStore && onOpenStore()}
+                  className="text-xs sm:text-sm font-extrabold text-rose-600 hover:text-rose-700 flex items-center gap-1 group cursor-pointer mr-2 whitespace-nowrap"
+                >
+                  <span>Explore All</span>
+                  <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
+                </button>
+                <div className="hidden sm:flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollRef(newProductsScrollRef, -320)}
+                    className="p-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-2xs cursor-pointer"
+                    aria-label="Scroll new products left"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollRef(newProductsScrollRef, 320)}
+                    className="p-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-2xs cursor-pointer"
+                    aria-label="Scroll new products right"
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
+              ref={newProductsScrollRef}
+              className="flex items-stretch gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-2"
+            >
+              {newProductsList.map((product) => {
+                const isWish = wishlist.includes(product.id);
+                return (
+                  <div
+                    key={`new-${product.id}`}
+                    onClick={() => onOpenStore && onOpenStore(product.id)}
+                    className="w-[170px] sm:w-[220px] md:w-[260px] shrink-0 snap-start bg-white rounded-3xl border border-slate-200/90 p-3 sm:p-4 flex flex-col justify-between hover:shadow-md transition group cursor-pointer relative"
+                  >
+                    <div className="relative w-full aspect-square rounded-2xl bg-teal-50/40 overflow-hidden mb-2.5 flex items-center justify-center border border-slate-100">
+                      {product.featuredImage ? (
+                        <img
+                          src={product.featuredImage}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                          onError={(e) => {
+                            (e.target as HTMLElement).style.display = 'none';
+                          }}
+                        />
+                      ) : (
+                        <div className="w-full h-full flex flex-col items-center justify-center text-slate-300">
+                          <ShoppingBag className="w-8 h-8" />
+                        </div>
+                      )}
+
+                      <span className="absolute top-2 left-2 bg-teal-700 text-white text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-md shadow-2xs uppercase tracking-wide">
+                        NEW
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleToggleWishlist(product.id, e)}
+                        className="absolute top-2 right-2 p-1.5 rounded-full bg-white/90 hover:bg-white text-slate-400 hover:text-rose-500 shadow-2xs transition active:scale-90 cursor-pointer"
+                        aria-label="Save to wishlist"
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${isWish ? 'fill-rose-500 text-rose-500' : ''}`} />
+                      </button>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[10px] sm:text-[11px] font-bold text-teal-700 uppercase tracking-wider block truncate">
+                        {product.category || product.brand || 'New Arrival'}
+                      </span>
+                      <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-rose-600 transition line-clamp-2 leading-snug">
+                        {product.name}
+                      </h4>
+
+                      <div className="flex items-center gap-1 text-[11px] text-slate-500 pt-0.5">
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                        <span className="font-bold text-slate-700">{product.rating || 4.8}</span>
+                        <span className="text-slate-400">({product.reviewCount || 12})</span>
+                      </div>
+
+                      <div className="flex items-baseline gap-1.5 pt-1">
+                        <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
+                          ₹{product.price.toLocaleString('en-IN')}
+                        </span>
+                        {product.regularPrice > product.price && (
+                          <span className="text-[11px] text-slate-400 line-through font-mono">
+                            ₹{product.regularPrice.toLocaleString('en-IN')}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="pt-3 mt-2 border-t border-slate-100">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          if (product.isServiceBookingProduct) {
+                            e.stopPropagation();
+                            onOpenStore && onOpenStore(product.id);
+                            return;
+                          }
+                          handleAddToCart(product, e);
+                        }}
+                        className="w-full py-1.5 sm:py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-extrabold rounded-xl transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer"
+                      >
+                        <ShoppingBag className="w-3.5 h-3.5" />
+                        <span>{product.isServiceBookingProduct ? 'Book Now' : 'Add to Cart'}</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Explore All End Card */}
+              <button
+                type="button"
+                onClick={() => onOpenStore && onOpenStore()}
+                className="w-[155px] sm:w-[190px] shrink-0 snap-start bg-gradient-to-br from-rose-50 to-amber-50 rounded-3xl border border-rose-200/80 p-4 flex flex-col items-center justify-center text-center gap-2.5 hover:shadow-md hover:border-rose-300 transition cursor-pointer group"
+              >
+                <div className="w-11 h-11 rounded-full bg-white text-rose-600 shadow-xs border border-rose-100 flex items-center justify-center group-hover:scale-105 transition">
+                  <ArrowRight className="w-5 h-5" />
+                </div>
+                <span className="text-xs sm:text-sm font-black text-slate-900 leading-tight">
+                  Explore All Products
+                </span>
+                <span className="text-[11px] text-slate-500 font-medium">
+                  Browse all categories
+                </span>
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* ============================================================ */}
+        {/* 4C. SWAP / RENT PRODUCTS CAROUSEL                            */}
+        {/* ============================================================ */}
+        <section id="section-swap-rent-carousel" className="space-y-4">
+          <div className="flex items-end justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-xl">🔄</span>
+                <h3 className="text-lg sm:text-2xl font-black text-slate-900 font-serif">
+                  Swap &amp; Rent
+                </h3>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                Swap, rent, or buy verified toys, books &amp; kids gear.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenSwapRent && onOpenSwapRent()}
+                className="text-xs sm:text-sm font-extrabold text-teal-700 hover:text-teal-800 flex items-center gap-1 group cursor-pointer mr-2 whitespace-nowrap"
+              >
+                <span>Explore All</span>
+                <ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition" />
+              </button>
+              <div className="hidden sm:flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => scrollRef(swapRentScrollRef, -320)}
+                  className="p-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-2xs cursor-pointer"
+                  aria-label="Scroll swap and rent left"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollRef(swapRentScrollRef, 320)}
+                  className="p-1.5 rounded-full border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 shadow-2xs cursor-pointer"
+                  aria-label="Scroll swap and rent right"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div
+            ref={swapRentScrollRef}
+            className="flex items-stretch gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-2"
+          >
+            {isLoadingSwapRent ? (
+              [1, 2, 3].map((n) => (
+                <div
+                  key={`sr-skel-${n}`}
+                  className="w-[170px] sm:w-[220px] md:w-[260px] shrink-0 snap-start bg-white rounded-3xl border border-slate-200/80 p-3 sm:p-4 animate-pulse space-y-3"
+                >
+                  <div className="w-full aspect-square rounded-2xl bg-slate-100" />
+                  <div className="h-3 w-20 bg-slate-100 rounded" />
+                  <div className="h-4 w-3/4 bg-slate-100 rounded" />
+                  <div className="h-8 w-full bg-slate-100 rounded-xl" />
+                </div>
+              ))
+            ) : groupedSwapRentProducts.length > 0 ? (
+              <>
+                {groupedSwapRentProducts.map((group) => {
+                  const lead = group.leadQuote;
+                  const modeBadge =
+                    group.hasSwap && group.hasRent
+                      ? 'Swap • Rent'
+                      : group.hasSwap
+                      ? 'Swap'
+                      : group.hasRent
+                      ? 'Rent'
+                      : group.hasBuy
+                      ? 'Buy Pre-Loved'
+                      : 'Pre-Loved';
+                  const periodSuffix =
+                    group.lowestRentPeriod === 'Weekly'
+                      ? '/wk'
+                      : group.lowestRentPeriod === 'Bi-Weekly'
+                      ? '/2wk'
+                      : '/mo';
+
+                  return (
+                    <div
+                      key={group.groupKey}
+                      onClick={() => onOpenSwapRent && onOpenSwapRent(group.groupKey)}
+                      className="w-[170px] sm:w-[220px] md:w-[260px] shrink-0 snap-start bg-white rounded-3xl border border-slate-200/90 p-3 sm:p-4 flex flex-col justify-between hover:shadow-md transition group cursor-pointer relative"
+                    >
+                      <div className="relative w-full aspect-square rounded-2xl bg-slate-50 overflow-hidden mb-2.5 flex items-center justify-center border border-slate-100">
+                        {lead.imageUrl ? (
+                          <img
+                            src={lead.imageUrl}
+                            alt={group.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                            onError={(e) => {
+                              (e.target as HTMLElement).style.display = 'none';
+                            }}
+                          />
+                        ) : (
+                          <div className="w-full h-full flex flex-col items-center justify-center text-slate-300">
+                            <ArrowLeftRight className="w-8 h-8" />
+                          </div>
+                        )}
+
+                        <span className="absolute top-2 left-2 bg-teal-700 text-white text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-md shadow-2xs">
+                          {modeBadge}
+                        </span>
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="text-[10px] sm:text-[11px] font-bold text-slate-400 uppercase tracking-wider block truncate">
+                          {group.category} • {group.ageGroup}
+                        </span>
+                        <h4 className="font-bold text-xs sm:text-sm text-slate-900 group-hover:text-teal-700 transition line-clamp-2 leading-snug">
+                          {group.title}
+                        </h4>
+
+                        <div className="flex items-baseline gap-1.5 pt-1 flex-wrap">
+                          {group.hasRent && group.lowestRentPrice !== null ? (
+                            <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
+                              {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestRentPrice.toLocaleString('en-IN')}
+                              <span className="text-[10px] font-sans font-bold text-slate-500">{periodSuffix}</span>
+                            </span>
+                          ) : group.hasBuy && group.lowestBuyPrice !== null ? (
+                            <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
+                              {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestBuyPrice.toLocaleString('en-IN')}
+                            </span>
+                          ) : (
+                            <span className="text-xs sm:text-sm font-black text-teal-700">
+                              Swap Available
+                            </span>
+                          )}
+                          {group.minMrp > 0 && (
+                            <span className="text-[10.5px] text-slate-400 line-through font-mono">
+                              MRP ₹{group.minMrp.toLocaleString('en-IN')}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="pt-3 mt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onOpenSwapRent && onOpenSwapRent(group.groupKey);
+                          }}
+                          className="w-full py-1.5 sm:py-2 bg-teal-50 hover:bg-teal-100 text-teal-800 text-xs font-extrabold rounded-xl transition flex items-center justify-center gap-1.5 active:scale-98 cursor-pointer"
+                        >
+                          <ArrowLeftRight className="w-3.5 h-3.5" />
+                          <span>{group.hasRent ? 'Rent / Swap' : group.hasSwap ? 'Swap Now' : 'View Product'}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <button
+                  type="button"
+                  onClick={() => onOpenSwapRent && onOpenSwapRent()}
+                  className="w-[155px] sm:w-[190px] shrink-0 snap-start bg-gradient-to-br from-teal-50 to-emerald-50 rounded-3xl border border-teal-200/80 p-4 flex flex-col items-center justify-center text-center gap-2.5 hover:shadow-md hover:border-teal-300 transition cursor-pointer group"
+                >
+                  <div className="w-11 h-11 rounded-full bg-white text-teal-700 shadow-xs border border-teal-100 flex items-center justify-center group-hover:scale-105 transition">
+                    <ArrowLeftRight className="w-5 h-5" />
+                  </div>
+                  <span className="text-xs sm:text-sm font-black text-slate-900 leading-tight">
+                    Explore All Swap &amp; Rent
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Toys, books &amp; kids gear
+                  </span>
+                </button>
+              </>
+            ) : (
+              <div
+                onClick={() => onOpenSwapRent && onOpenSwapRent()}
+                className="w-full bg-white rounded-3xl border border-slate-200 p-5 flex items-center justify-between gap-4 cursor-pointer hover:border-teal-300 transition"
+              >
+                <div className="flex items-center gap-3">
+                  <div className="w-11 h-11 rounded-2xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center shrink-0">
+                    <ArrowLeftRight className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-extrabold text-slate-900">Swap, Rent or List Kids Gear</h4>
+                    <p className="text-xs text-slate-500">
+                      Browse verified neighborhood listings or list outgrown toys, books &amp; strollers.
+                    </p>
+                  </div>
+                </div>
+                <span className="px-3.5 py-2 rounded-xl bg-teal-700 text-white text-xs font-bold shrink-0">
+                  Explore
+                </span>
+              </div>
+            )}
           </div>
         </section>
 

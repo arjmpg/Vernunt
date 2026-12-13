@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PublicSwapRentListing, SwapRentCondition } from '../../utils/swapRentApi';
+import { ProductShareControl } from '../common/ProductShareControl';
 
 export interface GroupedSwapRentProduct {
   groupKey: string;
@@ -306,7 +307,26 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
       );
     };
   }, [isFixedBarVisible]);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+
   const currentPhoto = selectedPhotos[activePhotoIndex] || selectedQuote.imageUrl;
+
+  const swapShareUrl =
+    typeof window !== 'undefined'
+      ? `${window.location.origin}/?tab=swap_rent&swap=${encodeURIComponent(group.groupKey)}`
+      : '';
+  const swapSharePriceLabel =
+    group.hasRent && group.lowestRentPrice !== null
+      ? `${group.quotes.length > 1 ? 'From ' : ''}${formatInr(group.lowestRentPrice)}${
+          group.lowestRentPeriod === 'Weekly'
+            ? '/wk'
+            : group.lowestRentPeriod === 'Bi-Weekly'
+            ? '/2wk'
+            : '/mo'
+        }`
+      : group.hasBuy && group.lowestBuyPrice !== null
+      ? `${group.quotes.length > 1 ? 'From ' : ''}${formatInr(group.lowestBuyPrice)}`
+      : 'Swap Available';
 
   const handleOpenPhotosForQuote = (quote: PublicSwapRentListing, openFullscreen = false) => {
     setSelectedQuoteId(quote.id);
@@ -454,6 +474,22 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                     </button>
                   ))}
                 </div>
+              )}
+
+              <ProductShareControl
+                title={group.title}
+                vendorOrBrand={group.brand}
+                priceLabel={swapSharePriceLabel}
+                shareUrl={swapShareUrl}
+                onFeedback={(msg) => {
+                  setShareFeedback(msg);
+                  window.setTimeout(() => setShareFeedback(null), 3500);
+                }}
+              />
+              {shareFeedback && (
+                <p className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5 text-center">
+                  {shareFeedback}
+                </p>
               )}
 
               <p className="text-xs text-stone-600 leading-relaxed pt-1">

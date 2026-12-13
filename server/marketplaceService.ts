@@ -51,8 +51,21 @@ const vendorsList: VendorProfile[] = loadPersistedArray<VendorProfile>(REAL_VEND
 );
 const productsList: StoreProduct[] = (() => {
   const loaded = loadPersistedArray<StoreProduct>(REAL_PRODUCTS_FILE, INITIAL_STORE_PRODUCTS);
-  const missingCore = INITIAL_STORE_PRODUCTS.filter((p) => !loaded.some((x) => x.id === p.id));
-  return missingCore.length > 0 ? [...missingCore, ...loaded] : loaded;
+  const castingSeed = INITIAL_STORE_PRODUCTS.find((p) => p.id === KIDS_3D_CASTING_PRODUCT_ID);
+  const synced = loaded.map((p) => {
+    if (
+      p.id === KIDS_3D_CASTING_PRODUCT_ID &&
+      castingSeed &&
+      (!p.createdAt ||
+        p.vendorName !== 'Kushi Memories 3D Casting' ||
+        (p.galleryImages?.length || 0) < (castingSeed.galleryImages?.length || 0))
+    ) {
+      return { ...castingSeed, ...p, ...castingSeed };
+    }
+    return p;
+  });
+  const missingCore = INITIAL_STORE_PRODUCTS.filter((p) => !synced.some((x) => x.id === p.id));
+  return missingCore.length > 0 ? [...missingCore, ...synced] : synced;
 })();
 const ordersList: StoreOrder[] = loadPersistedArray<StoreOrder>(REAL_ORDERS_FILE, INITIAL_MOCK_ORDERS).filter(
   (o) => o && o.id !== 'ord-8901'
@@ -906,7 +919,9 @@ export function registerMarketplaceRoutes(app: Express) {
         isAllIndiaDelivery: Boolean(data.isAllIndiaDelivery),
         serviceablePincodes: pincodes,
         pincodeShippingRates: data.pincodeShippingRates || {},
-        defaultShippingFee: data.defaultShippingFee !== undefined ? Number(data.defaultShippingFee) : vendor?.defaultShippingFee
+        defaultShippingFee: data.defaultShippingFee !== undefined ? Number(data.defaultShippingFee) : vendor?.defaultShippingFee,
+        createdAt: typeof data.createdAt === 'string' && data.createdAt.trim() ? data.createdAt.trim() : new Date().toISOString(),
+        updatedAt: new Date().toISOString()
       };
 
       const existingProdIdx = productsList.findIndex((p) => p.id === newProduct.id);

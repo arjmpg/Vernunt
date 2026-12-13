@@ -128,6 +128,8 @@ export interface StoreProduct {
   downloadLimit?: number;
   downloadExpiryDays?: number;
   purchaseNote?: string;
+  createdAt?: string;
+  updatedAt?: string;
   menuOrder?: number;
   enableReviews?: boolean;
   customFields?: Array<{ key: string; value: string }>;
