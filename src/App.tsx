@@ -833,6 +833,87 @@ export default function App() {
     appModeRef.current = appMode;
   }, [appMode]);
 
+  // Remember the originating page (Swap/Rent, Shop, Events, etc.) when user initiates Login or Sign Up
+  const POST_AUTH_RETURN_TAB_KEY = 'vernunt_post_auth_return_tab';
+  const PRESERVABLE_RETURN_TABS = React.useMemo(
+    () =>
+      new Set<string>([
+        'swap_rent',
+        'store',
+        'events',
+        'home',
+        'groups',
+        'community',
+        'knowledge',
+        'parks',
+        'explore',
+        'profile',
+        'pages',
+        'care',
+        'vendor',
+        'host',
+      ]),
+    []
+  );
+  const activeTabRef = React.useRef(activeTab);
+  useEffect(() => {
+    activeTabRef.current = activeTab;
+  }, [activeTab]);
+
+  const postAuthReturnTabRef = React.useRef<string | null>(null);
+  const capturePostAuthReturnTab = React.useCallback(
+    (overrideTab?: string) => {
+      if (!overrideTab && appModeRef.current === 'register' && postAuthReturnTabRef.current) {
+        return;
+      }
+      const candidate = overrideTab || activeTabRef.current;
+      if (candidate && PRESERVABLE_RETURN_TABS.has(candidate)) {
+        postAuthReturnTabRef.current = candidate;
+        try {
+          sessionStorage.setItem(POST_AUTH_RETURN_TAB_KEY, candidate);
+        } catch {
+          // ignore storage restrictions
+        }
+      }
+    },
+    [PRESERVABLE_RETURN_TABS]
+  );
+
+  const resolvePostAuthTargetTab = React.useCallback(
+    (role: string, options?: { openCreateWizard?: boolean; defaultTab?: typeof activeTab }) => {
+      let savedReturnTab = postAuthReturnTabRef.current;
+      if (!savedReturnTab) {
+        try {
+          savedReturnTab = sessionStorage.getItem(POST_AUTH_RETURN_TAB_KEY);
+        } catch {
+          // ignore
+        }
+      }
+      postAuthReturnTabRef.current = null;
+      try {
+        sessionStorage.removeItem(POST_AUTH_RETURN_TAB_KEY);
+      } catch {
+        // ignore
+      }
+
+      if (role === 'Event Organizer' && options?.openCreateWizard) {
+        return 'events' as typeof activeTab;
+      }
+      if (savedReturnTab && PRESERVABLE_RETURN_TABS.has(savedReturnTab)) {
+        return savedReturnTab as typeof activeTab;
+      }
+      const currentTab = activeTabRef.current;
+      if (currentTab === 'swap_rent' || currentTab === 'store' || currentTab === 'events') {
+        return currentTab;
+      }
+      if (role === 'Event Organizer') return 'business' as typeof activeTab;
+      if (role === 'Portfolio Professional') return 'portfolio' as typeof activeTab;
+      if (role === 'Daycare Center') return 'daycare' as typeof activeTab;
+      return (options?.defaultTab || 'radar') as typeof activeTab;
+    },
+    [PRESERVABLE_RETURN_TABS]
+  );
+
   // Global Google Pay / Deep-Link Coupon Auto-Apply Banner State
   const [pendingGPayCoupon, setPendingGPayCoupon] = useState<PendingDeepLinkCoupon | null>(() =>
     getPendingDeepLinkCoupon()
@@ -1010,6 +1091,9 @@ export default function App() {
           const cachedRole = fastCachedProfile.userRole || (isSystemAdmin ? 'Admin' : 'Parent');
           setUserRole(cachedRole);
           setAppMode('dashboard');
+          if (postAuthReturnTabRef.current) {
+            setActiveTab(resolvePostAuthTargetTab(cachedRole));
+          }
           setIsLoading(false);
           setIsAuthenticating(false);
 
@@ -1087,7 +1171,7 @@ export default function App() {
               setUserProfile(adminProfile);
               setUserRole('Admin');
               setAppMode('dashboard');
-              setActiveTab('radar');
+              setActiveTab(resolvePostAuthTargetTab('Admin'));
               persistAuthSession(adminProfile, 'Admin');
 
               setDoc(userDocRef, adminProfile, { merge: true }).catch(err => {
@@ -1100,14 +1184,7 @@ export default function App() {
               setUserRole(user_role);
               setAppMode('dashboard');
               persistAuthSession({ ...data, id: firebaseUser.uid, userRole: user_role }, user_role);
-
-              if (user_role === 'Event Organizer') {
-                setActiveTab('business');
-              } else if (user_role === 'Portfolio Professional') {
-                setActiveTab('portfolio');
-              } else {
-                setActiveTab('radar');
-              }
+              setActiveTab(resolvePostAuthTargetTab(user_role));
             } else {
               // Check if user already exists under different document key or phone/email
               let existingDocData: ChildProfile | null = null;
@@ -1142,13 +1219,7 @@ export default function App() {
                 setDoc(userDocRef, { ...existingDocData, id: firebaseUser.uid }, { merge: true }).catch(err => {
                   console.warn("User ID sync note:", err);
                 });
-                if (user_role === 'Event Organizer') {
-                  setActiveTab('business');
-                } else if (user_role === 'Portfolio Professional') {
-                  setActiveTab('portfolio');
-                } else {
-                  setActiveTab('radar');
-                }
+                setActiveTab(resolvePostAuthTargetTab(user_role));
               } else {
                 // If the user already has a valid session cached or is in the middle of registration, preserve it!
                 const existingSession = getInitialCachedSession();
@@ -1433,7 +1504,13 @@ export default function App() {
     return () => unsubscribe();
   }, [userProfile]);
 
-  const [showParentAuthModal, setShowParentAuthModal] = useState<boolean>(false);
+  const [showParentAuthModal, _setShowParentAuthModal] = useState<boolean>(false);
+  const setShowParentAuthModal = (val: boolean) => {
+    if (val) {
+      capturePostAuthReturnTab();
+    }
+    _setShowParentAuthModal(val);
+  };
   const setShowGoogleAccountModal = (val: boolean) => setShowParentAuthModal(val);
   const showGoogleAccountModal = showParentAuthModal;
 
@@ -1476,7 +1553,7 @@ export default function App() {
       setUserProfile(adminProfile);
       setUserRole('Admin');
       setAppMode('dashboard');
-      setActiveTab('radar');
+      setActiveTab(resolvePostAuthTargetTab('Admin'));
       try {
         localStorage.setItem('vernunt_cached_profile_' + assignedUid, JSON.stringify(adminProfile));
         localStorage.setItem('vernunt_last_logged_in_user', assignedUid);
@@ -1519,18 +1596,12 @@ export default function App() {
     }
 
     if (existingProfile) {
-      // Existing registered user -> Go directly to dashboard
+      // Existing registered user -> Return to originating page or dashboard
       setUserProfile(existingProfile);
       const targetRole = existingProfile.userRole || 'Parent';
       setUserRole(targetRole);
       setAppMode('dashboard');
-      if (targetRole === 'Event Organizer') {
-        setActiveTab('business');
-      } else if (targetRole === 'Portfolio Professional') {
-        setActiveTab('portfolio');
-      } else {
-        setActiveTab('radar');
-      }
+      setActiveTab(resolvePostAuthTargetTab(targetRole));
       try {
         localStorage.setItem('vernunt_cached_profile_' + assignedUid, JSON.stringify(existingProfile));
         localStorage.setItem('vernunt_last_logged_in_user', assignedUid);
@@ -1563,6 +1634,7 @@ export default function App() {
   };
 
   const handleGoogleSignIn = async () => {
+    capturePostAuthReturnTab();
     setIsAuthenticating(true);
     setAuthErrorMessage('');
     try {
@@ -3006,6 +3078,7 @@ export default function App() {
     role: 'Parent' | 'Daycare Center' | 'Event Organizer' | 'Portfolio Professional' | 'Influencer',
     details?: { phone?: string; email?: string; phoneVerified?: boolean; emailVerified?: boolean; parentName?: string; photoUrl?: string }
   ) => {
+    capturePostAuthReturnTab();
     setIsLoading(true);
     setLoadingTitle(
       role === 'Parent' 
@@ -3277,19 +3350,12 @@ export default function App() {
         });
       }
 
-      if (savedRole === 'Event Organizer') {
-        if (options?.openCreateWizard) {
-          setActiveTab('events');
-          setOpenEventWizardOnMount(true);
-        } else {
-          setActiveTab('events');
-        }
-      } else if (savedRole === 'Portfolio Professional') {
-        setActiveTab('portfolio');
-      } else if (savedRole === 'Daycare Center') {
-        setActiveTab('daycare');
+      const postSignupTab = resolvePostAuthTargetTab(savedRole, options);
+      if (savedRole === 'Event Organizer' && options?.openCreateWizard) {
+        setActiveTab('events');
+        setOpenEventWizardOnMount(true);
       } else {
-        setActiveTab('radar');
+        setActiveTab(postSignupTab);
       }
 
       try {
@@ -3304,6 +3370,7 @@ export default function App() {
       setUserProfile(newProfile);
       setUserRole(fallbackRole);
       setAppMode('dashboard');
+      setActiveTab(resolvePostAuthTargetTab(fallbackRole));
       persistAuthSession(newProfile, fallbackRole);
     } finally {
       setIsLoading(false);
@@ -3313,6 +3380,13 @@ export default function App() {
   const handleLogOut = async () => {
     setIsLoading(true);
     setLoadingTitle('Signing out...');
+    postAuthReturnTabRef.current = null;
+    try {
+      sessionStorage.removeItem(POST_AUTH_RETURN_TAB_KEY);
+      sessionStorage.removeItem('vernunt_swap_return_product_key');
+    } catch {
+      // ignore
+    }
     try {
       clearAuthSession();
       if (auth.currentUser) {
@@ -4707,7 +4781,10 @@ export default function App() {
               <VernuntGroupsHub 
                 userProfile={userProfile} 
                 onOpenCommunityMeetups={() => setActiveTab('community')} 
-                onOpenLogin={() => setAppMode('register')}
+                onOpenLogin={() => {
+                  capturePostAuthReturnTab('groups');
+                  setAppMode('register');
+                }}
                 onUserAuthenticated={(newProfile) => {
                   setUserProfile(newProfile);
                   try {
@@ -6364,7 +6441,7 @@ export default function App() {
         <ParentAuthModal
           isOpen={showParentAuthModal}
           onClose={() => setShowParentAuthModal(false)}
-          quickOtpMode={activeTab === 'swap_rent' || activeTab === 'store'}
+          quickOtpMode={activeTab === 'swap_rent' || activeTab === 'store' || activeTab === 'events'}
           onSuccessLogin={(loggedInProfile) => {
             setUserProfile(loggedInProfile);
             const user_role = loggedInProfile.userRole || 'Parent';
@@ -6372,15 +6449,10 @@ export default function App() {
             setAppMode('dashboard');
             persistAuthSession(loggedInProfile, user_role);
             setShowParentAuthModal(false);
-            if (activeTab === 'swap_rent' || activeTab === 'store') {
-              // Stay right on Swap/Rent or Shop after OTP verification
-              return;
-            }
-            if (user_role === 'Event Organizer') setActiveTab('business');
-            else if (user_role === 'Portfolio Professional') setActiveTab('portfolio');
-            else setActiveTab('radar');
+            setActiveTab(resolvePostAuthTargetTab(user_role));
           }}
           onStartSignup={(details) => {
+            capturePostAuthReturnTab();
             setShowParentAuthModal(false);
             setPendingRegisterDetails({
               phone: details.phone,

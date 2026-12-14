@@ -225,6 +225,20 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
+export function formatSwapWorthRange(mrp: number): string {
+  const minWorth = Math.max(0, Math.round(mrp || 0));
+  if (minWorth <= 0) return 'Matching MRP item';
+  return `${formatInr(minWorth)}–${formatInr(minWorth + 500)}`;
+}
+
+export function getSwapInspectionAmount(quote: PublicSwapRentListing): number {
+  const baseVal =
+    quote.rentPrice > 0
+      ? quote.rentPrice
+      : Math.round((quote.mrp || 0) * 0.1);
+  return Math.round(baseVal * 0.1);
+}
+
 interface SwapRentProductPageProps {
   group: GroupedSwapRentProduct;
   onBack: () => void;
@@ -617,8 +631,37 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               </div>
             </div>
 
-            {(group.lowestRentPrice !== null || group.lowestBuyPrice !== null) && (
-              <div className="mt-4 pt-4 border-t border-stone-100 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {(group.lowestRentPrice !== null || group.lowestBuyPrice !== null || (group.hasSwap && group.minMrp > 0)) && (
+              <div
+                className={`mt-4 pt-4 border-t border-stone-100 grid grid-cols-1 gap-4 ${
+                  [
+                    group.lowestBuyPrice !== null,
+                    group.lowestRentPrice !== null,
+                    group.hasSwap && group.minMrp > 0,
+                  ].filter(Boolean).length >= 3
+                    ? 'sm:grid-cols-3'
+                    : 'sm:grid-cols-2'
+                }`}
+              >
+                {group.lowestBuyPrice !== null && (
+                  <div>
+                    <span className="text-xs text-emerald-700 font-semibold">Buy Pre-Owned from</span>
+                    <p className="text-2xl font-extrabold text-emerald-800 tabular-nums">
+                      {formatInr(group.lowestBuyPrice)}
+                      <span className="text-xs font-semibold text-stone-400 line-through ml-2">
+                        MRP {formatInr(group.minMrp)}
+                      </span>
+                    </p>
+                    {group.quotes.length > 1 &&
+                      group.highestBuyPrice !== null &&
+                      group.highestBuyPrice > group.lowestBuyPrice && (
+                        <p className="text-xs text-stone-500 tabular-nums mt-0.5">
+                          Buy range: {formatInr(group.lowestBuyPrice)} – {formatInr(group.highestBuyPrice)}
+                        </p>
+                      )}
+                  </div>
+                )}
+
                 {group.lowestRentPrice !== null && (
                   <div>
                     <span className="text-xs text-stone-500">Lowest quoted rent</span>
@@ -639,22 +682,15 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                   </div>
                 )}
 
-                {group.lowestBuyPrice !== null && (
+                {group.hasSwap && group.minMrp > 0 && (
                   <div>
-                    <span className="text-xs text-emerald-700 font-semibold">Buy Pre-Owned from</span>
-                    <p className="text-2xl font-extrabold text-emerald-800 tabular-nums">
-                      {formatInr(group.lowestBuyPrice)}
-                      <span className="text-xs font-semibold text-stone-400 line-through ml-2">
-                        MRP {formatInr(group.minMrp)}
-                      </span>
+                    <span className="text-xs text-amber-700 font-semibold">Swap with product worth</span>
+                    <p className="text-xl sm:text-2xl font-extrabold text-amber-800 tabular-nums">
+                      {formatSwapWorthRange(group.minMrp)}
                     </p>
-                    {group.quotes.length > 1 &&
-                      group.highestBuyPrice !== null &&
-                      group.highestBuyPrice > group.lowestBuyPrice && (
-                        <p className="text-xs text-stone-500 tabular-nums mt-0.5">
-                          Buy range: {formatInr(group.lowestBuyPrice)} – {formatInr(group.highestBuyPrice)}
-                        </p>
-                      )}
+                    <p className="text-xs text-stone-500 tabular-nums mt-0.5">
+                      Offer a kids item worth {formatSwapWorthRange(group.minMrp)} MRP
+                    </p>
                   </div>
                 )}
               </div>
@@ -771,14 +807,20 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                                 Buy {formatInr(quote.buyPrice)}
                               </span>
                             ) : (
-                              <span className="text-base font-extrabold text-stone-900 tabular-nums">
-                                Swap Only · MRP {formatInr(quote.mrp)}
+                              <span className="text-base font-extrabold text-amber-800 tabular-nums">
+                                Swap w/ {formatSwapWorthRange(quote.mrp)} item
                               </span>
                             )}
 
                             {quoteCanRent && quoteCanBuy && quote.buyPrice && (
                               <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 tabular-nums">
                                 Buy {formatInr(quote.buyPrice)}
+                              </span>
+                            )}
+
+                            {(quoteCanRent || quoteCanBuy) && quoteCanSwap && quote.mrp > 0 && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-900 tabular-nums">
+                                Swap w/ {formatSwapWorthRange(quote.mrp)}
                               </span>
                             )}
 
@@ -875,7 +917,12 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                       {canRentSelected ? '· ' : ''}Buy {formatInr(selectedQuote.buyPrice)}
                     </span>
                   )}
-                  {!canRentSelected && !canBuySelected && (
+                  {canSwapSelected && selectedQuote.mrp > 0 && (
+                    <span className="text-base sm:text-lg font-extrabold text-amber-800 tabular-nums">
+                      {canRentSelected || canBuySelected ? '· ' : ''}Swap w/ {formatSwapWorthRange(selectedQuote.mrp)} item
+                    </span>
+                  )}
+                  {!canRentSelected && !canBuySelected && !(canSwapSelected && selectedQuote.mrp > 0) && (
                     <span className="text-xl font-extrabold text-stone-900 tabular-nums">
                       Swap · MRP {formatInr(selectedQuote.mrp)}
                     </span>
@@ -942,28 +989,33 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0 tabular-nums">
-                  {canRentSelected && canBuySelected && selectedQuote.buyPrice ? (
+                  {((canRentSelected ? 1 : 0) + (canBuySelected && selectedQuote.buyPrice ? 1 : 0) + (canSwapSelected ? 1 : 0)) > 1 ? (
                     <div className="space-y-0.5">
-                      <p className="text-xs font-extrabold text-emerald-800">
-                        Rent +{formatInr(Math.round(selectedQuote.rentPrice * 0.1))}
-                      </p>
-                      <p className="text-xs font-extrabold text-emerald-800">
-                        Buy +{formatInr(Math.round(selectedQuote.buyPrice * 0.1))}
-                      </p>
+                      {canRentSelected && (
+                        <p className="text-xs font-extrabold text-emerald-800">
+                          Rent +{formatInr(Math.round(selectedQuote.rentPrice * 0.1))}
+                        </p>
+                      )}
+                      {canBuySelected && selectedQuote.buyPrice && (
+                        <p className="text-xs font-extrabold text-emerald-800">
+                          Buy +{formatInr(Math.round(selectedQuote.buyPrice * 0.1))}
+                        </p>
+                      )}
+                      {canSwapSelected && (
+                        <p className="text-xs font-extrabold text-amber-800">
+                          Swap +{formatInr(getSwapInspectionAmount(selectedQuote))}
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <p className="text-sm font-extrabold text-emerald-800">
                       +
                       {formatInr(
-                        Math.round(
-                          (canRentSelected
-                            ? selectedQuote.rentPrice
-                            : canBuySelected && selectedQuote.buyPrice
-                            ? selectedQuote.buyPrice
-                            : selectedQuote.rentPrice > 0
-                            ? selectedQuote.rentPrice
-                            : Math.round(selectedQuote.mrp * 0.1)) * 0.1
-                        )
+                        canRentSelected
+                          ? Math.round(selectedQuote.rentPrice * 0.1)
+                          : canBuySelected && selectedQuote.buyPrice
+                          ? Math.round(selectedQuote.buyPrice * 0.1)
+                          : getSwapInspectionAmount(selectedQuote)
                       )}
                     </p>
                   )}
@@ -1175,11 +1227,16 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                     ? `${formatInr(selectedQuote.rentPrice)}/${selectedQuote.rentPeriod}`
                     : canBuySelected && selectedQuote.buyPrice
                     ? `Buy ${formatInr(selectedQuote.buyPrice)}`
-                    : `MRP ${formatInr(selectedQuote.mrp)}`}
+                    : `Swap w/ ${formatSwapWorthRange(selectedQuote.mrp)}`}
                 </span>
                 {canRentSelected && canBuySelected && selectedQuote.buyPrice && (
                   <span className="text-xs font-extrabold text-emerald-700 tabular-nums">
                     · Buy {formatInr(selectedQuote.buyPrice)}
+                  </span>
+                )}
+                {(canRentSelected || canBuySelected) && canSwapSelected && selectedQuote.mrp > 0 && (
+                  <span className="text-xs font-extrabold text-amber-800 tabular-nums">
+                    · Swap w/ {formatSwapWorthRange(selectedQuote.mrp)}
                   </span>
                 )}
                 <span

@@ -36,6 +36,7 @@ import {
 import { VernuntInspectorPortal } from './VernuntInspectorPortal';
 import {
   formatAvailabilityLabel,
+  formatSwapWorthRange,
   isQuoteBuyable,
   isQuoteRentable,
   isQuoteSwappable,
@@ -449,6 +450,15 @@ export const AdminSwapRentDesk: React.FC = () => {
                             · Buy{' '}
                             <strong className="text-emerald-700 tabular-nums">
                               ₹{(item.buyPrice || 0).toLocaleString('en-IN')}
+                            </strong>
+                          </>
+                        )}
+                        {isQuoteSwappable(item) && item.mrp > 0 && (
+                          <>
+                            {' '}
+                            · Swap w/{' '}
+                            <strong className="text-amber-800 tabular-nums">
+                              {formatSwapWorthRange(item.mrp)}
                             </strong>
                           </>
                         )}

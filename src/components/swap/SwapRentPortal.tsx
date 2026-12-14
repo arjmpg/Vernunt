@@ -67,6 +67,7 @@ import {
   CONDITION_OPTIONS,
   SwapRentProductPage,
   formatAvailabilityLabel,
+  formatSwapWorthRange,
   getConditionBadgeStyle,
   groupListingsByProduct,
   isQuoteBuyable,
@@ -209,7 +210,19 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   const [sortBy, setSortBy] = useState<'quotes' | 'price-low' | 'price-high' | 'mrp-low' | 'newest'>('quotes');
   const [searchQuery, setSearchQuery] = useState('');
   const [availableBrands, setAvailableBrands] = useState<string[]>([]);
-  const [activeProductGroupKey, setActiveProductGroupKey] = useState<string | null>(null);
+  const [activeProductGroupKey, setActiveProductGroupKey] = useState<string | null>(() => {
+    if (initialProductGroupKey) return initialProductGroupKey;
+    try {
+      const saved = sessionStorage.getItem('vernunt_swap_return_product_key');
+      if (saved) {
+        sessionStorage.removeItem('vernunt_swap_return_product_key');
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return null;
+  });
   const [waitlistNotifiedCity, setWaitlistNotifiedCity] = useState<string | null>(null);
   const subTabContentRef = useRef<HTMLDivElement | null>(null);
 
@@ -481,9 +494,20 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
     setSortBy('quotes');
   };
 
+  const triggerAuthWithReturn = () => {
+    if (activeProductGroupKey) {
+      try {
+        sessionStorage.setItem('vernunt_swap_return_product_key', activeProductGroupKey);
+      } catch {
+        // ignore
+      }
+    }
+    onRequireAuth();
+  };
+
   const openListItemModal = () => {
     if (!userProfile) {
-      onRequireAuth();
+      triggerAuthWithReturn();
       return;
     }
     setShowListModal(true);
@@ -491,7 +515,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   const openSwapModal = (item: PublicSwapRentListing) => {
     if (!userProfile) {
-      onRequireAuth();
+      triggerAuthWithReturn();
       return;
     }
     setSwapTarget(item);
@@ -515,7 +539,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   const openRentModal = (item: PublicSwapRentListing, initialChoice: 'choose' | 'negotiate' = 'choose') => {
     if (!userProfile) {
-      onRequireAuth();
+      triggerAuthWithReturn();
       return;
     }
     setRentTarget(item);
@@ -527,7 +551,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   const openBuyModal = (item: PublicSwapRentListing, initialChoice: 'choose' | 'negotiate' = 'choose') => {
     if (!userProfile) {
-      onRequireAuth();
+      triggerAuthWithReturn();
       return;
     }
     setBuyTarget(item);
@@ -1534,7 +1558,6 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                       </p>
                                       <p className="hidden sm:block text-[11px] text-stone-400 tabular-nums">
                                         <span className="line-through">MRP {formatInr(group.minMrp)}</span>
-                                        {group.hasSwap ? ' · Swap' : ''}
                                       </p>
                                     </div>
                                   </>
@@ -1548,11 +1571,6 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                       <p className="text-xs sm:text-base font-extrabold text-stone-900 tabular-nums leading-tight">
                                         {formatInr(group.minMrp)}
                                       </p>
-                                      {group.hasSwap && (
-                                        <p className="hidden sm:block text-[11px] text-stone-500 tabular-nums">
-                                          Swap eligible
-                                        </p>
-                                      )}
                                     </div>
                                   </>
                                 )}
@@ -1599,6 +1617,18 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                   </p>
                                 )}
                               </div>
+
+                              {group.hasSwap && group.minMrp > 0 && (
+                                <div className="sm:col-span-2 flex items-baseline justify-between gap-1 sm:pt-2 sm:border-t sm:border-stone-100">
+                                  <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-amber-700 shrink-0">
+                                    <span className="sm:hidden">Swap</span>
+                                    <span className="hidden sm:inline">Swap w/ Product Worth</span>
+                                  </p>
+                                  <p className="text-[11px] sm:text-sm font-extrabold text-amber-800 tabular-nums leading-tight text-right">
+                                    {formatSwapWorthRange(group.minMrp)}
+                                  </p>
+                                </div>
+                              )}
                             </div>
 
                             {/* Action Button — Opens Product Page with All Quotes & Photos */}
@@ -1721,6 +1751,15 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                               · Buy{' '}
                               <strong className="text-emerald-700 tabular-nums">
                                 {formatInr(item.buyPrice || 0)}
+                              </strong>
+                            </>
+                          )}
+                          {isQuoteSwappable(item) && item.mrp > 0 && (
+                            <>
+                              {' '}
+                              · Swap w/{' '}
+                              <strong className="text-amber-800 tabular-nums">
+                                {formatSwapWorthRange(item.mrp)}
                               </strong>
                             </>
                           )}

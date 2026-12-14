@@ -1798,24 +1798,41 @@ export default function VernuntHomepage({
                           {group.title}
                         </h4>
 
-                        <div className="flex items-baseline gap-1.5 pt-1 flex-wrap">
-                          {group.hasRent && group.lowestRentPrice !== null ? (
-                            <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
-                              {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestRentPrice.toLocaleString('en-IN')}
-                              <span className="text-[10px] font-sans font-bold text-slate-500">{periodSuffix}</span>
-                            </span>
-                          ) : group.hasBuy && group.lowestBuyPrice !== null ? (
-                            <span className="text-sm sm:text-base font-black text-slate-900 font-mono">
-                              {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestBuyPrice.toLocaleString('en-IN')}
-                            </span>
-                          ) : (
-                            <span className="text-xs sm:text-sm font-black text-teal-700">
-                              Swap Available
-                            </span>
+                        <div className="pt-1.5 space-y-0.5">
+                          {group.hasBuy && group.lowestBuyPrice !== null && (
+                            <div className="flex items-baseline justify-between gap-1 text-[11px] sm:text-xs">
+                              <span className="font-bold uppercase tracking-wider text-emerald-700 text-[9px] sm:text-[10px]">
+                                Buy
+                              </span>
+                              <span className="font-black text-emerald-800 font-mono">
+                                {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestBuyPrice.toLocaleString('en-IN')}
+                              </span>
+                            </div>
                           )}
-                          {group.minMrp > 0 && (
-                            <span className="text-[10.5px] text-slate-400 line-through font-mono">
-                              MRP ₹{group.minMrp.toLocaleString('en-IN')}
+                          {group.hasRent && group.lowestRentPrice !== null && (
+                            <div className="flex items-baseline justify-between gap-1 text-[11px] sm:text-xs">
+                              <span className="font-bold uppercase tracking-wider text-slate-500 text-[9px] sm:text-[10px]">
+                                Rent
+                              </span>
+                              <span className="font-black text-indigo-700 font-mono">
+                                {group.quotes.length > 1 ? 'From ' : ''}₹{group.lowestRentPrice.toLocaleString('en-IN')}
+                                <span className="text-[9px] sm:text-[10px] font-sans font-bold text-indigo-500">{periodSuffix}</span>
+                              </span>
+                            </div>
+                          )}
+                          {group.hasSwap && group.minMrp > 0 && (
+                            <div className="flex items-baseline justify-between gap-1 text-[11px] sm:text-xs">
+                              <span className="font-bold uppercase tracking-wider text-amber-700 text-[9px] sm:text-[10px]">
+                                Swap
+                              </span>
+                              <span className="font-black text-amber-800 font-mono">
+                                ₹{group.minMrp.toLocaleString('en-IN')}–₹{(group.minMrp + 500).toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                          )}
+                          {!group.hasBuy && !group.hasRent && !group.hasSwap && (
+                            <span className="text-xs font-black text-teal-700">
+                              View Details
                             </span>
                           )}
                         </div>
