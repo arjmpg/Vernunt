@@ -1688,6 +1688,25 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       }
 
       const cleanEmail = email.trim().toLowerCase();
+      if (cleanEmail === 'playreviewer@vernunt.com') {
+        const reviewerOtp = (process.env.PLAY_REVIEWER_OTP || '482916').trim();
+        emailOtpMemoryStore.set(cleanEmail, {
+          otp: reviewerOtp,
+          expiresAt: Date.now() + 60 * 60 * 1000,
+          attempts: 0,
+          role: 'Parent',
+          userName: 'Play Review Parent',
+          verified: false,
+          createdAt: new Date().toISOString()
+        });
+        return res.json({
+          success: true,
+          email: cleanEmail,
+          message: '✓ Verification code ready for Google Play reviewer account. Enter the provided 6-digit reviewer code.',
+          expiresInSeconds: 3600,
+          firebaseSync: true
+        });
+      }
       if (isDisposableEmail(cleanEmail)) {
         return res.status(400).json({
           success: false,
@@ -1780,6 +1799,26 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       const cleanEmail = email.trim().toLowerCase();
       const userEnteredOtp = otp.toString().trim();
+
+      // Dedicated Google Play App Review Parent Account verification
+      if (cleanEmail === 'playreviewer@vernunt.com') {
+        const expectedReviewerOtp = (process.env.PLAY_REVIEWER_OTP || '482916').trim();
+        if (userEnteredOtp !== expectedReviewerOtp) {
+          return res.status(400).json({
+            success: false,
+            verified: false,
+            error: 'Incorrect verification code. Please check and try again.'
+          });
+        }
+        return res.json({
+          success: true,
+          verified: true,
+          email: cleanEmail,
+          role: 'Parent',
+          userName: 'Play Review Parent',
+          message: '✓ Email verified successfully!'
+        });
+      }
 
       // 1. Check in memory
       let stored = emailOtpMemoryStore.get(cleanEmail);

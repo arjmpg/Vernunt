@@ -21,6 +21,7 @@ import {
 import { getStoredVendors } from '../../data/storeVendors.ts';
 import { authFetch } from '../../utils/adminAuthHeaders.ts';
 import { fetchAiCatalogAssist } from '../../utils/marketplaceAiEngine.ts';
+import { uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
 
 interface AdminCustomProductStudioModalProps {
   isOpen: boolean;
@@ -50,46 +51,9 @@ interface PendingVendorInput {
   razorpayAccountId: string;
 }
 
-const compressImageFile = (file: File): Promise<{ dataUrl: string; sizeKB: number }> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        const maxDimension = 1600;
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return reject(new Error('Could not process image canvas'));
-        ctx.drawImage(img, 0, 0, width, height);
-        let quality = 0.85;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        let approxBytes = Math.round((dataUrl.length * 3) / 4);
-        while (approxBytes > 1.8 * 1024 * 1024 && quality > 0.25) {
-          quality -= 0.12;
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-          approxBytes = Math.round((dataUrl.length * 3) / 4);
-        }
-        resolve({ dataUrl, sizeKB: Math.round(approxBytes / 1024) });
-      };
-      img.onerror = () => reject(new Error('Unsupported image format'));
-      img.src = event.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Could not read file'));
-    reader.readAsDataURL(file);
-  });
+const compressImageFile = async (file: File): Promise<{ dataUrl: string; sizeKB: number }> => {
+  const result = await uploadAndCompressProductImage(file);
+  return { dataUrl: result.url, sizeKB: result.sizeKB };
 };
 
 const slugify = (val: string) =>

@@ -708,6 +708,68 @@ export default function AdminDashboard({
     }
   };
 
+  const handleReviewEventHostApplication = async (
+    targetUser: ChildProfile,
+    decision: 'approved' | 'rejected'
+  ) => {
+    try {
+      const now = new Date().toISOString();
+      const userRef = doc(db, 'users', targetUser.id);
+      const isApproved = decision === 'approved';
+      const patch: Partial<ChildProfile> = {
+        hostApprovalStatus: decision,
+        isApprovedEventHost: isApproved,
+        ...(isApproved
+          ? {
+              hostApprovedAt: now,
+              hostRejectionReason: undefined,
+              verificationStatus: VerificationStatus.VERIFIED,
+              kycStatus: 'verified'
+            }
+          : {
+              hostRejectionReason: 'Event Host application was not approved by Admin. Please review details and re-submit.'
+            })
+      };
+
+      await setDoc(userRef, patch, { merge: true });
+      setServerUsers(prev =>
+        prev.map(item => (item.id === targetUser.id ? { ...item, ...patch } : item))
+      );
+
+      await authFetch('/api/users/kyc-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: targetUser.id,
+          verificationStatus: isApproved ? 'VERIFIED' : (targetUser.verificationStatus || 'PENDING'),
+          aadhaarVerified: targetUser.aadhaarVerified ?? isApproved,
+          email: targetUser.email,
+          parentName: targetUser.parentName,
+          userRole: targetUser.userRole || 'Event Organizer',
+          hostApprovalStatus: decision,
+          isApprovedEventHost: isApproved,
+          hostRejectionReason: patch.hostRejectionReason,
+          loginUrl: window.location.origin
+        })
+      }).catch(() => {});
+
+      if (isApproved) {
+        await sendApprovalNotification({ ...targetUser, ...patch });
+        showNotification(
+          'success',
+          `Approved ${targetUser.companyName || targetUser.parentName} as an Event Host (app.vernunt.com/host)!`
+        );
+      } else {
+        showNotification(
+          'warning',
+          `Rejected Event Host application for ${targetUser.companyName || targetUser.parentName}.`
+        );
+      }
+    } catch (err: any) {
+      showNotification('error', `Could not update Event Host status: ${err.message || err}`);
+    }
+  };
+
   const handleBulkUserAction = async () => {
     if (bulkAction === '-1' || selectedUserIds.length === 0) return;
     try {
@@ -1358,10 +1420,23 @@ export default function AdminDashboard({
     return Array.from(map.values());
   }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest]);
 
+  const isEventHostApplicantOrRole = React.useCallback((u: ChildProfile) => {
+    return (
+      u.userRole === 'Event Organizer' ||
+      u.hostApprovalStatus === 'pending' ||
+      u.hostApprovalStatus === 'approved' ||
+      u.hostApprovalStatus === 'rejected' ||
+      u.isApprovedEventHost === true
+    );
+  }, []);
+
   const verifiedCount = allUsers.filter(u => u.verificationStatus === VerificationStatus.VERIFIED || u.verificationStatus === 'VERIFIED').length;
   const pendingCount = allUsers.filter(isPendingKycUser).length;
   const skippedCount = allUsers.filter(isSkippedKycUser).length;
-  const organizerCount = allUsers.filter(u => u.userRole === 'Event Organizer').length;
+  const organizerCount = allUsers.filter(isEventHostApplicantOrRole).length;
+  const pendingHostApprovalCount = allUsers.filter(
+    u => u.hostApprovalStatus === 'pending' || (u.userRole === 'Event Organizer' && !u.isApprovedEventHost && u.hostApprovalStatus !== 'approved' && u.hostApprovalStatus !== 'rejected' && u.verificationStatus !== VerificationStatus.VERIFIED)
+  ).length;
   const influencerCount = allUsers.filter(u => u.userRole === 'Influencer').length;
   const adminCount = allUsers.filter(u => u.userRole === 'Admin').length;
 
@@ -1370,6 +1445,7 @@ export default function AdminDashboard({
     const matchesSearch = !term || 
       (u.parentName || '').toLowerCase().includes(term) ||
       (u.childName || '').toLowerCase().includes(term) ||
+      (u.companyName || '').toLowerCase().includes(term) ||
       (u.email || '').toLowerCase().includes(term) ||
       (u.phoneNumber || '').toLowerCase().includes(term) ||
       (u.id || '').toLowerCase().includes(term);
@@ -1388,7 +1464,7 @@ export default function AdminDashboard({
     if (activeSubTab === 'verified') return matchesSearch && (u.verificationStatus === VerificationStatus.VERIFIED || u.verificationStatus === 'VERIFIED');
     if (activeSubTab === 'pending') return matchesSearch && isPendingKycUser(u);
     if (activeSubTab === 'skipped') return matchesSearch && isSkippedKycUser(u);
-    if (activeSubTab === 'organizers') return matchesSearch && u.userRole === 'Event Organizer';
+    if (activeSubTab === 'organizers') return matchesSearch && isEventHostApplicantOrRole(u);
     if (activeSubTab === 'admins') return matchesSearch && u.userRole === 'Admin';
 
     return matchesSearch && matchesRole && matchesVerification;
@@ -2937,7 +3013,12 @@ export default function AdminDashboard({
                     onClick={() => setActiveSubTab('organizers')}
                     className={`hover:text-[#2271b1] ${activeSubTab === 'organizers' ? 'text-[#1d2327] font-bold' : 'text-[#2271b1]'}`}
                   >
-                    Event Organizers <span className="text-[#646970]">({organizerCount})</span>
+                    Event Hosts / Approvals <span className="text-[#646970]">({organizerCount})</span>
+                    {pendingHostApprovalCount > 0 && (
+                      <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-black text-[10px]">
+                        {pendingHostApprovalCount} Pending
+                      </span>
+                    )}
                   </button>
                   <span className="mx-1 text-[#dcdcde]">|</span>
                 </li>
@@ -3317,15 +3398,33 @@ export default function AdminDashboard({
 
                             {/* Role */}
                             <td className="py-3 px-3">
-                              <span className={`inline-block px-2 py-0.5 rounded-xs font-bold text-[10px] uppercase ${
-                                u.userRole === 'Admin' ? 'bg-purple-100 text-purple-800' :
-                                u.userRole === 'Event Organizer' ? 'bg-blue-100 text-blue-800' :
-                                u.userRole === 'Portfolio Professional' ? 'bg-orange-100 text-orange-800' :
-                                u.userRole === 'Influencer' ? 'bg-pink-100 text-pink-800 border border-pink-200' :
-                                'bg-slate-100 text-slate-700'
-                              }`}>
-                                {u.userRole || 'Parent'}
-                              </span>
+                              <div className="space-y-1">
+                                <span className={`inline-block px-2 py-0.5 rounded-xs font-bold text-[10px] uppercase ${
+                                  u.userRole === 'Admin' ? 'bg-purple-100 text-purple-800' :
+                                  u.userRole === 'Event Organizer' ? 'bg-blue-100 text-blue-800' :
+                                  u.userRole === 'Portfolio Professional' ? 'bg-orange-100 text-orange-800' :
+                                  u.userRole === 'Influencer' ? 'bg-pink-100 text-pink-800 border border-pink-200' :
+                                  'bg-slate-100 text-slate-700'
+                                }`}>
+                                  {u.userRole || 'Parent'}
+                                </span>
+                                {(u.hostApprovalStatus === 'pending' ||
+                                  (u.userRole === 'Event Organizer' && !u.isApprovedEventHost && u.hostApprovalStatus !== 'approved' && u.hostApprovalStatus !== 'rejected' && u.verificationStatus !== VerificationStatus.VERIFIED)) && (
+                                  <span className="block text-[9.5px] font-black text-amber-800 bg-amber-100 border border-amber-300 px-1.5 py-0.5 rounded-xs w-fit">
+                                    HOST PENDING APPROVAL
+                                  </span>
+                                )}
+                                {(u.hostApprovalStatus === 'approved' || u.isApprovedEventHost === true) && (
+                                  <span className="block text-[9.5px] font-black text-emerald-800 bg-emerald-100 border border-emerald-300 px-1.5 py-0.5 rounded-xs w-fit">
+                                    APPROVED EVENT HOST
+                                  </span>
+                                )}
+                                {u.hostApprovalStatus === 'rejected' && (
+                                  <span className="block text-[9.5px] font-black text-rose-800 bg-rose-100 border border-rose-300 px-1.5 py-0.5 rounded-xs w-fit">
+                                    HOST REJECTED
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
                             {/* Registered Date & Relative Badge */}
@@ -3362,7 +3461,7 @@ export default function AdminDashboard({
                               })()}
                             </td>
 
-                            {/* Status */}
+                            {/* Status & Event Host Approval Quick Actions */}
                             <td className="py-3 px-3 text-right">
                               <span className={`inline-block font-bold text-[10px] uppercase px-2 py-0.5 rounded-xs ${
                                 u.verificationStatus === VerificationStatus.VERIFIED ? 'bg-emerald-100 text-emerald-800' :
@@ -3371,6 +3470,25 @@ export default function AdminDashboard({
                               }`}>
                                 {u.verificationStatus || 'Unverified'}
                               </span>
+                              {(u.hostApprovalStatus === 'pending' ||
+                                (u.userRole === 'Event Organizer' && !u.isApprovedEventHost && u.hostApprovalStatus !== 'approved' && u.hostApprovalStatus !== 'rejected' && u.verificationStatus !== VerificationStatus.VERIFIED)) && (
+                                <div className="flex items-center justify-end gap-1 mt-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReviewEventHostApplication(u, 'approved')}
+                                    className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] rounded-xs cursor-pointer"
+                                  >
+                                    Approve Host
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReviewEventHostApplication(u, 'rejected')}
+                                    className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white font-bold text-[10px] rounded-xs cursor-pointer"
+                                  >
+                                    Reject
+                                  </button>
+                                </div>
+                              )}
                               {u.isBlocked && (
                                 <span className="block text-[9px] text-red-600 font-bold uppercase mt-0.5">BLOCKED</span>
                               )}

@@ -17,6 +17,7 @@ import {
 } from '../../data/storeVendors.ts';
 import { getStoredProducts, saveStoredProducts, getStoredOrders, saveStoredOrders, STORE_CATEGORIES } from '../../data/storeProducts.ts';
 import { REGIONAL_PINCODE_PRESETS, cleanPincode, checkProductDeliverability, getEstimatedDeliveryDate } from '../../utils/pincodeChecker.ts';
+import { uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
 import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
 import { ShiprocketShippingDesk } from './ShiprocketShippingDesk.tsx';
 import ServiceLevelAgreementModal from '../legal/ServiceLevelAgreementModal.tsx';
@@ -2483,54 +2484,30 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
-                    type="url"
+                    type="text"
                     value={newProductForm.featuredImage || ''}
                     onChange={e => setNewProductForm({ ...newProductForm, featuredImage: e.target.value })}
+                    placeholder="https://... or upload photo below"
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono bg-white"
                   />
                   <label className="flex items-center justify-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-xs font-bold rounded-lg cursor-pointer transition">
                     <Upload className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Upload Photo From Device</span>
+                    <span>Upload Photo From Device (Auto WebP)</span>
                     <input
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file) return;
-                        const reader = new FileReader();
-                        reader.onload = (event) => {
-                          const img = new Image();
-                          img.onload = () => {
-                            const canvas = document.createElement('canvas');
-                            let w = img.width;
-                            let h = img.height;
-                            const maxDim = 1000;
-                            if (w > maxDim || h > maxDim) {
-                              if (w > h) {
-                                h = Math.round((h * maxDim) / w);
-                                w = maxDim;
-                              } else {
-                                w = Math.round((w * maxDim) / h);
-                                h = maxDim;
-                              }
-                            }
-                            canvas.width = w;
-                            canvas.height = h;
-                            const ctx = canvas.getContext('2d');
-                            if (!ctx) return;
-                            ctx.drawImage(img, 0, 0, w, h);
-                            let q = 0.8;
-                            let dUrl = canvas.toDataURL('image/jpeg', q);
-                            while (dUrl.length > 260000 && q > 0.3) {
-                              q -= 0.1;
-                              dUrl = canvas.toDataURL('image/jpeg', q);
-                            }
-                            setNewProductForm((prev) => ({ ...prev, featuredImage: dUrl }));
-                          };
-                          img.src = event.target?.result as string;
-                        };
-                        reader.readAsDataURL(file);
+                        try {
+                          const { url } = await uploadAndCompressProductImage(file);
+                          setNewProductForm((prev) => ({ ...prev, featuredImage: url }));
+                        } catch {
+                          // ignore unreadable file
+                        } finally {
+                          if (e.target) e.target.value = '';
+                        }
                       }}
                     />
                   </label>
@@ -2538,7 +2515,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 {newProductForm.featuredImage && (
                   <div className="flex items-center gap-2 mt-1 bg-white p-1.5 rounded-lg border border-slate-200">
                     <img src={newProductForm.featuredImage} alt="Preview" className="w-10 h-10 rounded-md object-cover border" />
-                    <span className="text-[11px] text-slate-600 truncate flex-1">Main image ready</span>
+                    <span className="text-[11px] text-slate-600 truncate flex-1">Main image ready (compressed WebP)</span>
                     <button
                       type="button"
                       onClick={() => setNewProductForm({ ...newProductForm, featuredImage: '' })}

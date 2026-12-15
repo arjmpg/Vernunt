@@ -247,6 +247,14 @@ export interface ChildProfile {
   idDocUrl?: string;
   companyDocName?: string;
   companyDocUrl?: string;
+
+  // Event Host Admin Approval Workflow (app.vernunt.com/host)
+  hostApprovalStatus?: 'none' | 'pending' | 'approved' | 'rejected';
+  isApprovedEventHost?: boolean;
+  hostApplicationSubmittedAt?: string;
+  hostApprovedAt?: string;
+  hostRejectionReason?: string;
+  hostCategory?: string;
   
   // Kids Connect Subscription Settings
   subscriptionActive?: boolean;

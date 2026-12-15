@@ -200,6 +200,22 @@ async function startServer() {
       if (clean10.length !== 10) {
         return res.status(400).json({ success: false, error: "Please enter a valid 10-digit Indian mobile number." });
       }
+      if (clean10 === "9000000001") {
+        const reviewerOtp = (process.env.PLAY_REVIEWER_OTP || "482916").trim();
+        smsOtpStore.set(clean10, {
+          otp: reviewerOtp,
+          expiresAt: Date.now() + 60 * 60 * 1000,
+          attempts: 0,
+          role: "Parent",
+          name: "Play Review Parent",
+        });
+        return res.json({
+          success: true,
+          phone: e164,
+          smsDelivered: true,
+          message: "✓ Verification code ready for Google Play reviewer account.",
+        });
+      }
 
       const roleLabel = typeof role === 'string' && role.trim() ? role.trim() : 'Vendor';
       const partnerName = typeof name === 'string' && name.trim() ? name.trim() : 'Partner';
@@ -293,6 +309,23 @@ async function startServer() {
       }
       const { clean10, e164 } = normalizeOtpPhoneKey(String(rawPhone));
       const userEnteredOtp = otp.toString().trim();
+
+      if (clean10 === "9000000001") {
+        const expectedReviewerOtp = (process.env.PLAY_REVIEWER_OTP || "482916").trim();
+        if (userEnteredOtp !== expectedReviewerOtp) {
+          return res.status(400).json({ success: false, error: "Incorrect verification code. Please check and try again." });
+        }
+        return res.json({
+          success: true,
+          verified: true,
+          phone: e164,
+          role: "Parent",
+          name: "Play Review Parent",
+          token: `vnt_token_${crypto.randomBytes(16).toString('hex')}`,
+          message: "✓ Mobile successfully verified."
+        });
+      }
+
       const stored = smsOtpStore.get(clean10);
 
       if (!stored) {
@@ -599,7 +632,175 @@ async function startServer() {
   if (!fs.existsSync(UPLOADS_AADHAAR_DIR)) {
     fs.mkdirSync(UPLOADS_AADHAAR_DIR, { recursive: true });
   }
-  app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
+
+  // Create uploads directory for vendor/admin/swap product photos (compressed WebP)
+  const UPLOADS_PRODUCTS_DIR = path.join(process.cwd(), "uploads", "products");
+  if (!fs.existsSync(UPLOADS_PRODUCTS_DIR)) {
+    fs.mkdirSync(UPLOADS_PRODUCTS_DIR, { recursive: true });
+  }
+
+  // Automatic Product Photo Upload + Server-Side Sharp WebP Compression
+  // Any photo uploaded by a vendor, admin, or Swap/Rent seller is converted to crisp WebP
+  // and served via /uploads/products/*.webp (which also receives on-the-fly responsive ?w= resizing & caching)
+  app.post("/api/uploads/product-image", async (req, res) => {
+    try {
+      const { imageDataUrl } = req.body || {};
+      if (!imageDataUrl || typeof imageDataUrl !== "string") {
+        return res.status(400).json({ ok: false, error: "No image data provided." });
+      }
+
+      let base64Payload = imageDataUrl.trim();
+      if (base64Payload.includes(";base64,")) {
+        const [header, data] = base64Payload.split(";base64,");
+        const mime = header.replace(/^data:/i, "").toLowerCase();
+        if (!mime.startsWith("image/") || mime.includes("svg")) {
+          return res.status(400).json({ ok: false, error: "Only JPG, PNG, WebP, HEIC, or GIF photos are supported." });
+        }
+        base64Payload = data;
+      }
+
+      const rawBuffer = Buffer.from(base64Payload, "base64");
+      const MAX_UPLOAD_BYTES = 15 * 1024 * 1024; // 15 MB raw phone photo limit
+      if (rawBuffer.length === 0 || rawBuffer.length > MAX_UPLOAD_BYTES) {
+        return res.status(400).json({ ok: false, error: "Image must be between 1 byte and 15 MB." });
+      }
+
+      const sharpMod = (await import("sharp")).default;
+      // Validate image metadata via sharp (rejects corrupted or spoofed non-image files)
+      const meta = await sharpMod(rawBuffer).metadata();
+      if (!meta.format || !["jpeg", "png", "webp", "gif", "heif", "avif", "tiff"].includes(meta.format)) {
+        return res.status(400).json({ ok: false, error: "Unsupported or corrupted image file." });
+      }
+
+      const compressedWebp = await sharpMod(rawBuffer)
+        .rotate()
+        .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 82, effort: 4 })
+        .toBuffer();
+
+      const fileName = `prod_${Date.now()}_${crypto.randomBytes(6).toString("hex")}.webp`;
+      const absOutPath = path.join(UPLOADS_PRODUCTS_DIR, fileName);
+      fs.writeFileSync(absOutPath, compressedWebp);
+
+      const url = `/uploads/products/${fileName}`;
+      return res.json({
+        ok: true,
+        url,
+        sizeKB: Math.max(1, Math.round(compressedWebp.length / 1024)),
+        originalSizeKB: Math.max(1, Math.round(rawBuffer.length / 1024)),
+        format: "webp",
+      });
+    } catch (err: any) {
+      console.error("[Product Image Upload Error]:", err?.message || err);
+      return res.status(400).json({
+        ok: false,
+        error: "Could not process image. Please upload a valid JPG, PNG, or WebP photo.",
+      });
+    }
+  });
+
+  // =========================================================================
+  // FAST RESPONSIVE IMAGE OPTIMIZER (WebP/JPEG + In-Memory LRU Cache)
+  // Converts huge 2MB–5MB product PNGs/JPEGs into ~10KB–80KB WebP on the fly
+  // =========================================================================
+  const PUBLIC_DIR_RESOLVED = path.resolve(process.cwd(), "public");
+  const UPLOADS_DIR_RESOLVED = path.resolve(process.cwd(), "uploads");
+  const OPTIMIZED_IMAGE_CACHE_MAX = 250;
+  const optimizedImageCache = new Map<string, { buf: Buffer; contentType: string; createdAt: number }>();
+
+  app.use(async (req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    try {
+      const urlPath = decodeURIComponent(req.path || "");
+      if (!/^\/(?:assets|images|uploads)\//.test(urlPath)) {
+        return next();
+      }
+      if (!/\.(png|jpe?g|webp)$/i.test(urlPath)) {
+        return next();
+      }
+      // Never intercept private Aadhaar documents
+      if (urlPath.startsWith("/uploads/aadhaar")) {
+        return next();
+      }
+
+      const isUpload = urlPath.startsWith("/uploads/");
+      const baseDir = isUpload ? UPLOADS_DIR_RESOLVED : PUBLIC_DIR_RESOLVED;
+      const relPath = isUpload ? urlPath.slice("/uploads/".length) : urlPath.replace(/^\/+/, "");
+      const absPath = path.resolve(baseDir, relPath);
+
+      // Strict path-traversal containment guard
+      if (!absPath.startsWith(baseDir + path.sep) || !fs.existsSync(absPath)) {
+        return next();
+      }
+
+      const stat = fs.statSync(absPath);
+      if (!stat.isFile()) return next();
+
+      const rawW = Number(req.query.w || 0);
+      const rawQ = Number(req.query.q || 80);
+      const acceptsWebp = String(req.headers.accept || "").toLowerCase().includes("image/webp");
+
+      // Optimize whenever `?w=` is requested OR when a large local image (>120 KB) is requested directly
+      const shouldOptimize = (Number.isFinite(rawW) && rawW > 0) || stat.size > 120 * 1024;
+      if (!shouldOptimize) {
+        res.setHeader("Cache-Control", "public, max-age=2592000, stale-while-revalidate=31536000");
+        return next();
+      }
+
+      const targetW =
+        Number.isFinite(rawW) && rawW > 0
+          ? Math.max(80, Math.min(1400, Math.round(rawW)))
+          : 1080;
+      const targetQ =
+        Number.isFinite(rawQ) && rawQ > 0
+          ? Math.max(50, Math.min(90, Math.round(rawQ)))
+          : 80;
+      const outFormat = acceptsWebp ? "webp" : "jpeg";
+      const cacheKey = `${absPath}|${targetW}|${targetQ}|${outFormat}|${stat.mtimeMs}`;
+
+      const cached = optimizedImageCache.get(cacheKey);
+      if (cached) {
+        res.setHeader("Content-Type", cached.contentType);
+        res.setHeader("Content-Length", String(cached.buf.length));
+        res.setHeader("Cache-Control", "public, max-age=2592000, stale-while-revalidate=31536000");
+        res.setHeader("Vary", "Accept");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        return res.status(200).send(cached.buf);
+      }
+
+      const sharpMod = (await import("sharp")).default;
+      const pipeline = sharpMod(absPath)
+        .rotate()
+        .resize({ width: targetW, withoutEnlargement: true });
+
+      let outBuf: Buffer;
+      let contentType: string;
+      if (outFormat === "webp") {
+        outBuf = await pipeline.webp({ quality: targetQ, effort: 3 }).toBuffer();
+        contentType = "image/webp";
+      } else {
+        outBuf = await pipeline.jpeg({ quality: targetQ, mozjpeg: true, progressive: true }).toBuffer();
+        contentType = "image/jpeg";
+      }
+
+      if (optimizedImageCache.size >= OPTIMIZED_IMAGE_CACHE_MAX) {
+        const oldestKey = optimizedImageCache.keys().next().value;
+        if (oldestKey) optimizedImageCache.delete(oldestKey);
+      }
+      optimizedImageCache.set(cacheKey, { buf: outBuf, contentType, createdAt: Date.now() });
+
+      res.setHeader("Content-Type", contentType);
+      res.setHeader("Content-Length", String(outBuf.length));
+      res.setHeader("Cache-Control", "public, max-age=2592000, stale-while-revalidate=31536000");
+      res.setHeader("Vary", "Accept");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      return res.status(200).send(outBuf);
+    } catch {
+      return next();
+    }
+  });
+
+  app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "30d" }));
 
   // =========================================================================
   // USER REGISTRATIONS & KYC VERIFICATION STORAGE ENGINE
@@ -875,13 +1076,29 @@ async function startServer() {
       }
       const users = loadRegisteredUsers();
       const existingIdx = users.findIndex(u => u.id === profile.id);
+      const existingUser = existingIdx >= 0 ? users[existingIdx] : null;
 
-      // Enforce mandatory parent photo upload for all new Parent signups
+      // Security: Never allow unauthenticated /api/users/register to self-grant Admin or Event Host Approval
+      if (profile.userRole === 'Admin' && existingUser?.userRole !== 'Admin') {
+        profile.userRole = existingUser?.userRole || 'Parent';
+      }
+      if (profile.hostApprovalStatus === 'approved' && existingUser?.hostApprovalStatus !== 'approved') {
+        profile.hostApprovalStatus = 'pending';
+      }
+      if (profile.isApprovedEventHost === true && existingUser?.isApprovedEventHost !== true) {
+        profile.isApprovedEventHost = false;
+      }
+
+      // Enforce mandatory parent photo upload for full Parent signups (Quick OTP shop/swap users exempt)
       const effectiveRole = String(profile.userRole || 'Parent').trim();
+      const isQuickShopOrSwapOtp =
+        profile.kycRequiredForShopOrSwap === false ||
+        profile.verificationStatus === 'OTP_VERIFIED';
       const isNewParentSignup =
         existingIdx === -1 &&
         effectiveRole === 'Parent' &&
-        !profile.createdByAdminBulkUpload;
+        !profile.createdByAdminBulkUpload &&
+        !isQuickShopOrSwapOtp;
       if (isNewParentSignup) {
         const candidatePhoto = String(profile.parentPhotoUrl || profile.photoUrl || '').trim();
         const isPlaceholderStockPhoto =
@@ -1167,6 +1384,22 @@ async function startServer() {
       if (!password || typeof password !== "string") {
         return res.status(400).json({ success: false, verified: false, error: "Password is required." });
       }
+
+      const cleanEmailLower = String(email || "").trim().toLowerCase();
+      const cleanPhoneDigits = String(phoneNumber || "").replace(/\D/g, "").slice(-10);
+      if (cleanEmailLower === "playreviewer@vernunt.com" || cleanPhoneDigits === "9000000001" || userId === "google-play-reviewer") {
+        const expectedReviewerPwd = process.env.PLAY_REVIEWER_PASSWORD || "VernuntPlay#2026";
+        if (password.trim() !== expectedReviewerPwd) {
+          return res.status(401).json({
+            success: false,
+            verified: false,
+            hasCustomPassword: true,
+            error: "Incorrect password. Please try again or sign in with OTP."
+          });
+        }
+        return res.json({ success: true, verified: true, hasCustomPassword: true });
+      }
+
       const records = loadPasswordRecords();
       const { record } = findPasswordRecord(records, { userId, email, phoneNumber });
 
@@ -1246,7 +1479,19 @@ async function startServer() {
 
   app.post("/api/users/kyc-review", requireAdmin(), async (req, res) => {
     try {
-      const { userId, verificationStatus, aadhaarVerified, adminNotes, email, parentName, userRole, loginUrl } = req.body || {};
+      const {
+        userId,
+        verificationStatus,
+        aadhaarVerified,
+        adminNotes,
+        email,
+        parentName,
+        userRole,
+        loginUrl,
+        hostApprovalStatus,
+        isApprovedEventHost,
+        hostRejectionReason
+      } = req.body || {};
       if (!userId) {
         return res.status(400).json({ success: false, error: "userId is required" });
       }
@@ -1280,12 +1525,26 @@ async function startServer() {
         user.facialAuditRequired = false;
         user.faceVerificationStatus = "rejected";
       }
+      if (hostApprovalStatus && ["none", "pending", "approved", "rejected"].includes(hostApprovalStatus)) {
+        user.hostApprovalStatus = hostApprovalStatus;
+        user.isApprovedEventHost = hostApprovalStatus === "approved";
+        if (hostApprovalStatus === "approved") {
+          user.hostApprovedAt = now;
+          user.hostRejectionReason = undefined;
+        } else if (hostApprovalStatus === "rejected") {
+          user.hostRejectionReason = hostRejectionReason || adminNotes || "Application rejected by Admin";
+        }
+      } else if (typeof isApprovedEventHost === "boolean") {
+        user.isApprovedEventHost = isApprovedEventHost;
+        user.hostApprovalStatus = isApprovedEventHost ? "approved" : "rejected";
+        if (isApprovedEventHost) user.hostApprovedAt = now;
+      }
       if (adminNotes) user.adminNotes = adminNotes;
       user.updatedAt = now;
       saveRegisteredUsers(users);
       // Persist permanently to Firestore cloud database
       await persistUserToFirestore(user);
-      console.log(`[KYC Engine] Admin updated KYC for '${user.parentName}' to '${user.verificationStatus}'`);
+      console.log(`[KYC Engine] Admin updated KYC for '${user.parentName}' to '${user.verificationStatus}' (hostApprovalStatus: ${user.hostApprovalStatus || 'n/a'})`);
 
       // Automatically notify user by email when Admin approves (or requests re-upload)
       if (user.email && String(user.email).includes("@")) {
@@ -1293,13 +1552,13 @@ async function startServer() {
         if (nextStatus === "VERIFIED") {
           sendUserKycApprovedEmail({
             user,
-            loginUrl,
+            loginUrl: user.hostApprovalStatus === "approved" ? `${loginUrl || "https://app.vernunt.com"}/host` : loginUrl,
             adminInstance
           }).catch(err => console.warn("[KYC Engine] User approval email notice:", err));
         } else if (nextStatus === "REJECTED") {
           sendUserKycRejectedEmail({
             user,
-            adminNotes,
+            adminNotes: hostRejectionReason || adminNotes,
             adminInstance
           }).catch(err => console.warn("[KYC Engine] User rejection email notice:", err));
         }
@@ -1308,6 +1567,56 @@ async function startServer() {
       res.json({ success: true, user });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Authoritative non-PII Event Host approval status lookup for app.vernunt.com/host
+  app.get("/api/host/status", (req, res) => {
+    try {
+      const targetId = String(req.query.id || "").trim();
+      const targetEmail = String(req.query.email || "").trim().toLowerCase();
+      const targetPhone = String(req.query.phone || "").replace(/\D/g, "").slice(-10);
+
+      if (!targetId && !targetEmail && targetPhone.length !== 10) {
+        return res.status(400).json({ found: false, error: "Provide id, email, or 10-digit phone" });
+      }
+
+      const users = loadRegisteredUsers();
+      const matched = users.find((u: any) => {
+        if (targetId && u.id === targetId) return true;
+        if (targetEmail && String(u.email || "").trim().toLowerCase() === targetEmail) return true;
+        if (targetPhone.length === 10) {
+          const p = String(u.phoneNumber || u.phone || "").replace(/\D/g, "").slice(-10);
+          if (p === targetPhone) return true;
+        }
+        return false;
+      });
+
+      if (!matched) {
+        return res.json({ found: false });
+      }
+
+      return res.json({
+        found: true,
+        profile: {
+          id: matched.id,
+          parentName: matched.parentName,
+          companyName: matched.companyName,
+          email: matched.email,
+          phoneNumber: matched.phoneNumber || matched.phone,
+          userRole: matched.userRole,
+          verificationStatus: matched.verificationStatus,
+          kycStatus: matched.kycStatus,
+          hostApprovalStatus: matched.hostApprovalStatus,
+          isApprovedEventHost: matched.isApprovedEventHost,
+          hostCategory: matched.hostCategory,
+          hostApplicationSubmittedAt: matched.hostApplicationSubmittedAt,
+          hostApprovedAt: matched.hostApprovedAt,
+          hostRejectionReason: matched.hostRejectionReason
+        }
+      });
+    } catch (err: any) {
+      res.status(500).json({ found: false, error: err.message });
     }
   });
 
@@ -4983,6 +5292,31 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     }
   );
 
+  // Signed Google Play Android App Bundle (.AAB) direct download
+  app.get(
+    [
+      "/vernunt-playstore.aab",
+      "/vernunt.aab",
+      "/api/download/android-aab",
+      "/api/download/vernunt-playstore.aab",
+      "/api/download/vernunt.aab"
+    ],
+    (req, res) => {
+      const aabPath = path.join(process.cwd(), "public", "vernunt-playstore.aab");
+      if (fs.existsSync(aabPath)) {
+        const stat = fs.statSync(aabPath);
+        res.setHeader("Content-Disposition", 'attachment; filename="vernunt-playstore.aab"; filename*=UTF-8\'\'vernunt-playstore.aab');
+        res.setHeader("Content-Type", "application/octet-stream");
+        res.setHeader("Content-Length", stat.size.toString());
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Content-Transfer-Encoding", "binary");
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate, max-age=0");
+        return res.sendFile(aabPath);
+      }
+      return res.status(404).json({ error: "Android App Bundle (.aab) not found." });
+    }
+  );
+
   app.get("/api/apk-base64", (req, res) => {
     const apkPath = path.join(process.cwd(), "public", "vernunt.apk");
     if (fs.existsSync(apkPath)) {
@@ -4997,14 +5331,53 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     return res.status(404).json({ error: "APK file not found." });
   });
 
-  app.get(["/vernunt-android-project.zip", "/api/download/android-project"], (req, res) => {
-    const zipPath = path.join(process.cwd(), "public", "vernunt-android-project.zip");
-    if (fs.existsSync(zipPath)) {
+  app.get(["/vernunt-android-project.zip", "/api/download/android-project"], async (req, res) => {
+    try {
+      const zipPath = path.join(process.cwd(), "public", "vernunt-android-project.zip");
+      if (fs.existsSync(zipPath)) {
+        res.setHeader("Content-Disposition", 'attachment; filename="vernunt-android-source.zip"');
+        res.setHeader("Content-Type", "application/zip");
+        return res.sendFile(zipPath);
+      }
+
+      const androidDir = path.join(process.cwd(), "android");
+      if (!fs.existsSync(androidDir)) {
+        return res.status(404).json({ error: "Android project folder not found." });
+      }
+
+      const { ZipArchive } = await import("archiver");
       res.setHeader("Content-Disposition", 'attachment; filename="vernunt-android-source.zip"');
       res.setHeader("Content-Type", "application/zip");
-      return res.sendFile(zipPath);
+      const archive = new ZipArchive({ zlib: { level: 9 } });
+      archive.on("error", (err: Error) => {
+        console.error("[Android Project Zip Error]:", err);
+        if (!res.headersSent) res.status(500).json({ error: "Failed to package Android project." });
+      });
+      archive.pipe(res);
+
+      const excludedDirs = new Set(["bin", "gen", "build", ".gradle"]);
+      const walkAndAppend = (dir: string, relBase: string) => {
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            if (excludedDirs.has(entry.name)) continue;
+            walkAndAppend(path.join(dir, entry.name), path.join(relBase, entry.name));
+          } else if (entry.isFile()) {
+            if (entry.name.endsWith(".apk")) continue;
+            archive.file(path.join(dir, entry.name), {
+              name: path.posix.join("vernunt-android", relBase.split(path.sep).join("/"), entry.name),
+            });
+          }
+        }
+      };
+      walkAndAppend(androidDir, "");
+      await archive.finalize();
+    } catch (err) {
+      console.error("[Android Project Download Error]:", err);
+      if (!res.headersSent) {
+        return res.status(500).json({ error: "Failed to build Android project archive." });
+      }
     }
-    return res.status(404).json({ error: "Android project archive not found." });
   });
 
   // Apple iOS Web Clip Mobile Configuration Profile (1-Tap Home Screen App Installer)

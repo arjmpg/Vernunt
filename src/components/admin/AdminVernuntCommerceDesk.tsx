@@ -33,65 +33,20 @@ import { AdminProductVendorAssignModal } from '../store/AdminProductVendorAssign
 import { AdminCustomProductStudioModal } from './AdminCustomProductStudioModal.tsx';
 import { KIDS_3D_CASTING_PRODUCT_ID } from '../../utils/castingServiceUtils.ts';
 import { saveStoredShippingRules } from '../../utils/pincodeChecker.ts';
+import { uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
 import {
   fetchAiCatalogAssist,
   computeInventoryHealthSummary
 } from '../../utils/marketplaceAiEngine.ts';
 
 /**
- * Client-side image compression utility.
- * Guarantees the compressed base64 data URL remains strictly below 2 MB (2,000,000 bytes).
+ * Automatic WebP product image compression + server upload utility.
+ * Converts uploaded photos into crisp lightweight WebP files (/uploads/products/*.webp)
+ * with responsive thumbnail/hero caching and offline canvas fallback.
  */
-const compressImageFile = (file: File): Promise<{ dataUrl: string; sizeKB: number; originalSizeKB: number }> => {
-  return new Promise((resolve, reject) => {
-    const originalSizeKB = Math.round(file.size / 1024);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        let width = img.width;
-        let height = img.height;
-        const maxDimension = 1600;
-
-        if (width > maxDimension || height > maxDimension) {
-          if (width > height) {
-            height = Math.round((height * maxDimension) / width);
-            width = maxDimension;
-          } else {
-            width = Math.round((width * maxDimension) / height);
-            height = maxDimension;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          return reject(new Error('Canvas context could not be created'));
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-
-        // Iteratively compress below 2MB (2,097,152 bytes)
-        let quality = 0.85;
-        let dataUrl = canvas.toDataURL('image/jpeg', quality);
-        let approxBytes = Math.round((dataUrl.length * 3) / 4);
-
-        while (approxBytes > 1.95 * 1024 * 1024 && quality > 0.25) {
-          quality -= 0.12;
-          dataUrl = canvas.toDataURL('image/jpeg', quality);
-          approxBytes = Math.round((dataUrl.length * 3) / 4);
-        }
-
-        const sizeKB = Math.round(approxBytes / 1024);
-        resolve({ dataUrl, sizeKB, originalSizeKB });
-      };
-      img.onerror = () => reject(new Error('Invalid image file format'));
-      img.src = event.target?.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read image file from device'));
-    reader.readAsDataURL(file);
-  });
+const compressImageFile = async (file: File): Promise<{ dataUrl: string; sizeKB: number; originalSizeKB: number }> => {
+  const result = await uploadAndCompressProductImage(file);
+  return { dataUrl: result.url, sizeKB: result.sizeKB, originalSizeKB: result.originalSizeKB };
 };
 
 interface AdminVernuntCommerceDeskProps {
@@ -2077,7 +2032,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                 ) : (
                   <div>
                     <input
-                      type="url"
+                      type="text"
                       value={productFormData.featuredImage || ''}
                       onChange={(e) => setProductFormData({ ...productFormData, featuredImage: e.target.value })}
                       placeholder="https://images.unsplash.com/..."

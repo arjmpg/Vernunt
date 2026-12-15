@@ -28,6 +28,7 @@ import {
   type VerificationCategory,
 } from '../../utils/swapRentApi';
 import { CONDITION_OPTIONS } from './SwapRentProductPage';
+import { compressImageToDataUrl } from '../../utils/imageOptimizer';
 
 interface SellerVerificationWizardProps {
   ownerId: string;
@@ -148,21 +149,16 @@ const CATEGORY_PHOTO_PROMPTS: Record<VerificationCategory, PhotoSlotConfig[]> = 
   ],
 };
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      reject(new Error('Please select a JPG, PNG, or WebP photo.'));
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      reject(new Error('Each photo must be under 2 MB.'));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the selected image.'));
-    reader.readAsDataURL(file);
+async function readFileAsDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please select a JPG, PNG, or WebP photo.');
+  }
+  const { dataUrl } = await compressImageToDataUrl(file, {
+    maxDimension: 1200,
+    maxKB: 220,
+    preferWebp: false,
   });
+  return dataUrl;
 }
 
 function roundToNearest500(val: number): number {

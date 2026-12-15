@@ -44,6 +44,7 @@ import {
   trackParentAccountAction
 } from '../utils/marketplaceAiEngine.ts';
 import { isEventExpired, filterActiveEvents, filterPastEvents } from '../utils/eventExpiry.ts';
+import { isApprovedEventHost } from '../utils/authRoleHelpers.ts';
 
 // Calculate status: 'Upcoming' | 'Full' | 'Past'
 export const getEventStatus = (evt: CommunityEvent): 'Upcoming' | 'Full' | 'Past' => {
@@ -69,6 +70,7 @@ interface EventsTabProps {
   globalCommissionRate: number;
   onUpdateUserProfile?: (profile: any) => void;
   onOpenLogin?: () => void;
+  onNavigateToHostPortal?: () => void;
   initialOpenCreateWizard?: boolean;
   onOpenPushModal?: () => void;
 }
@@ -82,9 +84,22 @@ export default function EventsTab({
   globalCommissionRate,
   onUpdateUserProfile,
   onOpenLogin,
+  onNavigateToHostPortal,
   initialOpenCreateWizard = false,
   onOpenPushModal
 }: EventsTabProps) {
+  const handleRequestCreateEvent = (subCat: GatheringSubCategory) => {
+    if (!isApprovedEventHost(userProfile)) {
+      if (onNavigateToHostPortal) {
+        onNavigateToHostPortal();
+      } else {
+        window.location.href = '/host';
+      }
+      return;
+    }
+    setWizardInitialSubCat(subCat);
+    setShowCreateWizard(true);
+  };
   // Core Filter and Sort States declared upfront to eliminate TDZ
   const [activeSubCategory, setActiveSubCategory] = useState<GatheringSubCategory>('all');
   const [sortMode, setSortMode] = useState<'featured_nearby' | 'nearby_only' | 'date' | 'price_low' | 'ai_match'>('nearby_only');
@@ -1667,10 +1682,7 @@ ${deepLink}`;
             <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
               <button
                 type="button"
-                onClick={() => {
-                  setWizardInitialSubCat(activeSubCategory);
-                  setShowCreateWizard(true);
-                }}
+                onClick={() => handleRequestCreateEvent(activeSubCategory)}
                 className={`px-3 py-1.5 rounded-xl font-bold text-xs text-white shadow-sm transition active:scale-95 flex items-center gap-1.5 cursor-pointer ${
                   activeSubCategory === 'event' ? 'bg-orange-600 hover:bg-orange-700' : activeSubCategory === 'activity' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-purple-600 hover:bg-purple-700'
                 }`}
@@ -1996,10 +2008,7 @@ ${deepLink}`;
             )}
             <button
               type="button"
-              onClick={() => {
-                setWizardInitialSubCat(activeSubCategory !== 'all' ? activeSubCategory : 'event');
-                setShowCreateWizard(true);
-              }}
+              onClick={() => handleRequestCreateEvent(activeSubCategory !== 'all' ? activeSubCategory : 'event')}
               className="px-4 py-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white rounded-xl text-xs font-bold shadow-md transition active:scale-95 flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -2483,10 +2492,7 @@ ${deepLink}`;
         <button
           id="btn-trigger-propose-event"
           type="button"
-          onClick={() => {
-            setWizardInitialSubCat(activeSubCategory !== 'all' ? activeSubCategory : 'event');
-            setShowCreateWizard(true);
-          }}
+          onClick={() => handleRequestCreateEvent(activeSubCategory !== 'all' ? activeSubCategory : 'event')}
           className="w-full sm:w-auto bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs sm:text-sm py-3 px-5 rounded-xl shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 cursor-pointer shrink-0"
         >
           <Plus className="w-4 h-4" />

@@ -323,13 +323,17 @@ service cloud.firestore {
       allow create: if isSignedIn() && (isOwner(userId) || isAdmin()) && (
         isAdmin() || (
           (!('userRole' in incoming()) || incoming().userRole != 'Admin') &&
-          (!('verificationStatus' in incoming()) || incoming().verificationStatus != 'VERIFIED')
+          (!('verificationStatus' in incoming()) || incoming().verificationStatus != 'VERIFIED') &&
+          (!('hostApprovalStatus' in incoming()) || incoming().hostApprovalStatus != 'approved') &&
+          (!('isApprovedEventHost' in incoming()) || incoming().isApprovedEventHost == false)
         )
       );
       allow update: if isSignedIn() && (isOwner(userId) || isAdmin()) && (
         isAdmin() || (
           (!('userRole' in incoming()) || incoming().userRole == existing().userRole) &&
-          (!('verificationStatus' in incoming()) || incoming().verificationStatus == existing().verificationStatus || incoming().verificationStatus == 'PENDING')
+          (!('verificationStatus' in incoming()) || incoming().verificationStatus == existing().verificationStatus || incoming().verificationStatus == 'PENDING') &&
+          (!('hostApprovalStatus' in incoming()) || incoming().hostApprovalStatus == existing().hostApprovalStatus || incoming().hostApprovalStatus == 'pending') &&
+          (!('isApprovedEventHost' in incoming()) || incoming().isApprovedEventHost == existing().isApprovedEventHost || incoming().isApprovedEventHost == false)
         )
       );
       allow delete: if isOwner(userId) || isAdmin();

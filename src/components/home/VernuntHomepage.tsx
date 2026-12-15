@@ -10,7 +10,8 @@ import VernuntLogo from '../VernuntLogo.tsx';
 import type { ChildProfile, CommunityEvent } from '../../types.ts';
 import type { StoreProduct, CartItem, StoreCoupon } from '../../types/store.ts';
 import { CartSlideOverDrawer } from '../store/CartSlideOverDrawer.tsx';
-import { getStoredProducts, saveStoredProducts } from '../../data/storeProducts.ts';
+import { getStoredProducts, saveStoredProducts, getStoredOrders } from '../../data/storeProducts.ts';
+import { getOptimizedImageUrl } from '../../utils/imageOptimizer.ts';
 import { LanguageCode } from '../../utils/dictionary.ts';
 import { autoDetectUserLocality, saveLocalityPreference, BANGALORE_LOCALITIES_GPS, LocalityItem } from '../../utils/geolocation.ts';
 import { scoreProductWithParentML } from '../../utils/parentMlEngine.ts';
@@ -296,6 +297,46 @@ export default function VernuntHomepage({
       return true;
     });
   }, [allProducts, selectedLocality]);
+
+  // Top-selling products ONLY for homepage "Little Essentials" section
+  const topSellingProducts = useMemo(() => {
+    if (visibleProducts.length === 0) return [];
+    const soldCounts: Record<string, number> = {};
+    try {
+      const orders = getStoredOrders();
+      orders.forEach((order) => {
+        if (order.orderStatus === 'cancelled' || order.orderStatus === 'refunded' || order.paymentStatus === 'refunded') {
+          return;
+        }
+        (order.items || []).forEach((item) => {
+          const pid = item?.product?.id;
+          if (!pid) return;
+          soldCounts[pid] = (soldCounts[pid] || 0) + Math.max(1, Number(item.quantity) || 1);
+        });
+      });
+    } catch {
+      // ignore storage read errors
+    }
+
+    const bestSellersOnly = visibleProducts.filter(
+      (p) => Boolean(p.isBestSeller) || (soldCounts[p.id] || 0) > 0
+    );
+
+    return [...bestSellersOnly]
+      .sort((a, b) => {
+        const aSold = soldCounts[a.id] || 0;
+        const bSold = soldCounts[b.id] || 0;
+        if (bSold !== aSold) return bSold - aSold;
+        const aBest = a.isBestSeller ? 1 : 0;
+        const bBest = b.isBestSeller ? 1 : 0;
+        if (bBest !== aBest) return bBest - aBest;
+        const aReviews = Number(a.reviewCount) || 0;
+        const bReviews = Number(b.reviewCount) || 0;
+        if (bReviews !== aReviews) return bReviews - aReviews;
+        return (Number(b.rating) || 0) - (Number(a.rating) || 0);
+      })
+      .slice(0, 10);
+  }, [visibleProducts]);
 
   // Newly onboarded products (up to 10 across all categories, strictly sorted newest onboarded first)
   const newProductsList = useMemo(() => {
@@ -1382,7 +1423,7 @@ export default function VernuntHomepage({
                 </h3>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-                Discover products for your little one.
+                Top selling products loved by parents.
               </p>
             </div>
             
@@ -1416,12 +1457,12 @@ export default function VernuntHomepage({
             </div>
           </div>
 
-          {/* Horizontal Swipeable Product Carousel (2.2 cards mobile, 4 desktop) */}
+          {/* Horizontal Swipeable Top-Selling Product Carousel (2.2 cards mobile, 4 desktop) */}
           <div
             ref={productsScrollRef}
             className="flex items-stretch gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-2"
           >
-            {visibleProducts.slice(0, 10).map((product) => {
+            {topSellingProducts.map((product) => {
               const isWish = wishlist.includes(product.id);
               const discount = product.discountPercentage ?? (
                 product.regularPrice > product.price 
@@ -1439,12 +1480,19 @@ export default function VernuntHomepage({
                   <div className="relative w-full aspect-square rounded-2xl bg-amber-50/40 overflow-hidden mb-2.5 flex items-center justify-center border border-slate-100">
                     {product.featuredImage ? (
                       <img 
-                        src={product.featuredImage} 
-                        alt={product.name} 
+                        src={getOptimizedImageUrl(product.featuredImage, 420, 80)} 
+                        alt={product.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                         onError={(e) => {
-                          // Fallback container if image fails
-                          (e.target as HTMLElement).style.display = 'none';
+                          const imgEl = e.currentTarget;
+                          if (imgEl.dataset.fallbackApplied !== '1' && product.featuredImage && imgEl.src !== product.featuredImage) {
+                            imgEl.dataset.fallbackApplied = '1';
+                            imgEl.src = product.featuredImage;
+                          } else {
+                            imgEl.style.display = 'none';
+                          }
                         }}
                       />
                     ) : (

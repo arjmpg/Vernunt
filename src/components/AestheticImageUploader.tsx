@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { UploadCloud, Image, Trash2, Sparkles, FileImage } from 'lucide-react';
+import { uploadAndCompressProductImage } from '../utils/imageOptimizer';
 
 interface AestheticImageUploaderProps {
   value: string;
@@ -20,7 +21,7 @@ export default function AestheticImageUploader({
   const [errorMsg, setErrorMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     setErrorMsg('');
     if (!file) return;
 
@@ -29,22 +30,17 @@ export default function AestheticImageUploader({
       return;
     }
 
-    // Maximum 5MB base64 size to fit comfortably in Firestore
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('Image size limit exceeded. Suggest files under 5 megabytes.');
+    if (file.size > 15 * 1024 * 1024) {
+      setErrorMsg('Image size limit exceeded. Please choose an image under 15 MB.');
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      if (e.target?.result && typeof e.target.result === 'string') {
-        onChange(e.target.result);
-      }
-    };
-    reader.onerror = () => {
+    try {
+      const { url } = await uploadAndCompressProductImage(file);
+      onChange(url);
+    } catch {
       setErrorMsg('Failed to process image file.');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleDrag = (e: React.DragEvent) => {

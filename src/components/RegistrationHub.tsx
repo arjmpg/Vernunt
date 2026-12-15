@@ -64,6 +64,8 @@ interface RegistrationHubProps {
   initialPhotoUrl?: string;
   initialPhoneVerified?: boolean;
   initialEmailVerified?: boolean;
+  parentOnlyMode?: boolean;
+  onNavigateToHostPortal?: () => void;
 }
 
 // Verhoeff Algorithm Tables for authentic 12-digit Aadhaar validity checks
@@ -124,7 +126,9 @@ export default function RegistrationHub({
   initialParentName = '',
   initialPhotoUrl = '',
   initialPhoneVerified = false,
-  initialEmailVerified = false
+  initialEmailVerified = false,
+  parentOnlyMode = true,
+  onNavigateToHostPortal
 }: RegistrationHubProps) {
   const t = getDictionary(language);
   const [step, setStep] = useState(1);
@@ -133,9 +137,9 @@ export default function RegistrationHub({
   const [showEventPostRegistrationModal, setShowEventPostRegistrationModal] = useState<boolean>(false);
   const [completedEventOrganizerProfile, setCompletedEventOrganizerProfile] = useState<ChildProfile | null>(null);
   
-  // Preferred platform access role pre-populated dynamically, selectable via dropdown
+  // Lock to Parent role in default parentOnlyMode so default signup shows Parent-only fields
   const [preferredRole, setPreferredRole] = useState<'Parent' | 'Daycare Center' | 'Event Organizer' | 'Portfolio Professional' | 'Influencer'>(
-    (initialRole as any) || 'Parent'
+    parentOnlyMode ? 'Parent' : ((initialRole as any) || 'Parent')
   );
 
   // Mandatory B2B Service Level Agreement (SLA) Acceptance States
@@ -2367,47 +2371,68 @@ export default function RegistrationHub({
           </div>
         )}
         
-        {/* Dynamic User Type Selector Dropdown */}
-        <div id="reg-user-type-selector-box" className="p-3.5 bg-gradient-to-r from-orange-50/90 via-amber-50/60 to-rose-50/80 border-2 border-orange-200/90 rounded-2xl space-y-2 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <label htmlFor="reg-user-type-select" className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-              <span>👤 User Type / Registration Category:</span>
-            </label>
-            <span className="text-[10px] font-black text-orange-800 bg-orange-100/90 px-2 py-0.5 rounded-full border border-orange-200/80">
-              {USER_ROLES_CONFIG[preferredRole]?.badge || '100% Free'}
-            </span>
-          </div>
-          <div className="relative">
-            <select
-              id="reg-user-type-select"
-              value={preferredRole}
-              onChange={(e) => {
-                const nextRole = e.target.value as any;
-                setPreferredRole(nextRole);
-                setStep(1);
-                setErrors({});
-                setFormSubmitError('');
-                if (nextRole === 'Parent' && !parentPhotoUploaded) {
-                  setParentProfilePhoto('');
-                  setLiveSelfiePhoto('');
-                  setStepAPhotoSource(null);
-                }
-              }}
-              className="w-full appearance-none px-3.5 py-2.5 bg-white border border-slate-300 focus:border-orange-500 rounded-xl text-xs sm:text-sm font-bold text-slate-900 outline-none shadow-2xs transition cursor-pointer pr-9"
-            >
-              <option value="Parent">👪 Parent &amp; Kid Profile (Family Playmates, Sitters, Daycare)</option>
-              <option value="Daycare Center">🏫 Daycare Center / Creche (Pre-schools &amp; Care Facilities)</option>
-              <option value="Event Organizer">🎪 Event Organizer / Activity Host (Workshops &amp; Classes)</option>
-              <option value="Influencer">⭐ Community Creator &amp; Ambassador (VIP Spotlight)</option>
-            </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
-              <ChevronDown className="w-4 h-4" />
+        {/* Parent-Only Mode Banner vs Legacy Role Selector */}
+        {parentOnlyMode ? (
+          <div id="reg-parent-only-header-box" className="p-3.5 bg-gradient-to-r from-orange-50/90 via-amber-50/60 to-rose-50/80 border border-orange-200/90 rounded-2xl flex flex-wrap items-center justify-between gap-2 shadow-2xs">
+            <div>
+              <span className="text-xs font-black text-slate-900 uppercase tracking-wider flex items-center gap-1.5">
+                <span>👪 Parent &amp; Family Sign Up</span>
+              </span>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Quick parent-only registration for Playmates, Sitters, Shop, Swap/Rent &amp; Kids Events.
+              </p>
             </div>
+            {onNavigateToHostPortal && (
+              <button
+                type="button"
+                onClick={onNavigateToHostPortal}
+                className="text-[11px] font-bold text-amber-800 hover:text-amber-950 underline cursor-pointer"
+              >
+                Hosting events/classes? Go to app.vernunt.com/host →
+              </button>
+            )}
           </div>
-          <p className="text-[11px] text-slate-600">
-            {USER_ROLES_CONFIG[preferredRole]?.description}
-          </p>
-        </div>
+        ) : (
+          <div id="reg-user-type-selector-box" className="p-3.5 bg-gradient-to-r from-orange-50/90 via-amber-50/60 to-rose-50/80 border-2 border-orange-200/90 rounded-2xl space-y-2 shadow-2xs">
+            <div className="flex items-center justify-between">
+              <label htmlFor="reg-user-type-select" className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span>👤 User Type / Registration Category:</span>
+              </label>
+              <span className="text-[10px] font-black text-orange-800 bg-orange-100/90 px-2 py-0.5 rounded-full border border-orange-200/80">
+                {USER_ROLES_CONFIG[preferredRole]?.badge || '100% Free'}
+              </span>
+            </div>
+            <div className="relative">
+              <select
+                id="reg-user-type-select"
+                value={preferredRole}
+                onChange={(e) => {
+                  const nextRole = e.target.value as any;
+                  setPreferredRole(nextRole);
+                  setStep(1);
+                  setErrors({});
+                  setFormSubmitError('');
+                  if (nextRole === 'Parent' && !parentPhotoUploaded) {
+                    setParentProfilePhoto('');
+                    setLiveSelfiePhoto('');
+                    setStepAPhotoSource(null);
+                  }
+                }}
+                className="w-full appearance-none px-3.5 py-2.5 bg-white border border-slate-300 focus:border-orange-500 rounded-xl text-xs sm:text-sm font-bold text-slate-900 outline-none shadow-2xs transition cursor-pointer pr-9"
+              >
+                <option value="Parent">👪 Parent &amp; Kid Profile (Family Playmates, Sitters, Daycare)</option>
+                <option value="Daycare Center">🏫 Daycare Center / Creche (Pre-schools &amp; Care Facilities)</option>
+                <option value="Influencer">⭐ Community Creator &amp; Ambassador (VIP Spotlight)</option>
+              </select>
+              <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3 text-slate-500">
+                <ChevronDown className="w-4 h-4" />
+              </div>
+            </div>
+            <p className="text-[11px] text-slate-600">
+              {USER_ROLES_CONFIG[preferredRole]?.description}
+            </p>
+          </div>
+        )}
 
         {/* ============================================================== */}
         {/* FLOW 1: LOCAL FAMILIES, PARENTS & INFLUENCERS FLOW             */}

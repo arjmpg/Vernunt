@@ -115,7 +115,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
     host: {
       title: 'Vernunt Event, Class & Activity Host Station',
       subtitle: 'Host workshops, sports camps, weekend meets & toddler classes',
-      domainUrl: 'app.vernunt.com/hosts',
+      domainUrl: 'app.vernunt.com/host',
       badge: 'Host Registration & Station',
       icon: Calendar,
       color: 'amber',

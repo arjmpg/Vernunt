@@ -1,12 +1,19 @@
 {
-  "fileName": "Vernunt_NIGHTLY_BACKUP_2026-11-20_2026-11-20T00-22-38-140Z.json",
-  "createdAt": "2026-11-20T00:22:38.140Z",
-  "dateStr": "2026-11-20",
-  "sizeBytes": 79091730,
-  "totalFiles": 446,
+  "fileName": "Vernunt_DAILY_FULL_APP_Backup_2026-12-15.json",
+  "createdAt": "2026-12-15T04:03:39.228Z",
+  "dateStr": "2026-12-15",
+  "sizeBytes": 138158759,
+  "totalFiles": 484,
   "totalDocuments": 0,
   "targetAccounts": [
     "vernunt@gmail.com",
-    "dharshikmogalip@gmail.com"
-  ]
+    "dharshikmogalip@gmail.com",
+    "arjunmpgupta@gmail.com"
+  ],
+  "purgedLocalFiles": [],
+  "lastDriveSyncAt": null,
+  "lastDriveFileId": null,
+  "lastDriveFileName": null,
+  "lastDrivePurgedFiles": [],
+  "lastDriveError": null
 }

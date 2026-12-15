@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { uploadAndCompressProductImage } from '../../utils/imageOptimizer';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -112,21 +113,12 @@ function matchesAgeBucket(ageGroupStr: string, bucket: string): boolean {
   return true;
 }
 
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      reject(new Error('Please select a JPG, PNG, or WebP photo.'));
-      return;
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      reject(new Error('Each photo must be under 2 MB.'));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read the selected image.'));
-    reader.readAsDataURL(file);
-  });
+async function readFileAsDataUrl(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please select a JPG, PNG, or WebP photo.');
+  }
+  const { url } = await uploadAndCompressProductImage(file);
+  return url;
 }
 
 function formatRemainingTime(expiresAtIso: string | undefined, nowMs: number): string | null {

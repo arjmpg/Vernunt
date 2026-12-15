@@ -55,6 +55,11 @@ import RoleSelectionModal from './RoleSelectionModal.tsx';
 import { UserPlatformRole, USER_ROLES_CONFIG } from '../data/userRoles.ts';
 import { ChildProfile, CommunityEvent } from '../types.ts';
 import VernuntHomepage from './home/VernuntHomepage.tsx';
+import {
+  isPlayReviewerEmail,
+  isPlayReviewerPhone,
+  PLAY_REVIEWER_EMAIL,
+} from '../utils/playReviewerAccount.ts';
 
 interface LandingLoginGatewayProps {
   onStartSignUp: (
@@ -262,6 +267,40 @@ export default function LandingLoginGateway({
     setInfoMsg('');
 
     const cleanEmail = email.trim().toLowerCase();
+    if (isPlayReviewerEmail(cleanEmail)) {
+      try {
+        const verifyResp = await fetch('/api/users/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: 'google-play-reviewer',
+            email: cleanEmail,
+            password: password.trim()
+          })
+        });
+        const verifyData = await verifyResp.json().catch(() => null);
+        if (!verifyResp.ok || !verifyData?.verified) {
+          setErrorMsg(verifyData?.error || 'Incorrect password. Please try again or sign in with OTP.');
+          setLoading(false);
+          return;
+        }
+        if (onSelectGoogleAccount) {
+          onSelectGoogleAccount({
+            email: PLAY_REVIEWER_EMAIL,
+            displayName: 'Play Review Parent',
+            role: 'Parent'
+          });
+        }
+        setSuccessMsg('Signed in successfully!');
+        setLoading(false);
+        return;
+      } catch {
+        setErrorMsg('Unable to verify sign in. Please try again.');
+        setLoading(false);
+        return;
+      }
+    }
+
     const isSystemAdmin = cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com';
     const pwdToUse = password.trim() || 'PassOtp123!';
 
@@ -477,8 +516,11 @@ export default function LandingLoginGateway({
       return true;
     }
 
-    // 3. Admin Accounts Shortcut (Instant: 0ms)
-    if (type === 'email' && (cleanVal === 'ardha@vernunt.com' || cleanVal === 'arjunmpgupta@gmail.com')) {
+    // 3. Admin & Google Play Reviewer Accounts Shortcut (Instant: 0ms)
+    if (
+      (type === 'email' && (cleanVal === 'ardha@vernunt.com' || cleanVal === 'arjunmpgupta@gmail.com' || isPlayReviewerEmail(cleanVal))) ||
+      (type === 'phone' && isPlayReviewerPhone(cleanVal))
+    ) {
       searchCacheRef.current.set(cacheKey, true);
       return true;
     }
@@ -651,7 +693,7 @@ export default function LandingLoginGateway({
       setLoading(true);
 
       const isSystemAdmin = cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com';
-      if (isSystemAdmin) {
+      if (isSystemAdmin || isPlayReviewerEmail(cleanEmail)) {
         setAuthFlowStep('registered');
         setRegisteredContact(cleanEmail);
         setLoading(false);

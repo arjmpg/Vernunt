@@ -43,6 +43,7 @@ import { ShiprocketServiceabilityResult, ShiprocketCourierService } from '../../
 import { ChildProfile } from '../../types.ts';
 import { logProductSearch } from '../../data/productSearchAnalytics.ts';
 import { AdminProductSearchesDesk } from '../admin/AdminProductSearchesDesk.tsx';
+import { getOptimizedImageUrl, preloadOptimizedImage } from '../../utils/imageOptimizer.ts';
 import { CommerceApiClient } from '../../services/commerceApiClient.ts';
 import { getStoredWallet, debitFromWallet } from '../../utils/walletStorage.ts';
 import { generateProductJsonLd } from '../../utils/googleMerchantFeed.ts';
@@ -672,6 +673,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     }
   }, [selectedProduct?.id, selectedLocality?.pincode, selectedLocality?.name]);
   const [detailActiveImage, setDetailActiveImage] = useState<string>('');
+  const [detailImageLoading, setDetailImageLoading] = useState<boolean>(false);
+  const [detailImageUseRawFallback, setDetailImageUseRawFallback] = useState<boolean>(false);
   const [selectedAttributes, setSelectedAttributes] = useState<Record<string, string>>({});
   const [detailQuantity, setDetailQuantity] = useState<number>(1);
   const [pincodeCheck, setPincodeCheck] = useState<string>('560102');
@@ -720,6 +723,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       if (found) {
         setSelectedProduct(found);
         setDetailActiveImage(found.featuredImage);
+        setDetailImageLoading(true);
+        setDetailImageUseRawFallback(false);
+        preloadOptimizedImage(found.featuredImage, 900, 82);
       }
     } catch {
       // ignore invalid URL params
@@ -763,6 +769,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       if (found) {
         setSelectedProduct(found);
         setDetailActiveImage(found.featuredImage);
+        setDetailImageLoading(true);
+        setDetailImageUseRawFallback(false);
+        preloadOptimizedImage(found.featuredImage, 900, 82);
         if (onClearInitialAction) onClearInitialAction();
       }
     }
@@ -1139,7 +1148,17 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       category: product.category
     });
     setSelectedProduct(product);
-    setDetailActiveImage(product.featuredImage);
+    const initialHero = product.featuredImage || product.galleryImages?.[0] || '';
+    setDetailActiveImage(initialHero);
+    setDetailImageLoading(true);
+    setDetailImageUseRawFallback(false);
+    // Prioritize preloading hero and gallery images at optimized display resolution
+    preloadOptimizedImage(initialHero, 900, 82);
+    if (product.galleryImages && product.galleryImages.length > 1) {
+      setTimeout(() => {
+        product.galleryImages.slice(0, 6).forEach((gUrl) => preloadOptimizedImage(gUrl, 900, 80));
+      }, 120);
+    }
     const initialAttrs: Record<string, string> = {};
     if (product.attributes) {
       product.attributes.forEach(attr => {
@@ -2668,9 +2687,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         >
                           <div>
                             <img
-                              src={product.featuredImage}
+                              src={getOptimizedImageUrl(product.featuredImage, 360, 76)}
                               alt={product.name}
-                              className="w-full h-24 object-cover rounded-lg border border-slate-100 mb-2"
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-24 object-cover rounded-lg border border-slate-100 mb-2 bg-slate-100"
                             />
                             <h4 className="font-bold text-xs text-slate-900 line-clamp-1">{product.name}</h4>
                             <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">{reason}</p>
@@ -3476,12 +3497,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         className="bg-white rounded-2xl border border-slate-200/90 hover:border-rose-400 hover:shadow-lg transition-all duration-200 overflow-hidden flex flex-col group cursor-pointer relative"
                       >
                         {/* Image & Badges */}
-                        <div className="relative aspect-4/3 bg-slate-100 overflow-hidden">
+                        <div className="relative aspect-[4/3] bg-slate-100 overflow-hidden">
                           <img
-                            src={product.featuredImage}
+                            src={getOptimizedImageUrl(product.featuredImage, 480, 78)}
                             alt={product.name}
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             loading="lazy"
+                            decoding="async"
                           />
 
                           {/* Admin Quick Toggles */}
@@ -3728,8 +3750,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     {/* Image */}
                     <div className="aspect-square rounded-xl overflow-hidden bg-slate-100 relative mb-2.5">
                       <img
-                        src={product.featuredImage}
+                        src={getOptimizedImageUrl(product.featuredImage, 360, 76)}
                         alt={product.name}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
                       />
                       {product.onSale && (
@@ -3858,9 +3882,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 relative group"
                   >
                     <img
-                      src={product.featuredImage}
+                      src={getOptimizedImageUrl(product.featuredImage, 180, 72)}
                       alt={product.name}
-                      className="w-20 h-20 rounded-xl object-cover shrink-0 cursor-pointer"
+                      loading="lazy"
+                      decoding="async"
+                      className="w-20 h-20 rounded-xl object-cover shrink-0 cursor-pointer bg-slate-100"
                       onClick={() => handleOpenProduct(product)}
                     />
                     <div className="flex-1 min-w-0">
@@ -4301,29 +4327,70 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left: Gallery */}
                 <div className="space-y-3">
-                  <div className="aspect-4/3 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
-                    <img
-                      src={detailActiveImage || selectedProduct.featuredImage}
-                      alt={selectedProduct.name}
-                      className="w-full h-full object-cover"
-                    />
+                  <div className="aspect-[4/3] min-h-[240px] sm:min-h-[300px] rounded-xl overflow-hidden bg-slate-100 border border-slate-200 relative">
+                    {detailImageLoading && (
+                      <div className="absolute inset-0 bg-slate-200/80 animate-pulse flex items-center justify-center z-10 pointer-events-none">
+                        <span className="text-[11px] font-semibold text-slate-500">Loading photo…</span>
+                      </div>
+                    )}
+                    {(() => {
+                      const activeRaw = detailActiveImage || selectedProduct.featuredImage || selectedProduct.galleryImages?.[0] || '';
+                      const displaySrc = detailImageUseRawFallback
+                        ? activeRaw
+                        : getOptimizedImageUrl(activeRaw, 900, 82);
+                      return (
+                        <img
+                          key={displaySrc}
+                          src={displaySrc}
+                          alt={selectedProduct.name}
+                          fetchPriority="high"
+                          decoding="async"
+                          onLoad={() => setDetailImageLoading(false)}
+                          onError={() => {
+                            if (!detailImageUseRawFallback && activeRaw) {
+                              setDetailImageUseRawFallback(true);
+                            } else {
+                              setDetailImageLoading(false);
+                            }
+                          }}
+                          className={`w-full h-full object-cover transition-opacity duration-200 ${
+                            detailImageLoading ? 'opacity-0' : 'opacity-100'
+                          }`}
+                        />
+                      );
+                    })()}
                     {selectedProduct.onSale && (
-                      <span className="absolute top-3 left-3 bg-rose-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded shadow-xs">
+                      <span className="absolute top-3 left-3 z-20 bg-rose-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded shadow-xs">
                         {selectedProduct.discountPercentage}% OFF
                       </span>
                     )}
                   </div>
 
-                  {/* Thumbnail Row */}
+                  {/* Thumbnail Row — served at lightweight 180px width so thumbnails never stall hero image */}
                   {selectedProduct.galleryImages && selectedProduct.galleryImages.length > 1 && (
                     <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
                       {selectedProduct.galleryImages.map((imgUrl, idx) => (
                         <img
                           key={idx}
-                          src={imgUrl}
+                          src={getOptimizedImageUrl(imgUrl, 180, 72)}
                           alt={`${selectedProduct.name} view ${idx + 1}`}
-                          onClick={() => setDetailActiveImage(imgUrl)}
-                          className={`w-16 h-16 shrink-0 rounded-lg object-cover cursor-pointer border-2 transition ${
+                          loading="lazy"
+                          decoding="async"
+                          onClick={() => {
+                            if (detailActiveImage !== imgUrl) {
+                              setDetailImageUseRawFallback(false);
+                              setDetailImageLoading(true);
+                              setDetailActiveImage(imgUrl);
+                            }
+                          }}
+                          onError={(e) => {
+                            const target = e.currentTarget;
+                            if (target.dataset.fallbackApplied !== '1') {
+                              target.dataset.fallbackApplied = '1';
+                              target.src = imgUrl;
+                            }
+                          }}
+                          className={`w-16 h-16 shrink-0 rounded-lg object-cover cursor-pointer border-2 bg-slate-100 transition ${
                             detailActiveImage === imgUrl ? 'border-rose-600 scale-105' : 'border-slate-200 opacity-75 hover:opacity-100'
                           }`}
                         />

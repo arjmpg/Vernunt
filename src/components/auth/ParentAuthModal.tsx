@@ -13,12 +13,19 @@ import {
   DPDP_NOTICE_TRANSLATIONS,
   DpdpNoticeLanguageCode,
 } from '../../data/dpdpComplianceData.ts';
+import { isAdminUser, isPureEventHost } from '../../utils/authRoleHelpers.ts';
+import {
+  createPlayReviewerProfile,
+  isPlayReviewerEmail,
+  isPlayReviewerPhone,
+} from '../../utils/playReviewerAccount.ts';
 
 interface ParentAuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSuccessLogin: (userProfile: any) => void;
   onStartSignup: (details: { phone?: string; email?: string; phoneVerified?: boolean; emailVerified?: boolean; password?: string }) => void;
+  onNavigateToHostPortal?: () => void;
   quickOtpMode?: boolean;
 }
 
@@ -30,11 +37,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
   onClose,
   onSuccessLogin,
   onStartSignup,
+  onNavigateToHostPortal,
   quickOtpMode = false
 }) => {
   const [method, setMethod] = useState<AuthMethod>('phone');
   const [mode, setMode] = useState<Mode>('otp');
-  const [quickFullName, setQuickFullName] = useState<string>('');
+  const [blockedEventHostNotice, setBlockedEventHostNotice] = useState<boolean>(false);
   
   // Inputs
   const [phone, setPhone] = useState<string>('');
@@ -76,6 +84,7 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
     if (isOpen) {
       setErrorMessage('');
       setInfoMessage('');
+      setBlockedEventHostNotice(false);
       setOtpSent(false);
       setIsRegistered(null);
       setRegisteredProfile(null);
@@ -146,6 +155,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           console.warn('Firestore phone lookup note:', dbErr);
         }
 
+        // Dedicated Google Play Reviewer verified parent account
+        if (isPlayReviewerPhone(cleanPhone)) {
+          setCheckingUser(false);
+          return { registered: true, profile: createPlayReviewerProfile() };
+        }
+
         // Default known test profiles
         if (cleanPhone === '9876543210' || cleanPhone === '8073749074') {
           setCheckingUser(false);
@@ -185,6 +200,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           }
         } catch (dbErr) {
           console.warn('Firestore email lookup note:', dbErr);
+        }
+
+        // Dedicated Google Play Reviewer verified parent account
+        if (isPlayReviewerEmail(cleanEmail)) {
+          setCheckingUser(false);
+          return { registered: true, profile: createPlayReviewerProfile() };
         }
 
         // Admin or known emails
@@ -273,16 +294,23 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
       setLoading(false);
 
       if (isRegistered && registeredProfile) {
-        // Existing User -> Immediate Login
+        // Block pure Event Host accounts from logging in via default Parent modal (Admins can log in anywhere)
+        if (!isAdminUser(registeredProfile) && isPureEventHost(registeredProfile)) {
+          setBlockedEventHostNotice(true);
+          setErrorMessage(
+            'Event Host accounts can only log in through the dedicated Event Host portal (app.vernunt.com/host).'
+          );
+          return;
+        }
+        // Existing Parent or Admin -> Immediate Login
         onSuccessLogin(registeredProfile);
         onClose();
       } else if (quickOtpMode) {
-        // Quick Sign Up for Shop & Swap/Rent: Mobile/Email OTP verified, NO KYC required
+        // Quick OTP Access for Shop & Swap/Rent: ONLY Mobile or Email OTP required — zero extra sign-up fields
         const fallbackName =
-          quickFullName.trim() ||
-          (method === 'email'
+          method === 'email'
             ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
-            : `Vernunt Member ${cleanPhone.slice(-4)}`);
+            : `Vernunt Member ${cleanPhone.slice(-4)}`;
         const newQuickProfile = {
           id: `otp_user_${method === 'phone' ? cleanPhone : cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`,
           parentName: fallbackName,
@@ -374,6 +402,13 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
 
       setLoading(false);
       if (profile) {
+        if (!isAdminUser(profile) && isPureEventHost(profile)) {
+          setBlockedEventHostNotice(true);
+          setErrorMessage(
+            'Event Host accounts can only log in through the dedicated Event Host portal (app.vernunt.com/host).'
+          );
+          return;
+        }
         onSuccessLogin(profile);
         onClose();
       } else if (quickOtpMode) {
@@ -477,6 +512,13 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
         console.debug('Password verification fallback note:', verifyErr);
       }
       setLoading(false);
+      if (!isAdminUser(profile) && isPureEventHost(profile)) {
+        setBlockedEventHostNotice(true);
+        setErrorMessage(
+          'Event Host accounts can only log in through the dedicated Event Host portal (app.vernunt.com/host).'
+        );
+        return;
+      }
       onSuccessLogin(profile);
       onClose();
     } else {
@@ -571,13 +613,15 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
             </button>
           </div>
 
-          {/* Sub-Mode: OTP vs Password Toggle */}
+          {/* Sub-Mode: OTP vs Password Toggle (In quickOtpMode, keep Instant OTP primary and offer Password only for existing/Admin login) */}
           <div className="flex items-center justify-between text-xs px-1">
-            <span className="text-[11px] text-slate-500 font-medium">Verification Method:</span>
+            <span className="text-[11px] text-slate-500 font-medium">
+              {quickOtpMode ? 'Quick Verification:' : 'Verification Method:'}
+            </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => { setMode('otp'); setErrorMessage(''); }}
+                onClick={() => { setMode('otp'); setErrorMessage(''); setBlockedEventHostNotice(false); }}
                 className={`text-[11px] font-bold px-2 py-0.5 rounded-lg transition cursor-pointer ${
                   mode === 'otp' ? 'bg-rose-100 text-rose-700 font-black' : 'text-slate-400 hover:text-slate-600'
                 }`}
@@ -587,37 +631,21 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
               <span className="text-slate-300">|</span>
               <button
                 type="button"
-                onClick={() => { setMode('password'); setErrorMessage(''); setOtpSent(false); }}
+                onClick={() => { setMode('password'); setErrorMessage(''); setBlockedEventHostNotice(false); setOtpSent(false); }}
                 className={`text-[11px] font-bold px-2 py-0.5 rounded-lg transition cursor-pointer ${
                   mode === 'password' ? 'bg-rose-100 text-rose-700 font-black' : 'text-slate-400 hover:text-slate-600'
                 }`}
               >
-                Password
+                {quickOtpMode ? 'Admin / Password' : 'Password'}
               </button>
             </div>
           </div>
 
-          {/* Quick OTP Mode Notice & Optional Name for New Users */}
+          {/* Quick OTP Mode Notice — Zero Extra Sign-Up Fields */}
           {quickOtpMode && (
-            <div className="space-y-2.5">
-              <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 font-medium flex items-center gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                <span>No KYC required — verify your Mobile Number or Email with OTP to continue immediately.</span>
-              </div>
-              {otpSent && isRegistered === false && (
-                <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                    Your Name (for new account)
-                  </label>
-                  <input
-                    type="text"
-                    value={quickFullName}
-                    onChange={(e) => setQuickFullName(e.target.value)}
-                    placeholder="e.g., Priya Sharma"
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-medium text-slate-900 focus:outline-none focus:border-slate-900"
-                  />
-                </div>
-              )}
+            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-900 font-medium flex items-center gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span>No sign-up fields required — just verify your Mobile Number or Email with OTP to continue immediately.</span>
             </div>
           )}
 
@@ -755,9 +783,28 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
 
             {/* Messages */}
             {errorMessage && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
-                <span>{errorMessage}</span>
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{errorMessage}</span>
+                </div>
+                {blockedEventHostNotice && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      if (onNavigateToHostPortal) {
+                        onNavigateToHostPortal();
+                      } else {
+                        window.location.href = '/host';
+                      }
+                    }}
+                    className="w-full py-2 px-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <span>Go to Event Host Login (app.vernunt.com/host)</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
 
@@ -832,63 +879,82 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
               )}
             </div>
 
-            {/* DPDP Act 2023 Section 5 & Section 9 Itemized Notice & Unbundled Consent */}
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-left">
-              <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-[11px] font-semibold text-slate-900">
-                  DPDP Act 2023 Notice (Sec 5 &amp; 9)
-                </span>
-                <div className="flex flex-wrap gap-1">
-                  {(['en', 'kn', 'hi', 'ta', 'te', 'mr'] as DpdpNoticeLanguageCode[]).map((code) => (
-                    <button
-                      key={code}
-                      type="button"
-                      onClick={() => setDpdpNoticeLang(code)}
-                      className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors ${
-                        dpdpNoticeLang === code
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
-                      }`}
-                    >
-                      {DPDP_NOTICE_TRANSLATIONS[code].nativeLabel}
-                    </button>
-                  ))}
+            {/* DPDP Act 2023 Section 5 & Section 9 Itemized Notice & Unbundled Consent (Hidden in zero-field Shop/Rent/Swap Quick OTP mode) */}
+            {!quickOtpMode && (
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2 text-left">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[11px] font-semibold text-slate-900">
+                    DPDP Act 2023 Notice (Sec 5 &amp; 9)
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {(['en', 'kn', 'hi', 'ta', 'te', 'mr'] as DpdpNoticeLanguageCode[]).map((code) => (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => setDpdpNoticeLang(code)}
+                        className={`px-1.5 py-0.5 text-[10px] font-medium rounded transition-colors ${
+                          dpdpNoticeLang === code
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-white border border-slate-200 text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        {DPDP_NOTICE_TRANSLATIONS[code].nativeLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-600 leading-relaxed">
+                  {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].intro}
+                </p>
+                <label className="flex items-start gap-2 cursor-pointer pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={dpdpConsentAccepted}
+                    onChange={(e) => {
+                      setDpdpConsentAccepted(e.target.checked);
+                      if (e.target.checked) setErrorMessage('');
+                    }}
+                    className="mt-0.5 w-4 h-4 accent-emerald-700 shrink-0"
+                  />
+                  <span className="text-[11px] text-slate-700 leading-snug">
+                    {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].signupCheckboxLabel}{' '}
+                    <strong>{DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].parentalAttestationLabel}</strong>
+                  </span>
+                </label>
+                <div className="flex items-center justify-between text-[10.5px] pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => window.dispatchEvent(new CustomEvent('vernunt_open_privacy_center'))}
+                    className="text-emerald-700 hover:text-emerald-900 font-semibold underline"
+                  >
+                    Open DPDP Privacy &amp; Data Rights Center
+                  </button>
+                  <span className="text-slate-500">Zero ads on minors</span>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].intro}
-              </p>
-              <label className="flex items-start gap-2 cursor-pointer pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={dpdpConsentAccepted}
-                  onChange={(e) => {
-                    setDpdpConsentAccepted(e.target.checked);
-                    if (e.target.checked) setErrorMessage('');
-                  }}
-                  className="mt-0.5 w-4 h-4 accent-emerald-700 shrink-0"
-                />
-                <span className="text-[11px] text-slate-700 leading-snug">
-                  {DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].signupCheckboxLabel}{' '}
-                  <strong>{DPDP_NOTICE_TRANSLATIONS[dpdpNoticeLang].parentalAttestationLabel}</strong>
-                </span>
-              </label>
-              <div className="flex items-center justify-between text-[10.5px] pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => window.dispatchEvent(new CustomEvent('vernunt_open_privacy_center'))}
-                  className="text-emerald-700 hover:text-emerald-900 font-semibold underline"
-                >
-                  Open DPDP Privacy &amp; Data Rights Center
-                </button>
-                <span className="text-slate-500">Zero ads on minors</span>
-              </div>
-            </div>
+            )}
 
-            {/* Privacy Promise Footer */}
-            <div className="pt-1 text-center">
+            {/* Footer */}
+            <div className="pt-1 text-center space-y-1">
               <p className="text-[10px] text-slate-500">
                 Protected under India DPDP Act, 2023 · Withdraw consent or erase data anytime.
+              </p>
+              <p className="text-[10px] text-slate-500">
+                Event, Activity or Class Host?{' '}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    if (onNavigateToHostPortal) {
+                      onNavigateToHostPortal();
+                    } else {
+                      window.location.href = '/host';
+                    }
+                  }}
+                  className="font-bold text-amber-800 hover:underline cursor-pointer"
+                >
+                  Login / Sign Up at app.vernunt.com/host
+                </button>
               </p>
             </div>
           </div>

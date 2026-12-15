@@ -13,6 +13,10 @@ import VernuntLogo from '../VernuntLogo.tsx';
 import OtpVerificationFallbackCard from './OtpVerificationFallbackCard.tsx';
 import type { ChildProfile } from '../../types.ts';
 import { VerificationStatus, LocationSharing } from '../../types.ts';
+import {
+  createPlayReviewerProfile,
+  isPlayReviewerContact,
+} from '../../utils/playReviewerAccount.ts';
 
 interface UnifiedParentAuthModalProps {
   isOpen: boolean;
@@ -111,7 +115,13 @@ export default function UnifiedParentAuthModal({
     setIsCheckingAccount(true);
     setErrorMessage('');
     try {
-      // 1. Check known admin accounts
+      // 1. Check known admin & Google Play reviewer accounts
+      if (isPlayReviewerContact(contact, type)) {
+        setAccountStatus('registered');
+        setRegisteredProfile(createPlayReviewerProfile());
+        setIsCheckingAccount(false);
+        return;
+      }
       if (type === 'email' && (contact === 'ardha@vernunt.com' || contact === 'arjunmpgupta@gmail.com')) {
         setAccountStatus('registered');
         setIsCheckingAccount(false);
@@ -245,6 +255,21 @@ export default function UnifiedParentAuthModal({
           setLoading(false);
           return;
         }
+      } else {
+        const cleanPhoneDigits = phone.replace(/\D/g, '').slice(-10);
+        if (isPlayReviewerContact(cleanPhoneDigits, 'phone')) {
+          const smsRes = await fetch('/api/auth/verify-sms-otp', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phone: `+91${cleanPhoneDigits}`, otp: code, role: 'Parent' })
+          });
+          const smsJson = await smsRes.json().catch(() => null);
+          if (!smsRes.ok || !smsJson?.verified) {
+            setErrorMessage(smsJson?.error || 'Invalid verification code. Please check and re-enter.');
+            setLoading(false);
+            return;
+          }
+        }
       }
 
       if (accountStatus === 'registered' && registeredProfile) {
@@ -366,6 +391,27 @@ export default function UnifiedParentAuthModal({
 
     try {
       const emailToUse = method === 'email' ? cleanEmail : `${cleanPhone}@vernunt.app`;
+
+      if (isPlayReviewerContact(method === 'email' ? cleanEmail : cleanPhone, method)) {
+        const verifyResp = await fetch('/api/users/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: 'google-play-reviewer',
+            email: method === 'email' ? cleanEmail : undefined,
+            phoneNumber: method === 'phone' ? cleanPhone : undefined,
+            password
+          })
+        });
+        const verifyJson = await verifyResp.json().catch(() => null);
+        if (!verifyResp.ok || !verifyJson?.verified) {
+          setErrorMessage(verifyJson?.error || 'Incorrect password. Please try again.');
+          setLoading(false);
+          return;
+        }
+        completeLogin(createPlayReviewerProfile());
+        return;
+      }
 
       if (cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com') {
         // Admin quick login

@@ -70,6 +70,8 @@ import { syncContactsSilently } from './utils/contactsSync.ts';
 import RoleSelectionModal from './components/RoleSelectionModal.tsx';
 import ChildSafetyComplianceModal from './components/ChildSafetyComplianceModal.tsx';
 import { ParentAuthModal } from './components/auth/ParentAuthModal.tsx';
+import { isAdminUser, isPureEventHost } from './utils/authRoleHelpers.ts';
+import { createPlayReviewerProfile, isPlayReviewerEmail } from './utils/playReviewerAccount.ts';
 import { PlaytimeLockedTabAuth } from './components/auth/PlaytimeLockedTabAuth.tsx';
 import { SubHeaderPillsCarousel } from './components/navigation/SubHeaderPillsCarousel.tsx';
 import ProximityAlertToast, { ProximityAlert, playSubtleProximityChime } from './components/ProximityAlertToast.tsx';
@@ -556,7 +558,7 @@ export default function App() {
         console.warn('URL parsing fallback', err);
       }
     }
-    if (initialSession?.userRole === 'Event Organizer') return 'business';
+    if (initialSession?.userRole === 'Event Organizer') return 'host';
     return 'home';
   });
 
@@ -579,7 +581,7 @@ export default function App() {
     return 'playmates';
   });
 
-  // Portal Authentication State for Vendor, Host, and Daycare Portals
+  // Portal Authentication State for Vendor and Daycare Portals (Host portal /host renders its own dedicated HostAuthGate directly)
   const [portalAuthModalState, setPortalAuthModalState] = useState<{
     isOpen: boolean;
     portalType: PortalType;
@@ -592,10 +594,6 @@ export default function App() {
         const hasSession = !!localStorage.getItem('vernunt_auth_vendor_session');
         return { isOpen: !hasSession, portalType: 'vendor' };
       }
-      if (path.startsWith('/host') || path.startsWith('/hosts') || portalParam === 'host' || portalParam === 'hosts') {
-        const hasSession = !!localStorage.getItem('vernunt_auth_host_session');
-        return { isOpen: !hasSession, portalType: 'host' };
-      }
       if (path.startsWith('/care') || portalParam === 'care') {
         const hasSession = !!localStorage.getItem('vernunt_auth_care_session');
         return { isOpen: !hasSession, portalType: 'care' };
@@ -605,6 +603,15 @@ export default function App() {
   });
 
   const handleOpenPortal = (portal: PortalType) => {
+    if (portal === 'host') {
+      // Dedicated Event Host Login & Sign-Up lives directly on app.vernunt.com/host
+      setPortalAuthModalState({ isOpen: false, portalType: 'host' });
+      setActiveTab('host');
+      setAppMode('dashboard');
+      window.history.pushState({}, '', '/host');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const hasSession = !!localStorage.getItem(`vernunt_auth_${portal}_session`);
     if (!hasSession && !userProfile) {
       setPortalAuthModalState({ isOpen: true, portalType: portal });
@@ -906,7 +913,7 @@ export default function App() {
       if (currentTab === 'swap_rent' || currentTab === 'store' || currentTab === 'events') {
         return currentTab;
       }
-      if (role === 'Event Organizer') return 'business' as typeof activeTab;
+      if (role === 'Event Organizer') return 'host' as typeof activeTab;
       if (role === 'Portfolio Professional') return 'portfolio' as typeof activeTab;
       if (role === 'Daycare Center') return 'daycare' as typeof activeTab;
       return (options?.defaultTab || 'radar') as typeof activeTab;
@@ -1559,6 +1566,23 @@ export default function App() {
         localStorage.setItem('vernunt_last_logged_in_user', assignedUid);
       } catch (e) {
         console.debug('Admin storage write note:', e);
+      }
+      setIsLoading(false);
+      setIsAuthenticating(false);
+      return;
+    }
+
+    if (isPlayReviewerEmail(emailLower)) {
+      const reviewerProfile = createPlayReviewerProfile();
+      setUserProfile(reviewerProfile);
+      setUserRole('Parent');
+      setAppMode('dashboard');
+      setActiveTab(resolvePostAuthTargetTab('Parent'));
+      try {
+        localStorage.setItem('vernunt_cached_profile_' + reviewerProfile.id, JSON.stringify(reviewerProfile));
+        localStorage.setItem('vernunt_last_logged_in_user', reviewerProfile.id);
+      } catch (e) {
+        console.debug('Reviewer storage write note:', e);
       }
       setIsLoading(false);
       setIsAuthenticating(false);
@@ -4118,7 +4142,12 @@ export default function App() {
               onCompleteSignup={handleCompleteRegistration} 
               onCancel={() => setAppMode('dashboard')} 
               language={language}
-              initialRole={suggestedRegisterRole}
+              initialRole="Parent"
+              parentOnlyMode={true}
+              onNavigateToHostPortal={() => {
+                setAppMode('dashboard');
+                handleOpenPortal('host');
+              }}
               initialPhone={pendingRegisterDetails.phone}
               initialEmail={pendingRegisterDetails.email}
               initialParentName={pendingRegisterDetails.parentName}
@@ -4864,6 +4893,9 @@ export default function App() {
                 onOpenLogin={() => {
                   setShowParentAuthModal(true);
                 }}
+                onNavigateToHostPortal={() => {
+                  handleOpenPortal('host');
+                }}
               />
             )}
 
@@ -5062,6 +5094,24 @@ export default function App() {
                 currentUserProfile={userProfile}
                 events={eventsList}
                 onAddEvent={handleAddEvent}
+                onHostAuthenticated={(hostProfile) => {
+                  setUserProfile(hostProfile);
+                  const resolvedRole = (hostProfile.userRole || 'Event Organizer') as any;
+                  setUserRole(resolvedRole);
+                  setAppMode('dashboard');
+                  persistAuthSession(hostProfile, resolvedRole);
+                  setActiveTab('host');
+                  window.history.pushState({}, '', '/host');
+                }}
+                onProfileUpdated={(updatedProfile) => {
+                  setUserProfile(updatedProfile);
+                  const resolvedRole = (updatedProfile.userRole || 'Parent') as any;
+                  setUserRole(resolvedRole);
+                  persistAuthSession(updatedProfile, resolvedRole);
+                }}
+                onSignOut={() => {
+                  handleLogOut();
+                }}
                 onNavigateHome={() => {
                   window.history.pushState({}, '', '/');
                   setActiveTab('home');
@@ -6442,7 +6492,17 @@ export default function App() {
           isOpen={showParentAuthModal}
           onClose={() => setShowParentAuthModal(false)}
           quickOtpMode={activeTab === 'swap_rent' || activeTab === 'store' || activeTab === 'events'}
+          onNavigateToHostPortal={() => {
+            setShowParentAuthModal(false);
+            handleOpenPortal('host');
+          }}
           onSuccessLogin={(loggedInProfile) => {
+            // Pure Event Hosts must use app.vernunt.com/host; Admins can log in from anywhere
+            if (!isAdminUser(loggedInProfile) && isPureEventHost(loggedInProfile)) {
+              setShowParentAuthModal(false);
+              handleOpenPortal('host');
+              return;
+            }
             setUserProfile(loggedInProfile);
             const user_role = loggedInProfile.userRole || 'Parent';
             setUserRole(user_role);

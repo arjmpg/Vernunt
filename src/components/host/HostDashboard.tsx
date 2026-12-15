@@ -8,11 +8,16 @@ import { CommunityEvent, ChildProfile } from '../../types.ts';
 import CreateEventWizardModal from '../events/CreateEventWizardModal.tsx';
 import EventOrganizerCheckInStation from '../events/EventOrganizerCheckInStation.tsx';
 import EventHostQrShareModal from '../events/EventHostQrShareModal.tsx';
+import { HostAuthGate } from './HostAuthGate.tsx';
+import { isApprovedEventHost } from '../../utils/authRoleHelpers.ts';
 
 interface HostDashboardProps {
   currentUserProfile: ChildProfile | null;
   events: CommunityEvent[];
   onAddEvent: (event: CommunityEvent) => void;
+  onHostAuthenticated?: (profile: ChildProfile) => void;
+  onProfileUpdated?: (profile: ChildProfile) => void;
+  onSignOut?: () => void;
   onNavigateHome?: () => void;
   onOpenHelpSop?: () => void;
 }
@@ -21,9 +26,25 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   currentUserProfile,
   events,
   onAddEvent,
+  onHostAuthenticated,
+  onProfileUpdated,
+  onSignOut,
   onNavigateHome,
   onOpenHelpSop
 }) => {
+  const [localHostProfile, setLocalHostProfile] = useState<ChildProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem('vernunt_auth_host_session');
+      if (saved) return JSON.parse(saved);
+    } catch {
+      // ignore storage read errors
+    }
+    return null;
+  });
+
+  const effectiveHostProfile = currentUserProfile || localHostProfile;
+  const canAccessHostDashboard = isApprovedEventHost(effectiveHostProfile);
+
   const [activeTab, setActiveTab] = useState<'overview' | 'events' | 'checkin' | 'payouts'>('overview');
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [showCheckInStation, setShowCheckInStation] = useState<boolean>(false);
@@ -33,11 +54,16 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
 
   // Host events
   const hostEvents = useMemo(() => {
-    const hostName = currentUserProfile?.parentName?.toLowerCase().trim() || '';
-    if (!hostName) return events.slice(0, 5);
-    const matched = events.filter(e => e.hostName && e.hostName.toLowerCase().includes(hostName));
+    const hostName = effectiveHostProfile?.parentName?.toLowerCase().trim() || '';
+    const companyName = effectiveHostProfile?.companyName?.toLowerCase().trim() || '';
+    if (!hostName && !companyName) return events.slice(0, 5);
+    const matched = events.filter(
+      (e) =>
+        (e.hostName && hostName && e.hostName.toLowerCase().includes(hostName)) ||
+        (e.hostName && companyName && e.hostName.toLowerCase().includes(companyName))
+    );
     return matched.length > 0 ? matched : events.slice(0, 6);
-  }, [events, currentUserProfile]);
+  }, [events, effectiveHostProfile]);
 
   const totalAttendees = useMemo(() => {
     return hostEvents.reduce((acc, curr) => acc + (curr.attendeesCount || 8), 0);
@@ -46,6 +72,42 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   const estimatedEarnings = useMemo(() => {
     return hostEvents.reduce((acc, curr) => acc + ((curr.price || 0) * (curr.attendeesCount || 5)), 0);
   }, [hostEvents]);
+
+  if (!canAccessHostDashboard) {
+    return (
+      <HostAuthGate
+        currentUserProfile={effectiveHostProfile}
+        onAuthenticated={(profile) => {
+          setLocalHostProfile(profile);
+          try {
+            localStorage.setItem('vernunt_auth_host_session', JSON.stringify(profile));
+          } catch {
+            // ignore
+          }
+          onHostAuthenticated?.(profile);
+        }}
+        onProfileUpdated={(profile) => {
+          setLocalHostProfile(profile);
+          try {
+            localStorage.setItem('vernunt_auth_host_session', JSON.stringify(profile));
+          } catch {
+            // ignore
+          }
+          onProfileUpdated?.(profile);
+        }}
+        onNavigateHome={onNavigateHome}
+        onSignOut={() => {
+          setLocalHostProfile(null);
+          try {
+            localStorage.removeItem('vernunt_auth_host_session');
+          } catch {
+            // ignore
+          }
+          onSignOut?.();
+        }}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
@@ -62,11 +124,11 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                   Vernunt Host &amp; Activity Station
                 </h1>
                 <span className="text-[10px] font-black uppercase bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full">
-                  Host Verified
+                  {effectiveHostProfile?.userRole === 'Admin' ? 'Admin Access' : 'Host Approved'}
                 </span>
               </div>
               <p className="text-xs text-amber-200/80">
-                app.vernunt.com/host • Managed by {currentUserProfile?.parentName || 'Verified Host'}
+                app.vernunt.com/host • Managed by {effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || 'Approved Host'}
               </p>
             </div>
           </div>
@@ -102,6 +164,26 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 <span className="hidden md:inline">Parent App</span>
+              </button>
+            )}
+
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLocalHostProfile(null);
+                  try {
+                    localStorage.removeItem('vernunt_auth_host_session');
+                  } catch {
+                    // ignore
+                  }
+                  onSignOut();
+                }}
+                className="px-3 py-2 bg-white/10 hover:bg-rose-500/30 text-white font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
+                title="Sign Out"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden md:inline">Sign Out</span>
               </button>
             )}
           </div>

@@ -111,6 +111,25 @@ export async function sendFirebaseOtp(
   }
   const fullPhone = `+91${cleanDigits}`;
 
+  // Dedicated Google Play App Review Parent Account (no reCAPTCHA barrier for automated reviewers)
+  if (cleanDigits === '9000000001') {
+    const resp = await fetch('/api/auth/send-sms-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: fullPhone, role: 'Parent', name: 'Play Review Parent' })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.success) {
+      throw new Error(data?.error || 'Could not initialize reviewer verification.');
+    }
+    return {
+      success: true,
+      method: 'firebase_firestore_otp',
+      smsDelivered: true,
+      message: data.message || '✓ Verification code ready for Google Play review account.'
+    };
+  }
+
   // Reset active confirmationResult so resend starts a fresh verification session
   window.confirmationResult = undefined;
 
@@ -220,6 +239,24 @@ export async function verifyFirebaseOtp(
 
   if (!trimmedOtp || trimmedOtp.length !== 6) {
     throw new Error('Please enter the 6-digit verification code received on your phone.');
+  }
+
+  if (cleanDigits === '9000000001') {
+    const resp = await fetch('/api/auth/verify-sms-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: fullPhone, otp: trimmedOtp, role: 'Parent', name: 'Play Review Parent' })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data?.success) {
+      throw new Error(data?.error || 'Incorrect verification code. Please check and try again.');
+    }
+    return {
+      success: true,
+      userId: 'google-play-reviewer',
+      phone: fullPhone,
+      message: '✓ Mobile number successfully verified.'
+    };
   }
 
   // A. If Firebase Auth ConfirmationResult is active, verify via Firebase Auth

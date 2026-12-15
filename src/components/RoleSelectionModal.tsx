@@ -91,58 +91,37 @@ export default function RoleSelectionModal({
             )}
 
             <h2 className="text-xl sm:text-2xl font-serif font-black text-slate-900 tracking-tight leading-tight">
-              Sign Up for Vernunt
+              Parent Sign Up for Vernunt
             </h2>
             <p className="text-xs sm:text-[13px] text-slate-600 max-w-md mx-auto leading-relaxed">
-              Select your user type from the dropdown below to review the required registered fields and start your verified account.
+              Complete your verified Parent profile to discover nearby playmates, trusted sitters, kids events, shop &amp; swap/rent.
             </p>
           </div>
 
-          {/* Unified Single Sign-Up Form with User Type Dropdown */}
+          {/* Parent-Only Onboarding Card */}
           <div className="bg-slate-50/90 border-2 border-orange-200/90 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-            {/* User Type Dropdown Selector */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label htmlFor="modal-role-dropdown" className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                  <span>👤 Select User Type:</span>
-                </label>
-                <span className="text-[10px] font-black uppercase tracking-wider text-orange-700 bg-orange-100/90 px-2 py-0.5 rounded-full border border-orange-200/80">
-                  {currentRoleMeta.badge}
-                </span>
-              </div>
-
-              <div className="relative">
-                <select
-                  id="modal-role-dropdown"
-                  value={selectedRole}
-                  onChange={(e) => setSelectedRole(e.target.value as UserPlatformRole)}
-                  className="w-full appearance-none px-3.5 py-3 bg-white border-2 border-orange-200 focus:border-orange-500 rounded-xl text-xs sm:text-sm font-bold text-slate-900 outline-none shadow-xs transition cursor-pointer pr-10"
-                >
-                  <option value="Parent">👪 Parent &amp; Kid Profile (Family Playmates, Sitters, Daycare)</option>
-                  <option value="Vendor">🛍️ Kids Brand &amp; Product Vendor / Seller (Toys, Gear, Books, Care)</option>
-                  <option value="Daycare Center">🏫 Daycare Center / Creche (Pre-schools &amp; Care Facilities)</option>
-                  <option value="Event Organizer">🎪 Events, Activity &amp; Classes Host (Workshops &amp; Camps)</option>
-                  <option value="Influencer">⭐ Community Creator &amp; Influencer Ambassador (VIP Pass)</option>
-                </select>
-                <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-500">
-                  <ChevronDown className="w-4 h-4" />
-                </div>
-              </div>
-
-              <p className="text-[11.5px] text-slate-600 leading-relaxed mt-1">
-                {currentRoleMeta.description}
-              </p>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <span>👪 Parent &amp; Family Account</span>
+              </span>
+              <span className="text-[10px] font-black uppercase tracking-wider text-orange-700 bg-orange-100/90 px-2 py-0.5 rounded-full border border-orange-200/80">
+                {currentRoleMeta.badge}
+              </span>
             </div>
 
-            {/* Dynamically Required Registered Fields based on Dropdown Selection */}
+            <p className="text-[11.5px] text-slate-600 leading-relaxed">
+              {currentRoleMeta.description}
+            </p>
+
+            {/* Required Fields for Parent Sign-Up */}
             <div className="bg-white border border-slate-200 rounded-xl p-3.5 space-y-2.5">
               <div className="flex items-center justify-between">
                 <h4 className="text-[11px] font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
                   <ClipboardList className="w-3.5 h-3.5 text-orange-600" />
-                  <span>Required Registered Fields for {currentRoleMeta.label}:</span>
+                  <span>Parent Registration Details:</span>
                 </h4>
                 <span className="text-[10px] font-bold text-slate-500">
-                  {currentRoleMeta.requiredFields.length} Required
+                  {currentRoleMeta.requiredFields.length} Fields
                 </span>
               </div>
 
@@ -158,25 +137,28 @@ export default function RoleSelectionModal({
                         {field.desc}
                       </p>
                     </div>
-                    <span className="text-[8.5px] font-black text-orange-700 bg-orange-50 border border-orange-200/60 px-1.5 py-0.5 rounded shrink-0">
-                      Required
-                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Single Sign Up Action Button */}
             <button
               id="role-btn-continue-signup"
               type="button"
-              onClick={() => onSelectRole(selectedRole)}
+              onClick={() => onSelectRole('Parent')}
               className="w-full py-3.5 px-4 bg-gradient-to-r from-orange-500 via-rose-500 to-amber-500 hover:from-orange-600 hover:to-rose-600 text-white font-black text-xs sm:text-sm rounded-xl shadow-md hover:shadow-lg transition cursor-pointer active:scale-98 flex items-center justify-center gap-2"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Continue Sign Up as {currentRoleMeta.label}</span>
+              <span>Continue Parent Sign Up</span>
               <ArrowRight className="w-4 h-4" />
             </button>
+
+            <p className="text-[11px] text-slate-500 text-center">
+              Hosting kids events, activities, or classes? Register separately at{' '}
+              <a href="/host" className="font-bold text-amber-800 underline">
+                app.vernunt.com/host
+              </a>
+            </p>
           </div>
         </div>
       </div>

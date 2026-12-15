@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { PublicSwapRentListing, SwapRentCondition } from '../../utils/swapRentApi';
+import { getOptimizedImageUrl } from '../../utils/imageOptimizer';
 import { ProductShareControl } from '../common/ProductShareControl';
 
 export interface GroupedSwapRentProduct {
@@ -383,11 +384,20 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
         {/* LEFT COLUMN: Sticky Photo Viewer for Selected Quote */}
         <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
-            <div className="relative aspect-[4/3] bg-stone-100 overflow-hidden group">
+            <div className="relative aspect-[4/3] min-h-[240px] bg-stone-100 overflow-hidden group">
               <img
-                src={currentPhoto}
+                src={getOptimizedImageUrl(currentPhoto, 900, 82)}
                 alt={`${group.brand} ${group.title} - Quote photo ${activePhotoIndex + 1}`}
                 referrerPolicy="no-referrer"
+                fetchPriority="high"
+                decoding="async"
+                onError={(e) => {
+                  const target = e.currentTarget;
+                  if (target.dataset.fallbackApplied !== '1' && currentPhoto) {
+                    target.dataset.fallbackApplied = '1';
+                    target.src = currentPhoto;
+                  }
+                }}
                 className="w-full h-full object-cover object-center transition-opacity duration-200"
               />
 
@@ -480,10 +490,19 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                       aria-label={`Select photo ${idx + 1}`}
                     >
                       <img
-                        src={photoUrl}
+                        src={getOptimizedImageUrl(photoUrl, 200, 72)}
                         alt={`Thumbnail ${idx + 1}`}
                         referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
+                        loading="lazy"
+                        decoding="async"
+                        onError={(e) => {
+                          const target = e.currentTarget;
+                          if (target.dataset.fallbackApplied !== '1') {
+                            target.dataset.fallbackApplied = '1';
+                            target.src = photoUrl;
+                          }
+                        }}
+                        className="w-full h-full object-cover bg-stone-100"
                       />
                     </button>
                   ))}
