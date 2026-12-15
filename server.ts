@@ -981,6 +981,64 @@ async function startServer() {
     }
   }
 
+  function getUserRecordTimestamp(u: any): number {
+    if (!u || typeof u !== "object") return 0;
+    const candidates = [u.updatedAt, u.adminVerifiedAt, u.kycVerifiedAt, u.hostApprovedAt, u.kycSubmittedAt, u.registeredAt, u.createdAt];
+    let maxTs = 0;
+    for (const c of candidates) {
+      if (!c) continue;
+      if (typeof c === "number" && Number.isFinite(c)) {
+        if (c > maxTs) maxTs = c;
+      } else if (typeof c === "string") {
+        const parsed = Date.parse(c);
+        if (!Number.isNaN(parsed) && parsed > maxTs) maxTs = parsed;
+      } else if (typeof c === "object" && typeof c.seconds === "number") {
+        const ms = c.seconds * 1000;
+        if (ms > maxTs) maxTs = ms;
+      }
+    }
+    return maxTs;
+  }
+
+  function mergeUserRecords(baseRecord: any, incomingRecord: any): any {
+    if (!baseRecord) return incomingRecord;
+    if (!incomingRecord) return baseRecord;
+
+    const baseTs = getUserRecordTimestamp(baseRecord);
+    const incomingTs = getUserRecordTimestamp(incomingRecord);
+    const baseStatus = String(baseRecord.verificationStatus || "").toUpperCase();
+    const incomingStatus = String(incomingRecord.verificationStatus || "").toUpperCase();
+
+    // Determine which record is fresher; never allow an older PENDING/UNVERIFIED record
+    // to overwrite a newer admin VERIFIED or REJECTED decision.
+    const baseIsAdminDecision = baseStatus === "VERIFIED" || baseStatus === "REJECTED";
+    const incomingIsAdminDecision = incomingStatus === "VERIFIED" || incomingStatus === "REJECTED";
+
+    let merged: any;
+    if (baseIsAdminDecision && !incomingIsAdminDecision && baseTs >= incomingTs) {
+      merged = { ...incomingRecord, ...baseRecord };
+    } else if (incomingIsAdminDecision && !baseIsAdminDecision && incomingTs >= baseTs) {
+      merged = { ...baseRecord, ...incomingRecord };
+    } else if (baseTs > incomingTs) {
+      merged = { ...incomingRecord, ...baseRecord };
+    } else {
+      merged = { ...baseRecord, ...incomingRecord };
+    }
+
+    // Never drop an explicit admin approval timestamp or verified flag when timestamps tie
+    if (baseStatus === "VERIFIED" && incomingStatus !== "REJECTED" && baseTs >= incomingTs) {
+      merged.verificationStatus = "VERIFIED";
+      merged.kycStatus = "verified";
+      merged.aadhaarVerified = baseRecord.aadhaarVerified ?? true;
+    } else if (incomingStatus === "VERIFIED" && baseStatus !== "REJECTED" && incomingTs >= baseTs) {
+      merged.verificationStatus = "VERIFIED";
+      merged.kycStatus = "verified";
+      merged.aadhaarVerified = incomingRecord.aadhaarVerified ?? true;
+    }
+
+    return merged;
+  }
+
   // Pre-seed and background sync Firestore users on server boot
   setTimeout(async () => {
     try {
@@ -989,7 +1047,9 @@ async function startServer() {
         const local = loadRegisteredUsers();
         const map = new Map<string, any>();
         local.forEach((u: any) => { if (u?.id) map.set(u.id, u); });
-        fsUsers.forEach((u: any) => { if (u?.id) map.set(u.id, { ...(map.get(u.id) || {}), ...u }); });
+        fsUsers.forEach((u: any) => {
+          if (u?.id) map.set(u.id, mergeUserRecords(map.get(u.id), u));
+        });
         saveRegisteredUsers(Array.from(map.values()));
         console.log(`[Users Startup Sync] Successfully synchronized ${fsUsers.length} live users from Firestore into server cache.`);
       }
@@ -1006,7 +1066,9 @@ async function startServer() {
       
       const map = new Map<string, any>();
       localUsers.forEach((u: any) => { if (u?.id) map.set(u.id, u); });
-      firestoreUsers.forEach((u: any) => { if (u?.id) map.set(u.id, { ...(map.get(u.id) || {}), ...u }); });
+      firestoreUsers.forEach((u: any) => {
+        if (u?.id) map.set(u.id, mergeUserRecords(map.get(u.id), u));
+      });
       
       const merged = Array.from(map.values());
       if (firestoreUsers.length > 0) {
@@ -1121,12 +1183,29 @@ async function startServer() {
 
       let savedUser: any;
       if (existingIdx >= 0) {
-        savedUser = { ...users[existingIdx], ...profile, updatedAt: new Date().toISOString() };
+        const existing = users[existingIdx];
+        const existingStatus = String(existing.verificationStatus || "").toUpperCase();
+        const mergedProfile: any = { ...existing, ...profile, updatedAt: new Date().toISOString() };
+        // Never allow a stale cached client sync to downgrade an already VERIFIED user back to PENDING/UNVERIFIED
+        if (existingStatus === "VERIFIED") {
+          mergedProfile.verificationStatus = "VERIFIED";
+          mergedProfile.kycStatus = "verified";
+          mergedProfile.aadhaarVerified = existing.aadhaarVerified ?? true;
+          if (existing.kycVerifiedAt) mergedProfile.kycVerifiedAt = existing.kycVerifiedAt;
+          if (existing.adminVerifiedAt) mergedProfile.adminVerifiedAt = existing.adminVerifiedAt;
+          mergedProfile.facialAuditRequired = false;
+        }
+        if (existing.hostApprovalStatus === "approved" || existing.isApprovedEventHost === true) {
+          mergedProfile.hostApprovalStatus = "approved";
+          mergedProfile.isApprovedEventHost = true;
+        }
+        savedUser = mergedProfile;
         users[existingIdx] = savedUser;
       } else {
         savedUser = {
           ...profile,
           registeredAt: profile.registeredAt || new Date().toISOString(),
+          updatedAt: profile.updatedAt || new Date().toISOString(),
           adminSignupAlertSent: true
         };
         users.unshift(savedUser);
@@ -1426,7 +1505,7 @@ async function startServer() {
 
   app.post("/api/users/kyc-submit", async (req, res) => {
     try {
-      const { userId, ...kycData } = req.body || {};
+      const { userId, forceResubmit, ...kycData } = req.body || {};
       if (!userId) {
         return res.status(400).json({ success: false, error: "userId is required" });
       }
@@ -1435,12 +1514,16 @@ async function startServer() {
       const now = new Date().toISOString();
       let updatedUser: any;
       if (existingIdx >= 0) {
+        const existing = users[existingIdx];
+        const alreadyVerified = String(existing.verificationStatus || "").toUpperCase() === "VERIFIED" && !forceResubmit;
         users[existingIdx] = {
-          ...users[existingIdx],
+          ...existing,
           ...kycData,
           kycSubmitted: true,
-          kycSubmittedAt: now,
-          verificationStatus: "PENDING",
+          kycSkipped: false,
+          kycSubmittedAt: existing.kycSubmittedAt || now,
+          kycStatus: alreadyVerified ? "verified" : "pending",
+          verificationStatus: alreadyVerified ? "VERIFIED" : "PENDING",
           updatedAt: now
         };
         updatedUser = users[existingIdx];
@@ -1450,14 +1533,17 @@ async function startServer() {
           parentName: kycData.parentName || "Verified Applicant",
           ...kycData,
           kycSubmitted: true,
+          kycSkipped: false,
           kycSubmittedAt: now,
+          kycStatus: "pending",
           verificationStatus: "PENDING",
-          createdAt: now
+          createdAt: now,
+          updatedAt: now
         };
         users.unshift(updatedUser);
       }
       saveRegisteredUsers(users);
-      // Persist permanently to Firestore cloud database
+      // Persist permanently to Firestore cloud database (non-blocking if rules require client auth)
       await persistUserToFirestore(updatedUser);
       console.log(`[KYC Engine] KYC submission recorded for user '${userId}'. Total users: ${users.length}`);
 
@@ -1486,11 +1572,17 @@ async function startServer() {
         adminNotes,
         email,
         parentName,
+        childName,
+        phoneNumber,
         userRole,
         loginUrl,
         hostApprovalStatus,
         isApprovedEventHost,
-        hostRejectionReason
+        hostRejectionReason,
+        isLocked,
+        isBlocked,
+        aadhaarNumber,
+        verificationMethod
       } = req.body || {};
       if (!userId) {
         return res.status(400).json({ success: false, error: "userId is required" });
@@ -1503,6 +1595,8 @@ async function startServer() {
         user = {
           id: userId,
           parentName: parentName || "Verified Member",
+          childName: childName || undefined,
+          phoneNumber: phoneNumber || undefined,
           email: email || "",
           userRole: userRole || "Parent",
           createdAt: now
@@ -1511,40 +1605,77 @@ async function startServer() {
       } else {
         if (email && !user.email) user.email = email;
         if (parentName && !user.parentName) user.parentName = parentName;
-        if (userRole && !user.userRole) user.userRole = userRole;
+        if (childName && !user.childName) user.childName = childName;
+        if (phoneNumber) user.phoneNumber = phoneNumber;
+        if (userRole) user.userRole = userRole;
       }
 
-      const nextStatus = verificationStatus || "VERIFIED";
-      user.verificationStatus = nextStatus;
-      user.aadhaarVerified = aadhaarVerified !== undefined ? aadhaarVerified : (nextStatus === "VERIFIED");
-      if (nextStatus === "VERIFIED") {
-        user.kycVerifiedAt = now;
-        user.facialAuditRequired = false;
-        user.faceVerificationStatus = "verified";
-      } else if (nextStatus === "REJECTED") {
-        user.facialAuditRequired = false;
-        user.faceVerificationStatus = "rejected";
-      }
-      if (hostApprovalStatus && ["none", "pending", "approved", "rejected"].includes(hostApprovalStatus)) {
-        user.hostApprovalStatus = hostApprovalStatus;
-        user.isApprovedEventHost = hostApprovalStatus === "approved";
-        if (hostApprovalStatus === "approved") {
-          user.hostApprovedAt = now;
-          user.hostRejectionReason = undefined;
-        } else if (hostApprovalStatus === "rejected") {
-          user.hostRejectionReason = hostRejectionReason || adminNotes || "Application rejected by Admin";
+      const nextStatus = String(verificationStatus || "VERIFIED").toUpperCase();
+      const applyDecisionToRecord = (record: any) => {
+        record.verificationStatus = nextStatus;
+        record.aadhaarVerified = aadhaarVerified !== undefined ? Boolean(aadhaarVerified) : (nextStatus === "VERIFIED");
+        if (aadhaarNumber !== undefined && typeof aadhaarNumber === "string" && aadhaarNumber.trim()) {
+          const digits = aadhaarNumber.replace(/\D/g, "");
+          record.aadhaarNumber = digits.length >= 4 ? `XXXX-XXXX-${digits.slice(-4)}` : aadhaarNumber;
         }
-      } else if (typeof isApprovedEventHost === "boolean") {
-        user.isApprovedEventHost = isApprovedEventHost;
-        user.hostApprovalStatus = isApprovedEventHost ? "approved" : "rejected";
-        if (isApprovedEventHost) user.hostApprovedAt = now;
+        if (typeof isLocked === "boolean") record.isLocked = isLocked;
+        if (typeof isBlocked === "boolean") record.isBlocked = isBlocked;
+
+        if (nextStatus === "VERIFIED") {
+          record.kycStatus = "verified";
+          record.kycSkipped = false;
+          record.kycVerifiedAt = now;
+          record.adminVerifiedAt = now;
+          record.verificationMethod = verificationMethod || "admin_verified";
+          record.facialAuditRequired = false;
+          record.faceVerificationStatus = "verified";
+        } else if (nextStatus === "REJECTED") {
+          record.kycStatus = "rejected";
+          record.facialAuditRequired = false;
+          record.faceVerificationStatus = "rejected";
+        } else if (nextStatus === "PENDING") {
+          record.kycStatus = "pending";
+        }
+
+        if (hostApprovalStatus && ["none", "pending", "approved", "rejected"].includes(hostApprovalStatus)) {
+          record.hostApprovalStatus = hostApprovalStatus;
+          record.isApprovedEventHost = hostApprovalStatus === "approved";
+          if (hostApprovalStatus === "approved") {
+            record.hostApprovedAt = now;
+            delete record.hostRejectionReason;
+          } else if (hostApprovalStatus === "rejected") {
+            record.hostRejectionReason = hostRejectionReason || adminNotes || "Application rejected by Admin";
+          }
+        } else if (typeof isApprovedEventHost === "boolean") {
+          record.isApprovedEventHost = isApprovedEventHost;
+          record.hostApprovalStatus = isApprovedEventHost ? "approved" : "rejected";
+          if (isApprovedEventHost) record.hostApprovedAt = now;
+        }
+        if (adminNotes) record.adminNotes = adminNotes;
+        record.updatedAt = now;
+      };
+
+      applyDecisionToRecord(user);
+
+      // Sync any duplicate local cache records sharing the exact same verified email or 10-digit phone
+      // so stale duplicate entries never linger in the Pending KYC queue.
+      const normalizedEmail = String(user.email || email || "").trim().toLowerCase();
+      const normalizedPhone = String(user.phoneNumber || phoneNumber || "").replace(/\D/g, "").slice(-10);
+      for (const candidate of users) {
+        if (!candidate || candidate.id === user.id) continue;
+        const candEmail = String(candidate.email || "").trim().toLowerCase();
+        const candPhone = String(candidate.phoneNumber || "").replace(/\D/g, "").slice(-10);
+        const sameEmail = Boolean(normalizedEmail && candEmail && normalizedEmail === candEmail && !normalizedEmail.endsWith("@vernunt.com"));
+        const samePhone = Boolean(normalizedPhone.length === 10 && candPhone.length === 10 && normalizedPhone === candPhone);
+        if ((sameEmail || samePhone) && String(candidate.verificationStatus || "").toUpperCase() === "PENDING") {
+          applyDecisionToRecord(candidate);
+        }
       }
-      if (adminNotes) user.adminNotes = adminNotes;
-      user.updatedAt = now;
+
       saveRegisteredUsers(users);
-      // Persist permanently to Firestore cloud database
+      // Persist permanently to Firestore cloud database (best-effort; primary Firestore write happens via authenticated Admin client)
       await persistUserToFirestore(user);
-      console.log(`[KYC Engine] Admin updated KYC for '${user.parentName}' to '${user.verificationStatus}' (hostApprovalStatus: ${user.hostApprovalStatus || 'n/a'})`);
+      console.log(`[KYC Engine] Admin updated KYC for '${user.parentName}' (${user.id}) to '${user.verificationStatus}' (kycStatus: ${user.kycStatus || 'n/a'}, hostApprovalStatus: ${user.hostApprovalStatus || 'n/a'})`);
 
       // Automatically notify user by email when Admin approves (or requests re-upload)
       if (user.email && String(user.email).includes("@")) {

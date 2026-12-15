@@ -2705,9 +2705,15 @@ export default function App() {
       console.debug('Backend KYC submit note:', _syncErr);
     }
 
-    // 4. Also persist directly to Firestore cloud database
+    // 4. Also persist directly to Firestore cloud database (strip undefined values so setDoc never fails)
     try {
-      setDoc(doc(db, 'users', updatedProfile.id), updatedProfile, { merge: true }).catch(err => {
+      const cleanProfile = JSON.parse(JSON.stringify({
+        ...updatedProfile,
+        kycSubmitted: true,
+        kycStatus: updatedProfile.verificationStatus === VerificationStatus.VERIFIED ? 'verified' : 'pending',
+        updatedAt: new Date().toISOString()
+      }));
+      setDoc(doc(db, 'users', updatedProfile.id), cleanProfile, { merge: true }).catch(err => {
         console.debug('Firestore KYC write note:', err);
       });
     } catch (_fsErr) {

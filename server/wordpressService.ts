@@ -47,11 +47,13 @@ function saveConfig(config: WordPressConfig): void {
   }
 }
 
-// Helper to normalize WordPress endpoint
+// Helper to normalize WordPress endpoint (strictly enforces HTTPS in transit)
 function normalizeEndpoint(raw: string): string {
   let url = (raw || '').trim();
   if (!url) return '';
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
+  if (url.toLowerCase().startsWith('http://')) {
+    url = 'https://' + url.slice('http://'.length);
+  } else if (!url.toLowerCase().startsWith('https://')) {
     url = 'https://' + url;
   }
   return url.replace(/\/+$/, '');

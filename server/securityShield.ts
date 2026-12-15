@@ -439,6 +439,48 @@ export const uploadRateLimiter = createRateLimiter({
 // 3. HTTP SECURITY HEADERS & ANTI-SPAM BODY GUARD
 // =========================================================================
 
+const SENSITIVE_NO_STORE_API_RE =
+  /^\/api\/(users|auth|partner-onboarding|digilocker|payments|razorpay|backup|domain-access|notify-approval|admin|wallet|google-sync|privacy)/i;
+
+/**
+ * Strictly enforces TLS/HTTPS encryption for all user data in transit on non-local hosts.
+ * - Redirects cleartext HTTP GET/HEAD page requests to HTTPS (301).
+ * - Rejects cleartext HTTP API requests (POST/PUT/PATCH/DELETE/GET /api/*) with 426 Upgrade Required
+ *   so credentials, tokens, or personal data are never accepted over unencrypted HTTP.
+ */
+export function enforceHttpsInTransitMiddleware(req: Request, res: Response, next: NextFunction) {
+  const reqPath = (req.path || '').toLowerCase();
+  if (reqPath === '/healthz' || reqPath === '/api/health') {
+    return next();
+  }
+
+  const hostname = getRequestHostname(req);
+  if (!hostname || LOCAL_DEV_HOSTS.has(hostname)) {
+    return next();
+  }
+
+  const rawProto = req.headers['x-forwarded-proto'];
+  const forwardedProto = Array.isArray(rawProto)
+    ? String(rawProto[0] || '').split(',')[0].trim().toLowerCase()
+    : String(rawProto || '').split(',')[0].trim().toLowerCase();
+
+  // Only enforce when behind a proxy that explicitly indicates cleartext HTTP
+  if (forwardedProto === 'http' && !req.secure) {
+    if (reqPath.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) {
+      res.setHeader('Upgrade', 'TLS/1.2, HTTP/1.1');
+      res.setHeader('Connection', 'Upgrade');
+      return res.status(426).json({
+        success: false,
+        error: 'Encrypted HTTPS connection is required for all API requests.'
+      });
+    }
+    const safeHost = sanitizeHeaderValue(req.headers['x-forwarded-host'] || req.headers.host || hostname, 160);
+    return res.redirect(301, `https://${safeHost}${req.originalUrl || '/'}`);
+  }
+
+  return next();
+}
+
 export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
   // Never set X-Frame-Options: DENY so AI Studio preview iframe remains functional
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -449,8 +491,23 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
     'Permissions-Policy',
     'camera=(self), microphone=(self), geolocation=(self), payment=(self)'
   );
-  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+
+  const rawProto = req.headers['x-forwarded-proto'];
+  const isHttps =
+    req.secure ||
+    (typeof rawProto === 'string' && rawProto.split(',')[0].trim().toLowerCase() === 'https') ||
+    (Array.isArray(rawProto) && String(rawProto[0] || '').split(',')[0].trim().toLowerCase() === 'https');
+
+  if (isHttps) {
+    // 2-year HSTS with preload & automatic browser upgrade of any subresource to HTTPS
+    res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
+    res.setHeader('Content-Security-Policy', 'upgrade-insecure-requests');
+  }
+
+  // Prevent intermediate network proxies from caching sensitive user PII or auth payloads in transit
+  if (SENSITIVE_NO_STORE_API_RE.test(req.path || '')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
   }
 
   // Strictly hide all non-public hosts from search engines, caches, and external referrers
@@ -600,7 +657,9 @@ export function payloadSanitizerAndHoneypotMiddleware(req: Request, res: Respons
 }
 
 export function installSecurityShield(app: Express) {
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  app.use(enforceHttpsInTransitMiddleware);
   app.use(securityHeadersMiddleware);
   app.use(privateHostAdminGateMiddleware);
 
@@ -897,8 +956,8 @@ export async function assertSafePublicUrl(rawUrl: string): Promise<URL> {
     throw new Error('Invalid URL format.');
   }
 
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Only HTTP and HTTPS URLs are permitted.');
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Only encrypted HTTPS URLs are permitted.');
   }
 
   const hostname = parsed.hostname.toLowerCase();

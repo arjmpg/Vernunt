@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
         settings.setGeolocationEnabled(true);
-        settings.setAllowFileAccess(true);
+        settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true);
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         settings.setUserAgentString(defaultUa + " VernuntAndroidApp/1.0.0");
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+            settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         }
 
         // WebChromeClient for Geolocation, File Uploads, and Progress
@@ -150,19 +150,33 @@ public class MainActivity extends Activity {
                     }
                 }
 
-                // Internal Vernunt domains stay inside WebView
-                if (url.contains("vernunt.com") || url.contains("run.app") || url.contains("localhost")) {
+                // Automatically upgrade any cleartext HTTP Vernunt URL to HTTPS
+                if (url.toLowerCase().startsWith("http://")) {
+                    String upgraded = "https://" + url.substring(7);
+                    if (upgraded.contains("vernunt.com")) {
+                        webView.loadUrl(upgraded);
+                        return true;
+                    }
+                    // Block unencrypted HTTP loads inside WebView
+                    return true;
+                }
+
+                // Internal HTTPS Vernunt domains stay inside WebView
+                if (url.toLowerCase().startsWith("https://") && (url.contains("vernunt.com") || url.contains("run.app"))) {
                     return false;
                 }
 
-                // External websites launch in device default browser
-                try {
-                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                    startActivity(intent);
-                    return true;
-                } catch (Exception e) {
-                    return false;
+                // External HTTPS websites launch in device default browser
+                if (url.toLowerCase().startsWith("https://")) {
+                    try {
+                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        startActivity(intent);
+                        return true;
+                    } catch (Exception e) {
+                        return false;
+                    }
                 }
+                return true;
             }
 
             @Override

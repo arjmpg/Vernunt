@@ -10,6 +10,7 @@ import path from 'path';
 import crypto from 'crypto';
 import {
   authenticateRequest,
+  formSubmitRateLimiter,
   requireAdmin,
   type AuthenticatedRequest
 } from './securityShield.ts';
@@ -690,6 +691,245 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Public Google Play Policy–compliant Account & Data Deletion Web Portal (GET /delete-account)
+  const renderDeleteAccountHtml = (_req: Request, res: Response) => {
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Delete Your Vernunt Account &amp; Data | Vernunt Ventures</title>
+  <meta name="description" content="Request permanent deletion of your Vernunt account, profile, and associated personal data in compliance with Google Play Data Safety and India's DPDP Act, 2023." />
+  <link rel="canonical" href="https://app.vernunt.com/delete-account" />
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.6; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 32px 16px 64px; }
+    .brand { display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    .logo { font-size: 26px; font-weight: 900; letter-spacing: -0.03em; text-decoration: none; }
+    .logo .a { color: #be123c; } .logo .b { color: #f59e0b; } .logo .c { color: #64748b; font-size: 13px; font-weight: 700; }
+    .back { font-size: 13px; font-weight: 700; color: #be123c; text-decoration: none; }
+    .card { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 2px rgba(15,23,42,0.04); }
+    h1 { font-size: 24px; margin: 0 0 8px; color: #0f172a; }
+    h2 { font-size: 17px; margin: 0 0 10px; color: #0f172a; }
+    p { margin: 0 0 12px; color: #475569; font-size: 14px; }
+    .badge { display: inline-block; background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; padding: 4px 10px; border-radius: 999px; margin-bottom: 12px; }
+    ol, ul { margin: 0 0 12px; padding-left: 20px; color: #334155; font-size: 14px; }
+    li { margin-bottom: 6px; }
+    label { display: block; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px; }
+    input, select, textarea { width: 100%; padding: 11px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 14px; font-family: inherit; margin-bottom: 14px; background: #fff; }
+    input:focus, select:focus, textarea:focus { outline: 2px solid #be123c; border-color: #be123c; }
+    .check-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; font-size: 13px; color: #334155; }
+    .check-row input { width: auto; margin: 3px 0 0; }
+    button { background: #be123c; color: #fff; border: 0; padding: 12px 20px; border-radius: 10px; font-size: 14px; font-weight: 800; cursor: pointer; width: 100%; }
+    button:hover { background: #9f1239; }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .msg { display: none; padding: 14px; border-radius: 10px; font-size: 13.5px; font-weight: 600; margin-top: 14px; }
+    .msg.ok { display: block; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; }
+    .msg.err { display: block; background: #fff1f2; border: 1px solid #fecdd3; color: #9f1239; }
+    table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+    th { background: #f8fafc; font-weight: 800; color: #0f172a; }
+    .foot { text-align: center; font-size: 12.5px; color: #64748b; margin-top: 24px; }
+    .foot a { color: #be123c; text-decoration: none; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <a class="logo" href="https://app.vernunt.com">
+        <span class="a">vern</span><span class="b">unt</span><span class="c">.com</span>
+      </a>
+      <a class="back" href="https://app.vernunt.com">&larr; Back to Vernunt App</a>
+    </div>
+
+    <div class="card">
+      <span class="badge">Account &amp; Data Deletion Portal</span>
+      <h1>Delete Your Vernunt Profile &amp; Account</h1>
+      <p>
+        <strong>Vernunt</strong> (<code>app.vernunt.com</code>), operated by <strong>Vernunt Ventures</strong>, gives every parent, host, and vendor full control to permanently delete their account and personal data under Google Play Data Safety guidelines and Section 12 of India&rsquo;s Digital Personal Data Protection (DPDP) Act, 2023.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Option 1: Instant Self-Serve Deletion Inside the Vernunt App</h2>
+      <ol>
+        <li>Open the <strong>Vernunt</strong> Android app or visit <a href="https://app.vernunt.com">https://app.vernunt.com</a> and sign in.</li>
+        <li>Open your <strong>Profile / Account Settings</strong> and select <strong>Privacy &amp; Data Center (DPDP)</strong>.</li>
+        <li>Tap <strong>Delete Account &amp; Erase Data</strong> and confirm to immediately erase your profile, dependent child records, uploaded verification files, and credentials.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2>Option 2: Request Account or Data Deletion Online (No App Login Required)</h2>
+      <p>If you no longer have the app installed or cannot sign in, submit your deletion request below. Our Privacy Team will verify ownership and permanently complete erasure within <strong>72 hours</strong>.</p>
+      <form id="deleteForm">
+        <label for="contactInput">Registered Email Address or 10-Digit Mobile Number *</label>
+        <input id="contactInput" name="contact" type="text" required maxlength="160" placeholder="e.g. parent@example.com or +919876543210" />
+
+        <label for="scopeSelect">Deletion Scope *</label>
+        <select id="scopeSelect" name="scope">
+          <option value="full_account">Delete my entire Vernunt account and all associated data</option>
+          <option value="partial_data">Delete specific data only (keep my account active)</option>
+        </select>
+
+        <label for="reasonInput">Additional Details / Specific Data to Erase (Optional)</label>
+        <textarea id="reasonInput" name="reason" rows="3" maxlength="300" placeholder="Optional note (e.g. delete child profile, KYC document, or full account)"></textarea>
+
+        <label class="check-row">
+          <input id="confirmBox" type="checkbox" required />
+          <span>I understand that permanent account deletion is irreversible and will erase my Vernunt profile, child details, messages, and saved listings once verified.</span>
+        </label>
+
+        <button id="submitBtn" type="submit">Submit Permanent Deletion Request</button>
+        <div id="statusMsg" class="msg" role="status" aria-live="polite"></div>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2>Data Deleted vs. Data Retained</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Data Category</th>
+            <th>Action Upon Deletion</th>
+            <th>Retention Period</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Account &amp; Profile Info</strong><br/>Parent name, email, mobile number, password hash, address, profile photos</td>
+            <td>Permanently deleted</td>
+            <td>Immediate (in-app) or within 72 hours (web request)</td>
+          </tr>
+          <tr>
+            <td><strong>Child &amp; Family Details</strong><br/>Child name, age, interests, playdate requests, saved neighborhood contacts</td>
+            <td>Permanently deleted</td>
+            <td>Immediate (in-app) or within 72 hours</td>
+          </tr>
+          <tr>
+            <td><strong>Identity &amp; KYC Documents</strong><br/>Uploaded Aadhaar/ID files, address proof, selfie verification records</td>
+            <td>Permanently purged from storage</td>
+            <td>Immediate (in-app) or within 72 hours</td>
+          </tr>
+          <tr>
+            <td><strong>Community Activity</strong><br/>Chats, swap/rent listings, event host drafts, notification preferences</td>
+            <td>Permanently deleted or anonymized</td>
+            <td>Immediate (in-app) or within 72 hours</td>
+          </tr>
+          <tr>
+            <td><strong>Statutory Tax &amp; Payment Invoices</strong><br/>Completed order/ticket GST records &amp; de-identified erasure receipt</td>
+            <td>Retained strictly where legally required (Indian GST / Income Tax law &amp; DPDP audit log)</td>
+            <td>Up to 7 years (no active account access; never used for marketing)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="foot">
+      Need direct assistance? Contact our Data Protection &amp; Grievance Officer at
+      <a href="mailto:support@vernunt.com">support@vernunt.com</a> or <a href="tel:+918867067531">+91 88670 67531</a>.<br/>
+      <a href="https://app.vernunt.com/legal/privacy">Privacy Policy</a> &bull;
+      <a href="https://app.vernunt.com/legal/terms">Terms of Service</a> &bull;
+      Vernunt Ventures, Bengaluru, India
+    </div>
+  </div>
+  <script>
+    (function () {
+      var form = document.getElementById('deleteForm');
+      var btn = document.getElementById('submitBtn');
+      var msg = document.getElementById('statusMsg');
+      form.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        msg.className = 'msg';
+        msg.textContent = '';
+        var contact = (document.getElementById('contactInput').value || '').trim();
+        var scope = document.getElementById('scopeSelect').value;
+        var reason = (document.getElementById('reasonInput').value || '').trim();
+        if (!contact) {
+          msg.className = 'msg err';
+          msg.textContent = 'Please enter your registered email address or mobile number.';
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = 'Submitting Request...';
+        try {
+          var resp = await fetch('/api/privacy/public-delete-request', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contact: contact, scope: scope, reason: reason })
+          });
+          var data = await resp.json();
+          if (!resp.ok || !data.success) {
+            throw new Error(data.error || 'Could not submit request. Please email support@vernunt.com.');
+          }
+          msg.className = 'msg ok';
+          msg.textContent = data.message + ' Reference ID: ' + data.referenceId;
+          form.reset();
+        } catch (err) {
+          msg.className = 'msg err';
+          msg.textContent = err.message || 'Unable to submit request right now. Please email support@vernunt.com.';
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Submit Permanent Deletion Request';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>`;
+    return res.status(200).send(html);
+  };
+
+  app.get('/delete-account', renderDeleteAccountHtml);
+  app.get('/legal/delete-account', renderDeleteAccountHtml);
+
+  // Public rate-limited Account Deletion Request endpoint (for Google Play web deletion URL)
+  app.post('/api/privacy/public-delete-request', formSubmitRateLimiter, (req: Request, res: Response) => {
+    try {
+      const contactRaw = cleanShortString(req.body?.contact, 160);
+      const scopeRaw = cleanShortString(req.body?.scope, 40);
+      const reasonRaw = cleanShortString(req.body?.reason, 300);
+
+      const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(contactRaw);
+      const digitsOnly = contactRaw.replace(/\D/g, '');
+      const isPhone = digitsOnly.length >= 10 && digitsOnly.length <= 15;
+
+      if (!isEmail && !isPhone) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please enter a valid registered email address or mobile number.'
+        });
+      }
+
+      const scope = scopeRaw === 'partial_data' ? 'partial_data' : 'full_account';
+      const refId = `delreq-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+      const requests = readJsonFile<PrivacyRequest[]>(PRIVACY_REQUESTS_FILE, []);
+      requests.unshift({
+        id: refId,
+        userId: `web_req_${hashValue(contactRaw.toLowerCase())}`,
+        userEmail: isEmail ? contactRaw.toLowerCase() : `phone_${digitsOnly.slice(-10)}@vernunt.request`,
+        requestType: scope === 'partial_data' ? 'CHILD_PROFILE_DELETION' : 'ACCOUNT_DELETION',
+        status: 'VERIFYING',
+        notes: `Public web deletion request (${scope})${reasonRaw ? ` — ${reasonRaw}` : ''}`,
+        createdAt: new Date().toISOString()
+      });
+      writeJsonFile(PRIVACY_REQUESTS_FILE, requests);
+
+      console.log(`[DPDP Web Deletion] Logged public ${scope} deletion request (Ref: ${refId})`);
+      return res.json({
+        success: true,
+        referenceId: refId,
+        message:
+          'Your deletion request has been logged securely. Our Privacy Team will verify ownership and complete deletion within 72 hours.'
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Unable to log request.' });
     }
   });
 

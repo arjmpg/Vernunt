@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { authFetch } from '../utils/adminAuthHeaders.ts';
 import { 
   Shield, UserCheck, ShieldAlert, CheckCircle, XSquare, Layers, 
@@ -14,8 +14,9 @@ import {
   ChevronRight, ArrowUpRight, Copy, Share2, Plus, X, ArrowUp, ArrowDown,
   Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail, ArrowLeftRight
 } from 'lucide-react';
-import { db, handleFirestoreError, OperationType, auth } from '../utils/firebase.ts';
-import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType, auth, triggerGoogleSignIn } from '../utils/firebase.ts';
+import { onAuthStateChanged } from 'firebase/auth';
+import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode } from '../types.ts';
 import { 
   KnowledgeArticle, 
@@ -84,8 +85,70 @@ export default function AdminDashboard({
   setEventsList,
   initialMenu = 'dashboard'
 }: AdminDashboardProps) {
-  // Super Admin Cryptographic Verification
-  const isSuperAdminAuthorized = isAuthorizedSystemAdmin(auth.currentUser?.email, userProfile?.userRole);
+  // Super Admin Cryptographic Verification & Live Auth Session Tracking
+  const [liveAuthEmail, setLiveAuthEmail] = useState<string | null>(() => auth.currentUser?.email || null);
+  const [isReauthenticatingAdmin, setIsReauthenticatingAdmin] = useState<boolean>(false);
+  const [verifyingUserIds, setVerifyingUserIds] = useState<Record<string, boolean>>({});
+  const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
+  const localUserOverridesRef = useRef<Map<string, { patch: Partial<ChildProfile>; appliedAt: number }>>(new Map());
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      setLiveAuthEmail(fbUser?.email || null);
+    });
+    return () => unsub();
+  }, []);
+
+  const isLiveAdminSession = isAuthorizedSystemAdmin(liveAuthEmail, undefined);
+  const isSuperAdminAuthorized = isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, userProfile?.userRole);
+
+  // Recursively remove undefined fields before cloud database writes
+  const stripUndefinedDeep = <T,>(input: T): T => {
+    if (Array.isArray(input)) {
+      return input.map((item) => stripUndefinedDeep(item)) as unknown as T;
+    }
+    if (input && typeof input === 'object' && Object.prototype.toString.call(input) === '[object Object]') {
+      const cleaned: Record<string, any> = {};
+      for (const [k, v] of Object.entries(input as Record<string, any>)) {
+        if (v !== undefined) {
+          cleaned[k] = stripUndefinedDeep(v);
+        }
+      }
+      return cleaned as T;
+    }
+    return input;
+  };
+
+  // Ensure an active verified Admin Google session exists before executing privileged mutations
+  const ensureLiveAdminSession = async (): Promise<boolean> => {
+    if (auth.currentUser?.email && isAuthorizedSystemAdmin(auth.currentUser.email, undefined)) {
+      try {
+        await auth.currentUser.getIdToken();
+        return true;
+      } catch {
+        // Token refresh failed; fall through to re-auth
+      }
+    }
+    try {
+      setIsReauthenticatingAdmin(true);
+      const signedInUser = await triggerGoogleSignIn();
+      if (signedInUser?.email && isAuthorizedSystemAdmin(signedInUser.email, undefined)) {
+        setLiveAuthEmail(signedInUser.email);
+        return true;
+      }
+      if (signedInUser?.email) {
+        showNotification('error', `Signed in as ${signedInUser.email}, which is not an authorized Administrator account. Please sign in with arjunmpgupta@gmail.com or ardha@vernunt.com.`);
+      } else {
+        showNotification('warning', 'Admin Google sign-in is required to approve or update user verifications.');
+      }
+      return false;
+    } catch (authErr: any) {
+      showNotification('error', authErr?.message || 'Admin Google sign-in is required before approving profiles.');
+      return false;
+    } finally {
+      setIsReauthenticatingAdmin(false);
+    }
+  };
   
   // Navigation Menu States
   // Main Sections: dashboard | users | child-safety | events | commerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners | swap-rent
@@ -642,18 +705,209 @@ export default function AdminDashboard({
     }
   };
 
+  // Helper to apply a persisted patch consistently across local caches (preventing 8s poll bounce-back)
+  const applyLocalUserPatch = (userId: string, patch: Partial<ChildProfile>, fullFallbackUser?: ChildProfile) => {
+    localUserOverridesRef.current.set(userId, {
+      patch,
+      appliedAt: Date.now()
+    });
+    const mergeIntoList = (prev: ChildProfile[]) => {
+      const idx = prev.findIndex(item => item.id === userId);
+      if (idx >= 0) {
+        const copy = [...prev];
+        copy[idx] = { ...copy[idx], ...patch };
+        return copy;
+      }
+      if (fullFallbackUser) {
+        return [{ ...fullFallbackUser, ...patch }, ...prev];
+      }
+      return prev;
+    };
+    setServerUsers(mergeIntoList);
+    setFirestoreUsers(mergeIntoList);
+    setSelectedUser(prev => (prev && prev.id === userId ? { ...prev, ...patch } : prev));
+  };
+
+  // Unified, awaited KYC approval / rejection handler used by every Approve/Verify/Reject button
+  const performKycDecision = async (
+    targetUser: ChildProfile,
+    decision: VerificationStatus,
+    extraPatch: Partial<ChildProfile> = {},
+    options?: { sendNotification?: boolean; successMessage?: string; silent?: boolean }
+  ): Promise<boolean> => {
+    if (!targetUser?.id) return false;
+    if (verifyingUserIds[targetUser.id]) return false;
+
+    const hasAdminAuth = await ensureLiveAdminSession();
+    if (!hasAdminAuth) return false;
+
+    setVerifyingUserIds(prev => ({ ...prev, [targetUser.id]: true }));
+    try {
+      const now = new Date().toISOString();
+      const isVerified = decision === VerificationStatus.VERIFIED;
+      const isRejected = decision === VerificationStatus.REJECTED;
+      const safeLocation = targetUser.location?.lat
+        ? targetUser.location
+        : { lat: 12.9716, lng: 77.5946, address: targetUser.area || targetUser.city || 'Bengaluru, Karnataka' };
+
+      const statusPatch: Partial<ChildProfile> = stripUndefinedDeep({
+        ...extraPatch,
+        verificationStatus: decision,
+        kycStatus: isVerified ? 'verified' : isRejected ? 'rejected' : 'pending',
+        kycSkipped: false,
+        aadhaarVerified: extraPatch.aadhaarVerified !== undefined ? extraPatch.aadhaarVerified : isVerified,
+        facialAuditRequired: isVerified || isRejected ? false : targetUser.facialAuditRequired,
+        faceVerificationStatus: isVerified
+          ? 'verified'
+          : isRejected
+          ? 'rejected'
+          : targetUser.faceVerificationStatus,
+        ...(isVerified
+          ? {
+              kycVerifiedAt: now,
+              adminVerifiedAt: now,
+              verificationMethod: (extraPatch as any).verificationMethod || 'admin_verified'
+            }
+          : {}),
+        location: safeLocation,
+        updatedAt: now
+      });
+
+      // 1. Persist directly to cloud database (authenticated Admin write)
+      let cloudSaved = false;
+      let cloudErrorMsg = '';
+      try {
+        const userRef = doc(db, 'users', targetUser.id);
+        await setDoc(
+          userRef,
+          stripUndefinedDeep({
+            id: targetUser.id,
+            parentName: targetUser.parentName || targetUser.childName || 'Vernunt Member',
+            childName: targetUser.childName || targetUser.parentName || 'Member',
+            userRole: targetUser.userRole || 'Parent',
+            ...statusPatch
+          }),
+          { merge: true }
+        );
+        cloudSaved = true;
+      } catch (fsErr: any) {
+        cloudErrorMsg = fsErr?.message || String(fsErr);
+        console.error('[Admin KYC] Cloud database write failed:', fsErr);
+      }
+
+      // 2. Persist to backend server store (must await and check HTTP status)
+      let backendSaved = false;
+      let backendErrorMsg = '';
+      try {
+        const res = await authFetch('/api/users/kyc-review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            stripUndefinedDeep({
+              userId: targetUser.id,
+              verificationStatus: decision,
+              aadhaarVerified: statusPatch.aadhaarVerified,
+              email: extraPatch.email || targetUser.email,
+              parentName: extraPatch.parentName || targetUser.parentName,
+              childName: extraPatch.childName || targetUser.childName,
+              phoneNumber: extraPatch.phoneNumber || targetUser.phoneNumber,
+              userRole: extraPatch.userRole || targetUser.userRole,
+              aadhaarNumber: extraPatch.aadhaarNumber || targetUser.aadhaarNumber,
+              isLocked: extraPatch.isLocked,
+              isBlocked: extraPatch.isBlocked,
+              hostApprovalStatus: extraPatch.hostApprovalStatus,
+              isApprovedEventHost: extraPatch.isApprovedEventHost,
+              hostRejectionReason: extraPatch.hostRejectionReason,
+              verificationMethod: (statusPatch as any).verificationMethod,
+              loginUrl: window.location.origin
+            })
+          )
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.success) {
+          backendSaved = true;
+        } else {
+          backendErrorMsg = data?.error || `Server rejected update (HTTP ${res.status})`;
+          console.error('[Admin KYC] Backend review sync failed:', res.status, data);
+        }
+      } catch (apiErr: any) {
+        backendErrorMsg = apiErr?.message || String(apiErr);
+        console.error('[Admin KYC] Backend review network error:', apiErr);
+      }
+
+      if (!cloudSaved && !backendSaved) {
+        throw new Error(backendErrorMsg || cloudErrorMsg || 'Could not save verification update. Please re-sign in with your Admin Google account.');
+      }
+
+      // 3. Apply persisted patch immediately across local caches so UI updates instantly and never bounces back
+      applyLocalUserPatch(targetUser.id, statusPatch, targetUser);
+
+      // Keep Drawer dropdowns in sync if this user is currently open
+      if (selectedUser && selectedUser.id === targetUser.id) {
+        setTargetVerification(decision);
+        if (statusPatch.aadhaarVerified !== undefined) {
+          setTargetAadhaarVerified(Boolean(statusPatch.aadhaarVerified));
+        }
+      }
+
+      if (isVerified && options?.sendNotification !== false) {
+        await sendApprovalNotification({ ...targetUser, ...statusPatch });
+      }
+
+      if (!options?.silent) {
+        const displayName = targetUser.parentName || targetUser.childName || targetUser.id;
+        if (options?.successMessage) {
+          showNotification('success', options.successMessage);
+        } else if (isVerified) {
+          showNotification('success', `✓ Approved KYC & permanently verified ${displayName}!`);
+        } else if (isRejected) {
+          showNotification('warning', `Rejected verification for ${displayName}.`);
+        } else {
+          showNotification('success', `Updated verification status for ${displayName}.`);
+        }
+      }
+      return true;
+    } catch (err: any) {
+      if (!options?.silent) {
+        showNotification('error', `Verification failed: ${err?.message || err}`);
+      }
+      return false;
+    } finally {
+      setVerifyingUserIds(prev => {
+        const next = { ...prev };
+        delete next[targetUser.id];
+        return next;
+      });
+    }
+  };
+
   const handleSaveUserChanges = async () => {
     if (!selectedUser) return;
     setUpdateLoading(true);
     try {
-      const userRef = doc(db, 'users', selectedUser.id);
-      const isNewlyVerified = targetVerification === VerificationStatus.VERIFIED && selectedUser.verificationStatus !== VerificationStatus.VERIFIED;
-      const updatePayload = {
+      const hasAdminAuth = await ensureLiveAdminSession();
+      if (!hasAdminAuth) return;
+
+      const now = new Date().toISOString();
+      const isNewlyVerified =
+        targetVerification === VerificationStatus.VERIFIED &&
+        selectedUser.verificationStatus !== VerificationStatus.VERIFIED;
+      const isVerified = targetVerification === VerificationStatus.VERIFIED;
+      const isRejected = targetVerification === VerificationStatus.REJECTED;
+
+      const updatePayload: ChildProfile = stripUndefinedDeep({
         ...selectedUser,
         userRole: targetRole,
         verificationStatus: targetVerification,
-        facialAuditRequired: targetVerification === VerificationStatus.VERIFIED ? false : selectedUser.facialAuditRequired,
-        faceVerificationStatus: targetVerification === VerificationStatus.VERIFIED ? 'verified' : (targetVerification === VerificationStatus.REJECTED ? 'rejected' : selectedUser.faceVerificationStatus),
+        kycStatus: isVerified ? 'verified' : isRejected ? 'rejected' : selectedUser.kycStatus || 'pending',
+        kycSkipped: isVerified ? false : (selectedUser as any).kycSkipped,
+        facialAuditRequired: isVerified || isRejected ? false : selectedUser.facialAuditRequired,
+        faceVerificationStatus: isVerified
+          ? 'verified'
+          : isRejected
+          ? 'rejected'
+          : selectedUser.faceVerificationStatus,
+        ...(isVerified ? { kycVerifiedAt: now, adminVerifiedAt: now } : {}),
         aadhaarVerified: targetAadhaarVerified,
         aadhaarNumber: targetAadhaarNum,
         phoneNumber: targetPhone,
@@ -663,38 +917,41 @@ export default function AdminDashboard({
         businessSubscriptionActive: targetBusinessSubscriptionActive,
         businessSubscriptionPlan: targetBusinessSubscriptionPlan,
         businessSubscriptionExpiryDate: targetBusinessSubscriptionExpiryDate,
-        businessCommissionRate: Number(targetBusinessCommissionRate)
-      };
-
-      await setDoc(userRef, updatePayload, { merge: true });
-      setSelectedUser(updatePayload);
-      
-      // Update local state immediately so table updates without reload
-      setServerUsers(prev => {
-        const idx = prev.findIndex(u => u.id === selectedUser.id);
-        if (idx >= 0) {
-          const copy = [...prev];
-          copy[idx] = updatePayload;
-          return copy;
-        }
-        return [updatePayload, ...prev];
+        businessCommissionRate: Number(targetBusinessCommissionRate),
+        updatedAt: now
       });
 
-      // Synchronize with backend server store (also sends user approval/rejection email automatically)
-      authFetch('/api/users/kyc-review', {
+      const userRef = doc(db, 'users', selectedUser.id);
+      await setDoc(userRef, updatePayload, { merge: true });
+
+      const res = await authFetch('/api/users/kyc-review', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: selectedUser.id,
-          verificationStatus: targetVerification,
-          aadhaarVerified: targetAadhaarVerified,
-          email: updatePayload.email,
-          parentName: updatePayload.parentName,
-          userRole: updatePayload.userRole,
-          loginUrl: window.location.origin
-        })
-      }).catch(e => console.debug('Backend review sync note:', e));
-      
+        body: JSON.stringify(
+          stripUndefinedDeep({
+            userId: selectedUser.id,
+            verificationStatus: targetVerification,
+            aadhaarVerified: targetAadhaarVerified,
+            aadhaarNumber: targetAadhaarNum,
+            phoneNumber: targetPhone,
+            isLocked: targetIsLocked,
+            isBlocked: targetIsBlocked,
+            email: updatePayload.email,
+            parentName: updatePayload.parentName,
+            childName: updatePayload.childName,
+            userRole: updatePayload.userRole,
+            loginUrl: window.location.origin
+          })
+        )
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        console.warn('[Admin KYC] Save backend sync warning:', res.status, errData);
+      }
+
+      applyLocalUserPatch(selectedUser.id, updatePayload, updatePayload);
+      setSelectedUser(updatePayload);
+
       if (isNewlyVerified) {
         await sendApprovalNotification(updatePayload);
       } else {
@@ -702,7 +959,7 @@ export default function AdminDashboard({
       }
       setShowKycDrawer(false);
     } catch (err: any) {
-      showNotification('error', `Failed updating user: ${err.message || err}`);
+      showNotification('error', `Failed updating user: ${err?.message || err}`);
     } finally {
       setUpdateLoading(false);
     }
@@ -713,48 +970,85 @@ export default function AdminDashboard({
     decision: 'approved' | 'rejected'
   ) => {
     try {
+      const hasAdminAuth = await ensureLiveAdminSession();
+      if (!hasAdminAuth) return;
+
       const now = new Date().toISOString();
       const userRef = doc(db, 'users', targetUser.id);
       const isApproved = decision === 'approved';
-      const patch: Partial<ChildProfile> = {
+      const firestorePatch: Record<string, any> = stripUndefinedDeep({
         hostApprovalStatus: decision,
         isApprovedEventHost: isApproved,
+        updatedAt: now,
+        ...(isApproved
+          ? {
+              hostApprovedAt: now,
+              verificationStatus: VerificationStatus.VERIFIED,
+              kycStatus: 'verified',
+              kycSkipped: false,
+              aadhaarVerified: true,
+              kycVerifiedAt: now,
+              adminVerifiedAt: now,
+              facialAuditRequired: false,
+              faceVerificationStatus: 'verified'
+            }
+          : {
+              hostRejectionReason: 'Event Host application was not approved by Admin. Please review details and re-submit.'
+            })
+      });
+      if (isApproved) {
+        firestorePatch.hostRejectionReason = deleteField();
+      }
+
+      await setDoc(userRef, firestorePatch, { merge: true });
+
+      const res = await authFetch('/api/users/kyc-review', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          stripUndefinedDeep({
+            userId: targetUser.id,
+            verificationStatus: isApproved ? 'VERIFIED' : (targetUser.verificationStatus || 'PENDING'),
+            aadhaarVerified: isApproved ? true : targetUser.aadhaarVerified,
+            email: targetUser.email,
+            parentName: targetUser.parentName,
+            userRole: targetUser.userRole || 'Event Organizer',
+            hostApprovalStatus: decision,
+            isApprovedEventHost: isApproved,
+            hostRejectionReason: isApproved ? undefined : firestorePatch.hostRejectionReason,
+            loginUrl: window.location.origin
+          })
+        )
+      });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error || `Server rejected host approval (HTTP ${res.status})`);
+      }
+
+      const localPatch: Partial<ChildProfile> = {
+        hostApprovalStatus: decision,
+        isApprovedEventHost: isApproved,
+        updatedAt: now,
         ...(isApproved
           ? {
               hostApprovedAt: now,
               hostRejectionReason: undefined,
               verificationStatus: VerificationStatus.VERIFIED,
-              kycStatus: 'verified'
+              kycStatus: 'verified',
+              aadhaarVerified: true,
+              kycVerifiedAt: now,
+              adminVerifiedAt: now,
+              facialAuditRequired: false,
+              faceVerificationStatus: 'verified'
             }
           : {
-              hostRejectionReason: 'Event Host application was not approved by Admin. Please review details and re-submit.'
+              hostRejectionReason: firestorePatch.hostRejectionReason
             })
       };
-
-      await setDoc(userRef, patch, { merge: true });
-      setServerUsers(prev =>
-        prev.map(item => (item.id === targetUser.id ? { ...item, ...patch } : item))
-      );
-
-      await authFetch('/api/users/kyc-review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userId: targetUser.id,
-          verificationStatus: isApproved ? 'VERIFIED' : (targetUser.verificationStatus || 'PENDING'),
-          aadhaarVerified: targetUser.aadhaarVerified ?? isApproved,
-          email: targetUser.email,
-          parentName: targetUser.parentName,
-          userRole: targetUser.userRole || 'Event Organizer',
-          hostApprovalStatus: decision,
-          isApprovedEventHost: isApproved,
-          hostRejectionReason: patch.hostRejectionReason,
-          loginUrl: window.location.origin
-        })
-      }).catch(() => {});
+      applyLocalUserPatch(targetUser.id, localPatch, targetUser);
 
       if (isApproved) {
-        await sendApprovalNotification({ ...targetUser, ...patch });
+        await sendApprovalNotification({ ...targetUser, ...localPatch });
         showNotification(
           'success',
           `Approved ${targetUser.companyName || targetUser.parentName} as an Event Host (app.vernunt.com/host)!`
@@ -766,55 +1060,65 @@ export default function AdminDashboard({
         );
       }
     } catch (err: any) {
-      showNotification('error', `Could not update Event Host status: ${err.message || err}`);
+      showNotification('error', `Could not update Event Host status: ${err?.message || err}`);
     }
   };
 
   const handleBulkUserAction = async () => {
     if (bulkAction === '-1' || selectedUserIds.length === 0) return;
     try {
+      const hasAdminAuth = await ensureLiveAdminSession();
+      if (!hasAdminAuth) return;
+
       setUpdateLoading(true);
+      let succeededCount = 0;
+      const now = new Date().toISOString();
+
       for (const id of selectedUserIds) {
-        const userRef = doc(db, 'users', id);
-        if (bulkAction === 'verify') {
-          const targetUser = allUsers.find(u => u.id === id);
-          await updateDoc(userRef, {
-            verificationStatus: VerificationStatus.VERIFIED,
-            aadhaarVerified: true
-          }).catch(() => {});
-          authFetch('/api/users/kyc-review', {
+        const targetUser = allUsers.find(u => u.id === id);
+        if (bulkAction === 'verify' && targetUser) {
+          const ok = await performKycDecision(
+            targetUser,
+            VerificationStatus.VERIFIED,
+            { verificationMethod: 'admin_bulk_verified' },
+            { sendNotification: false, silent: true }
+          );
+          if (ok) succeededCount++;
+        } else if (bulkAction === 'block' && targetUser) {
+          const ok = await performKycDecision(
+            targetUser,
+            VerificationStatus.REJECTED,
+            { isBlocked: true },
+            { sendNotification: false, silent: true }
+          );
+          if (ok) succeededCount++;
+        } else if (bulkAction === 'unblock') {
+          const userRef = doc(db, 'users', id);
+          await setDoc(userRef, { isBlocked: false, isLocked: false, updatedAt: now }, { merge: true });
+          await authFetch('/api/users/kyc-review', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               userId: id,
-              verificationStatus: 'VERIFIED',
-              aadhaarVerified: true,
-              email: targetUser?.email,
-              parentName: targetUser?.parentName,
-              userRole: targetUser?.userRole,
-              loginUrl: window.location.origin
+              verificationStatus: targetUser?.verificationStatus || 'VERIFIED',
+              isBlocked: false,
+              isLocked: false
             })
           }).catch(() => {});
-        } else if (bulkAction === 'block') {
-          await updateDoc(userRef, {
-            isBlocked: true,
-            verificationStatus: VerificationStatus.REJECTED
-          });
-        } else if (bulkAction === 'unblock') {
-          await updateDoc(userRef, {
-            isBlocked: false,
-            isLocked: false
-          });
+          applyLocalUserPatch(id, { isBlocked: false, isLocked: false, updatedAt: now }, targetUser);
+          succeededCount++;
         }
       }
-      if (bulkAction === 'verify') {
-        setServerUsers(prev => prev.map(item => selectedUserIds.includes(item.id) ? { ...item, verificationStatus: VerificationStatus.VERIFIED, aadhaarVerified: true } : item));
+
+      if (succeededCount > 0) {
+        showNotification('success', `Bulk action "${bulkAction}" applied to ${succeededCount} user(s).`);
+        setSelectedUserIds([]);
+        setBulkAction('-1');
+      } else {
+        showNotification('error', `Bulk action "${bulkAction}" could not be saved. Please verify your Admin Google sign-in.`);
       }
-      showNotification('success', `Bulk action "${bulkAction}" applied to ${selectedUserIds.length} user(s).`);
-      setSelectedUserIds([]);
-      setBulkAction('-1');
     } catch (err: any) {
-      showNotification('error', `Bulk action failed: ${err.message}`);
+      showNotification('error', `Bulk action failed: ${err?.message || err}`);
     } finally {
       setUpdateLoading(false);
     }
@@ -1364,12 +1668,17 @@ export default function AdminDashboard({
   const isPendingKycUser = React.useCallback((u: ChildProfile) => {
     if (!u || isDemoOrGuest(u.id)) return false;
     const status = (u.verificationStatus || '').toString().toUpperCase();
-    if (status === 'VERIFIED') return false;
-    // Has submitted documents for KYC verification
+    const kycState = (u.kycStatus || '').toString().toLowerCase();
+    if (status === 'VERIFIED' || status === 'REJECTED' || kycState === 'verified' || kycState === 'rejected') {
+      return false;
+    }
+    // Has submitted documents for KYC verification or marked pending
     return !!(
       u.kycSubmitted || 
-      u.kycStatus === 'pending' || 
-      status === 'PENDING' ||
+      kycState === 'pending' || 
+      status === 'PENDING' || 
+      status === 'PENDING_REVIEW' ||
+      status === 'IN_REVIEW' ||
       u.aadhaarDocName || 
       u.aadhaarDocUrl || 
       (u as any).birthCertificateDocName ||
@@ -1383,28 +1692,67 @@ export default function AdminDashboard({
   const isSkippedKycUser = React.useCallback((u: ChildProfile) => {
     if (!u || isDemoOrGuest(u.id)) return false;
     const status = (u.verificationStatus || '').toString().toUpperCase();
-    if (status === 'VERIFIED') return false;
+    const kycState = (u.kycStatus || '').toString().toLowerCase();
+    if (status === 'VERIFIED' || status === 'REJECTED' || kycState === 'verified' || kycState === 'rejected') {
+      return false;
+    }
     // Did NOT submit documents, or explicitly marked as skipped
     return !!(
       (u as any).kycSkipped || 
-      (u as any).kycStatus === 'skipped' || 
+      kycState === 'skipped' || 
       (!u.aadhaarDocName && !u.aadhaarDocUrl && !u.aadhaarVerified && !(u as any).birthCertificateDocName && status !== 'PENDING')
     );
   }, [isDemoOrGuest]);
 
-  // Filtered Users computation: Merges live Firestore users, backend storage, playmates, and current admin session
+  // Timestamp-aware user record merge so stale polls never overwrite fresher admin VERIFIED/REJECTED decisions
+  const mergeAdminUserRecords = React.useCallback((existing: ChildProfile | undefined, incoming: ChildProfile): ChildProfile => {
+    if (!existing) return incoming;
+    const getTs = (u: any): number => {
+      const fields = [u.updatedAt, u.adminVerifiedAt, u.kycVerifiedAt, u.hostApprovedAt, u.kycSubmittedAt, u.registeredAt, u.createdAt];
+      let maxTs = 0;
+      for (const f of fields) {
+        if (!f) continue;
+        if (typeof f === 'number' && Number.isFinite(f) && f > maxTs) maxTs = f;
+        else if (typeof f === 'string') {
+          const p = Date.parse(f);
+          if (!Number.isNaN(p) && p > maxTs) maxTs = p;
+        } else if (typeof f === 'object' && typeof f.seconds === 'number') {
+          const ms = f.seconds * 1000;
+          if (ms > maxTs) maxTs = ms;
+        }
+      }
+      return maxTs;
+    };
+
+    const existingTs = getTs(existing);
+    const incomingTs = getTs(incoming);
+    const existingStatus = String(existing.verificationStatus || '').toUpperCase();
+    const incomingStatus = String(incoming.verificationStatus || '').toUpperCase();
+    const existingDecided = existingStatus === 'VERIFIED' || existingStatus === 'REJECTED';
+    const incomingDecided = incomingStatus === 'VERIFIED' || incomingStatus === 'REJECTED';
+
+    if (existingDecided && !incomingDecided && existingTs >= incomingTs) {
+      return { ...incoming, ...existing };
+    }
+    if (incomingDecided && !existingDecided && incomingTs >= existingTs) {
+      return { ...existing, ...incoming };
+    }
+    return existingTs > incomingTs ? { ...incoming, ...existing } : { ...existing, ...incoming };
+  }, []);
+
+  // Filtered Users computation: Merges live cloud users, backend storage, playmates, and active admin decisions
   const allUsers = React.useMemo(() => {
     const map = new Map<string, ChildProfile>();
-    // 1. Live Firestore Cloud Users
+    // 1. Live Cloud Users (real-time snapshot)
     for (const fu of firestoreUsers) {
       if (fu.id && !isDemoOrGuest(fu.id)) {
         map.set(fu.id, fu);
       }
     }
-    // 2. Backend server users (/api/users)
+    // 2. Backend server users (/api/users) — merged by freshest timestamp, never overwriting newer VERIFIED status
     for (const su of serverUsers) {
       if (su.id && !isDemoOrGuest(su.id)) {
-        map.set(su.id, { ...(map.get(su.id) || {}), ...su });
+        map.set(su.id, mergeAdminUserRecords(map.get(su.id), su));
       }
     }
     // 3. Playmates list passed down
@@ -1415,10 +1763,22 @@ export default function AdminDashboard({
     }
     // 4. Current Admin session
     if (userProfile && !isDemoOrGuest(userProfile.id)) {
-      map.set(userProfile.id, { ...(map.get(userProfile.id) || {}), ...userProfile });
+      map.set(userProfile.id, mergeAdminUserRecords(map.get(userProfile.id), userProfile));
+    }
+    // 5. Recent admin decisions applied in this session (prevents in-flight poll flicker for 60s)
+    const nowMs = Date.now();
+    for (const [overrideId, entry] of localUserOverridesRef.current.entries()) {
+      if (nowMs - entry.appliedAt > 60000) {
+        localUserOverridesRef.current.delete(overrideId);
+        continue;
+      }
+      const existing = map.get(overrideId);
+      if (existing) {
+        map.set(overrideId, { ...existing, ...entry.patch });
+      }
     }
     return Array.from(map.values());
-  }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest]);
+  }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest, mergeAdminUserRecords]);
 
   const isEventHostApplicantOrRole = React.useCallback((u: ChildProfile) => {
     return (
@@ -2359,6 +2719,26 @@ export default function AdminDashboard({
             </div>
           )}
 
+          {/* Live Admin Google Session Verification Banner (only shown if session token is missing) */}
+          {!isLiveAdminSession && (
+            <div className="p-3 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-xs shadow-2xs text-xs flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 text-amber-950 font-medium">
+                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  Admin Google session verification is required so KYC approvals save permanently.
+                </span>
+              </div>
+              <button
+                type="button"
+                disabled={isReauthenticatingAdmin}
+                onClick={() => { void ensureLiveAdminSession(); }}
+                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xs text-xs transition cursor-pointer disabled:opacity-60"
+              >
+                {isReauthenticatingAdmin ? 'Verifying...' : 'Verify Admin with Google'}
+              </button>
+            </div>
+          )}
+
           {/* WordPress Notice Banner Alert (Dismissible) */}
           {wpNotice && (
             <div 
@@ -2672,42 +3052,16 @@ export default function AdminDashboard({
                                 <div className="flex items-center justify-end gap-1.5 flex-wrap">
                                   <button
                                     type="button"
-                                    onClick={async () => {
-                                      try {
-                                        const userRef = doc(db, 'users', u.id);
-                                        const safeLocation = u.location?.lat ? u.location : { lat: 12.9716, lng: 77.5946, address: u.area || u.city || 'Bengaluru, Karnataka' };
-                                        await setDoc(userRef, {
-                                          verificationStatus: VerificationStatus.VERIFIED,
-                                          aadhaarVerified: true,
-                                          facialAuditRequired: false,
-                                          faceVerificationStatus: 'verified',
-                                          location: safeLocation
-                                        }, { merge: true }).catch(() => {});
-
-                                        setServerUsers(prev => prev.map(item => item.id === u.id ? {
-                                          ...item,
-                                          verificationStatus: VerificationStatus.VERIFIED,
-                                          aadhaarVerified: true,
-                                          facialAuditRequired: false,
-                                          faceVerificationStatus: 'verified'
-                                        } : item));
-
-                                        await authFetch('/api/users/kyc-review', {
-                                          method: 'POST',
-                                          headers: { 'Content-Type': 'application/json' },
-                                          body: JSON.stringify({ userId: u.id, verificationStatus: 'VERIFIED', aadhaarVerified: true })
-                                        }).catch(() => {});
-
-                                        await sendApprovalNotification(u);
-                                        showNotification('success', `✓ Approved KYC & verified profile for ${u.parentName}!`);
-                                      } catch (err: any) {
-                                        showNotification('error', err.message || 'Error updating verification');
-                                      }
+                                    disabled={!!verifyingUserIds[u.id]}
+                                    onClick={() => {
+                                      void performKycDecision(u, VerificationStatus.VERIFIED, {
+                                        verificationMethod: 'admin_verified'
+                                      });
                                     }}
-                                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xs text-xs flex items-center gap-1 transition shadow-2xs cursor-pointer active:scale-95"
+                                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-xs text-xs flex items-center gap-1 transition shadow-2xs cursor-pointer active:scale-95"
                                   >
                                     <Check className="w-3.5 h-3.5" />
-                                    <span>Approve &amp; Verify</span>
+                                    <span>{verifyingUserIds[u.id] ? 'Approving...' : 'Approve & Verify'}</span>
                                   </button>
 
                                   <button
@@ -3217,15 +3571,22 @@ export default function AdminDashboard({
                               />
                             </td>
 
-                            {/* User Avatar & Name with Row Actions on Hover */}
+                            {/* User Avatar & Name with Row Actions */}
                             <td className="py-3 px-3">
                               <div className="flex items-start gap-2.5">
-                                <img
-                                  src={u.photoUrl}
-                                  alt={u.parentName}
-                                  className="w-8 h-8 rounded-xs object-cover bg-slate-100 shrink-0 border border-[#c3c4c7]"
-                                  referrerPolicy="no-referrer"
-                                />
+                                {u.photoUrl && !failedAvatarIds[u.id] ? (
+                                  <img
+                                    src={u.photoUrl}
+                                    alt={u.parentName || 'Member'}
+                                    onError={() => setFailedAvatarIds(prev => ({ ...prev, [u.id]: true }))}
+                                    className="w-8 h-8 rounded-xs object-cover bg-slate-100 shrink-0 border border-[#c3c4c7]"
+                                    referrerPolicy="no-referrer"
+                                  />
+                                ) : (
+                                  <div className="w-8 h-8 rounded-xs bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0 border border-[#c3c4c7]">
+                                    {(u.parentName || u.childName || 'V').replace(/^\+/, '').slice(0, 2).toUpperCase()}
+                                  </div>
+                                )}
                                 <div className="space-y-0.5">
                                   <button
                                     type="button"
@@ -3236,9 +3597,9 @@ export default function AdminDashboard({
                                   </button>
                                   <span className="text-[10px] text-[#646970] font-mono block">ID: {u.id.slice(0, 10)}...</span>
 
-                                  {/* WordPress Hover Row Actions */}
-                                  <div className={`flex items-center gap-1.5 text-[11px] text-[#2271b1] pt-0.5 ${
-                                    isHovered ? 'opacity-100' : 'opacity-0'
+                                  {/* Row Actions — always visible on mobile/touch & pending users, hover-revealed on desktop */}
+                                  <div className={`flex flex-wrap items-center gap-1.5 text-[11px] text-[#2271b1] pt-0.5 ${
+                                    isHovered || isPendingKycUser(u) ? 'opacity-100' : 'opacity-100 md:opacity-0'
                                   }`}>
                                     <button 
                                       type="button" 
@@ -3247,54 +3608,28 @@ export default function AdminDashboard({
                                     >
                                       Edit / KYC
                                     </button>
+                                    {u.verificationStatus !== VerificationStatus.VERIFIED && (
+                                      <>
+                                        <span className="text-[#dcdcde]">|</span>
+                                        <button 
+                                          type="button"
+                                          disabled={!!verifyingUserIds[u.id]}
+                                          onClick={() => {
+                                            void performKycDecision(u, VerificationStatus.VERIFIED, {
+                                              verificationMethod: 'admin_verified'
+                                            });
+                                          }}
+                                          className="hover:underline text-emerald-700 font-bold disabled:opacity-50"
+                                        >
+                                          {verifyingUserIds[u.id] ? 'Approving...' : 'Approve & Verify'}
+                                        </button>
+                                      </>
+                                    )}
                                     <span className="text-[#dcdcde]">|</span>
                                     <button 
                                       type="button" 
                                       onClick={async () => {
-                                        try {
-                                          const userRef = doc(db, 'users', u.id);
-                                          const safeLocation = u.location?.lat ? u.location : { lat: 12.9716, lng: 77.5946, address: u.area || u.city || 'Bengaluru, Karnataka' };
-                                          await setDoc(userRef, {
-                                            verificationStatus: VerificationStatus.VERIFIED,
-                                            aadhaarVerified: true,
-                                            facialAuditRequired: false,
-                                            faceVerificationStatus: 'verified',
-                                            location: safeLocation
-                                          }, { merge: true });
-                                          setServerUsers(prev => prev.map(item => item.id === u.id ? {
-                                            ...item,
-                                            verificationStatus: VerificationStatus.VERIFIED,
-                                            aadhaarVerified: true,
-                                            facialAuditRequired: false,
-                                            faceVerificationStatus: 'verified'
-                                          } : item));
-                                          authFetch('/api/users/kyc-review', {
-                                            method: 'POST',
-                                            headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify({ userId: u.id, verificationStatus: 'VERIFIED', aadhaarVerified: true })
-                                          }).catch(() => {});
-                                          await sendApprovalNotification(u);
-                                          showNotification('success', `Approved KYC & verified account for ${u.parentName}`);
-                                        } catch (err: any) {
-                                          showNotification('error', err.message);
-                                        }
-                                      }} 
-                                      className="hover:underline text-emerald-700 font-bold"
-                                    >
-                                      Approve & Notify
-                                    </button>
-                                    <span className="text-[#dcdcde]">|</span>
-                                    <button 
-                                      type="button" 
-                                      onClick={async () => {
-                                        if (window.confirm(`Block ${u.parentName}?`)) {
-                                          try {
-                                            await updateDoc(doc(db, 'users', u.id), { isBlocked: true });
-                                            showNotification('warning', `Blocked user ${u.parentName}`);
-                                          } catch(e: any) {
-                                            showNotification('error', e.message);
-                                          }
-                                        }
+                                        await performKycDecision(u, VerificationStatus.REJECTED, { isBlocked: true }, { sendNotification: false });
                                       }} 
                                       className="hover:underline text-[#d63638]"
                                     >
@@ -3461,7 +3796,7 @@ export default function AdminDashboard({
                               })()}
                             </td>
 
-                            {/* Status & Event Host Approval Quick Actions */}
+                            {/* Status & KYC / Event Host Approval Quick Actions */}
                             <td className="py-3 px-3 text-right">
                               <span className={`inline-block font-bold text-[10px] uppercase px-2 py-0.5 rounded-xs ${
                                 u.verificationStatus === VerificationStatus.VERIFIED ? 'bg-emerald-100 text-emerald-800' :
@@ -3470,6 +3805,23 @@ export default function AdminDashboard({
                               }`}>
                                 {u.verificationStatus || 'Unverified'}
                               </span>
+                              {isPendingKycUser(u) && (
+                                <div className="flex items-center justify-end gap-1 mt-1.5">
+                                  <button
+                                    type="button"
+                                    disabled={!!verifyingUserIds[u.id]}
+                                    onClick={() => {
+                                      void performKycDecision(u, VerificationStatus.VERIFIED, {
+                                        verificationMethod: 'admin_verified'
+                                      });
+                                    }}
+                                    className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold text-[10px] rounded-xs cursor-pointer inline-flex items-center gap-1"
+                                  >
+                                    <Check className="w-3 h-3" />
+                                    <span>{verifyingUserIds[u.id] ? 'Approving...' : 'Approve & Verify'}</span>
+                                  </button>
+                                </div>
+                              )}
                               {(u.hostApprovalStatus === 'pending' ||
                                 (u.userRole === 'Event Organizer' && !u.isApprovedEventHost && u.hostApprovalStatus !== 'approved' && u.hostApprovalStatus !== 'rejected' && u.verificationStatus !== VerificationStatus.VERIFIED)) && (
                                 <div className="flex items-center justify-end gap-1 mt-1.5">
@@ -6413,60 +6765,36 @@ export default function AdminDashboard({
                 <div className="flex justify-end gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const userRef = doc(db, 'users', selectedUser.id);
-                        await updateDoc(userRef, {
-                          facialAuditRequired: false,
-                          faceVerificationStatus: 'rejected',
-                          verificationStatus: VerificationStatus.REJECTED
-                        });
-                        setTargetVerification(VerificationStatus.REJECTED);
-                        showNotification('warning', `Rejected facial recognition for ${selectedUser.parentName}`);
-                      } catch (e: any) {
-                        showNotification('error', e.message);
-                      }
+                    disabled={!!verifyingUserIds[selectedUser.id]}
+                    onClick={() => {
+                      void performKycDecision(
+                        selectedUser,
+                        VerificationStatus.REJECTED,
+                        { facialAuditRequired: false, faceVerificationStatus: 'rejected' },
+                        {
+                          sendNotification: false,
+                          successMessage: `Rejected facial recognition for ${selectedUser.parentName}`
+                        }
+                      );
                     }}
-                    className="px-2.5 py-1 bg-white hover:bg-rose-50 text-[#d63638] border border-[#d63638] rounded-xs font-bold text-[10px] transition cursor-pointer"
+                    className="px-2.5 py-1 bg-white hover:bg-rose-50 disabled:opacity-60 text-[#d63638] border border-[#d63638] rounded-xs font-bold text-[10px] transition cursor-pointer"
                   >
                     Reject Biometrics
                   </button>
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const userRef = doc(db, 'users', selectedUser.id);
-                        const safeLocation = selectedUser.location?.lat ? selectedUser.location : { lat: 12.9716, lng: 77.5946, address: selectedUser.area || selectedUser.city || 'Bengaluru, Karnataka' };
-                        await setDoc(userRef, {
-                          facialAuditRequired: false,
-                          faceVerificationStatus: 'verified',
-                          verificationStatus: VerificationStatus.VERIFIED,
-                          aadhaarVerified: true,
-                          location: safeLocation
-                        }, { merge: true });
-                        setTargetVerification(VerificationStatus.VERIFIED);
-                        setTargetAadhaarVerified(true);
-                        authFetch('/api/users/kyc-review', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({
-                            userId: selectedUser.id,
-                            verificationStatus: 'VERIFIED',
-                            aadhaarVerified: true,
-                            email: selectedUser.email,
-                            parentName: selectedUser.parentName,
-                            userRole: selectedUser.userRole,
-                            loginUrl: window.location.origin
-                          })
-                        }).catch(() => {});
-                        await sendApprovalNotification(selectedUser);
-                      } catch (e: any) {
-                        showNotification('error', e.message);
-                      }
+                    disabled={!!verifyingUserIds[selectedUser.id]}
+                    onClick={() => {
+                      void performKycDecision(selectedUser, VerificationStatus.VERIFIED, {
+                        facialAuditRequired: false,
+                        faceVerificationStatus: 'verified',
+                        aadhaarVerified: true,
+                        verificationMethod: 'biometric_admin_verified'
+                      });
                     }}
-                    className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xs font-bold text-[10px] transition cursor-pointer"
+                    className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white rounded-xs font-bold text-[10px] transition cursor-pointer"
                   >
-                    ✓ Approve Biometrics & Send Login Link
+                    {verifyingUserIds[selectedUser.id] ? 'Approving...' : '✓ Approve Biometrics & Send Login Link'}
                   </button>
                 </div>
               </div>
@@ -6558,42 +6886,21 @@ export default function AdminDashboard({
                     {selectedUser.verificationStatus !== VerificationStatus.VERIFIED && (
                       <button
                         type="button"
-                        onClick={async () => {
-                          try {
-                            const userRef = doc(db, 'users', selectedUser.id);
-                            const safeLocation = selectedUser.location?.lat ? selectedUser.location : { lat: 12.9716, lng: 77.5946, address: selectedUser.area || selectedUser.city || 'Bengaluru, Karnataka' };
-                            await setDoc(userRef, {
-                              verificationStatus: VerificationStatus.VERIFIED,
-                              aadhaarVerified: true,
-                              verificationMethod: 'admin_verified',
-                              adminVerifiedAt: new Date().toISOString(),
-                              location: safeLocation
-                            }, { merge: true });
-                            setTargetVerification(VerificationStatus.VERIFIED);
-                            setTargetAadhaarVerified(true);
-                            authFetch('/api/users/kyc-review', {
-                              method: 'POST',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                userId: selectedUser.id,
-                                verificationStatus: 'VERIFIED',
-                                aadhaarVerified: true,
-                                email: selectedUser.email,
-                                parentName: selectedUser.parentName,
-                                userRole: selectedUser.userRole,
-                                loginUrl: window.location.origin
-                              })
-                            }).catch(() => {});
-                            await sendApprovalNotification(selectedUser);
-                            showNotification('success', `Aadhaar document verified and approved for ${selectedUser.parentName}!`);
-                          } catch (e: any) {
-                            showNotification('error', e.message);
-                          }
+                        disabled={!!verifyingUserIds[selectedUser.id]}
+                        onClick={() => {
+                          void performKycDecision(
+                            selectedUser,
+                            VerificationStatus.VERIFIED,
+                            { aadhaarVerified: true, verificationMethod: 'admin_verified' },
+                            {
+                              successMessage: `Aadhaar document verified and approved for ${selectedUser.parentName}!`
+                            }
+                          );
                         }}
-                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition shadow-xs cursor-pointer"
+                        className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition shadow-xs cursor-pointer"
                       >
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Verify &amp; Approve</span>
+                        <span>{verifyingUserIds[selectedUser.id] ? 'Approving...' : 'Verify & Approve'}</span>
                       </button>
                     )}
                   </div>
@@ -6860,7 +7167,11 @@ export default function AdminDashboard({
                   className="w-full p-2 bg-[#f6f7f7] border border-[#8c8f94] rounded-xs font-bold"
                 >
                   <option value="Parent">Parent</option>
+                  <option value="Vendor">Vendor</option>
+                  <option value="Daycare Center">Daycare Center</option>
                   <option value="Event Organizer">Event Organizer</option>
+                  <option value="Portfolio Professional">Portfolio Professional</option>
+                  <option value="Influencer">Influencer</option>
                   <option value="Admin">Administrator</option>
                 </select>
               </div>
@@ -6931,14 +7242,36 @@ export default function AdminDashboard({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex justify-end gap-2 pt-3 border-t border-[#c3c4c7]">
+            <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[#c3c4c7]">
               <button
                 type="button"
                 onClick={() => setShowKycDrawer(false)}
-                className="px-4 py-2 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#8c8f94] rounded-xs font-bold text-[#2c3338]"
+                className="px-4 py-2 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#8c8f94] rounded-xs font-bold text-[#2c3338] cursor-pointer"
               >
                 Cancel
               </button>
+              {selectedUser.verificationStatus !== VerificationStatus.VERIFIED && (
+                <button
+                  type="button"
+                  disabled={!!verifyingUserIds[selectedUser.id] || updateLoading}
+                  onClick={async () => {
+                    const ok = await performKycDecision(selectedUser, VerificationStatus.VERIFIED, {
+                      userRole: targetRole,
+                      aadhaarVerified: true,
+                      aadhaarNumber: targetAadhaarNum,
+                      phoneNumber: targetPhone,
+                      verificationMethod: 'admin_verified'
+                    });
+                    if (ok) {
+                      setShowKycDrawer(false);
+                    }
+                  }}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold rounded-xs transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{verifyingUserIds[selectedUser.id] ? 'Approving...' : 'Approve & Verify'}</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSaveUserChanges}

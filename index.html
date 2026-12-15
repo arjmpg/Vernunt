@@ -38,6 +38,17 @@
     <script>
       (function () {
         var h = (window.location.hostname || '').toLowerCase();
+        var isLocal = h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+        if (!isLocal && window.location.protocol === 'http:') {
+          window.location.replace('https://' + window.location.host + window.location.pathname + window.location.search + window.location.hash);
+          return;
+        }
+        if (window.location.protocol === 'https:') {
+          var csp = document.createElement('meta');
+          csp.httpEquiv = 'Content-Security-Policy';
+          csp.content = 'upgrade-insecure-requests';
+          document.head.appendChild(csp);
+        }
         var isPublic =
           h === 'app.vernunt.com' ||
           h === 'www.app.vernunt.com' ||
@@ -442,6 +453,7 @@
           <nav style="display: flex; flex-wrap: wrap; gap: 12px; font-size: 13px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
             <a href="https://app.vernunt.com/legal/privacy" style="color: #be123c; text-decoration: underline; font-weight: bold;">Privacy Policy</a> &bull;
             <a href="https://app.vernunt.com/legal/terms" style="color: #be123c; text-decoration: underline; font-weight: bold;">Terms of Service</a> &bull;
+            <a href="https://app.vernunt.com/delete-account" style="color: #be123c; text-decoration: underline; font-weight: bold;">Delete Account</a> &bull;
             <a href="/radar" style="color: #334155; text-decoration: none; font-weight: bold;">Playmates Radar</a> &bull;
             <a href="/store" style="color: #334155; text-decoration: none; font-weight: bold;">Vernunt Store</a> &bull;
             <a href="/events" style="color: #334155; text-decoration: none; font-weight: bold;">Events &amp; Classes</a> &bull;

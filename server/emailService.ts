@@ -452,8 +452,9 @@ async function getTransporter(): Promise<nodemailer.Transporter> {
       host,
       port,
       secure: port === 465,
+      requireTLS: true,
       auth: { user, pass },
-      tls: { rejectUnauthorized: false }
+      tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }
     });
     return transporter;
   }
@@ -463,7 +464,9 @@ async function getTransporter(): Promise<nodemailer.Transporter> {
     console.log(`[EmailService] Initializing Gmail SMTP transporter for ${user}...`);
     transporter = nodemailer.createTransport({
       service: 'gmail',
-      auth: { user, pass }
+      requireTLS: true,
+      auth: { user, pass },
+      tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }
     });
     return transporter;
   }

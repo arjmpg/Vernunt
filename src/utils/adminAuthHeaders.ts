@@ -30,18 +30,46 @@ export async function getAuthenticatedHeaders(
 }
 
 /**
- * Drop-in wrapper around native `fetch` that attaches `Authorization: Bearer <Firebase ID Token>`
- * on same-origin `/api/*` requests whenever a user is signed into Firebase Auth.
+ * Ensures any non-localhost absolute HTTP URL is upgraded to HTTPS before leaving the client,
+ * guaranteeing all user data and credentials travel strictly over encrypted TLS.
+ */
+function upgradeToHttpsIfNeeded(input: RequestInfo | URL): RequestInfo | URL {
+  try {
+    if (typeof input === 'string' && input.toLowerCase().startsWith('http://')) {
+      const parsed = new URL(input);
+      const host = parsed.hostname.toLowerCase();
+      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
+        parsed.protocol = 'https:';
+        return parsed.toString();
+      }
+    } else if (input instanceof URL && input.protocol === 'http:') {
+      const host = input.hostname.toLowerCase();
+      if (host !== 'localhost' && host !== '127.0.0.1' && host !== '[::1]') {
+        const secureUrl = new URL(input.href);
+        secureUrl.protocol = 'https:';
+        return secureUrl;
+      }
+    }
+  } catch {
+    // Keep original input if URL parsing fails (e.g. relative paths)
+  }
+  return input;
+}
+
+/**
+ * Drop-in wrapper around native `fetch` that enforces HTTPS on external requests and attaches
+ * `Authorization: Bearer <Firebase ID Token>` on same-origin `/api/*` requests whenever signed in.
  * Safe in environments where `window.fetch` is a read-only getter.
  */
 export async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const secureInput = upgradeToHttpsIfNeeded(input);
   try {
     const rawUrl =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-        ? input.href
-        : input.url;
+      typeof secureInput === 'string'
+        ? secureInput
+        : secureInput instanceof URL
+        ? secureInput.href
+        : secureInput.url;
 
     const isSameOriginApi =
       rawUrl.startsWith('/api/') ||
@@ -49,7 +77,7 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
 
     if (isSameOriginApi && auth.currentUser) {
       const headers = new Headers(
-        init?.headers || (input instanceof Request ? input.headers : undefined)
+        init?.headers || (secureInput instanceof Request ? secureInput.headers : undefined)
       );
       if (!headers.has('Authorization')) {
         const token = await auth.currentUser.getIdToken().catch(() => null);
@@ -57,18 +85,17 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
           headers.set('Authorization', `Bearer ${token}`);
         }
       }
-      return fetch(input, { ...init, headers });
+      return fetch(secureInput, { ...init, headers });
     }
   } catch {
     // Fall back safely to native fetch
   }
-  return fetch(input, init);
+  return fetch(secureInput, init);
 }
 
 /**
  * Safely attempts to wrap `window.fetch` only if the property is configurable/writable.
- * Never throws in runtimes where `window.fetch` is a getter-only property; callers on
- * protected endpoints also use `authFetch` directly.
+ * Upgrades any non-local HTTP URL to HTTPS and attaches auth tokens on same-origin `/api/*` calls.
  */
 export function installAuthenticatedApiInterceptor(): void {
   if (typeof window === 'undefined' || fetchInterceptorInstalled) return;
@@ -83,13 +110,14 @@ export function installAuthenticatedApiInterceptor(): void {
 
     const originalFetch = window.fetch.bind(window);
     const wrappedFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const secureInput = upgradeToHttpsIfNeeded(input);
       try {
         const rawUrl =
-          typeof input === 'string'
-            ? input
-            : input instanceof URL
-            ? input.href
-            : input.url;
+          typeof secureInput === 'string'
+            ? secureInput
+            : secureInput instanceof URL
+            ? secureInput.href
+            : secureInput.url;
 
         const isSameOriginApi =
           rawUrl.startsWith('/api/') ||
@@ -97,7 +125,7 @@ export function installAuthenticatedApiInterceptor(): void {
 
         if (isSameOriginApi && auth.currentUser) {
           const headers = new Headers(
-            init?.headers || (input instanceof Request ? input.headers : undefined)
+            init?.headers || (secureInput instanceof Request ? secureInput.headers : undefined)
           );
           if (!headers.has('Authorization')) {
             const token = await auth.currentUser.getIdToken().catch(() => null);
@@ -105,12 +133,12 @@ export function installAuthenticatedApiInterceptor(): void {
               headers.set('Authorization', `Bearer ${token}`);
             }
           }
-          return originalFetch(input, { ...init, headers });
+          return originalFetch(secureInput, { ...init, headers });
         }
       } catch {
         // Fall back safely to native fetch
       }
-      return originalFetch(input, init);
+      return originalFetch(secureInput, init);
     };
 
     Object.defineProperty(window, 'fetch', {
