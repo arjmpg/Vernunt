@@ -694,8 +694,19 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     }
   });
 
-  // Public Google Play Policy–compliant Account & Data Deletion Web Portal (GET /delete-account)
-  const renderDeleteAccountHtml = (_req: Request, res: Response) => {
+  // Public Google Play Policy–compliant Account & Data Deletion Web Portal (GET /delete-account & /delete-data)
+  const renderDeleteAccountHtml = (req: Request, res: Response) => {
+    const isDataOnlyMode = (req.path || '').toLowerCase().includes('delete-data');
+    const canonicalUrl = isDataOnlyMode
+      ? 'https://app.vernunt.com/delete-data'
+      : 'https://app.vernunt.com/delete-account';
+    const pageTitle = isDataOnlyMode
+      ? 'Delete Your Vernunt Personal Data | Vernunt Ventures'
+      : 'Delete Your Vernunt Account &amp; Data | Vernunt Ventures';
+    const headingText = isDataOnlyMode
+      ? 'Delete Specific Data Without Deleting Your Account'
+      : 'Delete Your Vernunt Profile &amp; Account';
+
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     const html = `<!DOCTYPE html>
@@ -703,9 +714,9 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Delete Your Vernunt Account &amp; Data | Vernunt Ventures</title>
-  <meta name="description" content="Request permanent deletion of your Vernunt account, profile, and associated personal data in compliance with Google Play Data Safety and India's DPDP Act, 2023." />
-  <link rel="canonical" href="https://app.vernunt.com/delete-account" />
+  <title>${pageTitle}</title>
+  <meta name="description" content="Request permanent deletion of your Vernunt account, profile, or specific personal data in compliance with Google Play Data Safety and India's DPDP Act, 2023." />
+  <link rel="canonical" href="${canonicalUrl}" />
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; color: #0f172a; line-height: 1.6; }
@@ -749,10 +760,10 @@ export function registerPrivacyComplianceRoutes(app: Express) {
     </div>
 
     <div class="card">
-      <span class="badge">Account &amp; Data Deletion Portal</span>
-      <h1>Delete Your Vernunt Profile &amp; Account</h1>
+      <span class="badge">${isDataOnlyMode ? 'Personal Data Erasure Portal' : 'Account &amp; Data Deletion Portal'}</span>
+      <h1>${headingText}</h1>
       <p>
-        <strong>Vernunt</strong> (<code>app.vernunt.com</code>), operated by <strong>Vernunt Ventures</strong>, gives every parent, host, and vendor full control to permanently delete their account and personal data under Google Play Data Safety guidelines and Section 12 of India&rsquo;s Digital Personal Data Protection (DPDP) Act, 2023.
+        <strong>Vernunt</strong> (<code>app.vernunt.com</code>), operated by <strong>Vernunt Ventures</strong>, gives every parent, host, and vendor full control to permanently delete their account or erase specific personal data (such as child profiles, KYC documents, photos, or chat history) without deleting their account under Google Play Data Safety guidelines and Section 12 of India&rsquo;s Digital Personal Data Protection (DPDP) Act, 2023.
       </p>
     </div>
 
@@ -761,12 +772,12 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       <ol>
         <li>Open the <strong>Vernunt</strong> Android app or visit <a href="https://app.vernunt.com">https://app.vernunt.com</a> and sign in.</li>
         <li>Open your <strong>Profile / Account Settings</strong> and select <strong>Privacy &amp; Data Center (DPDP)</strong>.</li>
-        <li>Tap <strong>Delete Account &amp; Erase Data</strong> and confirm to immediately erase your profile, dependent child records, uploaded verification files, and credentials.</li>
+        <li>Choose <strong>Delete Child / Specific Data</strong> (to keep your account active) or <strong>Delete Account &amp; Erase Data</strong> for full permanent erasure.</li>
       </ol>
     </div>
 
     <div class="card">
-      <h2>Option 2: Request Account or Data Deletion Online (No App Login Required)</h2>
+      <h2>Option 2: Request Data or Account Deletion Online (No App Login Required)</h2>
       <p>If you no longer have the app installed or cannot sign in, submit your deletion request below. Our Privacy Team will verify ownership and permanently complete erasure within <strong>72 hours</strong>.</p>
       <form id="deleteForm">
         <label for="contactInput">Registered Email Address or 10-Digit Mobile Number *</label>
@@ -774,8 +785,8 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 
         <label for="scopeSelect">Deletion Scope *</label>
         <select id="scopeSelect" name="scope">
-          <option value="full_account">Delete my entire Vernunt account and all associated data</option>
-          <option value="partial_data">Delete specific data only (keep my account active)</option>
+          <option value="full_account"${isDataOnlyMode ? '' : ' selected'}>Delete my entire Vernunt account and all associated data</option>
+          <option value="partial_data"${isDataOnlyMode ? ' selected' : ''}>Delete specific data only (keep my account active)</option>
         </select>
 
         <label for="reasonInput">Additional Details / Specific Data to Erase (Optional)</label>
@@ -888,6 +899,8 @@ export function registerPrivacyComplianceRoutes(app: Express) {
 
   app.get('/delete-account', renderDeleteAccountHtml);
   app.get('/legal/delete-account', renderDeleteAccountHtml);
+  app.get('/delete-data', renderDeleteAccountHtml);
+  app.get('/legal/delete-data', renderDeleteAccountHtml);
 
   // Public rate-limited Account Deletion Request endpoint (for Google Play web deletion URL)
   app.post('/api/privacy/public-delete-request', formSubmitRateLimiter, (req: Request, res: Response) => {
