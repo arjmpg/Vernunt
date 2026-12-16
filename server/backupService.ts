@@ -371,6 +371,10 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
       ".system_generated",
       ".aistudio",
       "uploads",
+      "dist",
+      "android",
+      "ios",
+      "assets",
       ".next",
       ".cache",
       BACKUP_DIR_NAME,
@@ -435,8 +439,8 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
 
           try {
             const stats = fs.statSync(fullPath);
-            // Skip oversized single binary assets (> 8 MB) so JSON backup remains portable
-            if (stats.size > 8 * 1024 * 1024) continue;
+            // Skip large assets (> 512 KB) so JSON backup remains compact & never exhausts container RAM
+            if (stats.size > 512 * 1024) continue;
 
             const ext = path.extname(entry.name).toLowerCase();
             const isBinary = [
@@ -644,7 +648,7 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
         database: databaseCollections,
       };
 
-      const serialized = JSON.stringify(masterSnapshot, null, 2);
+      const serialized = JSON.stringify(masterSnapshot);
       fs.writeFileSync(filePath, serialized, "utf-8");
 
       // Enforce 2-day rolling retention locally
@@ -1056,19 +1060,24 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
     }
   };
 
-  // Startup catch-up check (runs 30s after server launch if today's IST daily backup hasn't run yet)
-  const startupTimer = setTimeout(async () => {
-    try {
-      if (!hasRunTodayIst()) {
-        console.log("[Daily Backup Cron] Today's IST backup not yet created — running catch-up backup...");
-        await generateNightlyBackup("STARTUP_DAILY_CRON_CATCHUP");
+  const isCloudRunRuntime = Boolean(process.env.K_SERVICE || process.env.K_REVISION);
+
+  // Startup catch-up check runs only in persistent environments; on Cloud Run ephemeral instances
+  // it would otherwise scan the workspace on every cold start and spike memory/CPU.
+  if (!isCloudRunRuntime) {
+    const startupTimer = setTimeout(async () => {
+      try {
+        if (!hasRunTodayIst()) {
+          console.log("[Daily Backup Cron] Today's IST backup not yet created — running catch-up backup...");
+          await generateNightlyBackup("STARTUP_DAILY_CRON_CATCHUP");
+        }
+      } catch (err) {
+        console.warn("[Daily Backup Cron] Startup check note:", err);
       }
-    } catch (err) {
-      console.warn("[Daily Backup Cron] Startup check note:", err);
+    }, 30000);
+    if (typeof startupTimer.unref === "function") {
+      startupTimer.unref();
     }
-  }, 30000);
-  if (typeof startupTimer.unref === "function") {
-    startupTimer.unref();
   }
 
   // Recurring daily cron ticker: checks every 15 minutes against 02:00 AM IST (Asia/Kolkata)

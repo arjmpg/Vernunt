@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import {
   authenticateRequest,
   formSubmitRateLimiter,
+  isRestrictedPrivateHost,
   requireAdmin,
   type AuthenticatedRequest
 } from './securityShield.ts';
@@ -708,7 +709,15 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       : 'Delete Your Vernunt Profile &amp; Account';
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'no-store, max-age=0');
+    if (!isRestrictedPrivateHost(req)) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=3600');
+      res.setHeader('X-Robots-Tag', 'index, follow');
+    } else {
+      res.setHeader('Cache-Control', 'no-store, max-age=0');
+    }
+    if (req.method === 'HEAD') {
+      return res.status(200).end();
+    }
     const html = `<!DOCTYPE html>
 <html lang="en">
 <head>

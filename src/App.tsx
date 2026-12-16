@@ -2941,12 +2941,16 @@ export default function App() {
         const p = new URLSearchParams(window.location.search).get('legal');
         if (p) return p as LegalPolicyTab;
         const path = window.location.pathname.toLowerCase();
+        if (path.includes('groups-privacy')) return 'groups-privacy';
         if (path.includes('privacy')) return 'privacy';
+        if (path.includes('cookie')) return 'cookie';
         if (path.includes('shipping')) return 'shipping';
         if (path.includes('refund')) return 'refund';
+        if (path.includes('disclaimer')) return 'disclaimer';
+        if (path.includes('grievance')) return 'grievance';
         if (path.includes('child-safety')) return 'child-safety';
         if (path.includes('seller')) return 'seller-terms';
-        if (path.includes('group')) return 'groups-privacy';
+        if (path.includes('b2b-sla')) return 'b2b-sla';
         if (path.includes('safety')) return 'safety';
       } catch (_e) {
         // Fallback to default terms tab
@@ -3071,15 +3075,23 @@ export default function App() {
         break;
       case 'terms':
       case 'privacy':
+      case 'cookie':
       case 'safety':
       case 'shipping':
       case 'refund':
+      case 'disclaimer':
+      case 'grievance':
       case 'child-safety':
       case 'seller-terms':
       case 'groups-privacy':
+      case 'b2b-sla':
         setLegalModalTab(item.id as LegalPolicyTab);
         setShowLegalModal(true);
         window.history.pushState({}, '', item.path);
+        break;
+      case 'delete-account':
+      case 'delete-data':
+        window.location.href = item.path;
         break;
       case 'contacts-privacy':
         setShowContactsPrivacyModal(true);

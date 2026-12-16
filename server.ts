@@ -84,7 +84,7 @@ async function startServer() {
   const app = express();
 
   // Lightweight health & readiness probes (registered first so Cloud Run / Nginx probes always succeed instantly)
-  app.get("/healthz", (_req, res) => {
+  app.get(["/healthz", "/readyz"], (_req, res) => {
     res.status(200).json({ status: "ok", timestamp: Date.now() });
   });
   app.get("/api/health", (_req, res) => {
@@ -949,7 +949,10 @@ async function startServer() {
     try {
       const dbInstance = getServerFirestore();
       if (!dbInstance) return [];
-      const snap = await clientGetDocs(clientCollection(dbInstance, "users"));
+      const snap: any = await Promise.race([
+        clientGetDocs(clientCollection(dbInstance, "users")),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore sync timeout")), 3500))
+      ]);
       const firestoreUsers: any[] = [];
       snap.forEach((d: any) => {
         firestoreUsers.push({ id: d.id, ...d.data() });
@@ -5653,17 +5656,109 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <h4>MARKETPLACE INTERMEDIARY PROTECTION</h4>
           <p>Vendors warrant that all toys, feeding kits, and gear comply with Bureau of Indian Standards (BIS) safety norms and non-toxic standards. Sellers contractually indemnify Vernunt against any product defect or consumer claims.</p>
         </div>
+        <h3>1. Merchant Obligations &amp; Platform Fee</h3>
+        <p>Approved merchants agree to authentic product listings, transparent GST invoicing, timely Shiprocket dispatch, and a 10% Vernunt platform fee with settled payouts per active B2B Vendor SLA terms.</p>
+      `
+    },
+    cookie: {
+      title: "Cookie &amp; Consent Notice Policy",
+      subtitle: "DPDP Act 2023 Essential Cookies &bull; Zero Behavioral Ad Trackers &bull; Parent Privacy First",
+      contentHtml: `
+        <div class="alert-box">
+          <h4>STRICTLY ESSENTIAL &amp; ZERO AD-TRACKING GUARANTEE</h4>
+          <p>Vernunt does not sell personal data or deploy third-party behavioral ad trackers on children or parents. Only essential security, authentication session, and DPDP consent state tokens are stored.</p>
+        </div>
+        <h3>1. Categories of Cookies Used</h3>
+        <p>Essential security/session cookies preserve your authenticated parent session and CSRF protections. Preference cookies remember your language and local neighborhood filter without cross-site tracking.</p>
+      `
+    },
+    "groups-privacy": {
+      title: "Groups &amp; Community Chat Safe Harbor Policy",
+      subtitle: "IT Rules 2021 Community Moderation &bull; Zero-Tolerance Anti-Harassment &bull; Verified Members Only",
+      contentHtml: `
+        <div class="alert-box">
+          <h4>VERIFIED NEIGHBORHOOD COMMUNITY COVENANTS</h4>
+          <p>Vernunt Groups and Playdate chats are restricted to verified adult parents/guardians. Any harassment, solicitation, or unsafe conduct towards families results in immediate account termination and statutory reporting.</p>
+        </div>
+        <h3>1. Moderation &amp; Reporting</h3>
+        <p>Users can report or block any group message directly inside the app. Critical safety reports are reviewed by our Nodal Safety Team within 24 hours.</p>
+      `
+    },
+    "b2b-sla": {
+      title: "Partner Service Level Agreements (Vendor, Daycare &amp; Event Host)",
+      subtitle: "Vernunt Ventures B2B Covenants &bull; Verification Mandates &bull; Settlement Terms",
+      contentHtml: `
+        <div class="alert-box">
+          <h4>ENTERPRISE PARTNER COMPLIANCE MANDATE</h4>
+          <p>All marketplace vendors, daycare centers, childcare specialists, and event hosts operating on Vernunt agree to identity verification, statutory safety standards, and transparent refund/cancellation disclosures.</p>
+        </div>
+        <h3>1. Payouts, Cancellations &amp; Standards</h3>
+        <p>Event hosts must honor confirmed QR pass bookings; daycare partners must maintain verifiable safety credentials and caregiver ratios; store vendors must deliver non-toxic, defect-free products across service pincodes.</p>
       `
     }
   };
 
-  app.get(["/terms", "/privacy", "/shipping", "/refund", "/safety", "/disclaimer", "/grievance", "/child-safety", "/seller-terms"], (req, res) => {
-    const policyKey = req.path.replace(/^\//, "").toLowerCase();
-    const doc = LEGAL_DOCUMENTS[policyKey] || LEGAL_DOCUMENTS.terms;
-    const baseUrl = "https://app.vernunt.com";
-    const canonicalUrl = `${baseUrl}/${policyKey}`;
+  const LEGAL_POLICY_ALIASES: Record<string, string> = {
+    terms: "terms",
+    "terms-of-service": "terms",
+    tos: "terms",
+    privacy: "privacy",
+    "privacy-policy": "privacy",
+    cookie: "cookie",
+    cookies: "cookie",
+    safety: "safety",
+    shipping: "shipping",
+    "shipping-policy": "shipping",
+    refund: "refund",
+    "refund-policy": "refund",
+    returns: "refund",
+    disclaimer: "disclaimer",
+    grievance: "grievance",
+    "child-safety": "child-safety",
+    "seller-terms": "seller-terms",
+    "groups-privacy": "groups-privacy",
+    "b2b-sla": "b2b-sla"
+  };
 
-    const html = `<!DOCTYPE html>
+  app.get(
+    [
+      "/terms",
+      "/terms-of-service",
+      "/privacy",
+      "/privacy-policy",
+      "/cookie",
+      "/shipping",
+      "/shipping-policy",
+      "/refund",
+      "/refund-policy",
+      "/safety",
+      "/disclaimer",
+      "/grievance",
+      "/child-safety",
+      "/seller-terms",
+      "/groups-privacy",
+      "/b2b-sla",
+      "/legal/:policySlug"
+    ],
+    (req, res) => {
+      const rawSlug = String((req.params as any)?.policySlug || req.path.replace(/^\/+|\/+$/g, "")).toLowerCase();
+      const policyKey = LEGAL_POLICY_ALIASES[rawSlug] || "terms";
+      const doc = LEGAL_DOCUMENTS[policyKey] || LEGAL_DOCUMENTS.terms;
+      const baseUrl = "https://app.vernunt.com";
+      const canonicalUrl = `${baseUrl}/legal/${policyKey}`;
+
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      if (!isRestrictedPrivateHost(req)) {
+        res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
+        res.setHeader("X-Robots-Tag", "index, follow");
+      } else {
+        res.setHeader("Cache-Control", "no-store, max-age=0");
+      }
+      if (req.method === "HEAD") {
+        return res.status(200).end();
+      }
+
+      const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
@@ -5676,7 +5771,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #1e293b; background: #f8fafc; margin: 0; padding: 20px; }
     .container { max-width: 860px; margin: 0 auto; background: #ffffff; padding: 36px; border-radius: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
     .header { border-bottom: 2px solid #f1f5f9; padding-bottom: 20px; margin-bottom: 24px; }
-    .logo { font-size: 24px; font-weight: 900; color: #be123c; text-decoration: none; display: flex; align-items: center; gap: 8px; }
+    .logo { font-size: 24px; font-weight: 900; color: #be123c; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; }
     .badge { display: inline-block; padding: 4px 10px; background: #fef3c7; color: #92400e; border-radius: 999px; font-size: 11px; font-weight: 700; margin-top: 8px; }
     h1 { font-size: 24px; font-weight: 800; color: #0f172a; margin: 12px 0 6px 0; }
     .subtitle { font-size: 13px; color: #64748b; font-weight: 600; margin: 0; }
@@ -5684,19 +5779,19 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     .alert-box h4 { margin: 0 0 6px 0; color: #92400e; font-size: 12px; font-weight: 800; }
     .alert-box p { margin: 0; font-size: 12px; color: #78350f; }
     h3 { font-size: 16px; font-weight: 700; color: #0f172a; margin-top: 24px; margin-bottom: 8px; }
-    p, li { font-size: 13px; color: #334155; }
+    p, li { font-size: 13.5px; color: #334155; }
     .nav-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 24px 0; padding: 12px; background: #f8fafc; border-radius: 12px; }
     .nav-links a { font-size: 12px; color: #4338ca; text-decoration: none; font-weight: 600; padding: 4px 8px; border-radius: 6px; }
     .nav-links a:hover { background: #e0e7ff; }
-    .footer-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 32px; padding-top: 20px; border-top: 1px solid #e2e8f0; }
-    .btn { display: inline-block; padding: 10px 20px; background: #0f172a; color: white; border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 13px; }
+    .footer-actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-top: 32px; padding-top: 20px; border-top: 1px solid #e2e8f0; }
+    .btn { display: inline-block; padding: 10px 20px; background: #0f172a; color: white; border-radius: 12px; text-decoration: none; font-weight: 700; font-size: 13px; border: 0; cursor: pointer; }
     .btn-print { background: #f1f5f9; color: #475569; }
     @media print { .nav-links, .footer-actions { display: none; } body { background: white; padding: 0; } .container { border: none; box-shadow: none; padding: 0; } }
   </style>
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "Legislation",
+    "@type": "WebPage",
     "name": "${doc.title.replace(/"/g, '\\"')}",
     "description": "Vernunt statutory legal compliance and platform policy terms.",
     "url": "${canonicalUrl}",
@@ -5711,40 +5806,44 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
 <body>
   <div class="container">
     <div class="header">
-      <a href="/" class="logo">🌸 Vernunt</a>
-      <div class="badge">STATUTORY COMPLIANCE &bull; IT ACT SEC 79 &bull; DPDP ACT 2023</div>
+      <a href="/" class="logo">Vernunt</a>
+      <div><span class="badge">STATUTORY COMPLIANCE &bull; IT ACT SEC 79 &bull; DPDP ACT 2023</span></div>
       <h1>${doc.title}</h1>
       <p class="subtitle">${doc.subtitle}</p>
     </div>
 
-    <div class="nav-links">
-      <a href="/terms">1. Terms</a>
-      <a href="/privacy">2. Privacy (DPDP)</a>
-      <a href="/safety">3. Safety Release</a>
-      <a href="/shipping">4. Shipping</a>
-      <a href="/refund">5. Returns &amp; Refunds</a>
-      <a href="/disclaimer">6. Medical Disclaimer</a>
-      <a href="/grievance">7. Grievance Officer</a>
-      <a href="/child-safety">8. POCSO &amp; Child Safety</a>
-      <a href="/seller-terms">9. Marketplace Terms</a>
-    </div>
+    <nav class="nav-links" aria-label="Legal policies">
+      <a href="/legal/terms">Terms &amp; Conditions</a>
+      <a href="/legal/privacy">Privacy Policy (DPDP)</a>
+      <a href="/legal/cookie">Cookie Policy</a>
+      <a href="/legal/safety">Safety Release</a>
+      <a href="/legal/shipping">Shipping</a>
+      <a href="/legal/refund">Returns &amp; Refunds</a>
+      <a href="/legal/disclaimer">Medical Disclaimer</a>
+      <a href="/legal/grievance">Grievance Officer</a>
+      <a href="/legal/child-safety">POCSO &amp; Child Safety</a>
+      <a href="/legal/seller-terms">Seller Terms</a>
+      <a href="/legal/groups-privacy">Groups Safe Harbor</a>
+      <a href="/legal/b2b-sla">Partner SLAs</a>
+      <a href="/delete-account">Delete Account</a>
+      <a href="/delete-data">Delete Data</a>
+    </nav>
 
-    <div class="content">
+    <main class="content">
       ${doc.contentHtml}
-    </div>
+    </main>
 
     <div class="footer-actions">
       <a href="/" class="btn">&larr; Open Vernunt App</a>
-      <button class="btn btn-print" onclick="window.print()">🖨️ Print Policy</button>
+      <button type="button" class="btn btn-print" onclick="window.print()">Print Policy</button>
     </div>
   </div>
 </body>
 </html>`;
 
-    res.setHeader("Content-Type", "text/html; charset=utf-8");
-    res.setHeader("Cache-Control", "public, max-age=3600");
-    return res.status(200).send(html);
-  });
+      return res.status(200).send(html);
+    }
+  );
 
   // =========================================================================
   // DYNAMIC PRODUCT SHARE IMAGE, OPEN GRAPH & AI/SEO SERVER-SIDE PRODUCT HTML
@@ -6617,9 +6716,19 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           // fall back to static index.html
         }
       }
-      res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-      res.setHeader("Pragma", "no-cache");
-      res.setHeader("Expires", "0");
+      if (!isRestrictedPrivateHost(req)) {
+        res.removeHeader("Pragma");
+        res.removeHeader("Expires");
+        res.setHeader("Cache-Control", "public, max-age=120, stale-while-revalidate=1800");
+      } else {
+        res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+        res.setHeader("Pragma", "no-cache");
+        res.setHeader("Expires", "0");
+      }
+      if (req.method === "HEAD") {
+        res.setHeader("Content-Type", "text/html; charset=utf-8");
+        return res.status(200).end();
+      }
       return res.sendFile(path.join(distPath, "index.html"));
     });
     console.log("[Vernunt Full-Stack Server] Serving Static Files from Production Build");
@@ -6648,10 +6757,11 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     console.log(`[Vernunt Full-Stack Server] Operating securely at http://0.0.0.0:${port}`);
   });
 
-  // Keep-alive timeouts tuned above Google Cloud Load Balancer / Envoy idle timeout (60s)
+  // Keep-alive and request timeouts tuned above Google Cloud Load Balancer / Envoy idle timeout (60s)
   // to prevent intermittent 502/503 errors caused by premature socket closure races.
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
+  server.requestTimeout = 30000;
 
   server.on("error", (err: any) => {
     console.error(`[Vernunt Full-Stack Server] Port ${port} error:`, err.message);

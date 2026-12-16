@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X, Share2, Copy, Check, MessageCircle, Twitter, Facebook,
   Linkedin, Send, Mail, QrCode, Globe, Shield, Sparkles,
@@ -224,6 +225,66 @@ export const PLATFORM_SHAREABLE_LINKS: ShareableItem[] = [
     icon: '💬'
   },
   {
+    id: 'cookie',
+    title: 'Cookie & Consent Tracking Policy',
+    description: 'Transparent disclosure of essential security cookies, DPDP consent tokens, and zero third-party ad tracking.',
+    path: '/legal/cookie',
+    url: 'https://app.vernunt.com/legal/cookie',
+    category: 'Trust & Legal',
+    badge: 'Zero Ad Trackers',
+    icon: '🍪'
+  },
+  {
+    id: 'disclaimer',
+    title: 'Medical & Child Health Disclaimer',
+    description: 'Educational pediatric reference notice and mandatory qualified pediatrician consultation guidelines.',
+    path: '/legal/disclaimer',
+    url: 'https://app.vernunt.com/legal/disclaimer',
+    category: 'Trust & Legal',
+    badge: 'Health Notice',
+    icon: '🩺'
+  },
+  {
+    id: 'grievance',
+    title: 'Statutory Grievance Officer Desk',
+    description: 'Nodal Grievance Redressal Officer contact details and 24-hour statutory acknowledgment SLAs under IT Rules 2021.',
+    path: '/legal/grievance',
+    url: 'https://app.vernunt.com/legal/grievance',
+    category: 'Trust & Legal',
+    badge: 'IT Rules 2021',
+    icon: '⚖️'
+  },
+  {
+    id: 'b2b-sla',
+    title: 'B2B Partner Service Level Agreements',
+    description: 'Official SLA terms for marketplace vendors, daycare centers, and event hosts operating on Vernunt.',
+    path: '/legal/b2b-sla',
+    url: 'https://app.vernunt.com/legal/b2b-sla',
+    category: 'Trust & Legal',
+    badge: 'Partner SLA',
+    icon: '📋'
+  },
+  {
+    id: 'delete-account',
+    title: 'Delete Account & Data Erasure Portal',
+    description: 'Self-serve and web request portal to permanently delete your Vernunt account and all associated data.',
+    path: '/delete-account',
+    url: 'https://app.vernunt.com/delete-account',
+    category: 'Trust & Legal',
+    badge: 'DPDP Sec 12',
+    icon: '🗑️'
+  },
+  {
+    id: 'delete-data',
+    title: 'Delete Specific Personal Data Request',
+    description: 'Request targeted erasure of child profiles, KYC documents, or photos while keeping your Vernunt account active.',
+    path: '/delete-data',
+    url: 'https://app.vernunt.com/delete-data',
+    category: 'Trust & Legal',
+    badge: 'Data Control',
+    icon: '🧹'
+  },
+  {
     id: 'contact',
     title: 'Contact Support & Nodal Grievance Desk',
     description: 'Reach our executive leadership and grievance officer at Indiranagar, Bengaluru or via arjunmpgupta@gmail.com.',
@@ -426,9 +487,18 @@ Verified neighborhood playmate radar, safe childcare, and parent network in Indi
     return matchesCategory && matchesSearch;
   });
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm animate-fade-in text-left">
-      <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-2xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-scale-up">
+  const modalContent = (
+    <div
+      className="fixed inset-0 z-[1000000] flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-sm animate-fade-in text-left"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Share Vernunt & Verified Links"
+    >
+      <div
+        className="bg-white border border-slate-200 rounded-3xl w-full max-w-2xl max-h-[90vh] shadow-2xl flex flex-col overflow-hidden animate-scale-up"
+        onClick={(e) => e.stopPropagation()}
+      >
         
         {/* Header */}
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-slate-900 to-indigo-950 text-white">
@@ -716,6 +786,8 @@ Verified neighborhood playmate radar, safe childcare, and parent network in Indi
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };
 
 export default UniversalSocialShareModal;

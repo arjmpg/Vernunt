@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   X, 
   ShieldCheck, 
@@ -43,6 +43,10 @@ export default function LegalPolicyModal({
   onOpenShare
 }: LegalPolicyModalProps) {
   const [activeTab, setActiveTab] = useState<LegalPolicyTab>(initialTab);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   const handleClose = () => {
     if (typeof onClose === 'function') {
