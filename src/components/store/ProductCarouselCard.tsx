@@ -42,7 +42,12 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
 
   // Determine top corner badge matching reference UI
   let cornerBadge: { text: string; bgClass: string } | null = null;
-  if (badgeType === 'discount' || (badgeType === 'auto' && discountPct > 15)) {
+  if (product.price === 0) {
+    cornerBadge = {
+      text: 'FREE (BLR)',
+      bgClass: 'bg-emerald-600 text-white'
+    };
+  } else if (badgeType === 'discount' || (badgeType === 'auto' && discountPct > 15)) {
     cornerBadge = {
       text: `${discountPct}% OFF`,
       bgClass: 'bg-amber-500 text-white'
@@ -212,8 +217,8 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
         <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1 mt-1">
           {/* Prices */}
           <div className="flex items-baseline gap-1">
-            <span className="font-black text-sm sm:text-base text-slate-900 font-mono">
-              ₹{product.price.toLocaleString('en-IN')}
+            <span className={`font-black text-sm sm:text-base font-mono ${product.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+              {product.price === 0 ? 'FREE' : `₹${product.price.toLocaleString('en-IN')}`}
             </span>
             {product.regularPrice > product.price && (
               <span className="text-[10.5px] sm:text-xs text-slate-400 line-through font-mono">

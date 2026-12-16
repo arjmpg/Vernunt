@@ -5,8 +5,37 @@
     <g:merchant_id>5909118279</g:merchant_id>
     <link>https://app.vernunt.com/store</link>
     <description>Verified child play gear, organic toddler nutrition, Montessori STEM kits, and child safety equipment on Vernunt.</description>
-    <lastBuildDate>Fri, 11 Dec 2026 12:28:11 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 16 Dec 2026 09:28:04 GMT</lastBuildDate>
     <atom:link href="https://app.vernunt.com/google-merchant-feed.xml" rel="self" type="application/rss+xml" />
+    <item>
+      <g:id>VRN-CAST-3D-01</g:id>
+      <g:title>Kids 3D Casting</g:title>
+      <g:description>3D Baby Hand &amp; Foot Casting Keepsake — Capture every tiny wrinkle, crease &amp; fingerprint forever with 100% baby-safe, seaweed-based molding. Home visits across Bangalore &amp; Bangalore Rural.</g:description>
+      <g:link>https://app.vernunt.com/store/kids-3d-casting</g:link>
+      <g:image_link>/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png</g:image_link>
+      <g:additional_image_link>/assets/aistudio/file_0000000007d48208af8bad7cbd789f44_615a8cef.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_0000000030788211bbca4469a381f83f_70b95da3.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_000000003614821198d4b4df8c8a1cff_1782d84f.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_000000008e948208bbf810789f0540dd_9a57b0d0.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_00000000bdfc821186bedb5b4a139052_4912af04.png</g:additional_image_link>
+      <g:availability>in_stock</g:availability>
+      <g:price>6500.00 INR</g:price>
+      <g:sale_price>5500.00 INR</g:sale_price>
+      <g:google_product_category>Arts &amp; Entertainment &gt; Hobbies &amp; Creative Arts &gt; Arts &amp; Crafts</g:google_product_category>
+      <g:product_type>Art &amp; Creative Craft</g:product_type>
+      <g:brand>Vernunt</g:brand>
+      <g:condition>new</g:condition>
+      <g:identifier_exists>no</g:identifier_exists>
+      <g:mpn>VRN-CAST-3D-01</g:mpn>
+      <g:age_group>infant</g:age_group>
+      <g:custom_label_0>Verified Merchant</g:custom_label_0>
+      <g:custom_label_1>Art &amp; Creative Craft</g:custom_label_1>
+      <g:shipping>
+        <g:country>IN</g:country>
+        <g:service>Standard Courier Delivery</g:service>
+        <g:price>0.00 INR</g:price>
+      </g:shipping>
+    </item>
     <item>
       <g:id>VRN-TEETH-01</g:id>
       <g:title>Wooden Teether</g:title>

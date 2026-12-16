@@ -1,5 +1,29 @@
 [
   {
+    "id": "mail-1797415399411-2lldi",
+    "trackingToken": "b476d139fde203c4e063ecc0",
+    "to": "support@vernunt.com",
+    "from": "\"Vernunt Play Time\" <vernunt@gmail.com>",
+    "subject": "Direct GPay Credit ₹65 Received — UTR 634918274512",
+    "type": "product_purchase",
+    "category": "Store & Orders",
+    "triggerSource": "Direct Google Pay UPI Verification",
+    "status": "delivered",
+    "deliveryStatus": "delivered",
+    "deliveryTransport": "smtp_gmail",
+    "messageId": "<77b99553-179b-063e-4925-521cdaa53add@gmail.com>",
+    "smtpResponse": "250 2.0.0 OK  1797415401 d2e1a72fcca58-8ef7970579fsm4739507b3a.20 - gsmtp",
+    "accepted": [
+      "support@vernunt.com"
+    ],
+    "readStatus": "unread",
+    "openCount": 0,
+    "textPreview": "Vernunt Direct GPay Alert: Customer Test Parent (+919999999999) paid Rs.65 (Bangalore) to GPay +91 8073749074. UTR/Ref: 634918274512. TxnRef: VRNGP153993013DD4.",
+    "htmlContent": "\n            <div style=\"font-family:Arial,sans-serif;max-width:580px;margin:0 auto;border:1px solid #e2e8f0;border-radius:14px;padding:20px;\">\n              <h2 style=\"margin:0 0 8px;color:#0f766e;\">Direct Google Pay Payment Submitted &amp; Verified</h2>\n              <p style=\"font-size:13px;color:#334155;\">A customer completed Direct Google Pay checkout to <strong>+91 8073749074</strong> (8073749074@upi).</p>\n              <div style=\"background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font-size:13px;\">\n                <p style=\"margin:4px 0;\"><strong>Amount Payable:</strong> ₹65 (Items ₹0 + Shipping ₹65)</p>\n                <p style=\"margin:4px 0;\"><strong>12-Digit UTR / Txn ID:</strong> 634918274512</p>\n                <p style=\"margin:4px 0;\"><strong>Txn Reference:</strong> VRNGP153993013DD4</p>\n                <p style=\"margin:4px 0;\"><strong>Customer:</strong> Test Parent (+91 9999999999)</p>\n                <p style=\"margin:4px 0;\"><strong>Delivery Location:</strong> Bengaluru — PIN 560034 (Bangalore)</p>\n              </div>\n            </div>\n          ",
+    "timestamp": "2026-12-16T10:03:19.411Z",
+    "updatedAt": "2026-12-16T10:03:19.411Z"
+  },
+  {
     "id": "mail-1797310675730-k5p8u",
     "trackingToken": "e1630f0966b2cad7ee57a21a",
     "to": "ardha@vernunt.com",

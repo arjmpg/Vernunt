@@ -135,6 +135,7 @@ export interface StoreProduct {
   customFields?: Array<{ key: string; value: string }>;
   seoTitle?: string;
   seoDescription?: string;
+  directGpayOnly?: boolean;
 }
 
 export interface CartItemServiceBooking {
@@ -311,7 +312,7 @@ export interface CustomerAddress {
   isDefault?: boolean;
 }
 
-export type PaymentMethod = 'OnlineGateway' | 'COD' | 'VernuntWallet' | 'Cards' | 'UPI' | 'NetBanking' | 'Complimentary';
+export type PaymentMethod = 'OnlineGateway' | 'COD' | 'VernuntWallet' | 'Cards' | 'UPI' | 'NetBanking' | 'Complimentary' | 'GooglePayDirect';
 
 export type OrderStatus = 
   | 'pending'

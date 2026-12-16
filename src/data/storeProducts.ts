@@ -7,6 +7,12 @@ import {
   CASTING_MATERIALS_TABLE,
   CASTING_FRAME_CUSTOMIZATION_NOTE,
 } from '../utils/castingServiceUtils.ts';
+import {
+  FREE_ENGLISH_ALPHABET_BOOK_ID,
+  ALPHABET_BOOK_MRP,
+  ALPHABET_BOOK_BANGALORE_PRICE,
+  ALPHABET_BOOK_BANGALORE_SHIPPING,
+} from '../utils/alphabetBookPricing.ts';
 
 export const STORE_CATEGORIES: StoreCategory[] = [
   {
@@ -280,6 +286,8 @@ export const STORE_COUPONS: StoreCoupon[] = [
   }
 ];
 
+export { FREE_ENGLISH_ALPHABET_BOOK_ID };
+
 export const INITIAL_STORE_PRODUCTS: StoreProduct[] = [
   {
     id: KIDS_3D_CASTING_PRODUCT_ID,
@@ -414,6 +422,130 @@ Booking & Delivery Info:
     materialsTable: CASTING_MATERIALS_TABLE,
     assignedVendorIds: ['vend-kushi-memories-pending'],
     createdAt: '2026-12-13T00:00:00.000Z',
+  },
+  {
+    id: FREE_ENGLISH_ALPHABET_BOOK_ID,
+    name: 'English Alphabet With Activities Book (Millennium Series)',
+    slug: 'english-alphabet-with-activities-free',
+    shortDescription:
+      'Illustrated English Alphabet (Aa–Zz) & interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/- — FREE (₹0) in Bangalore (+₹65 shipping) & ₹100 sale price (+₹50 delivery) for other locations.',
+    description: `English Alphabet With Activities — Millennium Series by Subhas (The Book People)
+
+Give your child a joyful, screen-free head start in English reading, letter recognition, and early writing! Designed with bright, relatable full-color illustrations and guided revision exercises, this workbook keeps toddlers and preschoolers engaged step by step.
+
+Recommended Age Group:
+• Useful for kids from 2 Years to 6 Years (Toddlers, Playgroup, Pre-Nursery, Nursery, LKG & UKG / Pre-Primary learners).
+
+Complete Book Details & Inside Pages:
+• Publisher & Series: Subhas (The Book People) — Millennium Series
+• Book Format: Illustrated Glossy Paperback Activity Book (Large Preschool A4 Size, ~180g)
+• Complete A–Z Alphabet Learning Spreads (Aa to Zz): Each page introduces uppercase and lowercase letters (e.g., Aa, Bb, Jj, Mm, Nn) paired with 4 vivid everyday objects and highlighted red starting letters (Apple, Ant, Aeroplane, Alligator; Bat, Boy, Ball, Bear, Banana; Jellyfish, Jelly, Jug, Jet; Monkey, Mat, Meal, Mouse; Nurse, Nest, Net, Nuts).
+• Interactive Phonics Revision Worksheets: Fun activity pages including "Circle (○) the letters which belong to the pictures" and "Write the first alphabet of the pictures" to test recall, sharpen visual discrimination, and develop early pencil control.
+• Child-Safe Print & Paper Quality: Thick smooth pages with vibrant non-toxic vegetable-ink printing, large kid-friendly typography, and durable softcover binding.
+• HSN Code & Tax: 49019900 (Printed Books — 0% GST Exempt).
+
+Location-Based Pricing & Shipping Charges:
+• Printed Book MRP: ₹125/-
+• Bangalore Location (560xxx / Bengaluru): Book Price FREE (₹0/- • 100% OFF) + ₹65/- Shipping Charges (Total Payable: ₹65/-).
+• Other Locations (Outside Bangalore, Pan-India): Sale Price ₹100/- (20% OFF ₹125 MRP) + ₹50/- Delivery Charges (Total Payable: ₹150/-).
+
+Direct Google Pay Checkout:
+• Pay seamlessly directly via Google Pay (UPI) with zero payment gateway fees. Clicking Pay via Google Pay opens Google Pay on your mobile, verifies your transaction ID/UTR before confirming the order, and dispatches right away.`,
+    price: ALPHABET_BOOK_BANGALORE_PRICE,
+    regularPrice: ALPHABET_BOOK_MRP,
+    salePrice: ALPHABET_BOOK_BANGALORE_PRICE,
+    onSale: true,
+    discountPercentage: 100,
+    sku: 'VRN-BOK-ALPH-FREE',
+    stockQuantity: 100,
+    stockStatus: 'instock',
+    manageStock: true,
+    category: 'Books & Story Sets',
+    subcategory: 'Phonics & Letters',
+    ageGroup: '1-3y',
+    ageLabel: 'Ages 2 - 6 Years',
+    featuredImage: '/assets/aistudio/file_000000006a008211966d335e9b3516f8_b84021df.png',
+    galleryImages: [
+      '/assets/aistudio/file_000000006a008211966d335e9b3516f8_b84021df.png',
+      '/assets/aistudio/file_00000000fd2082089d1426128a536caf_0efe5a53.png',
+      '/assets/aistudio/file_00000000971c82a7a101a2a0cc296af9_1bc6287a.png',
+      '/assets/aistudio/file_0000000095b082a7b3c1aa990dd73582_4ced3472.png',
+      '/assets/aistudio/file_00000000025c8208abfd15b8beaffc3e_70092327.png',
+    ],
+    tags: [
+      'Free Product Bangalore',
+      'English Alphabet Book',
+      'Phonics & Activities',
+      'Millennium Series',
+      'Subhas Books',
+      'Preschool Workbook',
+      'Ages 2 to 6 Years',
+      'Direct GPay',
+    ],
+    attributes: [
+      {
+        name: 'Edition',
+        options: ['English Alphabet With Activities (Paperback · MRP ₹125)'],
+      },
+    ],
+    rating: 4.9,
+    reviewCount: 18,
+    reviews: [],
+    qaList: [
+      {
+        id: 'qa-alph-1',
+        question: 'What age group is this English Alphabet activity book best suited for?',
+        askedBy: 'Meera K.',
+        date: '2026-12-10',
+        answer:
+          'It is ideal for children aged 2 to 6 years — from toddlers learning first picture-word associations (ages 2–3) up through Nursery, LKG, and UKG kids practicing letter recognition and revision worksheets.',
+        answeredBy: 'Vernunt Early Learning Team',
+      },
+      {
+        id: 'qa-alph-2',
+        question: 'How do pricing and shipping charges work for Bangalore vs other cities?',
+        askedBy: 'Rohan S.',
+        date: '2026-12-12',
+        answer:
+          'In Bangalore (560xxx PIN codes), the book itself is 100% FREE (₹0 against ₹125 MRP) with a flat ₹65 shipping charge. Outside Bangalore across India, it is available at ₹100 sale price plus ₹50 delivery charges.',
+        answeredBy: 'Vernunt Store Support',
+      },
+    ],
+    customFields: [
+      { key: 'Recommended Age', value: '2 to 6 Years (Toddler, Nursery, LKG & UKG)' },
+      { key: 'Publisher & Series', value: 'Subhas (The Book People) — Millennium Series' },
+      { key: 'Language & Binding', value: 'English • Glossy Illustrated Paperback' },
+      { key: 'Printed MRP', value: '₹125/-' },
+      { key: 'Bangalore Price & Shipping', value: 'FREE (₹0) + ₹65/- Shipping Charges' },
+      { key: 'Other Locations Price & Delivery', value: '₹100/- Sale Price + ₹50/- Delivery Charges' },
+      { key: 'Payment Mode', value: 'Direct Google Pay (UPI) — Verified Order Placement' },
+      { key: 'HSN / GST', value: '49019900 (0% GST — Printed Book)' },
+    ],
+    isFeatured: true,
+    isBestSeller: false,
+    isNewArrival: true,
+    isDigital: false,
+    weightGrams: 180,
+    dimensionsCm: { length: 28, width: 22, height: 1 },
+    badges: [
+      'Ages 2–6 Yrs',
+      'FREE in Bangalore (+₹65 Ship)',
+      '₹100 + ₹50 Del (Other Cities)',
+      'Direct GPay (No Gateway)',
+    ],
+    hsnCode: '49019900',
+    gstRate: 0,
+    brand: 'Subhas (Millennium Series)',
+    deliveryDaysEstimate: 2,
+    isAllIndiaDelivery: true,
+    isFreeShipping: false,
+    shippingFee: ALPHABET_BOOK_BANGALORE_SHIPPING,
+    defaultShippingFee: ALPHABET_BOOK_BANGALORE_SHIPPING,
+    shippingClass: 'standard',
+    directGpayOnly: true,
+    approvalStatus: 'approved',
+    isActive: true,
+    createdAt: '2026-12-16T00:00:00.000Z',
   },
   {
     id: 'prod-teether-01',
@@ -2570,8 +2702,9 @@ export const getStoredProducts = (): StoreProduct[] => {
     if (saved) {
       const parsed: StoreProduct[] = JSON.parse(saved);
       const missing = INITIAL_STORE_PRODUCTS.filter(ip => !parsed.some(p => p.id === ip.id));
-      // Keep Kids 3D Casting service-booking schema synced if an older cached version lacks new fields
+      // Keep Kids 3D Casting & Free Alphabet Book schemas synced if an older cached version lacks new fields
       const castingSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === KIDS_3D_CASTING_PRODUCT_ID);
+      const alphabetBookSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === FREE_ENGLISH_ALPHABET_BOOK_ID);
       let updatedList = parsed.map(p => {
         if (
           p.id === KIDS_3D_CASTING_PRODUCT_ID &&
@@ -2587,12 +2720,23 @@ export const getStoredProducts = (): StoreProduct[] => {
         ) {
           return { ...castingSeed, ...p, ...castingSeed };
         }
+        if (
+          p.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
+          alphabetBookSeed &&
+          (!p.directGpayOnly ||
+            p.isFreeShipping !== false ||
+            p.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
+            p.ageLabel !== alphabetBookSeed.ageLabel)
+        ) {
+          return { ...alphabetBookSeed, ...p, ...alphabetBookSeed };
+        }
         return p;
       });
       if (missing.length > 0) {
-        // Place featured new service products like Kids 3D Casting at the front so customers immediately see them
-        const priorityMissing = missing.filter(m => m.id === KIDS_3D_CASTING_PRODUCT_ID);
-        const regularMissing = missing.filter(m => m.id !== KIDS_3D_CASTING_PRODUCT_ID);
+        // Place featured new products (Kids 3D Casting & Free Alphabet Book) at the front so customers immediately see them
+        const priorityIds = new Set([KIDS_3D_CASTING_PRODUCT_ID, FREE_ENGLISH_ALPHABET_BOOK_ID]);
+        const priorityMissing = missing.filter(m => priorityIds.has(m.id));
+        const regularMissing = missing.filter(m => !priorityIds.has(m.id));
         updatedList = [...priorityMissing, ...updatedList, ...regularMissing];
       }
       if (missing.length > 0 || updatedList !== parsed) {

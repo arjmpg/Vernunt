@@ -1,6 +1,11 @@
 import type { StoreProduct, CartItem, DimensionalShippingRules } from '../types/store.ts';
 import { DEFAULT_DIMENSIONAL_SHIPPING_RULES } from '../types/store.ts';
 import type { VendorProfile } from '../types/vendor.ts';
+import {
+  FREE_ENGLISH_ALPHABET_BOOK_ID,
+  getAlphabetBookLocationPricing,
+  type LocationContextLike,
+} from './alphabetBookPricing.ts';
 
 // Major Regional Indian PIN code clusters
 export const REGIONAL_PINCODE_PRESETS = {
@@ -143,10 +148,20 @@ export function calculateCartDimensionalShipping(
   cart: CartItem[],
   pincode: string,
   rulesOverride?: DimensionalShippingRules,
-  cartSubtotalOverride?: number
+  cartSubtotalOverride?: number,
+  locationOverride?: LocationContextLike | null
 ): CartShippingCalculation {
   const rules = rulesOverride || getStoredShippingRules();
   const cleanPin = cleanPincode(pincode);
+  const alphabetLocationContext: LocationContextLike = {
+    pincode: cleanPin.length === 6 ? cleanPin : locationOverride?.pincode || undefined,
+    city: locationOverride?.city || undefined,
+    name: locationOverride?.name || undefined,
+    state: locationOverride?.state || undefined,
+    lat: locationOverride?.lat,
+    lng: locationOverride?.lng,
+  };
+  const alphabetPricing = getAlphabetBookLocationPricing(alphabetLocationContext);
 
   // 1. Calculate Dead Weight & Dimensions from products that use dynamic logistics
   let totalDeadWeightGrams = 0;
@@ -157,6 +172,8 @@ export function calculateCartDimensionalShipping(
   let fixedCustomShippingTotal = 0;
   let hasDynamicWeightItems = false;
   let nonFreeItemsCount = 0;
+  let alphabetBookShippingFlat = 0;
+  let hasAlphabetBook = false;
 
   cart.forEach(item => {
     const qty = item.quantity || 1;
@@ -164,6 +181,14 @@ export function calculateCartDimensionalShipping(
 
     if (cartSubtotalOverride === undefined) {
       totalSubtotal += (item.totalPrice || (item.unitPrice * qty));
+    }
+
+    if (prod?.id === FREE_ENGLISH_ALPHABET_BOOK_ID || item.productId === FREE_ENGLISH_ALPHABET_BOOK_ID) {
+      hasAlphabetBook = true;
+      alphabetBookShippingFlat = alphabetPricing.shippingFee;
+      totalDeadWeightGrams += (prod?.weightGrams || 180) * qty;
+      nonFreeItemsCount += qty;
+      return;
     }
 
     const isProdFreeShipping = Boolean(
@@ -270,6 +295,10 @@ export function calculateCartDimensionalShipping(
       zoneName = 'National Interstate';
       zoneDescription = 'Standard All-India Express Transport';
     }
+  } else if (hasAlphabetBook) {
+    baseCharge = alphabetBookShippingFlat;
+    zoneName = alphabetPricing.isBangalore ? 'Bangalore Location Delivery' : 'Non-Bangalore Delivery';
+    zoneDescription = alphabetPricing.shippingLabel;
   }
 
   // 5. Incremental Weight Charge
@@ -295,15 +324,16 @@ export function calculateCartDimensionalShipping(
   const freeThreshold = rules.freeShippingThreshold || 499;
   const reachesFreeThreshold = totalSubtotal >= freeThreshold;
   const allItemsFree = cart.length > 0 && nonFreeItemsCount === 0;
-  const isFreeShipping = allItemsFree || reachesFreeThreshold;
+  const isFreeShipping = !hasAlphabetBook && (allItemsFree || reachesFreeThreshold);
 
-  const rawTotal = (hasDynamicWeightItems ? (baseCharge + weightCharge + oversizeCharge) : 0) + fixedCustomShippingTotal;
-  const totalShippingFee = isFreeShipping ? 0 : rawTotal;
+  const regularShippingTotal = (hasDynamicWeightItems ? (baseCharge + weightCharge + oversizeCharge) : 0) + fixedCustomShippingTotal;
+  const nonBookShipping = (allItemsFree || reachesFreeThreshold) ? 0 : regularShippingTotal;
+  const totalShippingFee = nonBookShipping + alphabetBookShippingFlat;
 
   return {
     totalDeadWeightGrams,
     totalDeadWeightKg: Number((totalDeadWeightGrams / 1000).toFixed(2)),
-    packageDimensions: { length: maxLength, width: maxWidth, height: totalHeight },
+    packageDimensions: hasAlphabetBook && !hasDynamicWeightItems ? { length: 28, width: 22, height: 1 } : { length: maxLength, width: maxWidth, height: totalHeight },
     volumetricWeightGrams,
     volumetricWeightKg: Number((volumetricWeightGrams / 1000).toFixed(2)),
     chargeableWeightGrams,
@@ -373,6 +403,28 @@ export function checkProductDeliverability(
       deliveryDateText: 'Not Available',
       courierPartner: 'N/A',
       message: `Sorry, this item is not deliverable to PIN ${pin} by ${vendorName}.`
+    };
+  }
+
+  if (product.id === FREE_ENGLISH_ALPHABET_BOOK_ID) {
+    const bookPricing = getAlphabetBookLocationPricing({ pincode: pin });
+    const days = bookPricing.isBangalore ? 2 : 4;
+    const courier = bookPricing.isBangalore
+      ? 'Bengaluru Local Express Dispatch'
+      : 'BlueDart / Delhivery Pan-India Standard';
+    return {
+      isDeliverable: true,
+      pincode: pin,
+      vendorId,
+      vendorName,
+      shippingFee: bookPricing.shippingFee,
+      isFreeDelivery: false,
+      estimatedDeliveryDays: days,
+      deliveryDateText: getEstimatedDateText(days),
+      courierPartner: courier,
+      message: bookPricing.isBangalore
+        ? `✓ Bangalore PIN ${pin}: Book is FREE (₹0 against ₹125 MRP) + ₹65/- Shipping Charges.`
+        : `✓ Non-Bangalore PIN ${pin}: Sale Price ₹100/- (₹125 MRP) + ₹50/- Delivery Charges.`
     };
   }
 

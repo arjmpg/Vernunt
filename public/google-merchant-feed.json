@@ -1,14 +1,143 @@
 {
   "merchantCenterId": "5909118279",
   "feedName": "Vernunt Store Official Product Catalog",
-  "generatedAt": "2026-12-11T12:28:11.351Z",
+  "generatedAt": "2026-12-16T09:28:04.403Z",
   "cronSchedule": "0 2 * * * (Asia/Kolkata)",
   "currency": "INR",
   "targetCountry": "IN",
   "contentLanguage": "en",
-  "totalProducts": 45,
+  "totalProducts": 46,
   "xmlFeedUrl": "https://app.vernunt.com/google-merchant-feed.xml",
   "products": [
+    {
+      "merchantCenterId": "5909118279",
+      "offerId": "VRN-CAST-3D-01",
+      "channel": "online",
+      "contentLanguage": "en",
+      "targetCountry": "IN",
+      "feedLabel": "IN",
+      "attributes": {
+        "title": "Kids 3D Casting",
+        "description": "3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Home visits across Bangalore & Bangalore Rural.",
+        "link": "https://app.vernunt.com/store/kids-3d-casting",
+        "imageLink": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
+        "additionalImageLinks": [
+          "/assets/aistudio/file_0000000007d48208af8bad7cbd789f44_615a8cef.png",
+          "/assets/aistudio/file_0000000030788211bbca4469a381f83f_70b95da3.png",
+          "/assets/aistudio/file_000000003614821198d4b4df8c8a1cff_1782d84f.png",
+          "/assets/aistudio/file_000000008e948208bbf810789f0540dd_9a57b0d0.png",
+          "/assets/aistudio/file_00000000bdfc821186bedb5b4a139052_4912af04.png"
+        ],
+        "availability": "in_stock",
+        "condition": "new",
+        "brand": "Kushi Memories 3D Casting",
+        "mpn": "VRN-CAST-3D-01",
+        "identifierExists": false,
+        "googleProductCategory": "Arts & Entertainment > Hobbies & Creative Arts > Arts & Crafts",
+        "productTypes": [
+          "Art & Creative Craft"
+        ],
+        "ageGroup": "infant",
+        "price": {
+          "value": "6500.00",
+          "currency": "INR"
+        },
+        "salePrice": {
+          "value": "5500.00",
+          "currency": "INR"
+        },
+        "shipping": [
+          {
+            "country": "IN",
+            "service": "Standard Courier Delivery",
+            "price": {
+              "value": "0.00",
+              "currency": "INR"
+            }
+          }
+        ],
+        "customLabel0": "GMC-5909118279",
+        "customLabel1": "Art & Creative Craft"
+      },
+      "schemaOrgJsonLd": {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": "Kids 3D Casting",
+        "image": [
+          "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
+          "/assets/aistudio/file_0000000007d48208af8bad7cbd789f44_615a8cef.png",
+          "/assets/aistudio/file_0000000030788211bbca4469a381f83f_70b95da3.png",
+          "/assets/aistudio/file_000000003614821198d4b4df8c8a1cff_1782d84f.png",
+          "/assets/aistudio/file_000000008e948208bbf810789f0540dd_9a57b0d0.png",
+          "/assets/aistudio/file_00000000bdfc821186bedb5b4a139052_4912af04.png"
+        ],
+        "description": "3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Home visits across Bangalore & Bangalore Rural.",
+        "sku": "VRN-CAST-3D-01",
+        "mpn": "VRN-CAST-3D-01",
+        "productID": "VRN-CAST-3D-01",
+        "brand": {
+          "@type": "Brand",
+          "name": "Kushi Memories 3D Casting"
+        },
+        "category": "Art & Creative Craft",
+        "offers": {
+          "@type": "Offer",
+          "url": "https://app.vernunt.com/store/kids-3d-casting",
+          "priceCurrency": "INR",
+          "price": 5500,
+          "priceValidUntil": "2027-12-31",
+          "itemCondition": "https://schema.org/NewCondition",
+          "availability": "https://schema.org/InStock",
+          "seller": {
+            "@type": "Organization",
+            "name": "Vernunt Store"
+          },
+          "shippingDetails": {
+            "@type": "OfferShippingDetails",
+            "shippingRate": {
+              "@type": "MonetaryAmount",
+              "value": "0",
+              "currency": "INR"
+            },
+            "shippingDestination": {
+              "@type": "DefinedRegion",
+              "addressCountry": "IN"
+            },
+            "deliveryTime": {
+              "@type": "ShippingDeliveryTime",
+              "handlingTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 0,
+                "maxValue": 1,
+                "unitCode": "DAY"
+              },
+              "transitTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 1,
+                "maxValue": 3,
+                "unitCode": "DAY"
+              }
+            }
+          },
+          "hasMerchantReturnPolicy": {
+            "@type": "MerchantReturnPolicy",
+            "applicableCountry": "IN",
+            "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+            "merchantReturnDays": 7,
+            "returnMethod": "https://schema.org/ReturnByMail",
+            "returnFees": "https://schema.org/FreeReturn"
+          }
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": 4.9,
+          "reviewCount": 48,
+          "bestRating": "5",
+          "worstRating": "1"
+        }
+      },
+      "updatedAt": "2026-12-16T09:28:04.403Z"
+    },
     {
       "merchantCenterId": "5909118279",
       "offerId": "VRN-TEETH-01",
@@ -128,7 +257,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -246,7 +375,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -364,7 +493,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -482,7 +611,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -600,7 +729,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -718,7 +847,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -836,7 +965,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -954,7 +1083,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1072,7 +1201,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1190,7 +1319,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1308,7 +1437,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1426,7 +1555,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1544,7 +1673,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1667,7 +1796,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1788,7 +1917,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1909,7 +2038,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2030,7 +2159,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2148,7 +2277,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2266,7 +2395,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2389,7 +2518,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2510,7 +2639,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2631,7 +2760,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2752,7 +2881,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2873,7 +3002,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2994,7 +3123,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3115,7 +3244,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3233,7 +3362,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3354,7 +3483,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3475,7 +3604,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3593,7 +3722,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3711,7 +3840,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3829,7 +3958,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3947,7 +4076,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4065,7 +4194,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4183,7 +4312,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4301,7 +4430,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4419,7 +4548,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4537,7 +4666,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4655,7 +4784,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4773,7 +4902,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4891,7 +5020,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5009,7 +5138,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5127,7 +5256,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5245,7 +5374,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5363,7 +5492,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-11T12:28:11.352Z"
+      "updatedAt": "2026-12-16T09:28:04.404Z"
     }
   ]
 }

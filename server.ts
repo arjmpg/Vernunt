@@ -25,6 +25,7 @@ import { registerEventAddOnRoutes } from "./server/eventAddOnsService.ts";
 import { registerPartnerOnboardingRoutes } from "./server/partnerOnboardingService.ts";
 import { registerBackupRoutes } from "./server/backupService.ts";
 import { registerRazorpayCheckoutRoutes } from "./server/razorpayCheckoutService.ts";
+import { registerDirectUpiRoutes } from "./server/directUpiService.ts";
 import { registerCouponRewardsRoutes } from "./server/couponRewardsService.ts";
 import { registerWordPressRoutes } from "./server/wordpressService.ts";
 import { registerParentMlRoutes } from "./server/parentMlService.ts";
@@ -83,13 +84,68 @@ process.on("uncaughtException", (err: any) => {
 async function startServer() {
   const app = express();
 
-  // Lightweight health & readiness probes (registered first so Cloud Run / Nginx probes always succeed instantly)
+  // Lightweight health & readiness probes (registered first so Cloud Run / Nginx / AI Studio probes always succeed instantly)
   app.get(["/healthz", "/readyz"], (_req, res) => {
     res.status(200).json({ status: "ok", timestamp: Date.now() });
   });
   app.get("/api/health", (_req, res) => {
     res.status(200).json({ status: "ok", timestamp: Date.now() });
   });
+
+  // Bind port 3000 immediately so dev server & container probes succeed in <500ms;
+  // any non-health traffic arriving during Vite/route initialization waits cleanly on serverReadyPromise.
+  let isServerReady = false;
+  let resolveServerReady: () => void = () => {};
+  const serverReadyPromise = new Promise<void>((resolve) => {
+    resolveServerReady = resolve;
+  });
+  app.use((req, _res, next) => {
+    if (
+      isServerReady ||
+      req.path === "/healthz" ||
+      req.path === "/readyz" ||
+      req.path === "/api/health"
+    ) {
+      return next();
+    }
+    serverReadyPromise.then(() => next()).catch(next);
+  });
+
+  const portArgIndex = process.argv.indexOf("--port");
+  const cliPort =
+    portArgIndex !== -1 && process.argv[portArgIndex + 1]
+      ? parseInt(process.argv[portArgIndex + 1], 10)
+      : null;
+  const port = cliPort || 3000;
+
+  const server = app.listen(port, "0.0.0.0", () => {
+    console.log(`[Vernunt Full-Stack Server] Operating securely at http://0.0.0.0:${port}`);
+  });
+
+  // Keep-alive and request timeouts tuned above Google Cloud Load Balancer / Envoy idle timeout (60s)
+  server.keepAliveTimeout = 65000;
+  server.headersTimeout = 66000;
+  server.requestTimeout = 30000;
+
+  server.on("error", (err: any) => {
+    console.error(`[Vernunt Full-Stack Server] Port ${port} error:`, err.message);
+  });
+
+  let isShuttingDown = false;
+  const handleShutdown = (signal: string) => {
+    if (isShuttingDown) return;
+    isShuttingDown = true;
+    console.log(`[Vernunt Full-Stack Server] Received ${signal}; draining active connections...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    const forceTimer = setTimeout(() => process.exit(0), 8000);
+    if (typeof forceTimer.unref === "function") {
+      forceTimer.unref();
+    }
+  };
+  process.on("SIGTERM", () => handleShutdown("SIGTERM"));
+  process.on("SIGINT", () => handleShutdown("SIGINT"));
 
   // Enable JSON request body reading with 50mb limit + rawBody capture for signed Razorpay webhook verification
   app.use(
@@ -125,6 +181,9 @@ async function startServer() {
 
   // Live Bank-Verified Razorpay Checkout Gateway (Google Pay / UPI-First + Signed Webhooks)
   registerRazorpayCheckoutRoutes(app);
+
+  // Direct Google Pay UPI Intent & Post-Transaction Verification Engine (+918073749074)
+  registerDirectUpiRoutes(app);
 
   // Exclusive Google Wallet Passes API (RS256-Signed Event Tickets & Verified Family Passes)
   registerGoogleWalletRoutes(app);
@@ -6014,7 +6073,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       if (product) {
         const priceNum = Number(product.price || 0);
         const regularPriceNum = Number(product.regularPrice || 0);
-        const priceFormatted = `₹${priceNum.toLocaleString("en-IN")}`;
+        const priceFormatted = priceNum === 0 ? "FREE" : `₹${priceNum.toLocaleString("en-IN")}`;
         const mrpPart =
           regularPriceNum > priceNum
             ? ` (MRP ₹${regularPriceNum.toLocaleString("en-IN")}${
@@ -6029,6 +6088,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           : `Estimated ${product.deliveryDaysEstimate || 3} days`;
         const deliveryPart = product.deliveryWindowLabel
           ? ` • Delivery: ${product.deliveryWindowLabel}`
+          : product.directGpayOnly
+          ? ` • BLR Ship ₹${product.shippingFee || 65} • Other Cities ₹100 + ₹50 Del`
           : product.isFreeShipping
           ? " • Free Shipping"
           : "";
@@ -6746,43 +6807,9 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     });
   });
 
-  // Port configuration:
-  // In the AI Studio environment, Nginx listens on 8080 and reverse-proxies all traffic to port 3000.
-  // The server must listen on port 3000 (or CLI --port if provided). Never attempt port 8080.
-  const portArgIndex = process.argv.indexOf("--port");
-  const cliPort = portArgIndex !== -1 && process.argv[portArgIndex + 1] ? parseInt(process.argv[portArgIndex + 1], 10) : null;
-  const port = cliPort || 3000;
-
-  const server = app.listen(port, "0.0.0.0", () => {
-    console.log(`[Vernunt Full-Stack Server] Operating securely at http://0.0.0.0:${port}`);
-  });
-
-  // Keep-alive and request timeouts tuned above Google Cloud Load Balancer / Envoy idle timeout (60s)
-  // to prevent intermittent 502/503 errors caused by premature socket closure races.
-  server.keepAliveTimeout = 65000;
-  server.headersTimeout = 66000;
-  server.requestTimeout = 30000;
-
-  server.on("error", (err: any) => {
-    console.error(`[Vernunt Full-Stack Server] Port ${port} error:`, err.message);
-  });
-
-  // Graceful shutdown for zero-downtime Cloud Run scaling & deployments
-  let isShuttingDown = false;
-  const handleShutdown = (signal: string) => {
-    if (isShuttingDown) return;
-    isShuttingDown = true;
-    console.log(`[Vernunt Full-Stack Server] Received ${signal}; draining active connections...`);
-    server.close(() => {
-      process.exit(0);
-    });
-    const forceTimer = setTimeout(() => process.exit(0), 8000);
-    if (typeof forceTimer.unref === "function") {
-      forceTimer.unref();
-    }
-  };
-  process.on("SIGTERM", () => handleShutdown("SIGTERM"));
-  process.on("SIGINT", () => handleShutdown("SIGINT"));
+  // Unblock queued HTTP traffic once all routes, security middleware, and Vite/static assets are ready
+  isServerReady = true;
+  resolveServerReady();
 }
 
 startServer().catch((err) => {

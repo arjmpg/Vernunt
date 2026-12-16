@@ -7,6 +7,7 @@ import type { VendorProfile, VendorStatus, VendorDashboardStats } from '../src/t
 import type { StoreProduct, StoreOrder, CartItem, OrderStatus } from '../src/types/store.ts';
 import { checkProductDeliverability, validateCartForDelivery, cleanPincode } from '../src/utils/pincodeChecker.ts';
 import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../src/utils/castingServiceUtils.ts';
+import { FREE_ENGLISH_ALPHABET_BOOK_ID, ALPHABET_BOOK_BANGALORE_SHIPPING } from '../src/utils/alphabetBookPricing.ts';
 import { requireAdmin } from './securityShield.ts';
 import { sendEmailMessage } from './emailService.ts';
 
@@ -52,6 +53,7 @@ const vendorsList: VendorProfile[] = loadPersistedArray<VendorProfile>(REAL_VEND
 const productsList: StoreProduct[] = (() => {
   const loaded = loadPersistedArray<StoreProduct>(REAL_PRODUCTS_FILE, INITIAL_STORE_PRODUCTS);
   const castingSeed = INITIAL_STORE_PRODUCTS.find((p) => p.id === KIDS_3D_CASTING_PRODUCT_ID);
+  const alphabetBookSeed = INITIAL_STORE_PRODUCTS.find((p) => p.id === FREE_ENGLISH_ALPHABET_BOOK_ID);
   const synced = loaded.map((p) => {
     if (
       p.id === KIDS_3D_CASTING_PRODUCT_ID &&
@@ -61,6 +63,16 @@ const productsList: StoreProduct[] = (() => {
         (p.galleryImages?.length || 0) < (castingSeed.galleryImages?.length || 0))
     ) {
       return { ...castingSeed, ...p, ...castingSeed };
+    }
+    if (
+      p.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
+      alphabetBookSeed &&
+      (!p.directGpayOnly ||
+        p.isFreeShipping !== false ||
+        p.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
+        p.ageLabel !== alphabetBookSeed.ageLabel)
+    ) {
+      return { ...alphabetBookSeed, ...p, ...alphabetBookSeed };
     }
     return p;
   });

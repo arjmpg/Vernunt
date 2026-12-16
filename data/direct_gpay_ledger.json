@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "config": {
+    "merchantPhone": "+918073749074",
+    "payeeVpa": "8073749074@upi",
+    "payeeName": "Vernunt Store",
+    "updatedAt": "2026-12-16T10:03:19.301Z"
+  },
+  "sessions": [
+    {
+      "sessionId": "dgpay_1797415399367_e6453646",
+      "txnRef": "VRNGP15399367E3BF",
+      "amountRupees": 150,
+      "itemSubtotalRupees": 100,
+      "shippingFeeRupees": 50,
+      "isBangalore": false,
+      "deliveryPincode": "400001",
+      "deliveryCity": "Mumbai",
+      "payeeVpa": "8073749074@upi",
+      "payeeName": "Vernunt Store",
+      "merchantPhone": "+918073749074",
+      "itemsSummary": [
+        {
+          "productId": "prod-book-english-alphabet-free",
+          "name": "English Alphabet With Activities Book (Millennium Series)",
+          "quantity": 1,
+          "unitPrice": 100
+        }
+      ],
+      "customer": {
+        "name": "Test Parent",
+        "email": "test@example.com",
+        "phone": "9999999999"
+      },
+      "status": "awaiting_payment",
+      "merchantConfirmStatus": "pending_review",
+      "createdAt": "2026-12-16T10:03:19.392Z",
+      "expiresAt": "2026-12-16T10:33:19.392Z",
+      "updatedAt": "2026-12-16T10:03:19.392Z"
+    },
+    {
+      "sessionId": "dgpay_1797415399301_28df8851",
+      "txnRef": "VRNGP153993013DD4",
+      "amountRupees": 65,
+      "itemSubtotalRupees": 0,
+      "shippingFeeRupees": 65,
+      "isBangalore": true,
+      "deliveryPincode": "560034",
+      "deliveryCity": "Bengaluru",
+      "payeeVpa": "8073749074@upi",
+      "payeeName": "Vernunt Store",
+      "merchantPhone": "+918073749074",
+      "itemsSummary": [
+        {
+          "productId": "prod-book-english-alphabet-free",
+          "name": "English Alphabet With Activities Book (Millennium Series)",
+          "quantity": 1,
+          "unitPrice": 0
+        }
+      ],
+      "customer": {
+        "name": "Test Parent",
+        "email": "test@example.com",
+        "phone": "9999999999"
+      },
+      "status": "verified",
+      "merchantConfirmStatus": "pending_review",
+      "createdAt": "2026-12-16T10:03:19.360Z",
+      "expiresAt": "2026-12-16T10:33:19.360Z",
+      "updatedAt": "2026-12-16T10:03:19.410Z",
+      "utrNumber": "634918274512",
+      "verificationMethod": "utr_unique_verified",
+      "verifiedAt": "2026-12-16T10:03:19.410Z"
+    }
+  ],
+  "usedUtrs": []
+}

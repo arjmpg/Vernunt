@@ -67,6 +67,12 @@ import {
   getNextAvailableWeekendIso,
   isBangaloreOrRuralLocation,
 } from '../../utils/castingServiceUtils.ts';
+import {
+  FREE_ENGLISH_ALPHABET_BOOK_ID,
+  DIRECT_GPAY_PHONE_DISPLAY,
+  getAlphabetBookLocationPricing,
+  type LocationContextLike,
+} from '../../utils/alphabetBookPricing.ts';
 import { ProductShareControl } from '../common/ProductShareControl.tsx';
 import {
   semanticRankProducts,
@@ -249,9 +255,18 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           prev.forEach((p) => {
             if (p && p.id) map.set(p.id, p);
           });
-          [...apiProds, ...fsProds].forEach((p) => {
+          // Apply Firestore docs first so backend-authoritative seeded products stay current
+          const coreSeedIds = new Set([KIDS_3D_CASTING_PRODUCT_ID, FREE_ENGLISH_ALPHABET_BOOK_ID]);
+          fsProds.forEach((p) => {
             if (p && p.id && p.name && p.approvalStatus !== 'draft') {
               map.set(p.id, p);
+            }
+          });
+          apiProds.forEach((p) => {
+            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
+              if (!map.has(p.id) || coreSeedIds.has(p.id)) {
+                map.set(p.id, p);
+              }
             }
           });
           const merged = Array.from(map.values());
@@ -548,6 +563,25 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return false;
   };
 
+  const applyLocationPricingToProduct = (
+    p: StoreProduct,
+    loc?: LocationContextLike | null
+  ): StoreProduct => {
+    if (p.id !== FREE_ENGLISH_ALPHABET_BOOK_ID) return p;
+    const pricing = getAlphabetBookLocationPricing(loc);
+    return {
+      ...p,
+      price: pricing.unitPrice,
+      salePrice: pricing.unitPrice,
+      discountPercentage: pricing.discountPercentage,
+      shippingFee: pricing.shippingFee,
+      defaultShippingFee: pricing.shippingFee,
+      isFreeShipping: false,
+      gstRate: 0,
+      directGpayOnly: true,
+    };
+  };
+
   const isProductVisibleInLocality = (p: StoreProduct): boolean => {
     if (p.serviceAreaType === 'bangalore_and_rural') {
       return isBangaloreOrRuralLocation(selectedLocality);
@@ -556,7 +590,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   };
 
   const localityProducts = useMemo(
-    () => products.filter((p) => isProductVisibleInLocality(p)),
+    () =>
+      products
+        .filter((p) => isProductVisibleInLocality(p))
+        .map((p) => applyLocationPricingToProduct(p, selectedLocality)),
     [products, selectedLocality]
   );
 
@@ -850,6 +887,27 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [orderToCancel, setOrderToCancel] = useState<StoreOrder | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState<boolean>(false);
   const [completedOrder, setCompletedOrder] = useState<StoreOrder | null>(null);
+
+  // Direct Google Pay (UPI without Payment Gateway) Checkout & Verification State
+  const [directGpaySession, setDirectGpaySession] = useState<{
+    sessionId: string;
+    txnRef: string;
+    amountRupees: number;
+    itemSubtotalRupees: number;
+    shippingFeeRupees: number;
+    isBangalore: boolean;
+    payeeVpa: string;
+    payeeName: string;
+    merchantPhoneDisplay: string;
+    gpayIntentUrl: string;
+    upiIntentUrl: string;
+    qrCodeDataUrl?: string;
+  } | null>(null);
+  const [directGpayUtrInput, setDirectGpayUtrInput] = useState<string>('');
+  const [directGpayPayerUpiInput, setDirectGpayPayerUpiInput] = useState<string>('');
+  const [directGpayVerifyError, setDirectGpayVerifyError] = useState<string | null>(null);
+  const [isVerifyingDirectGpay, setIsVerifyingDirectGpay] = useState<boolean>(false);
+  const [gpayAppOpenedNotice, setGpayAppOpenedNotice] = useState<boolean>(false);
 
   // Delivery Mobile Real-Time SMS OTP Verification (Step 1 Address)
   // For logged-in users: automatically verified! Should not ask for OTP again.
@@ -1225,8 +1283,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return recentlyViewedIds
       .map(id => products.find(p => p.id === id))
       .filter((p): p is StoreProduct => Boolean(p))
+      .map(p => applyLocationPricingToProduct(p, selectedLocality))
       .slice(0, MAX_RECENTLY_VIEWED);
-  }, [recentlyViewedIds, products]);
+  }, [recentlyViewedIds, products, selectedLocality]);
 
   // Cart Calculations
   const cartItemCount = useMemo(() => {
@@ -1276,6 +1335,81 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     });
   }, [hasCastingBookingInCart, shippingAddress.pincode, shippingAddress.city, castingCartItems, selectedLocality]);
 
+  const activeCheckoutLocation = useMemo<LocationContextLike>(() => {
+    const cleanPin = (shippingAddress.pincode || '').replace(/\D/g, '').slice(0, 6);
+    if (cleanPin.length === 6) {
+      return {
+        pincode: cleanPin,
+        city: shippingAddress.city,
+        state: shippingAddress.state,
+      };
+    }
+    if (shippingAddress.city && shippingAddress.city.trim()) {
+      return {
+        city: shippingAddress.city.trim(),
+        state: shippingAddress.state,
+      };
+    }
+    return {
+      pincode: selectedLocality?.pincode,
+      city: selectedLocality?.city,
+      name: selectedLocality?.name,
+      lat: selectedLocality?.lat,
+      lng: selectedLocality?.lng,
+    };
+  }, [shippingAddress.pincode, shippingAddress.city, shippingAddress.state, selectedLocality]);
+
+  const checkoutAlphabetPricing = useMemo(
+    () => getAlphabetBookLocationPricing(activeCheckoutLocation),
+    [activeCheckoutLocation]
+  );
+
+  // Automatically sync cart unit prices for location-priced items (English Alphabet book: FREE BLR / ₹100 Non-BLR)
+  useEffect(() => {
+    setCart((prev) => {
+      let changed = false;
+      const next = prev.map((it) => {
+        if (it.productId === FREE_ENGLISH_ALPHABET_BOOK_ID) {
+          if (
+            it.unitPrice !== checkoutAlphabetPricing.unitPrice ||
+            it.gstRate !== 0 ||
+            it.product?.shippingFee !== checkoutAlphabetPricing.shippingFee
+          ) {
+            changed = true;
+            return {
+              ...it,
+              unitPrice: checkoutAlphabetPricing.unitPrice,
+              totalPrice: checkoutAlphabetPricing.unitPrice * it.quantity,
+              gstRate: 0,
+              product: {
+                ...it.product,
+                price: checkoutAlphabetPricing.unitPrice,
+                salePrice: checkoutAlphabetPricing.unitPrice,
+                discountPercentage: checkoutAlphabetPricing.discountPercentage,
+                shippingFee: checkoutAlphabetPricing.shippingFee,
+                defaultShippingFee: checkoutAlphabetPricing.shippingFee,
+                isFreeShipping: false,
+                gstRate: 0,
+                directGpayOnly: true,
+              },
+            };
+          }
+        }
+        return it;
+      });
+      return changed ? next : prev;
+    });
+  }, [checkoutAlphabetPricing.unitPrice, checkoutAlphabetPricing.shippingFee, checkoutAlphabetPricing.discountPercentage]);
+
+  const hasDirectGpayProduct = useMemo(
+    () => cart.some((it) => it.productId === FREE_ENGLISH_ALPHABET_BOOK_ID || Boolean(it.product?.directGpayOnly)),
+    [cart]
+  );
+  const onlyDirectGpayProducts = useMemo(
+    () => cart.length > 0 && cart.every((it) => it.productId === FREE_ENGLISH_ALPHABET_BOOK_ID || Boolean(it.product?.directGpayOnly)),
+    [cart]
+  );
+
   // Dynamic Shipping Calculation based on Product Dead Weight, Package Dimensions & Customer PIN Code (for regular physical items)
   const cartShippingCalculation = useMemo<CartShippingCalculation>(() => {
     if (nonCastingCartItems.length === 0) {
@@ -1293,23 +1427,32 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       nonCastingCartItems,
       shippingAddress.pincode,
       storeSettings.shippingRules,
-      nonCastingSubtotal
+      nonCastingSubtotal,
+      activeCheckoutLocation
     );
-  }, [nonCastingCartItems, shippingAddress.pincode, storeSettings.shippingRules]);
+  }, [nonCastingCartItems, shippingAddress.pincode, storeSettings.shippingRules, activeCheckoutLocation]);
 
   const shippingFee = useMemo(() => {
-    const regularShipping = appliedCoupon?.discountType === 'free_shipping' ? 0 : cartShippingCalculation.totalShippingFee;
+    const baseRegularShipping = appliedCoupon?.discountType === 'free_shipping' ? 0 : cartShippingCalculation.totalShippingFee;
+    const regularShipping = hasDirectGpayProduct
+      ? Math.max(baseRegularShipping, checkoutAlphabetPricing.shippingFee)
+      : baseRegularShipping;
     const hasTravelAlreadyIncluded = castingCartItems.some((it) => it.serviceBooking?.travelFeeIncludedInPrice);
     const castingTravel = hasTravelAlreadyIncluded
       ? 0
       : (castingTravelCalculation?.serviceable ? castingTravelCalculation.travelFee : 0);
     return regularShipping + castingTravel;
-  }, [appliedCoupon, cartShippingCalculation, castingTravelCalculation, castingCartItems]);
+  }, [appliedCoupon, cartShippingCalculation, castingTravelCalculation, castingCartItems, hasDirectGpayProduct, checkoutAlphabetPricing.shippingFee]);
 
   const gstTaxAmount = useMemo(() => {
-    const taxable = Math.max(0, cartSubtotal - discountAmount);
-    return Math.round(taxable * 0.12); // Average 12% GST
-  }, [cartSubtotal, discountAmount]);
+    const subtotalDiscountRatio = cartSubtotal > 0 ? Math.max(0, (cartSubtotal - discountAmount) / cartSubtotal) : 0;
+    return Math.round(
+      cart.reduce((sum, it) => {
+        const rate = typeof it.gstRate === 'number' ? it.gstRate : 12;
+        return sum + it.unitPrice * it.quantity * subtotalDiscountRatio * (rate / 100);
+      }, 0)
+    );
+  }, [cart, cartSubtotal, discountAmount]);
 
   const cartGrandTotal = useMemo(() => {
     const total = cartSubtotal - discountAmount + shippingFee;
@@ -1388,8 +1531,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     const attrKey = Object.entries(attrs).sort().map(([k, v]) => `${k}:${v}`).join('-');
     const cartItemId = `${product.id}-${attrKey || 'default'}${bookingSuffix}`;
 
+    const resolvedProduct = applyLocationPricingToProduct(product, activeCheckoutLocation);
     // Calculate dynamic price with attribute additions if any
-    let price = serviceBookingOverride ? serviceBookingOverride.unitPrice : product.price;
+    let price = serviceBookingOverride ? serviceBookingOverride.unitPrice : resolvedProduct.price;
     if (!serviceBookingOverride) {
       Object.values(attrs).forEach(val => {
         if (val.includes('+₹')) {
@@ -1399,7 +1543,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       });
     }
 
-    const regularUnit = serviceBookingOverride ? serviceBookingOverride.unitRegularPrice : product.regularPrice;
+    const regularUnit = serviceBookingOverride ? serviceBookingOverride.unitRegularPrice : resolvedProduct.regularPrice;
 
     setCart(prev => {
       const existing = prev.find(item => item.id === cartItemId);
@@ -1409,6 +1553,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             ? {
                 ...item,
                 quantity: item.quantity + qty,
+                unitPrice: price,
                 totalPrice: (item.quantity + qty) * price,
                 serviceBooking: serviceBookingOverride?.serviceBooking || item.serviceBooking,
               }
@@ -1417,14 +1562,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       } else {
         const newItem: CartItem = {
           id: cartItemId,
-          productId: product.id,
-          product,
+          productId: resolvedProduct.id,
+          product: resolvedProduct,
           selectedAttributes: attrs,
           selectedVariationId: serviceBookingOverride?.variationId,
           quantity: qty,
           unitPrice: price,
           unitRegularPrice: regularUnit,
-          gstRate: product.gstRate || 12,
+          gstRate: typeof resolvedProduct.gstRate === 'number' ? resolvedProduct.gstRate : 12,
           totalPrice: price * qty,
           serviceBooking: serviceBookingOverride?.serviceBooking,
         };
@@ -1632,14 +1777,19 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     }
   }, [isCheckoutOpen, checkoutStep, shippingAddress.pincode, paymentMethod]);
 
-  // Strictly reset COD visibility whenever checkout is newly opened so it is never shown upfront
+  // Strictly reset COD & Direct GPay session state whenever checkout is newly opened
   useEffect(() => {
     if (isCheckoutOpen) {
       setIsCodOffered(false);
-      setPaymentMethod('OnlineGateway');
+      setPaymentMethod(hasDirectGpayProduct ? 'GooglePayDirect' : 'OnlineGateway');
       setPaymentFailureModal(null);
+      setDirectGpaySession(null);
+      setDirectGpayUtrInput('');
+      setDirectGpayPayerUpiInput('');
+      setDirectGpayVerifyError(null);
+      setGpayAppOpenedNotice(false);
     }
-  }, [isCheckoutOpen]);
+  }, [isCheckoutOpen, hasDirectGpayProduct]);
 
 
   // Submit Product Review
@@ -1938,7 +2088,77 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         : 'Payment successful! Order & tax receipt emailed 🎉');
   };
 
-  // Execute Order Placement via Online Gateway or COD
+  const launchDirectGpayApp = (gpayUrl: string, upiFallbackUrl: string) => {
+    try {
+      const link = document.createElement('a');
+      link.href = gpayUrl;
+      link.style.display = 'none';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      const isMobileUa = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+      if (isMobileUa && upiFallbackUrl) {
+        window.setTimeout(() => {
+          if (document.visibilityState === 'visible') {
+            try {
+              const fb = document.createElement('a');
+              fb.href = upiFallbackUrl;
+              fb.style.display = 'none';
+              document.body.appendChild(fb);
+              fb.click();
+              document.body.removeChild(fb);
+            } catch {
+              // ignore
+            }
+          }
+        }, 700);
+      }
+      setGpayAppOpenedNotice(true);
+    } catch {
+      setGpayAppOpenedNotice(false);
+    }
+  };
+
+  // Verify customer's post-transaction Direct Google Pay UTR / UPI Ref before placing order
+  const handleVerifyDirectGpayAndPlaceOrder = async () => {
+    if (!directGpaySession) return;
+    setIsVerifyingDirectGpay(true);
+    setDirectGpayVerifyError(null);
+    try {
+      const res = await fetch('/api/payments/direct-gpay/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sessionId: directGpaySession.sessionId,
+          utrNumber: directGpayUtrInput.trim(),
+          payerUpiId: directGpayPayerUpiInput.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.verified) {
+        setDirectGpayVerifyError(
+          data?.error || 'Google Pay transaction could not be verified yet. Please check your 12-digit UPI Ref / UTR number.'
+        );
+        return;
+      }
+
+      const verifiedUtr = data.utrNumber || directGpayUtrInput.trim();
+      setDirectGpaySession(null);
+      completeOrder(
+        'GooglePayDirect',
+        verifiedUtr,
+        'paid',
+        `Direct Google Pay UPI Verified (Paid ₹${data.amountRupees} to ${DIRECT_GPAY_PHONE_DISPLAY} · Session Ref: ${data.txnRef} · UTR: ${verifiedUtr})`
+      );
+    } catch (err: any) {
+      setDirectGpayVerifyError(err?.message || 'Unable to verify Google Pay payment right now. Please retry.');
+    } finally {
+      setIsVerifyingDirectGpay(false);
+    }
+  };
+
+  // Execute Order Placement via Direct GPay, Online Gateway, or COD
   const handlePlaceOrder = async () => {
     if (cart.length === 0) return;
 
@@ -1953,11 +2173,54 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
-    // Handle Cash on Delivery (blocked for 50% advance casting bookings)
+    // Handle Direct Google Pay UPI Checkout (No Payment Gateway — Direct Credit to +918073749074)
+    if (paymentMethod === 'GooglePayDirect') {
+      setIsProcessingPayment(true);
+      setDirectGpayVerifyError(null);
+      try {
+        const res = await fetch('/api/payments/direct-gpay/create-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: cart.map((it) => ({
+              productId: it.productId,
+              quantity: it.quantity,
+            })),
+            shippingAddress,
+            customer: {
+              name: shippingAddress.fullName || userProfile?.parentName || 'Vernunt Customer',
+              email: shippingAddress.email || userProfile?.email || '',
+              phone: shippingAddress.phone || userProfile?.phone || userProfile?.phoneNumber || '',
+            },
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.success) {
+          showToast(data?.error || 'Could not initialize Direct Google Pay session.');
+          setIsProcessingPayment(false);
+          return;
+        }
+        setDirectGpaySession(data);
+        setIsProcessingPayment(false);
+        launchDirectGpayApp(data.gpayIntentUrl, data.upiIntentUrl);
+        showToast(`Opening Google Pay for ₹${data.amountRupees}. Enter your 12-digit UPI Ref / UTR after paying to place order.`);
+      } catch (err: any) {
+        setIsProcessingPayment(false);
+        showToast(err?.message || 'Unable to launch Google Pay right now.');
+      }
+      return;
+    }
+
+    // Handle Cash on Delivery (blocked for 50% advance casting bookings & Direct GPay items)
     if (paymentMethod === 'COD') {
       if (hasCastingBookingInCart) {
         showToast('50% online advance payment is required to confirm your Kids 3D Casting home visit.');
         setPaymentMethod('OnlineGateway');
+        return;
+      }
+      if (hasDirectGpayProduct) {
+        showToast('Please pay directly via Google Pay (UPI) to place this order.');
+        setPaymentMethod('GooglePayDirect');
         return;
       }
       setIsProcessingPayment(true);
@@ -2697,7 +2960,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5">{reason}</p>
                           </div>
                           <div className="flex items-center justify-between pt-1 border-t border-slate-100">
-                            <span className="font-mono font-bold text-xs text-slate-900">₹{product.price}</span>
+                            <span className={`font-mono font-bold text-xs ${product.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                              {product.price === 0 ? 'FREE' : `₹${product.price}`}
+                            </span>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -3539,7 +3804,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           
                           {/* Badges */}
                           <div className={`absolute ${isEffectiveAdmin ? 'top-12 left-2.5' : 'top-2.5 left-2.5'} flex flex-col gap-1 items-start`}>
-                            {product.onSale && (
+                            {product.price === 0 ? (
+                              <span className="bg-emerald-600 text-white text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-xs">
+                                FREE GIFT • 100% OFF
+                              </span>
+                            ) : product.onSale && (
                               <span className="bg-rose-600 text-white text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md shadow-xs">
                                 {product.discountPercentage}% OFF
                               </span>
@@ -3617,8 +3886,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                             <div>
                               <div className="flex items-baseline gap-1.5">
-                                <span className="text-base sm:text-lg font-black text-slate-900 font-mono">
-                                  ₹{product.price.toLocaleString('en-IN')}
+                                <span className={`text-base sm:text-lg font-black font-mono ${product.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                                  {product.price === 0 ? 'FREE' : `₹${product.price.toLocaleString('en-IN')}`}
                                 </span>
                                 {product.regularPrice > product.price && (
                                   <span className="text-[11px] text-slate-400 line-through font-mono">
@@ -3782,8 +4051,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     {/* Price & Action */}
                     <div className="pt-2.5 mt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5">
                       <div>
-                        <div className="font-black text-xs sm:text-sm text-slate-900 font-mono">
-                          ₹{product.price.toLocaleString('en-IN')}
+                        <div className={`font-black text-xs sm:text-sm font-mono ${product.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                          {product.price === 0 ? 'FREE' : `₹${product.price.toLocaleString('en-IN')}`}
                         </div>
                         {product.regularPrice > product.price && (
                           <div className="text-[10px] text-slate-400 line-through font-mono">
@@ -3876,7 +4145,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {products.filter(p => wishlist.includes(p.id)).map(product => (
+                {products
+                  .filter(p => wishlist.includes(p.id))
+                  .map(p => applyLocationPricingToProduct(p, selectedLocality))
+                  .map(product => (
                   <div
                     key={product.id}
                     className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-4 relative group"
@@ -3898,7 +4170,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         {product.name}
                       </h4>
                       <div className="flex items-baseline gap-1.5 mt-1 font-mono">
-                        <span className="font-black text-sm text-slate-900">₹{product.price}</span>
+                        <span className={`font-black text-sm ${product.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                          {product.price === 0 ? 'FREE' : `₹${product.price}`}
+                        </span>
                         {product.regularPrice > product.price && (
                           <span className="text-[10px] text-slate-400 line-through">₹{product.regularPrice}</span>
                         )}
@@ -4402,7 +4676,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   <ProductShareControl
                     title={selectedProduct.name}
                     vendorOrBrand={selectedProduct.vendorName || selectedProduct.brand || 'Vernunt'}
-                    priceLabel={`₹${selectedProduct.price.toLocaleString('en-IN')}`}
+                    priceLabel={selectedProduct.price === 0 ? 'FREE' : `₹${selectedProduct.price.toLocaleString('en-IN')}`}
                     shareUrl={`${window.location.origin}/product/${encodeURIComponent(selectedProduct.slug || selectedProduct.id)}?v=2`}
                     onFeedback={(msg) => showToast(msg)}
                   />
@@ -4450,45 +4724,115 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   </div>
 
                   {/* Price Row */}
-                  <div className="bg-rose-50/60 p-4 rounded-xl border border-rose-200/80 flex items-baseline justify-between gap-2 flex-wrap">
-                    <div>
-                      <span className="text-2xl font-black font-mono text-slate-900">
-                        ₹{(selectedProduct.isServiceBookingProduct
-                          ? castingBookingSelection.packageOption.price +
-                            (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
-                            calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
-                          : selectedProduct.price
-                        ).toLocaleString('en-IN')}
-                      </span>
-                      {(selectedProduct.isServiceBookingProduct
-                        ? castingBookingSelection.packageOption.regularPrice > castingBookingSelection.packageOption.price
-                        : selectedProduct.regularPrice > selectedProduct.price) && (
-                        <span className="text-xs text-slate-400 line-through ml-2 font-mono">
-                          MRP ₹{(selectedProduct.isServiceBookingProduct
-                            ? castingBookingSelection.packageOption.regularPrice +
-                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
-                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
-                            : selectedProduct.regularPrice
-                          ).toLocaleString('en-IN')}
-                        </span>
-                      )}
-                      <span className="text-[10px] text-slate-500 block">
-                        {selectedProduct.isServiceBookingProduct
-                          ? 'Includes Home Visit • Pay 50% Advance Online & 50% On Delivery (20–25 Days)'
-                          : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
-                      </span>
-                    </div>
-                    <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
-                      {selectedProduct.isServiceBookingProduct
-                        ? `50% Advance: ₹${Math.round(
-                            (castingBookingSelection.packageOption.price +
-                              (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
-                              calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
-                              0.5
-                          ).toLocaleString('en-IN')}`
-                        : `Save ₹${selectedProduct.regularPrice - selectedProduct.price}`}
-                    </span>
-                  </div>
+                  {(() => {
+                    const modalAlphabetLoc: LocationContextLike =
+                      pincodeCheck.replace(/\D/g, '').length === 6
+                        ? { pincode: pincodeCheck }
+                        : selectedLocality || {};
+                    const isAlphabetBookModal = selectedProduct.id === FREE_ENGLISH_ALPHABET_BOOK_ID;
+                    const alphabetModalPricing = isAlphabetBookModal
+                      ? getAlphabetBookLocationPricing(modalAlphabetLoc)
+                      : null;
+                    const displayPrice = alphabetModalPricing
+                      ? alphabetModalPricing.unitPrice
+                      : selectedProduct.price;
+                    const displayRegular = alphabetModalPricing
+                      ? alphabetModalPricing.mrp
+                      : selectedProduct.regularPrice;
+
+                    return (
+                      <>
+                        <div className="bg-rose-50/60 p-4 rounded-xl border border-rose-200/80 flex items-baseline justify-between gap-2 flex-wrap">
+                          <div>
+                            <span className={`text-2xl font-black font-mono ${!selectedProduct.isServiceBookingProduct && displayPrice === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                              {selectedProduct.isServiceBookingProduct
+                                ? `₹${(castingBookingSelection.packageOption.price +
+                                    (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
+                                    calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
+                                  ).toLocaleString('en-IN')}`
+                                : displayPrice === 0
+                                  ? 'FREE'
+                                  : `₹${displayPrice.toLocaleString('en-IN')}`}
+                            </span>
+                            {(selectedProduct.isServiceBookingProduct
+                              ? castingBookingSelection.packageOption.regularPrice > castingBookingSelection.packageOption.price
+                              : displayRegular > displayPrice) && (
+                              <span className="text-xs text-slate-400 line-through ml-2 font-mono">
+                                MRP ₹{(selectedProduct.isServiceBookingProduct
+                                  ? castingBookingSelection.packageOption.regularPrice +
+                                    (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
+                                    calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal
+                                  : displayRegular
+                                ).toLocaleString('en-IN')}
+                              </span>
+                            )}
+                            <span className="text-[10px] text-slate-500 block">
+                              {selectedProduct.isServiceBookingProduct
+                                ? 'Includes Home Visit • Pay 50% Advance Online & 50% On Delivery (20–25 Days)'
+                                : alphabetModalPricing
+                                  ? alphabetModalPricing.isBangalore
+                                    ? `Bangalore Location Offer • + ₹${alphabetModalPricing.shippingFee}/- Shipping Charges (Total ₹${alphabetModalPricing.totalPayableSingleUnit}/-)`
+                                    : `Other Locations Offer • + ₹${alphabetModalPricing.shippingFee}/- Delivery Charges (Total ₹${alphabetModalPricing.totalPayableSingleUnit}/-)`
+                                  : displayPrice === 0
+                                    ? '100% Free Community Product • Zero Product Cost'
+                                    : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
+                            </span>
+                          </div>
+                          <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
+                            {selectedProduct.isServiceBookingProduct
+                              ? `50% Advance: ₹${Math.round(
+                                  (castingBookingSelection.packageOption.price +
+                                    (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
+                                    calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
+                                    0.5
+                                ).toLocaleString('en-IN')}`
+                              : alphabetModalPricing
+                                ? alphabetModalPricing.isBangalore
+                                  ? `FREE (BLR) • +₹${alphabetModalPricing.shippingFee} Ship`
+                                  : `₹${alphabetModalPricing.unitPrice} • +₹${alphabetModalPricing.shippingFee} Del`
+                                : displayPrice === 0
+                                  ? `FREE • Save ₹${displayRegular}`
+                                  : `Save ₹${displayRegular - displayPrice}`}
+                          </span>
+                        </div>
+
+                        {alphabetModalPricing && (
+                          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-black text-emerald-950 uppercase tracking-wider text-[10.5px]">
+                                📍 Location-Based Pricing &amp; Direct GPay Checkout
+                              </span>
+                              <span className="text-[10px] font-bold bg-white border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full">
+                                Ages 2 – 6 Years
+                              </span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <div className={`p-2.5 rounded-lg border ${alphabetModalPricing.isBangalore ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/20' : 'bg-white/60 border-slate-200'}`}>
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-slate-900 text-[11px]">Bangalore (560xxx)</span>
+                                  {alphabetModalPricing.isBangalore && (
+                                    <span className="text-[9px] font-black uppercase text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Active</span>
+                                  )}
+                                </div>
+                                <p className="font-mono font-black text-emerald-700 text-xs mt-0.5">FREE (₹0) + ₹65/- Shipping</p>
+                                <p className="text-[10px] text-slate-500">MRP ₹125 waived • Total ₹65/-</p>
+                              </div>
+                              <div className={`p-2.5 rounded-lg border ${!alphabetModalPricing.isBangalore ? 'bg-white border-rose-500 ring-1 ring-rose-500/20' : 'bg-white/60 border-slate-200'}`}>
+                                <div className="flex items-center justify-between">
+                                  <span className="font-bold text-slate-900 text-[11px]">Other Locations</span>
+                                  {!alphabetModalPricing.isBangalore && (
+                                    <span className="text-[9px] font-black uppercase text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">Active</span>
+                                  )}
+                                </div>
+                                <p className="font-mono font-black text-slate-900 text-xs mt-0.5">₹100/- Sale + ₹50/- Delivery</p>
+                                <p className="text-[10px] text-slate-500">MRP ₹125 • Total ₹150/-</p>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {/* Admin Live Showcase Controls in Product Modal */}
                   {isEffectiveAdmin && (
@@ -4811,6 +5155,17 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         </span>
                       </div>
                     </div>
+
+                    {selectedProduct.customFields && selectedProduct.customFields.length > 0 && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs pt-1">
+                        {selectedProduct.customFields.map((field) => (
+                          <div key={field.key} className="bg-slate-50 p-2.5 rounded-xl border border-slate-200 flex flex-col gap-0.5">
+                            <span className="text-[10px] font-bold uppercase text-slate-400">{field.key}</span>
+                            <span className="font-bold text-slate-800">{field.value}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </>
                 )}
 
@@ -5068,8 +5423,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                               {p.name}
                             </h5>
                             <div className="flex items-baseline gap-1.5 mt-1 font-mono">
-                              <span className="text-xs font-black text-slate-900">
-                                ₹{p.price.toLocaleString('en-IN')}
+                              <span className={`text-xs font-black ${p.price === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                                {p.price === 0 ? 'FREE' : `₹${p.price.toLocaleString('en-IN')}`}
                               </span>
                               {p.regularPrice > p.price && (
                                 <span className="text-[10px] text-slate-400 line-through">
@@ -5378,7 +5733,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         )}
                         <div className="flex items-center gap-2 mt-1">
                           <div className="flex items-baseline gap-1 font-mono">
-                            <span className="font-bold text-xs text-slate-900">₹{item.unitPrice}</span>
+                            <span className={`font-bold text-xs ${item.unitPrice === 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                              {item.unitPrice === 0 ? 'FREE' : `₹${item.unitPrice}`}
+                            </span>
                             {item.unitRegularPrice > item.unitPrice && (
                               <span className="text-[10px] text-slate-400 line-through">₹{item.unitRegularPrice}</span>
                             )}
@@ -5454,7 +5811,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           <div className="flex-1 min-w-0">
                             <h5 className="text-xs font-bold text-slate-900 truncate">{product.name}</h5>
                             <p className="text-[10px] text-slate-500 line-clamp-1">{reason}</p>
-                            <span className="font-mono text-[11px] font-bold text-slate-800">₹{product.price}</span>
+                            <span className={`font-mono text-[11px] font-bold ${product.price === 0 ? 'text-emerald-700' : 'text-slate-800'}`}>
+                              {product.price === 0 ? 'FREE' : `₹${product.price}`}
+                            </span>
                           </div>
                           <button
                             type="button"
@@ -5866,9 +6225,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         value={shippingAddress.pincode}
                         onChange={(e) => {
                           const val = e.target.value.replace(/\D/g, '').slice(0, 6);
-                          setShippingAddress({ ...shippingAddress, pincode: val });
                           if (val.startsWith('560')) {
-                            setShippingAddress(prev => ({ ...prev, city: 'Bengaluru', state: 'Karnataka' }));
+                            setShippingAddress(prev => ({ ...prev, pincode: val, city: 'Bengaluru', state: 'Karnataka' }));
+                          } else {
+                            setShippingAddress(prev => ({
+                              ...prev,
+                              pincode: val,
+                              city: prev.city === 'Bengaluru' && val.length >= 3 ? '' : prev.city,
+                            }));
                           }
                         }}
                         placeholder="Enter 6-digit PIN code"
@@ -6105,202 +6469,416 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 </div>
               )}
 
-              {/* STEP 3: Payment Method (White-labeled Gateway) */}
+              {/* STEP 3: Payment Method (Direct Google Pay UPI / Online Gateway) */}
               {checkoutStep === 3 && (
                 <div className="space-y-4 animate-fade-in">
                   <div className="flex items-center justify-between">
-                    <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">Select Payment Method</h3>
+                    <h3 className="font-black text-sm text-slate-900 uppercase tracking-wide">
+                      {directGpaySession ? 'Verify Direct Google Pay Payment' : 'Select Payment Method'}
+                    </h3>
                     <span className="text-[11px] text-slate-500 font-mono flex items-center gap-1">
-                      <Lock className="w-3 h-3 text-emerald-600" /> 256-Bit SSL Encrypted
+                      <Lock className="w-3 h-3 text-emerald-600" /> Direct UPI Encrypted
                     </span>
                   </div>
 
-                  <div className="space-y-3">
-                    {/* Unified White-Labeled Online Payment Gateway */}
-                    <div
-                      onClick={() => setPaymentMethod('OnlineGateway')}
-                      className={`p-4 rounded-2xl border transition cursor-pointer space-y-3 ${
-                        paymentMethod !== 'COD'
-                          ? 'bg-rose-50/70 border-rose-500 ring-1 ring-rose-500/20 shadow-xs'
-                          : 'bg-white border-slate-200 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-700 to-rose-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
-                            <CreditCard className="w-5 h-5 text-white" />
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="font-bold text-slate-900 text-xs block">
-                                Pay via Debit / Credit Card, NetBanking, UPI &amp; Wallets
-                              </span>
-                              <span className="bg-emerald-100 text-emerald-800 text-[9.5px] font-bold px-1.5 py-0.2 rounded-sm">
-                                Instant
-                              </span>
-                            </div>
-                            <span className="text-[10.5px] text-slate-500">
-                              Instant UPI (PhonePe, Google Pay, Paytm, BHIM, CRED), All Major Bank Cards &amp; 50+ NetBanking
-                            </span>
-                          </div>
+                  {/* ACTIVE DIRECT GOOGLE PAY SESSION & POST-TRANSACTION VERIFICATION PANEL */}
+                  {directGpaySession ? (
+                    <div className="bg-emerald-50/70 border-2 border-emerald-500 rounded-2xl p-4 sm:p-5 space-y-4 animate-fade-in">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-200 pb-3">
+                        <div>
+                          <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
+                            Direct Google Pay Checkout (Zero Gateway)
+                          </span>
+                          <h4 className="text-base font-black text-slate-900">
+                            Pay ₹{directGpaySession.amountRupees.toLocaleString('en-IN')} Directly to {directGpaySession.payeeName}
+                          </h4>
+                          <p className="text-[11px] text-slate-600">
+                            GPay Mobile: <strong className="font-mono text-slate-900">{directGpaySession.merchantPhoneDisplay}</strong> · VPA:{' '}
+                            <strong className="font-mono text-slate-800">{directGpaySession.payeeVpa}</strong>
+                          </p>
                         </div>
-                        <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <ShieldCheck className="w-3 h-3" /> 256-Bit SSL
+                        <span className="bg-emerald-600 text-white font-mono font-black text-base px-3 py-1.5 rounded-xl shadow-xs">
+                          ₹{directGpaySession.amountRupees.toLocaleString('en-IN')}
                         </span>
                       </div>
 
-                      {paymentMethod !== 'COD' && (
-                        <div className="pt-3 border-t border-rose-100 space-y-2.5 animate-fade-in">
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10.5px]">
-                            <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
-                              <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                              <span className="font-bold text-slate-800">UPI (GPay / PhonePe)</span>
+                      {gpayAppOpenedNotice && (
+                        <div className="p-2.5 bg-white border border-emerald-200 rounded-xl text-[11px] text-emerald-900 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                          <span>
+                            Google Pay app request triggered! Complete payment in Google Pay, then enter your <strong>12-digit UPI Ref / UTR ID</strong> below to verify &amp; place your order.
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Deep Link Buttons + QR Code for Desktop */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                        <div className="space-y-2">
+                          <button
+                            type="button"
+                            onClick={() => launchDirectGpayApp(directGpaySession.gpayIntentUrl, directGpaySession.upiIntentUrl)}
+                            className="w-full py-3 px-4 rounded-xl bg-slate-900 hover:bg-emerald-700 text-white font-black text-xs flex items-center justify-center gap-2 shadow-sm transition cursor-pointer"
+                          >
+                            <Smartphone className="w-4 h-4" />
+                            <span>Open Google Pay App (₹{directGpaySession.amountRupees})</span>
+                          </button>
+                          <a
+                            href={directGpaySession.upiIntentUrl}
+                            className="w-full py-2 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-[11px] flex items-center justify-center gap-1.5 transition"
+                          >
+                            <ExternalLink className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Open via Any UPI App</span>
+                          </a>
+                          <div className="p-2.5 bg-white/90 border border-slate-200 rounded-xl text-[10.5px] text-slate-600 space-y-0.5">
+                            <div>
+                              <strong>Location:</strong> {directGpaySession.isBangalore ? 'Bangalore (Book FREE + ₹65 Ship)' : 'Outside Bangalore (₹100 + ₹50 Delivery)'}
                             </div>
-                            <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
-                              <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                              <span className="font-bold text-slate-800">Credit / Debit Cards</span>
-                            </div>
-                            <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
-                              <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                              <span className="font-bold text-slate-800">50+ NetBanking</span>
-                            </div>
-                            <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
-                              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                              <span className="font-bold text-slate-800">CRED &amp; Wallets</span>
+                            <div className="font-mono">
+                              <strong>Txn Ref:</strong> {directGpaySession.txnRef}
                             </div>
                           </div>
-                          <div className="p-2.5 bg-rose-50 border border-rose-200/80 rounded-lg text-[11px] text-rose-950 flex items-start gap-2">
-                            <Sparkles className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-                            <span>
-                              Secure encrypted checkout overlay opens upon clicking. Authorize smoothly using any UPI app, bank card, or NetBanking account.
+                        </div>
+
+                        {directGpaySession.qrCodeDataUrl && (
+                          <div className="bg-white p-3 rounded-xl border border-slate-200 flex flex-col items-center justify-center text-center">
+                            <img
+                              src={directGpaySession.qrCodeDataUrl}
+                              alt="Scan with Google Pay QR"
+                              className="w-36 h-36 object-contain"
+                            />
+                            <span className="text-[10px] font-bold text-slate-600 mt-1">
+                              Scan with Google Pay on Mobile
                             </span>
                           </div>
-                        </div>
-                      )}
-                    </div>
+                        )}
+                      </div>
 
-                    {/* Cash on Delivery Option - STRICTLY HIDDEN for 50% advance casting bookings & until online payment fails */}
-                    {isCodOffered && !hasCastingBookingInCart && (
-                      <div
-                        onClick={() => setPaymentMethod('COD')}
-                        className={`p-4 rounded-2xl border transition cursor-pointer space-y-2 animate-fade-in ${
-                          paymentMethod === 'COD'
-                            ? 'bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/20 shadow-xs'
-                            : 'bg-white border-slate-200 hover:border-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs">
-                              <DollarSign className="w-5 h-5" />
-                            </div>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <span className="font-bold text-slate-900 text-xs block">Cash on Delivery (COD)</span>
-                                <span className="bg-amber-100 text-amber-900 text-[9px] font-bold px-1.5 py-0.5 rounded-sm">Fallback Activated</span>
+                      {/* Post-Transaction Verification Form */}
+                      <div className="bg-white p-4 rounded-xl border border-emerald-300 space-y-3">
+                        <div>
+                          <span className="text-[10.5px] font-black uppercase tracking-wider text-rose-700 block">
+                            Step 2 · Required Payment Verification Before Order Placement
+                          </span>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            After Google Pay shows <strong>Payment Successful</strong>, enter the <strong>12-digit UPI Transaction / UTR Number</strong> below to verify payment and place your order.
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="font-bold text-slate-700 block mb-1 text-[11px]">
+                              12-Digit UPI Ref / UTR Number *
+                            </label>
+                            <input
+                              type="text"
+                              value={directGpayUtrInput}
+                              onChange={(e) => {
+                                setDirectGpayUtrInput(e.target.value);
+                                setDirectGpayVerifyError(null);
+                              }}
+                              placeholder="e.g. 634918274512"
+                              className="w-full bg-slate-50 border border-slate-300 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs font-mono font-bold outline-hidden"
+                            />
+                          </div>
+                          <div>
+                            <label className="font-bold text-slate-700 block mb-1 text-[11px]">
+                              Your Google Pay UPI ID (Optional)
+                            </label>
+                            <input
+                              type="text"
+                              value={directGpayPayerUpiInput}
+                              onChange={(e) => setDirectGpayPayerUpiInput(e.target.value)}
+                              placeholder="e.g. yourname@okicici"
+                              className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs font-medium outline-hidden"
+                            />
+                          </div>
+                        </div>
+
+                        {directGpayVerifyError && (
+                          <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-[11px] text-rose-700 font-bold flex items-start gap-1.5">
+                            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            <span>{directGpayVerifyError}</span>
+                          </div>
+                        )}
+
+                        <div className="flex gap-2.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDirectGpaySession(null);
+                              setDirectGpayVerifyError(null);
+                            }}
+                            className="px-3.5 py-2.5 border border-slate-200 rounded-xl text-slate-700 font-bold text-xs hover:bg-slate-100 transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isVerifyingDirectGpay || !directGpayUtrInput.trim()}
+                            onClick={handleVerifyDirectGpayAndPlaceOrder}
+                            className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                          >
+                            {isVerifyingDirectGpay ? (
+                              <>
+                                <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                                <span>Verifying Payment...</span>
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="w-4 h-4" />
+                                <span>Verify GPay Payment &amp; Place Order</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="space-y-3">
+                        {/* Direct Google Pay Option (Zero Gateway — Direct Credit to +918073749074) */}
+                        {hasDirectGpayProduct && (
+                          <div
+                            onClick={() => setPaymentMethod('GooglePayDirect')}
+                            className={`p-4 rounded-2xl border transition cursor-pointer space-y-2.5 ${
+                              paymentMethod === 'GooglePayDirect'
+                                ? 'bg-emerald-50/80 border-emerald-500 ring-1 ring-emerald-500/20 shadow-xs'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center font-black text-sm shadow-xs shrink-0">
+                                  <Smartphone className="w-5 h-5 text-emerald-400" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-slate-900 text-xs block">
+                                      Pay Directly via Google Pay (GPay UPI)
+                                    </span>
+                                    <span className="bg-emerald-600 text-white text-[9.5px] font-black px-1.5 py-0.5 rounded-sm">
+                                      No Gateway • Direct Credit
+                                    </span>
+                                  </div>
+                                  <span className="text-[10.5px] text-slate-600">
+                                    Opens Google Pay app on your mobile • Direct transfer to {DIRECT_GPAY_PHONE_DISPLAY} &amp; verifies before placing order
+                                  </span>
+                                </div>
                               </div>
-                              <span className="text-[10.5px] text-slate-500">Pay cash or scan QR when logistics associate arrives at your doorstep</span>
+                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0">
+                                GPay Direct
+                              </span>
                             </div>
                           </div>
-                          <span className="text-[10px] text-slate-500 font-mono">Doorstep Payment</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Order Summary Recap */}
-                  <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5 text-xs">
-                    <div className="flex justify-between text-slate-600">
-                      <span>Item Subtotal ({cartItemCount} items):</span>
-                      <span className="font-mono font-bold">₹{cartSubtotal.toLocaleString('en-IN')}</span>
-                    </div>
-                    {discountAmount > 0 && (
-                      <div className="flex justify-between text-rose-700">
-                        <span>Coupon Discount:</span>
-                        <span className="font-mono font-bold">-₹{discountAmount}</span>
-                      </div>
-                    )}
-                    <div className="flex justify-between text-slate-600">
-                      <span>
-                        {hasCastingBookingInCart
-                          ? 'Home Visit Service:'
-                          : `Calculated Shipping (${cartShippingCalculation.totalDeadWeightKg} kg):`}
-                      </span>
-                      <span className="font-mono font-bold">
-                        {shippingFee === 0 ? (
-                          <span className="text-emerald-700">
-                            {hasCastingBookingInCart ? 'Included' : 'FREE'}
-                          </span>
-                        ) : (
-                          `₹${shippingFee}`
                         )}
-                      </span>
-                    </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>GST (12% Included):</span>
-                      <span className="font-mono font-bold">₹{gstTaxAmount}</span>
-                    </div>
-                    <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
-                      <span className="font-bold text-slate-900 text-sm">
-                        {castingAdvancePaymentBreakdown.isAdvanceSplit ? 'Total Order Value:' : 'Grand Total:'}
-                      </span>
-                      <span className="font-mono text-base font-black text-slate-900">₹{cartGrandTotal.toLocaleString('en-IN')}</span>
-                    </div>
 
-                    {castingAdvancePaymentBreakdown.isAdvanceSplit && (
-                      <div className="mt-2 pt-2.5 border-t border-teal-200 bg-teal-50/70 -mx-2 px-3 py-2.5 rounded-xl space-y-1.5">
-                        <div className="flex justify-between items-baseline">
-                          <span className="font-black text-teal-900 text-sm">Payable Now (50% Advance):</span>
-                          <span className="font-mono text-lg font-black text-teal-700">
-                            ₹{castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-slate-700 text-[11px]">
-                          <span>Remaining 50% Payable on Delivery (20–25 Days):</span>
-                          <span className="font-mono font-bold text-amber-800">
-                            ₹{castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')}
-                          </span>
-                        </div>
-                        <p className="text-[10.5px] text-teal-800 pt-0.5">
-                          🔒 Vendor contact details will be revealed immediately on screen &amp; sent via Email and SMS once your 50% advance payment succeeds.
-                        </p>
+                        {/* Unified White-Labeled Online Payment Gateway (Shown for regular / mixed carts) */}
+                        {!onlyDirectGpayProducts && (
+                          <div
+                            onClick={() => setPaymentMethod('OnlineGateway')}
+                            className={`p-4 rounded-2xl border transition cursor-pointer space-y-3 ${
+                              paymentMethod !== 'COD' && paymentMethod !== 'GooglePayDirect'
+                                ? 'bg-rose-50/70 border-rose-500 ring-1 ring-rose-500/20 shadow-xs'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-700 to-rose-600 text-white flex items-center justify-center font-black text-sm shadow-xs">
+                                  <CreditCard className="w-5 h-5 text-white" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="font-bold text-slate-900 text-xs block">
+                                      Pay via Debit / Credit Card, NetBanking, UPI &amp; Wallets
+                                    </span>
+                                    <span className="bg-emerald-100 text-emerald-800 text-[9.5px] font-bold px-1.5 py-0.2 rounded-sm">
+                                      Instant
+                                    </span>
+                                  </div>
+                                  <span className="text-[10.5px] text-slate-500">
+                                    Instant UPI (PhonePe, Google Pay, Paytm, BHIM, CRED), All Major Bank Cards &amp; 50+ NetBanking
+                                  </span>
+                                </div>
+                              </div>
+                              <span className="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1">
+                                <ShieldCheck className="w-3 h-3" /> 256-Bit SSL
+                              </span>
+                            </div>
+
+                            {paymentMethod !== 'COD' && paymentMethod !== 'GooglePayDirect' && (
+                              <div className="pt-3 border-t border-rose-100 space-y-2.5 animate-fade-in">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10.5px]">
+                                  <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-purple-500"></span>
+                                    <span className="font-bold text-slate-800">UPI (GPay / PhonePe)</span>
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+                                    <span className="font-bold text-slate-800">Credit / Debit Cards</span>
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
+                                    <span className="font-bold text-slate-800">50+ NetBanking</span>
+                                  </div>
+                                  <div className="p-2 rounded-lg bg-white border border-slate-200 flex items-center gap-1.5 shadow-2xs">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                                    <span className="font-bold text-slate-800">CRED &amp; Wallets</span>
+                                  </div>
+                                </div>
+                                <div className="p-2.5 bg-rose-50 border border-rose-200/80 rounded-lg text-[11px] text-rose-950 flex items-start gap-2">
+                                  <Sparkles className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                                  <span>
+                                    Secure encrypted checkout overlay opens upon clicking. Authorize smoothly using any UPI app, bank card, or NetBanking account.
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Cash on Delivery Option - STRICTLY HIDDEN for 50% advance casting bookings & Direct GPay items */}
+                        {isCodOffered && !hasCastingBookingInCart && !hasDirectGpayProduct && (
+                          <div
+                            onClick={() => setPaymentMethod('COD')}
+                            className={`p-4 rounded-2xl border transition cursor-pointer space-y-2 animate-fade-in ${
+                              paymentMethod === 'COD'
+                                ? 'bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/20 shadow-xs'
+                                : 'bg-white border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs">
+                                  <DollarSign className="w-5 h-5" />
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-2">
+                                    <span className="font-bold text-slate-900 text-xs block">Cash on Delivery (COD)</span>
+                                    <span className="bg-amber-100 text-amber-900 text-[9px] font-bold px-1.5 py-0.5 rounded-sm">Fallback Activated</span>
+                                  </div>
+                                  <span className="text-[10.5px] text-slate-500">Pay cash or scan QR when logistics associate arrives at your doorstep</span>
+                                </div>
+                              </div>
+                              <span className="text-[10px] text-slate-500 font-mono">Doorstep Payment</span>
+                            </div>
+                          </div>
+                        )}
                       </div>
-                    )}
-                  </div>
 
-                  <div className="flex gap-3 pt-2">
-                    <button
-                      type="button"
-                      onClick={() => setCheckoutStep(2)}
-                      className="px-4 py-2.5 border border-slate-200 rounded-xl text-slate-700 font-bold hover:bg-slate-100 transition cursor-pointer"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isProcessingPayment}
-                      onClick={handlePlaceOrder}
-                      className="flex-1 py-3 bg-gradient-to-r from-rose-700 to-rose-600 hover:from-rose-800 hover:to-rose-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                    >
-                      {isProcessingPayment ? (
-                        <>
-                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                          <span>Opening Secure Payment Gateway...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Lock className="w-3.5 h-3.5 text-rose-200" />
-                          <span>
-                            {paymentMethod === 'COD'
-                              ? `Confirm COD Order • ₹${cartGrandTotal.toLocaleString('en-IN')}`
-                              : castingAdvancePaymentBreakdown.isAdvanceSplit
-                                ? `Pay 50% Advance • ₹${castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}`
-                                : `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} (Cards, UPI, NetBanking)`}
+                      {/* Order Summary Recap */}
+                      <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-1.5 text-xs">
+                        <div className="flex justify-between text-slate-600">
+                          <span>Item Subtotal ({cartItemCount} items):</span>
+                          <span className="font-mono font-bold">
+                            {cartSubtotal === 0 ? <span className="text-emerald-700">FREE (₹0)</span> : `₹${cartSubtotal.toLocaleString('en-IN')}`}
                           </span>
-                        </>
-                      )}
-                    </button>
-                  </div>
+                        </div>
+                        {discountAmount > 0 && (
+                          <div className="flex justify-between text-rose-700">
+                            <span>Coupon Discount:</span>
+                            <span className="font-mono font-bold">-₹{discountAmount}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-slate-600">
+                          <span>
+                            {hasCastingBookingInCart
+                              ? 'Home Visit Service:'
+                              : onlyDirectGpayProducts
+                                ? `Shipping (${checkoutAlphabetPricing.isBangalore ? 'Bangalore Location' : 'Other Locations'}):`
+                                : `Calculated Shipping (${cartShippingCalculation.totalDeadWeightKg} kg):`}
+                          </span>
+                          <span className="font-mono font-bold">
+                            {shippingFee === 0 ? (
+                              <span className="text-emerald-700">
+                                {hasCastingBookingInCart ? 'Included' : 'FREE'}
+                              </span>
+                            ) : (
+                              `₹${shippingFee}`
+                            )}
+                          </span>
+                        </div>
+                        <div className="flex justify-between text-slate-600">
+                          <span>{onlyDirectGpayProducts ? 'GST (0% Printed Book Exempt):' : 'GST Included:'}</span>
+                          <span className="font-mono font-bold">₹{gstTaxAmount}</span>
+                        </div>
+                        <div className="pt-2 border-t border-slate-200 flex justify-between items-baseline">
+                          <span className="font-bold text-slate-900 text-sm">
+                            {castingAdvancePaymentBreakdown.isAdvanceSplit ? 'Total Order Value:' : 'Grand Total:'}
+                          </span>
+                          <span className="font-mono text-base font-black text-slate-900">₹{cartGrandTotal.toLocaleString('en-IN')}</span>
+                        </div>
+
+                        {castingAdvancePaymentBreakdown.isAdvanceSplit && (
+                          <div className="mt-2 pt-2.5 border-t border-teal-200 bg-teal-50/70 -mx-2 px-3 py-2.5 rounded-xl space-y-1.5">
+                            <div className="flex justify-between items-baseline">
+                              <span className="font-black text-teal-900 text-sm">Payable Now (50% Advance):</span>
+                              <span className="font-mono text-lg font-black text-teal-700">
+                                ₹{castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                            <div className="flex justify-between text-slate-700 text-[11px]">
+                              <span>Remaining 50% Payable on Delivery (20–25 Days):</span>
+                              <span className="font-mono font-bold text-amber-800">
+                                ₹{castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-teal-800 pt-0.5">
+                              🔒 Vendor contact details will be revealed immediately on screen &amp; sent via Email and SMS once your 50% advance payment succeeds.
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setCheckoutStep(2)}
+                          className="px-4 py-2.5 border border-slate-200 rounded-xl text-slate-700 font-bold hover:bg-slate-100 transition cursor-pointer"
+                        >
+                          Back
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isProcessingPayment}
+                          onClick={handlePlaceOrder}
+                          className={`flex-1 py-3 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+                            paymentMethod === 'GooglePayDirect'
+                              ? 'bg-gradient-to-r from-slate-900 to-emerald-700 hover:from-slate-800 hover:to-emerald-800 text-white'
+                              : 'bg-gradient-to-r from-rose-700 to-rose-600 hover:from-rose-800 hover:to-rose-700 text-white'
+                          }`}
+                        >
+                          {isProcessingPayment ? (
+                            <>
+                              <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                              <span>
+                                {paymentMethod === 'GooglePayDirect'
+                                  ? 'Preparing Direct Google Pay...'
+                                  : 'Opening Secure Payment Gateway...'}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              {paymentMethod === 'GooglePayDirect' ? (
+                                <Smartphone className="w-4 h-4 text-emerald-300" />
+                              ) : (
+                                <Lock className="w-3.5 h-3.5 text-rose-200" />
+                              )}
+                              <span>
+                                {paymentMethod === 'GooglePayDirect'
+                                  ? `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} via Google Pay`
+                                  : paymentMethod === 'COD'
+                                    ? `Confirm COD Order • ₹${cartGrandTotal.toLocaleString('en-IN')}`
+                                    : castingAdvancePaymentBreakdown.isAdvanceSplit
+                                      ? `Pay 50% Advance • ₹${castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}`
+                                      : `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} (Cards, UPI, NetBanking)`}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -6317,7 +6895,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       Order ID: <strong className="font-mono text-slate-800">{completedOrder.orderNumber}</strong>
                     </p>
                     <p className="text-[11px] text-emerald-700 font-mono mt-0.5">
-                      Transaction Ref: {completedOrder.paymentReferenceId}
+                      {completedOrder.paymentMethod === 'GooglePayDirect' ? 'Verified Google Pay UTR:' : 'Transaction Ref:'}{' '}
+                      {completedOrder.paymentReferenceId}
                     </p>
                   </div>
 
@@ -6413,7 +6992,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     <div className="flex justify-between">
                       <span className="text-slate-500">Payment Status:</span>
                       <span className="font-semibold text-slate-800">
-                        {completedOrder.paymentMethod} (
+                        {completedOrder.paymentMethod === 'GooglePayDirect'
+                          ? `Google Pay Direct (${DIRECT_GPAY_PHONE_DISPLAY})`
+                          : completedOrder.paymentMethod}{' '}
+                        (
                         {completedOrder.advanceAmountPaid
                           ? `50% ADVANCE PAID: ₹${completedOrder.advanceAmountPaid.toLocaleString('en-IN')}`
                           : completedOrder.paymentStatus.toUpperCase()}

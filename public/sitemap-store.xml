@@ -2,457 +2,467 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://app.vernunt.com/store</loc>
-    <lastmod>2026-12-11</lastmod>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.95</priority>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/natural-wooden-teether-ring</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/kids-3d-casting</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/kids-3d-casting.jpg</image:loc>
+      <image:title>Kids 3D Casting</image:title>
+    </image:image>
+  </url>
+  <url>
+    <loc>https://app.vernunt.com/product/natural-wooden-teether-ring</loc>
+    <lastmod>2026-12-16</lastmod>
+    <changefreq>daily</changefreq>
+    <priority>0.90</priority>
+    <image:image>
+      <image:loc>https://app.vernunt.com/api/share/og-image/natural-wooden-teether-ring.jpg</image:loc>
       <image:title>Wooden Teether</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/pure-organic-cotton-baby-clothing-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/pure-organic-cotton-baby-clothing-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/pure-organic-cotton-baby-clothing-set.jpg</image:loc>
       <image:title>Baby Clothing Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/rainbow-developmental-stacking-rings</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/rainbow-developmental-stacking-rings</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/rainbow-developmental-stacking-rings.jpg</image:loc>
       <image:title>Learning Stacking Toy</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/gentle-calendula-baby-wash-lotion-duo</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/gentle-calendula-baby-wash-lotion-duo</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/gentle-calendula-baby-wash-lotion-duo.jpg</image:loc>
       <image:title>Organic Baby Wash &amp; Lotion</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/ergonomic-convertible-baby-high-chair</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/ergonomic-convertible-baby-high-chair</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/ergonomic-convertible-baby-high-chair.jpg</image:loc>
       <image:title>Baby High Chair</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/lightweight-compact-fold-travel-stroller</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/lightweight-compact-fold-travel-stroller</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1591088398332-8a7791972843?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/lightweight-compact-fold-travel-stroller.jpg</image:loc>
       <image:title>Stroller</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/montessori-auditory-wooden-rattle-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/montessori-auditory-wooden-rattle-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1516627145497-ae6968895b74?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/montessori-auditory-wooden-rattle-set.jpg</image:loc>
       <image:title>Rattle Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/pure-organic-bamboo-muslin-swaddle</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/pure-organic-bamboo-muslin-swaddle</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/pure-organic-bamboo-muslin-swaddle.jpg</image:loc>
       <image:title>Muslin Swaddle</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/ergonomic-lumbar-support-baby-carrier</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/ergonomic-lumbar-support-baby-carrier</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1544717305-2782549b5136?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/ergonomic-lumbar-support-baby-carrier.jpg</image:loc>
       <image:title>Baby Carrier</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/stay-on-sensory-silicone-teething-mitten</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/stay-on-sensory-silicone-teething-mitten</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/stay-on-sensory-silicone-teething-mitten.jpg</image:loc>
       <image:title>Teething Mitts</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-cotton-cable-knit-baby-blanket</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-cotton-cable-knit-baby-blanket</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-cotton-cable-knit-baby-blanket.jpg</image:loc>
       <image:title>Baby Blanket</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/solid-hardwood-geometric-building-blocks</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/solid-hardwood-geometric-building-blocks</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/solid-hardwood-geometric-building-blocks.jpg</image:loc>
       <image:title>Wooden Blocks</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/pure-cotton-printed-infant-romper</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/pure-cotton-printed-infant-romper</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/pure-cotton-printed-infant-romper.jpg</image:loc>
       <image:title>Cotton Romper</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-sprouted-ragi-almond-baby-porridge</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-sprouted-ragi-almond-baby-porridge</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-sprouted-ragi-almond-baby-porridge.jpg</image:loc>
       <image:title>Organic Sprouted Ragi &amp; Almond Baby Porridge Mix (Stage 1 &amp; 2)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/freeze-dried-strawberry-mango-melts</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/freeze-dried-strawberry-mango-melts</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/freeze-dried-strawberry-mango-melts.jpg</image:loc>
       <image:title>Freeze-Dried 100% Real Strawberry &amp; Alphonso Mango Toddler Melts</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/foxtail-millet-teething-rusks</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/foxtail-millet-teething-rusks</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/foxtail-millet-teething-rusks.jpg</image:loc>
       <image:title>Organic Foxtail Millet &amp; Palm Jaggery Teething Rusks with Cardamom</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/sprouted-nut-seed-cacao-brain-superfood</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/sprouted-nut-seed-cacao-brain-superfood</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/sprouted-nut-seed-cacao-brain-superfood.jpg</image:loc>
       <image:title>Sprouted Nut, Seed &amp; Raw Cacao Brain Growth Superfood Powder (1y - 10y)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/crispy-little-millet-star-puffs</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/crispy-little-millet-star-puffs</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/crispy-little-millet-star-puffs.jpg</image:loc>
       <image:title>Crispy Little Millet &amp; Beetroot Star Puffs (Creamy Tomato &amp; Herb)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/natural-pectin-real-fruit-jellies-immunity</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/natural-pectin-real-fruit-jellies-immunity</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/natural-pectin-real-fruit-jellies-immunity.jpg</image:loc>
       <image:title>Natural Pectin Real Fruit Jellies with Vitamin C &amp; Zinc (Berry Burst)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/stem-explorer-solar-robotics-kit</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/stem-explorer-solar-robotics-kit</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/stem-explorer-solar-robotics-kit.jpg</image:loc>
       <image:title>Vernunt STEM Explorer: 6-in-1 Solar Robotics &amp; Logic Kit</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-wooden-sensory-balancing-stones</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-wooden-sensory-balancing-stones</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-wooden-sensory-balancing-stones.jpg</image:loc>
       <image:title>Organic Neem Wood Sensory Balancing Stones &amp; Rainbow Blocks (18 Pcs)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/mess-free-modeling-clay-sculpting-studio</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/mess-free-modeling-clay-sculpting-studio</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/mess-free-modeling-clay-sculpting-studio.jpg</image:loc>
       <image:title>Mess-Free Sensory Modeling Clay &amp; Pottery Sculpting Studio</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/indian-wildlife-moral-tales-bilingual-library</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/indian-wildlife-moral-tales-bilingual-library</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/indian-wildlife-moral-tales-bilingual-library.jpg</image:loc>
       <image:title>Indian Wildlife &amp; Moral Tales Bilingual Hardcover Library (Set of 6 Books)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/complete-toddler-childproofing-corner-safety-suite</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/complete-toddler-childproofing-corner-safety-suite</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/complete-toddler-childproofing-corner-safety-suite.jpg</image:loc>
       <image:title>Complete Toddler Home Childproofing &amp; Corner Safety Suite (36 Pcs)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/junior-agility-playmate-sports-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/junior-agility-playmate-sports-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1516567727-459e4558f8cf?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/junior-agility-playmate-sports-set.jpg</image:loc>
       <image:title>Vernunt Junior Agility &amp; Playmate Sports Cone &amp; Goal Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/screen-free-developmental-play-sensory-activity-bundle</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/screen-free-developmental-play-sensory-activity-bundle</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/screen-free-developmental-play-sensory-activity-bundle.jpg</image:loc>
       <image:title>1000+ Screen-Free Developmental Play &amp; Sensory Activity Mega Bundle (Digital Download)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-bamboo-silicone-baby-weaning-bowl-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-bamboo-silicone-baby-weaning-bowl-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1596464716127-f2a82984de30?auto=format&amp;fit=crop&amp;q=80&amp;w=800</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-bamboo-silicone-baby-weaning-bowl-set.jpg</image:loc>
       <image:title>Organic Bamboo &amp; Food-Grade Silicone Baby Weaning Suction Bowl &amp; Cutlery Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/boys-organic-cotton-dino-tshirt-shorts-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/boys-organic-cotton-dino-tshirt-shorts-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/boys-organic-cotton-dino-tshirt-shorts-set.jpg</image:loc>
       <image:title>Boys 100% Organic Cotton Dino Adventure T-Shirt &amp; Shorts Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/boys-handwoven-linen-festive-kurta-dhoti</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/boys-handwoven-linen-festive-kurta-dhoti</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/boys-handwoven-linen-festive-kurta-dhoti.jpg</image:loc>
       <image:title>Boys Handwoven Linen Festive Kurta &amp; Dhoti Pants Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/boys-polar-fleece-zip-hoodie-joggers-tracksuit</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/boys-polar-fleece-zip-hoodie-joggers-tracksuit</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/boys-polar-fleece-zip-hoodie-joggers-tracksuit.jpg</image:loc>
       <image:title>Boys Polar-Fleece Zip Hoodie &amp; Joggers Winter Tracksuit</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/boys-active-play-cotton-polo-cargo-shorts</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/boys-active-play-cotton-polo-cargo-shorts</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1471286174890-9c112ffca564?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/boys-active-play-cotton-polo-cargo-shorts.jpg</image:loc>
       <image:title>Boys Active Play Pique Cotton Polo &amp; Cargo Shorts Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/girls-botanical-floral-organic-cotton-twirl-dress</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/girls-botanical-floral-organic-cotton-twirl-dress</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/girls-botanical-floral-organic-cotton-twirl-dress.jpg</image:loc>
       <image:title>Girls Botanical Floral Pure Organic Cotton Twirl Dress with Ribbon Sash</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/girls-festive-chanderi-anarkali-dupatta-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/girls-festive-chanderi-anarkali-dupatta-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/girls-festive-chanderi-anarkali-dupatta-set.jpg</image:loc>
       <image:title>Girls Festive Handloom Chanderi Anarkali &amp; Dupatta Set (Soft Cotton Lining)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/girls-pastel-butterfly-romper-dungarees-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/girls-pastel-butterfly-romper-dungarees-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1596870230751-ebdfce98ec42?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/girls-pastel-butterfly-romper-dungarees-set.jpg</image:loc>
       <image:title>Girls Pastel Butterfly Knit Romper Dungarees &amp; Striped Tee 2-Piece Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/girls-ruffled-peplum-culottes-coord-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/girls-ruffled-peplum-culottes-coord-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1543332164-6e82f355badc?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/girls-ruffled-peplum-culottes-coord-set.jpg</image:loc>
       <image:title>Girls Ruffled Peplum Top &amp; Wide-Leg Culottes Co-ord Set</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/925-pure-sterling-silver-baby-nazariya-set</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/925-pure-sterling-silver-baby-nazariya-set</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/925-pure-sterling-silver-baby-nazariya-set.jpg</image:loc>
       <image:title>925 Pure Sterling Silver Baby Nazariya Anklet &amp; Bracelet Set (Black Beads)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/hypoallergenic-925-silver-butterfly-safety-studs</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/hypoallergenic-925-silver-butterfly-safety-studs</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1630019852942-f89202989a59?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/hypoallergenic-925-silver-butterfly-safety-studs.jpg</image:loc>
       <image:title>Hypoallergenic 925 Silver Enamel Butterfly Safety Screw-Back Baby Studs</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/pure-silver-melodic-ghungroo-baby-payal-pair</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/pure-silver-melodic-ghungroo-baby-payal-pair</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1611591475880-92815124b426?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/pure-silver-melodic-ghungroo-baby-payal-pair.jpg</image:loc>
       <image:title>Pure Silver Melodic Ghungroo Baby Payal with Soft Tinkling Bells (Pair)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/18k-gold-plated-star-moon-baby-charm-bracelet</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/18k-gold-plated-star-moon-baby-charm-bracelet</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/18k-gold-plated-star-moon-baby-charm-bracelet.jpg</image:loc>
       <image:title>18K Gold Plated Little Star &amp; Moon Adjustable Baby Charm Bracelet</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-bamboo-plant-based-baby-diaper-pants</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-bamboo-plant-based-baby-diaper-pants</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-bamboo-plant-based-baby-diaper-pants.jpg</image:loc>
       <image:title>Organic Bamboo Plant-Based Baby Diaper Pants (Zero Chlorine, 48 Pcs)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/99-percent-pure-water-biodegradable-baby-wipes</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/99-percent-pure-water-biodegradable-baby-wipes</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/99-percent-pure-water-biodegradable-baby-wipes.jpg</image:loc>
       <image:title>99% Pure Water Biodegradable Baby Wipes with Organic Aloe (72 Wipes x 3 Packs)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/cold-pressed-virgin-coconut-shea-butter-baby-lotion</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/cold-pressed-virgin-coconut-shea-butter-baby-lotion</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/cold-pressed-virgin-coconut-shea-butter-baby-lotion.jpg</image:loc>
       <image:title>Deep Nourishing Cold-Pressed Virgin Coconut &amp; Shea Butter Baby Lotion (300ml)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/organic-goat-milk-oatmeal-baby-soap-pack</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/organic-goat-milk-oatmeal-baby-soap-pack</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1607006411601-775c8cc632dc?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/organic-goat-milk-oatmeal-baby-soap-pack.jpg</image:loc>
       <image:title>Calming Organic Goat Milk &amp; Oatmeal Baby Bath Bar (Pack of 3 x 100g, Tear-Free)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/fast-acting-zinc-oxide-calendula-diaper-rash-cream</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/fast-acting-zinc-oxide-calendula-diaper-rash-cream</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/fast-acting-zinc-oxide-calendula-diaper-rash-cream.jpg</image:loc>
       <image:title>Fast-Acting 15% Zinc Oxide &amp; Organic Calendula Diaper Rash Relief Cream (100g)</image:title>
     </image:image>
   </url>
   <url>
-    <loc>https://app.vernunt.com/store/tear-free-avocado-sweet-almond-baby-wash-shampoo</loc>
-    <lastmod>2026-12-11</lastmod>
+    <loc>https://app.vernunt.com/product/tear-free-avocado-sweet-almond-baby-wash-shampoo</loc>
+    <lastmod>2026-12-16</lastmod>
     <changefreq>daily</changefreq>
-    <priority>0.85</priority>
+    <priority>0.90</priority>
     <image:image>
-      <image:loc>https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=800&amp;auto=format&amp;fit=crop&amp;q=80</image:loc>
+      <image:loc>https://app.vernunt.com/api/share/og-image/tear-free-avocado-sweet-almond-baby-wash-shampoo.jpg</image:loc>
       <image:title>Tear-Free Avocado &amp; Sweet Almond Head-to-Toe Baby Wash &amp; Shampoo (400ml Pump)</image:title>
     </image:image>
   </url>

@@ -4,7 +4,7 @@
   "specReference": "https://developers.google.com/search/docs/appearance/structured-data/event",
   "partnerName": "Vernunt Ventures LLP",
   "partnerDomain": "https://app.vernunt.com",
-  "generatedAt": "2026-12-11T12:28:11.354Z",
+  "generatedAt": "2026-12-16T09:28:04.407Z",
   "cronSchedule": "15 2 * * * (Asia/Kolkata)",
   "currency": "INR",
   "totalEvents": 30,
@@ -65,7 +65,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/agrieco-educational-tour-uas-gkvk-bengaluru",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-agri-eco-tour-uas-gkvk&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "tier-gkvk-single-student",
@@ -132,7 +132,7 @@
             "price": 1500,
             "priceCurrency": "INR",
             "availability": "https://schema.org/InStock",
-            "validFrom": "2026-12-11T12:28:11.356Z",
+            "validFrom": "2026-12-16T09:28:04.408Z",
             "inventoryLevel": {
               "@type": "QuantitativeValue",
               "value": 95
@@ -145,7 +145,7 @@
             "price": 1500,
             "priceCurrency": "INR",
             "availability": "https://schema.org/InStock",
-            "validFrom": "2026-12-11T12:28:11.356Z",
+            "validFrom": "2026-12-16T09:28:04.408Z",
             "inventoryLevel": {
               "@type": "QuantitativeValue",
               "value": 210
@@ -170,7 +170,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:00:00+05:30",
+      "startDate": "2026-12-19T10:00:00+05:30",
       "endDate": "2027-03-05T12:00:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -217,7 +217,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/kara-mamas-minis-sensory-playdate-9-months-2-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-kara-mamas-minis-0-2&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -239,7 +239,7 @@
         "identifier": "event-kara-mamas-minis-0-2",
         "name": "Kara Mamas & Minis Sensory Playdate (9 Months – 2 Years)",
         "description": "A joyful Saturday morning parent–baby playdate hosted by Kara4Kids in Bengaluru for infants and young toddlers (9 months to 2 years).\n\nActivities include guided tactile sensory play with safe textures & colours, action rhymes, music & movement, and warm parent–child bonding circles. Weekly weekend slots run across the next 3 months (Dec 2026 – Mar 2027). Tickets & live weekend dates are booked directly via BookMyShow.",
-        "startDate": "2026-12-14T10:00:00+05:30",
+        "startDate": "2026-12-19T10:00:00+05:30",
         "endDate": "2027-03-05T12:00:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -272,7 +272,7 @@
           "price": 499,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.356Z",
+          "validFrom": "2026-12-16T09:28:04.409Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 22
@@ -296,7 +296,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:30:00+05:30",
+      "startDate": "2026-12-19T10:30:00+05:30",
       "endDate": "2027-03-05T12:30:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -343,7 +343,7 @@
         "schemaAvailability": "https://schema.org/LimitedAvailability",
         "eventPageUrl": "https://app.vernunt.com/events/event/klaydate-parenttoddler-weekend-pop-up-1-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-klaydate-parent-toddler-1-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -365,7 +365,7 @@
         "identifier": "event-klaydate-parent-toddler-1-5",
         "name": "KLAYDATE Parent–Toddler Weekend Pop-Up (1 – 5 Years)",
         "description": "Structured parent–child weekend playdates hosted across KLAY Preschools in Bengaluru (Indiranagar, Haralur & Sadashivanagar), thoughtfully split into 1–2.5 yrs and 2.5–5 yrs age bands.\n\nExplore 5 guided discovery stations: Welcome Circle Time, Interactive Puppet Story Time, Messy Finger-Painting & Craft, Music & Movement, and an unhurried Q&A corner with early-years educators. Running on weekends over the next 3 months (Dec 2026 – Mar 2027). Book slots externally via BookMyShow.",
-        "startDate": "2026-12-14T10:30:00+05:30",
+        "startDate": "2026-12-19T10:30:00+05:30",
         "endDate": "2027-03-05T12:30:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -398,7 +398,7 @@
           "price": 500,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.356Z",
+          "validFrom": "2026-12-16T09:28:04.409Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 6
@@ -422,7 +422,7 @@
       "category": "Activity",
       "subCategory": "activity",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:30:00+05:30",
+      "startDate": "2026-12-19T10:30:00+05:30",
       "endDate": "2027-03-05T12:30:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -469,7 +469,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/activity/klayzo-cognitive-playstudio-toddler-zone-1-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-klayzo-cognitive-playstudio-1-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -491,7 +491,7 @@
         "identifier": "event-klayzo-cognitive-playstudio-1-5",
         "name": "Klayzo Cognitive Playstudio & Toddler Zone (1 – 5 Years)",
         "description": "An interactive indoor cognitive playstudio from the house of KLAY designed for ages 1–5 years (and up to 8 years) in Whitefield and Sahakar Nagar.\n\nFeatures 5 curated developmental zones: Build Zone (large magnetic blocks & connectors), Solve Zone (wooden puzzles & tangrams), Art Zone (doodle walls & block printing), Physical Zone (ball pools & soft climbing), and a Calm Reading Nook. Weekday & weekend slots open across Dec 2026 – Mar 2027 (₹600 for 60 mins). Checkout directly on the official Klayzo website.",
-        "startDate": "2026-12-14T10:30:00+05:30",
+        "startDate": "2026-12-19T10:30:00+05:30",
         "endDate": "2027-03-05T12:30:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -524,7 +524,7 @@
           "price": 600,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.356Z",
+          "validFrom": "2026-12-16T09:28:04.409Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -548,7 +548,7 @@
       "category": "Activity",
       "subCategory": "activity",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:30:00+05:30",
+      "startDate": "2026-12-19T10:30:00+05:30",
       "endDate": "2027-03-05T12:30:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -595,7 +595,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/gogiggles-inclusive-toddler-sensory-soft-play-1-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-gogiggles-sensory-play-hsr-1-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -617,7 +617,7 @@
         "identifier": "event-gogiggles-sensory-play-hsr-1-5",
         "name": "GoGiggles Inclusive Toddler & Sensory Soft-Play (1 – 5 Years)",
         "description": "Sensory-friendly, inclusive indoor soft-play sessions and seasonal winter activations at GoGiggles in HSR Layout, Sector 3 — built for toddlers and young children.\n\nSafe cushioned play zones, tactile sensory play stations, and calm exploratory corners welcome both neurotypical and neurodivergent little ones. Flexible multi-visit passes (starting ₹700 for 2-day pass / ₹350 per visit) available over the next 3 months. Book directly on GoGiggles official website.",
-        "startDate": "2026-12-14T10:30:00+05:30",
+        "startDate": "2026-12-19T10:30:00+05:30",
         "endDate": "2027-03-05T12:30:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -650,7 +650,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.409Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 12
@@ -674,7 +674,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:00:00+05:30",
+      "startDate": "2026-12-19T10:00:00+05:30",
       "endDate": "2027-03-05T12:00:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -721,7 +721,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/event/curiouscity-science-discovery-toddler-explore-zone-0-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-curiouscity-toddler-science-0-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -743,7 +743,7 @@
         "identifier": "event-curiouscity-toddler-science-0-5",
         "name": "Curiouscity Science Discovery & Toddler Explore Zone (0 – 5 Years)",
         "description": "Hands-on weekend science discovery & outdoor toddler exploration at Curiouscity Science Discovery Centre, Sarjapur!\n\nLittle explorers enjoy interactive optical illusions, water & bubble discovery, outdoor nature play, and toddler-safe tactile science zones. Children under 3 years enter FREE; online tickets are ₹450/person (incl. GST) for Morning (10 AM–1 PM) or Afternoon (2 PM–5 PM) weekend slots across Dec 2026 – Mar 2027. Book online via Curiouscity official website.",
-        "startDate": "2026-12-14T10:00:00+05:30",
+        "startDate": "2026-12-19T10:00:00+05:30",
         "endDate": "2027-03-05T12:00:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -776,7 +776,7 @@
           "price": 450,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.409Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -800,7 +800,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T11:00:00+05:30",
+      "startDate": "2026-12-19T11:00:00+05:30",
       "endDate": "2027-03-05T13:00:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -847,7 +847,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/atta-galatta-weekend-toddler-storytelling-sensory-theatre-15-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-atta-galatta-toddler-storytelling-1-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -869,7 +869,7 @@
         "identifier": "event-atta-galatta-toddler-storytelling-1-5",
         "name": "Atta Galatta Weekend Toddler Storytelling & Sensory Theatre (1.5 – 5 Years)",
         "description": "Cozy, intimate weekend storytelling, live puppetry, and parent–toddler creative sessions at Atta Galatta Bookstore & Cultural Hub in Indiranagar.\n\nDesigned for ages 1.5 to 5 years, sessions weave together animated read-alouds, musical rhymes, props, and sensory early-years theatre performances. Check upcoming weekend schedules across Dec 2026 – Mar 2027 and register directly on Atta Galatta’s official events page.",
-        "startDate": "2026-12-14T11:00:00+05:30",
+        "startDate": "2026-12-19T11:00:00+05:30",
         "endDate": "2027-03-05T13:00:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -902,7 +902,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 19
@@ -926,7 +926,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T11:00:00+05:30",
+      "startDate": "2026-12-19T11:00:00+05:30",
       "endDate": "2027-03-05T13:00:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -973,7 +973,7 @@
         "schemaAvailability": "https://schema.org/LimitedAvailability",
         "eventPageUrl": "https://app.vernunt.com/events/event/ranga-shankara-aha-early-years-childrens-theatre-puppetry-2-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-rangashankara-aha-early-years-2-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -995,7 +995,7 @@
         "identifier": "event-rangashankara-aha-early-years-2-5",
         "name": "Ranga Shankara AHA! Early-Years Children’s Theatre & Puppetry (2 – 5 Years)",
         "description": "Experience Bengaluru’s beloved AHA! Theatre for Children program at Ranga Shankara, JP Nagar — featuring sensory puppet shows, musical visual storytelling, and gentle early-years performances crafted for toddlers and preschoolers (ages 2–5 years).\n\nShows prioritize visual wonder, live soundscapes, and playful interaction over heavy dialogue. Check the upcoming 3-month calendar (Dec 2026 – Mar 2027) and book seats directly via Ranga Shankara / BookMyShow.",
-        "startDate": "2026-12-14T11:00:00+05:30",
+        "startDate": "2026-12-19T11:00:00+05:30",
         "endDate": "2027-03-05T13:00:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -1028,7 +1028,7 @@
           "price": 250,
           "priceCurrency": "INR",
           "availability": "https://schema.org/LimitedAvailability",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 2
@@ -1052,7 +1052,7 @@
       "category": "Event",
       "subCategory": "event",
       "ageGroup": "All Ages",
-      "startDate": "2026-12-14T10:30:00+05:30",
+      "startDate": "2026-12-19T10:30:00+05:30",
       "endDate": "2027-03-05T12:30:00+05:30",
       "timezone": "Asia/Kolkata",
       "eventStatus": "https://schema.org/EventScheduled",
@@ -1099,7 +1099,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/champaca-board-books-read-aloud-little-creators-corner-0-5-years",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-champaca-board-books-readaloud-0-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1121,7 +1121,7 @@
         "identifier": "event-champaca-board-books-readaloud-0-5",
         "name": "Champaca Board Books Read-Aloud & Little Creators Corner (0 – 5 Years)",
         "description": "Introduce babies and toddlers (0–5 years) to the magic of picture books and board books at Champaca’s tranquil tree-lined children’s library in Vasanth Nagar & Indiranagar.\n\nEnjoy weekend read-aloud sessions, sensory board-book browsing nooks for infants (0–3 yrs), and hands-on story-craft activities for preschoolers (3–5 yrs) throughout Dec 2026 – Mar 2027. Browse sessions and RSVP on Champaca’s official website.",
-        "startDate": "2026-12-14T10:30:00+05:30",
+        "startDate": "2026-12-19T10:30:00+05:30",
         "endDate": "2027-03-05T12:30:00+05:30",
         "eventStatus": "https://schema.org/EventScheduled",
         "eventAttendanceMode": "https://schema.org/OfflineEventAttendanceMode",
@@ -1154,7 +1154,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 26
@@ -1212,7 +1212,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/class/free-online-bhagavad-gita-classes-for-kids-families-geeta-pariwar",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=class-bhagavad-geeta-online&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1254,7 +1254,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -1325,7 +1325,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/indoor-playtime-15-yrs",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-indoor-playtime-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1380,7 +1380,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 34
@@ -1451,7 +1451,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/class/art-craft-class-38-yrs",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=class-art-craft-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1506,7 +1506,7 @@
           "price": 600,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 38
@@ -1577,7 +1577,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/community-playdate",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-community-playdate-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1632,7 +1632,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 22
@@ -1703,7 +1703,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/park-playdate",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=playdate-park-btm&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1758,7 +1758,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 42
@@ -1829,7 +1829,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/parent-group",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=group-parent-hsr&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -1884,7 +1884,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 38
@@ -1955,7 +1955,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/weekend-fun-music-circle",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=event-weekend-fun-jayanagar&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2010,7 +2010,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 36
@@ -2081,7 +2081,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/cubbon-park-weekend-family-art-nature-sketching",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2136,7 +2136,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 12
@@ -2207,7 +2207,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/hsr-layout-junior-football-agility-drills-camp",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-2&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2262,7 +2262,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.357Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 24
@@ -2333,7 +2333,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/sarjapur-kids-swimming-water-polo-summer-camp",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-swim-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2388,7 +2388,7 @@
           "price": 450,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.410Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 28
@@ -2459,7 +2459,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/indiranagar-junior-chess-grandmaster-summer-camp",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-chess-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2514,7 +2514,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 16
@@ -2585,7 +2585,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/class/whitefield-junior-lego-robotics-stem-permanent-academy",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-3&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2640,7 +2640,7 @@
           "price": 299,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 10
@@ -2711,7 +2711,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/class/malleswaram-classical-carnatic-music-vocal-classes",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-music-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2766,7 +2766,7 @@
           "price": 399,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 32
@@ -2837,7 +2837,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/class/jayanagar-mathematics-science-foundation-tuition-classes",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-tuition-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -2892,7 +2892,7 @@
           "price": 499,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 35
@@ -2963,7 +2963,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/class/indiranagar-clay-pottery-terracotta-sculpting-permanent-studio",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-4&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3018,7 +3018,7 @@
           "price": 350,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 30
@@ -3089,7 +3089,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/activity/lalbagh-botanical-seed-discovery-butterfly-trail-walk",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-5&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3144,7 +3144,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 20
@@ -3215,7 +3215,7 @@
         "schemaAvailability": "https://schema.org/InStock",
         "eventPageUrl": "https://app.vernunt.com/events/event/koramangala-toddler-music-giant-bubble-play-circle",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-6&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3270,7 +3270,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/InStock",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 15
@@ -3341,7 +3341,7 @@
         "schemaAvailability": "https://schema.org/LimitedAvailability",
         "eventPageUrl": "https://app.vernunt.com/events/activity/bangalore-junior-vedic-math-chess-grand-prix-camp",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-7&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3396,7 +3396,7 @@
           "price": 199,
           "priceCurrency": "INR",
           "availability": "https://schema.org/LimitedAvailability",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 2
@@ -3467,7 +3467,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/event/sarjapur-3-day-kannada-english-storytelling-puppet-carnival",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-8&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3522,7 +3522,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -3593,7 +3593,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/event/bangalore-4-day-autumn-science-children-carnival",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-fest-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3648,7 +3648,7 @@
           "price": 150,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
@@ -3719,7 +3719,7 @@
         "schemaAvailability": "https://schema.org/SoldOut",
         "eventPageUrl": "https://app.vernunt.com/events/event/past-bangalore-monsoon-kites-festival",
         "directCheckoutUrl": "https://app.vernunt.com/?tab=events&eventId=blr-event-past-1&checkout=true",
-        "lastPriceSyncAt": "2026-12-11T12:28:11.354Z",
+        "lastPriceSyncAt": "2026-12-16T09:28:04.407Z",
         "ticketTiers": [
           {
             "id": "general",
@@ -3774,7 +3774,7 @@
           "price": 0,
           "priceCurrency": "INR",
           "availability": "https://schema.org/SoldOut",
-          "validFrom": "2026-12-11T12:28:11.358Z",
+          "validFrom": "2026-12-16T09:28:04.411Z",
           "inventoryLevel": {
             "@type": "QuantitativeValue",
             "value": 0
