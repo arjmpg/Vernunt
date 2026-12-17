@@ -389,7 +389,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 src={getOptimizedImageUrl(currentPhoto, 900, 82)}
                 alt={`${group.brand} ${group.title} - Quote photo ${activePhotoIndex + 1}`}
                 referrerPolicy="no-referrer"
-                fetchPriority="high"
+                {...({ fetchpriority: 'high' } as React.ImgHTMLAttributes<HTMLImageElement>)}
                 decoding="async"
                 onError={(e) => {
                   const target = e.currentTarget;

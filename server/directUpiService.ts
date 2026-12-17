@@ -4,7 +4,13 @@ import fs from 'fs';
 import path from 'path';
 import QRCode from 'qrcode';
 import { requireAdmin } from './securityShield.ts';
-import { getMarketplaceProducts } from './marketplaceService.ts';
+import {
+  getMarketplaceProducts,
+  checkLiveMarketplaceStock,
+  deductMarketplaceStock,
+  checkOnePerUserEligibility,
+  recordPerUserPurchase,
+} from './marketplaceService.ts';
 import { sendEmailMessage } from './emailService.ts';
 import {
   FREE_ENGLISH_ALPHABET_BOOK_ID,
@@ -232,6 +238,33 @@ export function registerDirectUpiRoutes(app: Express): void {
         phone: normalizePhone10(body.customer?.phone || shippingAddress.phone),
       };
 
+      const normalizedItems = items.map((item: any) => ({
+        productId: String(item?.productId || '').trim(),
+        variationId: item?.variationId ? String(item.variationId).trim() : undefined,
+        quantity: Math.max(1, Math.floor(Number(item?.quantity || 1))),
+      }));
+
+      const limitCheck = checkOnePerUserEligibility({
+        items: normalizedItems,
+        customerId: String(body.customer?.userId || body.customer?.customerId || '').trim(),
+        phone: customer.phone,
+        email: customer.email,
+      });
+      if (!limitCheck.eligible) {
+        return res.status(409).json({
+          success: false,
+          error: limitCheck.error || 'Only 1 unit of this product is allowed per user.',
+        });
+      }
+
+      const stockCheck = checkLiveMarketplaceStock(normalizedItems);
+      if (!stockCheck.available) {
+        return res.status(409).json({
+          success: false,
+          error: stockCheck.error || 'One or more items in your cart are out of stock.',
+        });
+      }
+
       const catalog = getMarketplaceProducts();
       const locPricing = getAlphabetBookLocationPricing({
         pincode: deliveryPincode,
@@ -243,9 +276,9 @@ export function registerDirectUpiRoutes(app: Express): void {
       let hasAlphabetBook = false;
       const itemsSummary: DirectGpaySessionRecord['itemsSummary'] = [];
 
-      for (const item of items) {
-        const productId = String(item?.productId || '').trim();
-        const quantity = Math.max(1, Math.min(20, Math.floor(Number(item?.quantity || 1))));
+      for (const item of normalizedItems) {
+        const productId = item.productId;
+        const quantity = item.quantity;
         const catalogProduct = catalog.find((p) => p.id === productId);
         if (!catalogProduct) {
           return res.status(400).json({ success: false, error: `Invalid product in cart: ${productId}` });
@@ -435,6 +468,43 @@ export function registerDirectUpiRoutes(app: Express): void {
         });
       }
 
+      // Live 1-per-user eligibility check & stock deduction right at payment confirmation
+      if (session.status !== 'verified') {
+        const limitRecheck = checkOnePerUserEligibility({
+          items: (session.itemsSummary || []).map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity,
+            productName: it.name,
+          })),
+          customerId: String(body.customerId || '').trim(),
+          phone: session.customer?.phone,
+          email: session.customer?.email,
+          excludeSessionId: sessionId,
+        });
+        if (!limitRecheck.eligible) {
+          return res.status(409).json({
+            success: false,
+            verified: false,
+            error: limitRecheck.error || 'Only 1 copy of this book is allowed per user.',
+          });
+        }
+
+        const stockDeduct = deductMarketplaceStock(
+          (session.itemsSummary || []).map((it) => ({
+            productId: it.productId,
+            quantity: it.quantity,
+            productName: it.name,
+          }))
+        );
+        if (!stockDeduct.available) {
+          return res.status(409).json({
+            success: false,
+            verified: false,
+            error: stockDeduct.error || 'Sorry, this product just went out of stock before payment confirmation.',
+          });
+        }
+      }
+
       const nowIso = new Date().toISOString();
       session.status = 'verified';
       session.utrNumber = utrCheck.normalized;
@@ -445,6 +515,17 @@ export function registerDirectUpiRoutes(app: Express): void {
 
       ledger.sessions[idx] = session;
       saveLedger(ledger);
+
+      recordPerUserPurchase({
+        items: (session.itemsSummary || []).map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity,
+        })),
+        customerId: String(body.customerId || '').trim(),
+        phone: session.customer?.phone,
+        email: session.customer?.email,
+        sessionId,
+      });
 
       // Alert merchant (+918073749074 & admin email) to cross-check direct GPay credit
       const smsMsg = `Vernunt Direct GPay Alert: Customer ${session.customer.name} (+91${session.customer.phone}) paid Rs.${session.amountRupees} (${session.isBangalore ? 'Bangalore' : 'Outside BLR'}) to GPay ${DIRECT_GPAY_PHONE_DISPLAY}. UTR/Ref: ${utrCheck.normalized}. TxnRef: ${session.txnRef}.`;

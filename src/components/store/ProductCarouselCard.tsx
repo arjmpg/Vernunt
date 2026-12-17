@@ -44,7 +44,7 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
   let cornerBadge: { text: string; bgClass: string } | null = null;
   if (product.price === 0) {
     cornerBadge = {
-      text: 'FREE (BLR)',
+      text: 'FREE',
       bgClass: 'bg-emerald-600 text-white'
     };
   } else if (badgeType === 'discount' || (badgeType === 'auto' && discountPct > 15)) {
@@ -251,14 +251,23 @@ export const ProductCarouselCard: React.FC<ProductCarouselCardProps> = ({
               </span>
               <button
                 type="button"
+                disabled={Boolean(product.soldIndividually || product.maxQuantityPerUser === 1) && cartQty >= 1}
                 onClick={(e) => {
                   e.stopPropagation();
                   if (matchingCartItem) {
                     onUpdateQuantity(matchingCartItem.id, cartQty + 1);
                   }
                 }}
-                className="px-2 py-1 hover:bg-emerald-800 transition active:scale-95 cursor-pointer text-xs font-bold"
-                title="Increase"
+                className={`px-2 py-1 transition text-xs font-bold ${
+                  Boolean(product.soldIndividually || product.maxQuantityPerUser === 1) && cartQty >= 1
+                    ? 'opacity-45 cursor-not-allowed'
+                    : 'hover:bg-emerald-800 active:scale-95 cursor-pointer'
+                }`}
+                title={
+                  Boolean(product.soldIndividually || product.maxQuantityPerUser === 1) && cartQty >= 1
+                    ? 'Limit: 1 book per user'
+                    : 'Increase'
+                }
               >
                 <Plus className="w-3 h-3" />
               </button>

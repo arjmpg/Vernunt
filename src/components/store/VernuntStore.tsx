@@ -1054,7 +1054,88 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   };
 
 
-  const handleProceedFromAddressStep = () => {
+  // Live Stock Check State & 1-Per-User Purchase Limit Tracking (no 10-minute checkout hold)
+  const [stockCheckError, setStockCheckError] = useState<string | null>(null);
+  const [isCheckingPaymentStock, setIsCheckingPaymentStock] = useState<boolean>(false);
+  const [serverBlockedLimitedIds, setServerBlockedLimitedIds] = useState<string[]>([]);
+
+  const isSinglePerUserProduct = (product?: StoreProduct | null): boolean => {
+    if (!product) return false;
+    return Boolean(
+      product.id === FREE_ENGLISH_ALPHABET_BOOK_ID ||
+        product.soldIndividually === true ||
+        product.maxQuantityPerUser === 1
+    );
+  };
+
+  const hasPurchasedLimitedProduct = (
+    productId: string,
+    overrideIdentity?: { customerId?: string; phone?: string; email?: string }
+  ): boolean => {
+    if (!productId) return false;
+    if (serverBlockedLimitedIds.includes(productId) && !overrideIdentity) {
+      return true;
+    }
+
+    const cid = String(overrideIdentity?.customerId ?? userProfile?.id ?? '').trim();
+    const validCid = cid && !cid.startsWith('guest-') ? cid : '';
+    const phoneDigits = String(
+      overrideIdentity?.phone ?? shippingAddress.phone ?? userProfile?.phone ?? userProfile?.phoneNumber ?? ''
+    ).replace(/\D/g, '');
+    const ph = phoneDigits.length >= 10 ? phoneDigits.slice(-10) : '';
+    const em = String(overrideIdentity?.email ?? shippingAddress.email ?? userProfile?.email ?? '')
+      .trim()
+      .toLowerCase();
+    const validEm = em.includes('@') ? em : '';
+
+    return orders.some((ord) => {
+      if (ord.orderStatus === 'cancelled') return false;
+      const containsItem = Array.isArray(ord.items) && ord.items.some((it) => it.productId === productId);
+      if (!containsItem) return false;
+      if (!validCid && !ph && !validEm) return false;
+      const ordCid = String(ord.customerId || '').trim();
+      const ordPhRaw = String(ord.customerPhone || ord.shippingAddress?.phone || '').replace(/\D/g, '');
+      const ordPh = ordPhRaw.length >= 10 ? ordPhRaw.slice(-10) : '';
+      const ordEm = String(ord.customerEmail || ord.shippingAddress?.email || '').trim().toLowerCase();
+      return Boolean(
+        (validCid && ordCid === validCid) ||
+          (ph && ordPh === ph) ||
+          (validEm && ordEm === validEm)
+      );
+    });
+  };
+
+  useEffect(() => {
+    const cid = userProfile?.id;
+    const ph = String(userProfile?.phone || userProfile?.phoneNumber || shippingAddress.phone || '')
+      .replace(/\D/g, '')
+      .slice(-10);
+    const em = String(userProfile?.email || shippingAddress.email || '').trim().toLowerCase();
+    if (!cid && ph.length < 10 && !em.includes('@')) return;
+
+    CommerceApiClient.checkPurchaseLimit({
+      items: [{ productId: FREE_ENGLISH_ALPHABET_BOOK_ID, quantity: 1 }],
+      customerId: cid,
+      phone: ph,
+      email: em,
+    }).then((res) => {
+      if (!res.eligible && res.productId) {
+        setServerBlockedLimitedIds((prev) =>
+          prev.includes(res.productId!) ? prev : [...prev, res.productId!]
+        );
+      } else if (res.eligible) {
+        setServerBlockedLimitedIds((prev) => prev.filter((id) => id !== FREE_ENGLISH_ALPHABET_BOOK_ID));
+      }
+    });
+  }, [userProfile?.id, userProfile?.phone, userProfile?.phoneNumber, userProfile?.email]);
+
+  useEffect(() => {
+    if (isCheckoutOpen) {
+      setStockCheckError(null);
+    }
+  }, [isCheckoutOpen, cart.length]);
+
+  const handleProceedFromAddressStep = async () => {
     if (!shippingAddress.fullName.trim()) {
       showToast('Please enter the recipient full name.');
       return;
@@ -1082,6 +1163,41 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
+    // Verify 1-per-user purchase eligibility for restricted items against entered customer phone/email/account
+    const limitedCartItems = cart.filter((it) => isSinglePerUserProduct(it.product));
+    if (limitedCartItems.length > 0) {
+      const localDup = limitedCartItems.find((it) =>
+        hasPurchasedLimitedProduct(it.productId, {
+          customerId: userProfile?.id,
+          phone: cleanPhone,
+          email: shippingAddress.email || userProfile?.email,
+        })
+      );
+      if (localDup) {
+        const msg = `You have already purchased "${localDup.product.name}". Only 1 book is allowed per user.`;
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        return;
+      }
+
+      const serverLimit = await CommerceApiClient.checkPurchaseLimit({
+        items: limitedCartItems.map((it) => ({
+          productId: it.productId,
+          quantity: it.quantity,
+          productName: it.product.name,
+        })),
+        customerId: userProfile?.id,
+        phone: cleanPhone,
+        email: shippingAddress.email || userProfile?.email,
+      });
+      if (!serverLimit.eligible) {
+        const msg = serverLimit.error || 'Only 1 book is allowed per user.';
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        return;
+      }
+    }
+
     if (!isDeliveryPhoneVerified) {
       setIsDeliveryPhoneVerified(true);
       setDeliveryVerifiedPhone(cleanPhone);
@@ -1098,67 +1214,6 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
     setCheckoutStep(2);
   };
-
-  // Shiprocket Logistics States
-  const [pincodeServiceability, setPincodeServiceability] = useState<ShiprocketServiceabilityResult | null>(null);
-  const [isCheckingPincode, setIsCheckingPincode] = useState<boolean>(false);
-  const [shiprocketAvailableCouriers, setShiprocketAvailableCouriers] = useState<ShiprocketCourierService[]>([]);
-  const [selectedShiprocketCourier, setSelectedShiprocketCourier] = useState<ShiprocketCourierService | null>(null);
-  const [isLoadingCheckoutCouriers, setIsLoadingCheckoutCouriers] = useState<boolean>(false);
-  const [shiprocketTrackingModalOrder, setShiprocketTrackingModalOrder] = useState<StoreOrder | null>(null);
-  const [shiprocketTrackingModalAwb, setShiprocketTrackingModalAwb] = useState<string | null>(null);
-
-  // Distributed Inventory Locking (Preventing Overselling)
-  const [inventoryLockToken, setInventoryLockToken] = useState<string | null>(null);
-  const [lockSecondsRemaining, setLockSecondsRemaining] = useState<number>(600);
-  const [inventoryLockError, setInventoryLockError] = useState<string | null>(null);
-  const [isAcquiringLock, setIsAcquiringLock] = useState<boolean>(false);
-
-  useEffect(() => {
-    if (isCheckoutOpen && cart.length > 0) {
-      setIsAcquiringLock(true);
-      setInventoryLockError(null);
-      CommerceApiClient.acquireLock({
-        items: cart.map(item => ({
-          productId: item.product.id,
-          variationId: item.selectedVariation?.id,
-          quantity: item.quantity,
-          productName: item.product.name
-        })),
-        userId: userProfile?.id,
-        userEmail: shippingAddress.email || userProfile?.email,
-        ttlSeconds: 600
-      }).then(res => {
-        setIsAcquiringLock(false);
-        if (res.success && res.lockToken) {
-          setInventoryLockToken(res.lockToken);
-          setLockSecondsRemaining(res.ttlSeconds || 600);
-        } else {
-          setInventoryLockError(res.error || 'One or more items in your cart just sold out or were reserved by another shopper.');
-        }
-      }).catch(err => {
-        setIsAcquiringLock(false);
-        console.warn('Inventory lock fallback:', err);
-      });
-    } else if (!isCheckoutOpen && inventoryLockToken) {
-      CommerceApiClient.releaseLock(inventoryLockToken, 'User closed checkout modal').catch(console.error);
-      setInventoryLockToken(null);
-    }
-  }, [isCheckoutOpen]);
-
-  useEffect(() => {
-    if (!isCheckoutOpen || !inventoryLockToken || lockSecondsRemaining <= 0) return;
-    const timer = setInterval(() => {
-      setLockSecondsRemaining(prev => {
-        if (prev <= 1) {
-          setInventoryLockError('Your 10-minute inventory reservation lease has expired. Please re-open checkout to reserve stock.');
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => clearInterval(timer);
-  }, [isCheckoutOpen, inventoryLockToken, lockSecondsRemaining]);
 
   // Invoice Modal
   const [viewInvoiceOrder, setViewInvoiceOrder] = useState<StoreOrder | null>(null);
@@ -1532,6 +1587,25 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     const cartItemId = `${product.id}-${attrKey || 'default'}${bookingSuffix}`;
 
     const resolvedProduct = applyLocationPricingToProduct(product, activeCheckoutLocation);
+    const isSingleLimit = isSinglePerUserProduct(resolvedProduct);
+
+    if (isSingleLimit) {
+      if (hasPurchasedLimitedProduct(resolvedProduct.id)) {
+        showToast(`You have already purchased "${resolvedProduct.name}". Only 1 book is allowed per user.`);
+        return;
+      }
+      const alreadyInCart = cart.some((item) => item.productId === resolvedProduct.id);
+      if (alreadyInCart) {
+        showToast(`Only 1 book per user is allowed for "${resolvedProduct.name}" (already in your cart).`);
+        if (openCart) {
+          setIsCartOpen(true);
+        }
+        return;
+      }
+    }
+
+    const effectiveQty = isSingleLimit ? 1 : Math.max(1, qty);
+
     // Calculate dynamic price with attribute additions if any
     let price = serviceBookingOverride ? serviceBookingOverride.unitPrice : resolvedProduct.price;
     if (!serviceBookingOverride) {
@@ -1548,13 +1622,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     setCart(prev => {
       const existing = prev.find(item => item.id === cartItemId);
       if (existing) {
+        const nextQty = isSingleLimit ? 1 : existing.quantity + effectiveQty;
         return prev.map(item =>
           item.id === cartItemId
             ? {
                 ...item,
-                quantity: item.quantity + qty,
+                quantity: nextQty,
                 unitPrice: price,
-                totalPrice: (item.quantity + qty) * price,
+                totalPrice: nextQty * price,
                 serviceBooking: serviceBookingOverride?.serviceBooking || item.serviceBooking,
               }
             : item
@@ -1566,18 +1641,18 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           product: resolvedProduct,
           selectedAttributes: attrs,
           selectedVariationId: serviceBookingOverride?.variationId,
-          quantity: qty,
+          quantity: effectiveQty,
           unitPrice: price,
           unitRegularPrice: regularUnit,
           gstRate: typeof resolvedProduct.gstRate === 'number' ? resolvedProduct.gstRate : 12,
-          totalPrice: price * qty,
+          totalPrice: price * effectiveQty,
           serviceBooking: serviceBookingOverride?.serviceBooking,
         };
         return [...prev, newItem];
       }
     });
 
-    showToast(`Added ${qty} × ${product.name} to cart! 🛒`);
+    showToast(`Added ${effectiveQty} × ${product.name} to cart! 🛒`);
     if (openCart) {
       setIsCartOpen(true);
     }
@@ -1589,6 +1664,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       setCart(prev => prev.filter(item => item.id !== cartItemId));
       showToast('Item removed from cart');
     } else {
+      const target = cart.find(it => it.id === cartItemId);
+      if (target && isSinglePerUserProduct(target.product) && newQty > 1) {
+        showToast('Only 1 book is allowed per user for this item.');
+        return;
+      }
       setCart(prev =>
         prev.map(item =>
           item.id === cartItemId
@@ -1992,11 +2072,40 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       console.error('Vendor balance distribution error:', e);
     }
 
-    // Commit distributed inventory lock atomically
-    if (inventoryLockToken) {
-      CommerceApiClient.commitLock(inventoryLockToken, newOrder.id).catch(console.error);
-      setInventoryLockToken(null);
+    // Deduct stock atomically & persist 1-per-user purchase record
+    const soldItems = orderItemsSnapshot.map((it) => ({
+      productId: it.productId,
+      variationId: it.selectedVariation?.id,
+      quantity: it.quantity,
+      productName: it.product.name,
+    }));
+    if (method !== 'GooglePayDirect') {
+      CommerceApiClient.deductStock(soldItems, newOrder.id).catch(console.warn);
     }
+    CommerceApiClient.recordPurchase({ order: newOrder }).catch(console.warn);
+    const newlyPurchasedLimitedIds = orderItemsSnapshot
+      .filter((it) => isSinglePerUserProduct(it.product))
+      .map((it) => it.productId);
+    if (newlyPurchasedLimitedIds.length > 0) {
+      setServerBlockedLimitedIds((prev) => Array.from(new Set([...prev, ...newlyPurchasedLimitedIds])));
+    }
+    setProducts((prevProds) => {
+      const nextProds = prevProds.map((p) => {
+        if (p.isServiceBookingProduct || p.manageStock === false) return p;
+        const orderedQty = orderItemsSnapshot
+          .filter((it) => it.productId === p.id)
+          .reduce((sum, it) => sum + (it.quantity || 1), 0);
+        if (orderedQty <= 0) return p;
+        const remaining = Math.max(0, Number(p.stockQuantity ?? 0) - orderedQty);
+        return {
+          ...p,
+          stockQuantity: remaining,
+          stockStatus: remaining > 0 ? ('instock' as const) : ('outofstock' as const),
+        };
+      });
+      saveStoredProducts(nextProds);
+      return nextProds;
+    });
 
     // 1. Dispatch Real Product Purchase Confirmation Email via Firebase Email Engine
     sendProductPurchaseEmail(newOrder).then(res => {
@@ -2133,6 +2242,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           sessionId: directGpaySession.sessionId,
           utrNumber: directGpayUtrInput.trim(),
           payerUpiId: directGpayPayerUpiInput.trim(),
+          customerId: userProfile?.id || '',
         }),
       });
       const data = await res.json();
@@ -2161,16 +2271,80 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   // Execute Order Placement via Direct GPay, Online Gateway, or COD
   const handlePlaceOrder = async () => {
     if (cart.length === 0) return;
-
-    if (inventoryLockError) {
-      showToast(`⚠️ Oversell Prevention: ${inventoryLockError}`);
-      return;
-    }
+    setStockCheckError(null);
 
     // Enforce Bangalore & Bangalore Rural serviceability for Kids 3D Casting at checkout too
     if (hasCastingBookingInCart && castingTravelCalculation && !castingTravelCalculation.serviceable) {
       showToast('⚠️ Kids 3D Casting is available only in Bangalore & Bangalore Rural (560xxx / 561xxx / 562xxx).');
       return;
+    }
+
+    // Enforce 1-book-per-user limit before initiating payment
+    const limitedCartItems = cart.filter((it) => isSinglePerUserProduct(it.product));
+    if (limitedCartItems.length > 0) {
+      const overQtyItem = limitedCartItems.find((it) => it.quantity > 1);
+      if (overQtyItem) {
+        const msg = `Limit exceeded: Only 1 copy of "${overQtyItem.product.name}" is allowed per user.`;
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        return;
+      }
+      const priorPurchase = limitedCartItems.find((it) =>
+        hasPurchasedLimitedProduct(it.productId, {
+          customerId: userProfile?.id,
+          phone: shippingAddress.phone || userProfile?.phone || userProfile?.phoneNumber,
+          email: shippingAddress.email || userProfile?.email,
+        })
+      );
+      if (priorPurchase) {
+        const msg = `You have already purchased "${priorPurchase.product.name}". Only 1 book is allowed per user.`;
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        return;
+      }
+    }
+
+    // Check live stock availability & 1-per-user eligibility right when the customer pays (no 10-minute hold)
+    setIsCheckingPaymentStock(true);
+    try {
+      const stockPayload = cart.map((it) => ({
+        productId: it.productId,
+        variationId: it.selectedVariation?.id,
+        quantity: it.quantity,
+        productName: it.product.name,
+      }));
+      const customerIdentity = {
+        userId: userProfile?.id,
+        phone: shippingAddress.phone || userProfile?.phone || userProfile?.phoneNumber || '',
+        email: shippingAddress.email || userProfile?.email || '',
+      };
+      const liveCheck = await CommerceApiClient.checkStock(stockPayload, customerIdentity);
+      if (!liveCheck.available) {
+        const msg = liveCheck.error || 'One or more items in your cart are currently out of stock.';
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        setIsCheckingPaymentStock(false);
+        return;
+      }
+    } catch {
+      const localShortage = cart.find((it) => {
+        if (it.product.isServiceBookingProduct) return false;
+        const catalogMatch = products.find((p) => p.id === it.productId) || it.product;
+        if (catalogMatch.stockStatus === 'outofstock') return true;
+        if (catalogMatch.manageStock !== false) {
+          return Number(catalogMatch.stockQuantity ?? 0) < it.quantity;
+        }
+        return false;
+      });
+      if (localShortage) {
+        const msg = `Sorry, "${localShortage.product.name}" does not have enough stock available.`;
+        setStockCheckError(msg);
+        showToast(`⚠️ ${msg}`);
+        setIsCheckingPaymentStock(false);
+        return;
+      }
+    } finally {
+      setIsCheckingPaymentStock(false);
     }
 
     // Handle Direct Google Pay UPI Checkout (No Payment Gateway — Direct Credit to +918073749074)
@@ -2188,6 +2362,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             })),
             shippingAddress,
             customer: {
+              userId: userProfile?.id || '',
               name: shippingAddress.fullName || userProfile?.parentName || 'Vernunt Customer',
               email: shippingAddress.email || userProfile?.email || '',
               phone: shippingAddress.phone || userProfile?.phone || userProfile?.phoneNumber || '',
@@ -2196,6 +2371,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         });
         const data = await res.json();
         if (!res.ok || !data?.success) {
+          if (data?.error) setStockCheckError(data.error);
           showToast(data?.error || 'Could not initialize Direct Google Pay session.');
           setIsProcessingPayment(false);
           return;
@@ -4617,7 +4793,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           key={displaySrc}
                           src={displaySrc}
                           alt={selectedProduct.name}
-                          fetchPriority="high"
+                          {...({ fetchpriority: 'high' } as React.ImgHTMLAttributes<HTMLImageElement>)}
                           decoding="async"
                           onLoad={() => setDetailImageLoading(false)}
                           onError={() => {
@@ -4769,13 +4945,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             <span className="text-[10px] text-slate-500 block">
                               {selectedProduct.isServiceBookingProduct
                                 ? 'Includes Home Visit • Pay 50% Advance Online & 50% On Delivery (20–25 Days)'
-                                : alphabetModalPricing
-                                  ? alphabetModalPricing.isBangalore
-                                    ? `Bangalore Location Offer • + ₹${alphabetModalPricing.shippingFee}/- Shipping Charges (Total ₹${alphabetModalPricing.totalPayableSingleUnit}/-)`
-                                    : `Other Locations Offer • + ₹${alphabetModalPricing.shippingFee}/- Delivery Charges (Total ₹${alphabetModalPricing.totalPayableSingleUnit}/-)`
-                                  : displayPrice === 0
-                                    ? '100% Free Community Product • Zero Product Cost'
-                                    : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
+                                : displayPrice === 0
+                                  ? '100% Free Product • Shipping applicable at checkout'
+                                  : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
                             </span>
                           </div>
                           <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
@@ -4786,50 +4958,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                     calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
                                     0.5
                                 ).toLocaleString('en-IN')}`
-                              : alphabetModalPricing
-                                ? alphabetModalPricing.isBangalore
-                                  ? `FREE (BLR) • +₹${alphabetModalPricing.shippingFee} Ship`
-                                  : `₹${alphabetModalPricing.unitPrice} • +₹${alphabetModalPricing.shippingFee} Del`
-                                : displayPrice === 0
-                                  ? `FREE • Save ₹${displayRegular}`
-                                  : `Save ₹${displayRegular - displayPrice}`}
+                              : displayPrice === 0
+                                ? `FREE • Save ₹${displayRegular}`
+                                : `Save ₹${displayRegular - displayPrice}`}
                           </span>
                         </div>
-
-                        {alphabetModalPricing && (
-                          <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2 text-xs">
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-black text-emerald-950 uppercase tracking-wider text-[10.5px]">
-                                📍 Location-Based Pricing &amp; Direct GPay Checkout
-                              </span>
-                              <span className="text-[10px] font-bold bg-white border border-emerald-200 text-emerald-800 px-2 py-0.5 rounded-full">
-                                Ages 2 – 6 Years
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              <div className={`p-2.5 rounded-lg border ${alphabetModalPricing.isBangalore ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/20' : 'bg-white/60 border-slate-200'}`}>
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold text-slate-900 text-[11px]">Bangalore (560xxx)</span>
-                                  {alphabetModalPricing.isBangalore && (
-                                    <span className="text-[9px] font-black uppercase text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">Active</span>
-                                  )}
-                                </div>
-                                <p className="font-mono font-black text-emerald-700 text-xs mt-0.5">FREE (₹0) + ₹65/- Shipping</p>
-                                <p className="text-[10px] text-slate-500">MRP ₹125 waived • Total ₹65/-</p>
-                              </div>
-                              <div className={`p-2.5 rounded-lg border ${!alphabetModalPricing.isBangalore ? 'bg-white border-rose-500 ring-1 ring-rose-500/20' : 'bg-white/60 border-slate-200'}`}>
-                                <div className="flex items-center justify-between">
-                                  <span className="font-bold text-slate-900 text-[11px]">Other Locations</span>
-                                  {!alphabetModalPricing.isBangalore && (
-                                    <span className="text-[9px] font-black uppercase text-rose-700 bg-rose-100 px-1.5 py-0.5 rounded">Active</span>
-                                  )}
-                                </div>
-                                <p className="font-mono font-black text-slate-900 text-xs mt-0.5">₹100/- Sale + ₹50/- Delivery</p>
-                                <p className="text-[10px] text-slate-500">MRP ₹125 • Total ₹150/-</p>
-                              </div>
-                            </div>
-                          </div>
-                        )}
                       </>
                     );
                   })()}
@@ -5456,14 +5589,24 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               const unitRegularTotalPrice = isCasting
                 ? castingBookingSelection.packageOption.regularPrice + autoTravelFee + addOnTotal
                 : selectedProduct.regularPrice;
-              const grandSelectedTotal = unitTotalPrice * detailQuantity;
-              const grandRegularTotal = unitRegularTotalPrice * detailQuantity;
+              const isSingleLimitedProduct = isSinglePerUserProduct(selectedProduct);
+              const alreadyPurchasedThisProduct = isSingleLimitedProduct
+                ? hasPurchasedLimitedProduct(selectedProduct.id)
+                : false;
+              const grandSelectedTotal = unitTotalPrice * (isSingleLimitedProduct ? 1 : detailQuantity);
+              const grandRegularTotal = unitRegularTotalPrice * (isSingleLimitedProduct ? 1 : detailQuantity);
               const advanceAmount = Math.round(grandSelectedTotal * 0.5);
-              const canBook = isCasting
-                ? castingBookingSelection.serviceable && Boolean(castingBookingSelection.appointmentDate)
-                : isProductDeliverable;
+              const canBook = alreadyPurchasedThisProduct
+                ? false
+                : isCasting
+                  ? castingBookingSelection.serviceable && Boolean(castingBookingSelection.appointmentDate)
+                  : isProductDeliverable;
 
               const handleBookNowClick = () => {
+                if (alreadyPurchasedThisProduct) {
+                  showToast('You have already purchased this book. Only 1 book is allowed per user.');
+                  return;
+                }
                 if (isCasting) {
                   if (!castingBookingSelection.serviceable) {
                     showToast('Available only in Bangalore & Bangalore Rural.');
@@ -5518,7 +5661,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 }
 
                 if (!isProductDeliverable) return;
-                handleAddToCart(selectedProduct, detailQuantity, selectedAttributes, true);
+                handleAddToCart(selectedProduct, isSingleLimitedProduct ? 1 : detailQuantity, selectedAttributes, true);
                 setSelectedProduct(null);
               };
 
@@ -5546,6 +5689,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             <span className="sm:hidden">50% now: ₹{advanceAmount.toLocaleString('en-IN')}</span>
                             <span className="hidden sm:inline">50% Advance: ₹{advanceAmount.toLocaleString('en-IN')} • Home visit incl.</span>
                           </>
+                        ) : isSingleLimitedProduct ? (
+                          'Qty: 1 (Limit: 1 per user)'
                         ) : (
                           `Qty: ${detailQuantity} • Incl. taxes`
                         )}
@@ -5555,19 +5700,25 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     <div className="flex items-center border border-slate-200 rounded-xl bg-slate-50 shrink-0">
                       <button
                         type="button"
+                        disabled={isSingleLimitedProduct}
                         onClick={() => setDetailQuantity((prev) => Math.max(1, prev - 1))}
-                        className="p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        className={`p-1.5 sm:p-2 text-slate-600 ${isSingleLimitedProduct ? 'opacity-40 cursor-not-allowed' : 'hover:text-slate-900 cursor-pointer'}`}
                         aria-label="Decrease quantity"
                       >
                         <Minus className="w-3.5 h-3.5" />
                       </button>
                       <span className="px-2 sm:px-2.5 font-mono font-bold text-xs sm:text-sm text-slate-900">
-                        {detailQuantity}
+                        {isSingleLimitedProduct ? 1 : detailQuantity}
                       </span>
                       <button
                         type="button"
-                        onClick={() => setDetailQuantity((prev) => prev + 1)}
-                        className="p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        disabled={isSingleLimitedProduct}
+                        onClick={() => {
+                          if (isSingleLimitedProduct) return;
+                          setDetailQuantity((prev) => prev + 1);
+                        }}
+                        className={`p-1.5 sm:p-2 text-slate-600 ${isSingleLimitedProduct ? 'opacity-40 cursor-not-allowed' : 'hover:text-slate-900 cursor-pointer'}`}
+                        title={isSingleLimitedProduct ? 'Limit: 1 book per user' : 'Increase quantity'}
                         aria-label="Increase quantity"
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -5606,7 +5757,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       }`}
                     >
                       <ShoppingBag className="w-4 h-4 shrink-0" />
-                      <span>Book Now</span>
+                      <span>{alreadyPurchasedThisProduct ? 'Purchased (Max 1)' : 'Book Now'}</span>
                     </button>
                   </div>
                 </div>
@@ -5755,22 +5906,33 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
                         {/* Stepper and Delete */}
                         <div className="flex items-center justify-between mt-2">
-                          <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50">
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
-                              className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
-                            >
-                              <Minus className="w-3 h-3" />
-                            </button>
-                            <span className="px-2 font-mono font-bold text-xs text-slate-900">{item.quantity}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
-                              className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
-                            >
-                              <Plus className="w-3 h-3" />
-                            </button>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50">
+                              <button
+                                type="button"
+                                onClick={() => handleUpdateQuantity(item.id, item.quantity - 1)}
+                                className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </button>
+                              <span className="px-2 font-mono font-bold text-xs text-slate-900">{item.quantity}</span>
+                              <button
+                                type="button"
+                                disabled={isSinglePerUserProduct(item.product) && item.quantity >= 1}
+                                onClick={() => handleUpdateQuantity(item.id, item.quantity + 1)}
+                                title={isSinglePerUserProduct(item.product) ? 'Limit: 1 book per user' : 'Increase'}
+                                className={`p-1 text-slate-600 ${
+                                  isSinglePerUserProduct(item.product) && item.quantity >= 1
+                                    ? 'opacity-40 cursor-not-allowed'
+                                    : 'hover:text-slate-900 cursor-pointer'
+                                }`}
+                              >
+                                <Plus className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {isSinglePerUserProduct(item.product) && (
+                              <span className="text-[10px] font-bold text-slate-500">1 max/user</span>
+                            )}
                           </div>
 
                           <button
@@ -6015,33 +6177,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               </div>
             )}
 
-            {/* Distributed Inventory Locking Status Banner */}
-            {checkoutStep < 4 && (
-              <>
-                {inventoryLockError ? (
-                  <div className="bg-rose-50 border-b border-rose-200 px-6 py-2.5 flex items-center justify-between text-xs text-rose-900 font-bold animate-fadeIn">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                      <span>{inventoryLockError}</span>
-                    </div>
-                  </div>
-                ) : isAcquiringLock ? (
-                  <div className="bg-slate-50 border-b border-slate-200 px-6 py-2 flex items-center gap-2 text-xs text-slate-600 font-bold">
-                    <Clock className="w-3.5 h-3.5 animate-spin text-slate-500 shrink-0" />
-                    <span>Verifying and securing inventory lease...</span>
-                  </div>
-                ) : inventoryLockToken ? (
-                  <div className="bg-emerald-50/80 border-b border-emerald-200 px-6 py-2 flex items-center justify-between text-xs text-emerald-900 animate-fadeIn">
-                    <div className="flex items-center gap-2 font-bold">
-                      <Lock className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                      <span>Inventory Reserved: {Math.floor(lockSecondsRemaining / 60)}:{(lockSecondsRemaining % 60).toString().padStart(2, '0')} mins</span>
-                    </div>
-                    <span className="text-[11px] text-emerald-700/90 font-medium hidden sm:inline">
-                      Locked exclusively to prevent overselling
-                    </span>
-                  </div>
-                ) : null}
-              </>
+            {/* Live Stock Availability Alert (Shown only if stock changes at payment time) */}
+            {checkoutStep < 4 && stockCheckError && (
+              <div className="bg-rose-50 border-b border-rose-200 px-6 py-2.5 flex items-center justify-between text-xs text-rose-900 font-bold animate-fadeIn">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{stockCheckError}</span>
+                </div>
+              </div>
             )}
 
             {/* Checkout Body Steps */}
@@ -6531,7 +6674,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </a>
                           <div className="p-2.5 bg-white/90 border border-slate-200 rounded-xl text-[10.5px] text-slate-600 space-y-0.5">
                             <div>
-                              <strong>Location:</strong> {directGpaySession.isBangalore ? 'Bangalore (Book FREE + ₹65 Ship)' : 'Outside Bangalore (₹100 + ₹50 Delivery)'}
+                              <strong>Payable Total:</strong> ₹{directGpaySession.amountRupees.toLocaleString('en-IN')}
                             </div>
                             <div className="font-mono">
                               <strong>Txn Ref:</strong> {directGpaySession.txnRef}
@@ -6785,7 +6928,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             {hasCastingBookingInCart
                               ? 'Home Visit Service:'
                               : onlyDirectGpayProducts
-                                ? `Shipping (${checkoutAlphabetPricing.isBangalore ? 'Bangalore Location' : 'Other Locations'}):`
+                                ? 'Shipping & Handling:'
                                 : `Calculated Shipping (${cartShippingCalculation.totalDeadWeightKg} kg):`}
                           </span>
                           <span className="font-mono font-bold">
@@ -6840,7 +6983,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         </button>
                         <button
                           type="button"
-                          disabled={isProcessingPayment}
+                          disabled={isProcessingPayment || isCheckingPaymentStock}
                           onClick={handlePlaceOrder}
                           className={`flex-1 py-3 font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition active:scale-95 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
                             paymentMethod === 'GooglePayDirect'
@@ -6848,13 +6991,15 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                               : 'bg-gradient-to-r from-rose-700 to-rose-600 hover:from-rose-800 hover:to-rose-700 text-white'
                           }`}
                         >
-                          {isProcessingPayment ? (
+                          {isProcessingPayment || isCheckingPaymentStock ? (
                             <>
                               <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                               <span>
-                                {paymentMethod === 'GooglePayDirect'
-                                  ? 'Preparing Direct Google Pay...'
-                                  : 'Opening Secure Payment Gateway...'}
+                                {isCheckingPaymentStock
+                                  ? 'Checking Stock Availability...'
+                                  : paymentMethod === 'GooglePayDirect'
+                                    ? 'Preparing Direct Google Pay...'
+                                    : 'Opening Secure Payment Gateway...'}
                               </span>
                             </>
                           ) : (

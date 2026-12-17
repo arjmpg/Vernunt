@@ -14,6 +14,8 @@ import { sendEmailMessage } from './emailService.ts';
 const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
 const REAL_PRODUCTS_FILE = path.resolve(process.cwd(), 'data', 'real-products.json');
 const REAL_ORDERS_FILE = path.resolve(process.cwd(), 'data', 'real-orders.json');
+const PURCHASE_LIMITS_FILE = path.resolve(process.cwd(), 'data', 'product_purchase_limits.json');
+const DIRECT_GPAY_LEDGER_FILE = path.resolve(process.cwd(), 'data', 'direct_gpay_ledger.json');
 
 const LEGACY_DEMO_VENDOR_IDS = new Set([
   'vend-montessori-minds',
@@ -68,11 +70,21 @@ const productsList: StoreProduct[] = (() => {
       p.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
       alphabetBookSeed &&
       (!p.directGpayOnly ||
+        !p.soldIndividually ||
+        p.maxQuantityPerUser !== 1 ||
         p.isFreeShipping !== false ||
         p.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
-        p.ageLabel !== alphabetBookSeed.ageLabel)
+        p.ageLabel !== alphabetBookSeed.ageLabel ||
+        (p.shortDescription && /other locations/i.test(p.shortDescription)) ||
+        (p.description && (/Location-Based Pricing|Direct Google Pay Checkout/i.test(p.description))) ||
+        (p.badges && p.badges.some((b) => /Direct GPay|Other Cities|Bangalore/i.test(b))) ||
+        (p.customFields && p.customFields.some((c) => /Location|Payment Mode/i.test(c.key))))
     ) {
-      return { ...alphabetBookSeed, ...p, ...alphabetBookSeed };
+      return {
+        ...alphabetBookSeed,
+        stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : alphabetBookSeed.stockQuantity,
+        stockStatus: typeof p.stockStatus === 'string' ? p.stockStatus : alphabetBookSeed.stockStatus,
+      };
     }
     return p;
   });
@@ -494,8 +506,377 @@ export function getMarketplaceProducts(): StoreProduct[] {
   return productsList;
 }
 
+export interface LiveStockCheckItem {
+  productId: string;
+  variationId?: string;
+  quantity: number;
+  productName?: string;
+}
+
+export interface LiveStockCheckResult {
+  available: boolean;
+  error?: string;
+  failedItem?: {
+    productId: string;
+    name: string;
+    requested: number;
+    availableStock: number;
+  };
+}
+
+export function checkLiveMarketplaceStock(items: LiveStockCheckItem[]): LiveStockCheckResult {
+  for (const rawItem of items) {
+    const productId = String(rawItem?.productId || '').trim();
+    const qty = Math.max(1, Math.floor(Number(rawItem?.quantity || 1)));
+    const product = productsList.find((p) => p.id === productId);
+    if (!product) {
+      return {
+        available: false,
+        error: `Product "${rawItem?.productName || productId}" is no longer available in the store.`,
+      };
+    }
+
+    if (product.isServiceBookingProduct) {
+      continue;
+    }
+
+    const managesStock = product.manageStock !== false;
+    if (product.stockStatus === 'outofstock') {
+      return {
+        available: false,
+        error: `Sorry, "${product.name}" is currently out of stock.`,
+        failedItem: {
+          productId: product.id,
+          name: product.name,
+          requested: qty,
+          availableStock: 0,
+        },
+      };
+    }
+
+    if (managesStock) {
+      let availableStock = Math.max(0, Number(product.stockQuantity ?? 0));
+      if (rawItem.variationId && Array.isArray(product.variations) && product.variations.length > 0) {
+        const variation = product.variations.find((v) => v.id === rawItem.variationId);
+        if (variation) {
+          availableStock = Math.max(0, Number(variation.stockQuantity ?? 0));
+        }
+      }
+
+      if (qty > availableStock) {
+        return {
+          available: false,
+          error:
+            availableStock === 0
+              ? `Sorry, "${product.name}" is currently out of stock.`
+              : `Sorry, only ${availableStock} unit(s) of "${product.name}" available in stock (requested ${qty}).`,
+          failedItem: {
+            productId: product.id,
+            name: product.name,
+            requested: qty,
+            availableStock,
+          },
+        };
+      }
+    }
+  }
+
+  return { available: true };
+}
+
+export function deductMarketplaceStock(items: LiveStockCheckItem[]): LiveStockCheckResult {
+  const check = checkLiveMarketplaceStock(items);
+  if (!check.available) {
+    return check;
+  }
+
+  let changed = false;
+  for (const rawItem of items) {
+    const productId = String(rawItem?.productId || '').trim();
+    const qty = Math.max(1, Math.floor(Number(rawItem?.quantity || 1)));
+    const product = productsList.find((p) => p.id === productId);
+    if (!product || product.isServiceBookingProduct || product.manageStock === false) {
+      continue;
+    }
+
+    if (rawItem.variationId && Array.isArray(product.variations) && product.variations.length > 0) {
+      const variation = product.variations.find((v) => v.id === rawItem.variationId);
+      if (variation) {
+        variation.stockQuantity = Math.max(0, Number(variation.stockQuantity ?? 0) - qty);
+        variation.inStock = variation.stockQuantity > 0;
+        product.stockQuantity = product.variations.reduce((sum, v) => sum + (v.stockQuantity || 0), 0);
+        product.stockStatus = product.stockQuantity > 0 ? 'instock' : 'outofstock';
+        changed = true;
+        continue;
+      }
+    }
+
+    product.stockQuantity = Math.max(0, Number(product.stockQuantity ?? 0) - qty);
+    product.stockStatus = product.stockQuantity > 0 ? 'instock' : 'outofstock';
+    changed = true;
+  }
+
+  if (changed) {
+    savePersistedArray(REAL_PRODUCTS_FILE, productsList);
+  }
+
+  return { available: true };
+}
+
+export interface PurchaseLimitRecord {
+  productId: string;
+  customerId?: string;
+  phone?: string;
+  email?: string;
+  orderNumber?: string;
+  sessionId?: string;
+  purchasedAt: string;
+}
+
+function normalizeLimitCustomerId(raw?: string): string {
+  const val = String(raw || '').trim();
+  if (!val || val.startsWith('guest-')) return '';
+  return val;
+}
+
+function normalizeLimitPhone(raw?: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  return digits.length >= 10 ? digits.slice(-10) : '';
+}
+
+function normalizeLimitEmail(raw?: string): string {
+  const val = String(raw || '').trim().toLowerCase();
+  return val.includes('@') ? val : '';
+}
+
+export function getProductMaxPerUser(product?: StoreProduct | null): number | null {
+  if (!product) return null;
+  if (
+    product.id === FREE_ENGLISH_ALPHABET_BOOK_ID ||
+    product.soldIndividually === true ||
+    product.maxQuantityPerUser === 1
+  ) {
+    return 1;
+  }
+  if (typeof product.maxQuantityPerUser === 'number' && product.maxQuantityPerUser > 0) {
+    return Math.floor(product.maxQuantityPerUser);
+  }
+  return null;
+}
+
+function loadPurchaseLimitsLedger(): PurchaseLimitRecord[] {
+  return loadPersistedArray<PurchaseLimitRecord>(PURCHASE_LIMITS_FILE, []);
+}
+
+export function recordPerUserPurchase(params: {
+  items: Array<{ productId: string; quantity?: number }>;
+  customerId?: string;
+  phone?: string;
+  email?: string;
+  orderNumber?: string;
+  sessionId?: string;
+}): void {
+  const cid = normalizeLimitCustomerId(params.customerId);
+  const ph = normalizeLimitPhone(params.phone);
+  const em = normalizeLimitEmail(params.email);
+  if (!cid && !ph && !em) return;
+
+  const existing = loadPurchaseLimitsLedger();
+  let changed = false;
+
+  for (const item of params.items || []) {
+    const prodId = String(item?.productId || '').trim();
+    if (!prodId) continue;
+    const prod = productsList.find((p) => p.id === prodId);
+    const maxLimit = getProductMaxPerUser(prod) ?? (prodId === FREE_ENGLISH_ALPHABET_BOOK_ID ? 1 : null);
+    if (!maxLimit) continue;
+
+    const alreadyRecorded = existing.some(
+      (r) =>
+        r.productId === prodId &&
+        ((params.sessionId && r.sessionId === params.sessionId) ||
+          (params.orderNumber && r.orderNumber === params.orderNumber) ||
+          (cid && r.customerId === cid) ||
+          (ph && r.phone === ph) ||
+          (em && r.email === em))
+    );
+    if (!alreadyRecorded) {
+      existing.unshift({
+        productId: prodId,
+        ...(cid ? { customerId: cid } : {}),
+        ...(ph ? { phone: ph } : {}),
+        ...(em ? { email: em } : {}),
+        ...(params.orderNumber ? { orderNumber: params.orderNumber } : {}),
+        ...(params.sessionId ? { sessionId: params.sessionId } : {}),
+        purchasedAt: new Date().toISOString(),
+      });
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    savePersistedArray(PURCHASE_LIMITS_FILE, existing);
+  }
+}
+
+export function checkOnePerUserEligibility(params: {
+  items: Array<{ productId: string; quantity?: number; productName?: string }>;
+  customerId?: string;
+  phone?: string;
+  email?: string;
+  excludeSessionId?: string;
+}): {
+  eligible: boolean;
+  reason?: 'quantity_exceeded' | 'already_purchased';
+  productId?: string;
+  error?: string;
+} {
+  const aggByProduct = new Map<string, number>();
+  for (const rawItem of params.items || []) {
+    const prodId = String(rawItem?.productId || '').trim();
+    if (!prodId) continue;
+    const qty = Math.max(1, Math.floor(Number(rawItem?.quantity || 1)));
+    aggByProduct.set(prodId, (aggByProduct.get(prodId) || 0) + qty);
+  }
+
+  const cid = normalizeLimitCustomerId(params.customerId);
+  const ph = normalizeLimitPhone(params.phone);
+  const em = normalizeLimitEmail(params.email);
+
+  const limitsLedger = loadPurchaseLimitsLedger();
+  let gpaySessions: any[] = [];
+  try {
+    if (fs.existsSync(DIRECT_GPAY_LEDGER_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(DIRECT_GPAY_LEDGER_FILE, 'utf8'));
+      if (Array.isArray(parsed?.sessions)) {
+        gpaySessions = parsed.sessions;
+      }
+    }
+  } catch {
+    gpaySessions = [];
+  }
+
+  for (const [prodId, totalQty] of aggByProduct.entries()) {
+    const prod = productsList.find((p) => p.id === prodId);
+    const maxAllowed = getProductMaxPerUser(prod) ?? (prodId === FREE_ENGLISH_ALPHABET_BOOK_ID ? 1 : null);
+    if (!maxAllowed) continue;
+
+    const prodName = prod?.name || 'English Alphabet With Activities Book';
+
+    if (totalQty > maxAllowed) {
+      return {
+        eligible: false,
+        reason: 'quantity_exceeded',
+        productId: prodId,
+        error: `Limit exceeded: Only ${maxAllowed} copy of "${prodName}" is allowed per user.`,
+      };
+    }
+
+    if (!cid && !ph && !em) continue;
+
+    // 1. Check dedicated single-item purchase ledger
+    const hitLedger = limitsLedger.some(
+      (r) =>
+        r.productId === prodId &&
+        (!params.excludeSessionId || r.sessionId !== params.excludeSessionId) &&
+        ((cid && r.customerId === cid) || (ph && r.phone === ph) || (em && r.email === em))
+    );
+
+    // 2. Check persisted marketplace ordersList (exclude cancelled orders)
+    const hitOrders = ordersList.some((ord) => {
+      if (ord.orderStatus === 'cancelled') return false;
+      const hasProduct = Array.isArray(ord.items) && ord.items.some((it) => it.productId === prodId);
+      if (!hasProduct) return false;
+      const ordCid = normalizeLimitCustomerId(ord.customerId);
+      const ordPh = normalizeLimitPhone(ord.customerPhone || ord.shippingAddress?.phone);
+      const ordEm = normalizeLimitEmail(ord.customerEmail || ord.shippingAddress?.email);
+      return Boolean((cid && ordCid === cid) || (ph && ordPh === ph) || (em && ordEm === em));
+    });
+
+    // 3. Check verified Direct Google Pay sessions
+    const hitGpay = gpaySessions.some((sess) => {
+      if (params.excludeSessionId && sess.sessionId === params.excludeSessionId) return false;
+      if (sess.status !== 'verified' || sess.merchantConfirmStatus === 'rejected') return false;
+      const hasProduct =
+        Array.isArray(sess.itemsSummary) && sess.itemsSummary.some((it: any) => it.productId === prodId);
+      if (!hasProduct) return false;
+      const sessPh = normalizeLimitPhone(sess.customer?.phone);
+      const sessEm = normalizeLimitEmail(sess.customer?.email);
+      return Boolean((ph && sessPh === ph) || (em && sessEm === em));
+    });
+
+    if (hitLedger || hitOrders || hitGpay) {
+      return {
+        eligible: false,
+        reason: 'already_purchased',
+        productId: prodId,
+        error: `You have already purchased "${prodName}". Only ${maxAllowed} book is allowed per user.`,
+      };
+    }
+  }
+
+  return { eligible: true };
+}
+
 export function registerMarketplaceRoutes(app: Express) {
   console.log('[Marketplace Server] Registering Multi-Vendor Marketplace Endpoints...');
+
+  // Check if customer is eligible to purchase 1-per-user products
+  app.post('/api/marketplace/products/check-purchase-limit', (req: Request, res: Response) => {
+    try {
+      const { items, customerId, phone, email } = req.body || {};
+      const itemList = Array.isArray(items) && items.length > 0
+        ? items
+        : [{ productId: FREE_ENGLISH_ALPHABET_BOOK_ID, quantity: 1 }];
+      const result = checkOnePerUserEligibility({
+        items: itemList,
+        customerId,
+        phone,
+        email,
+      });
+      if (!result.eligible) {
+        return res.status(409).json(result);
+      }
+      return res.json(result);
+    } catch (err: any) {
+      return res.status(500).json({ eligible: false, error: err?.message || 'Unable to verify purchase limit.' });
+    }
+  });
+
+  // Record a completed order on backend ledger & enforce 1-per-user purchase tracking
+  app.post('/api/marketplace/orders/record-purchase', (req: Request, res: Response) => {
+    try {
+      const { order, items, customerId, phone, email, orderNumber, sessionId } = req.body || {};
+      const itemList = Array.isArray(order?.items)
+        ? order.items
+        : Array.isArray(items)
+          ? items
+          : [];
+      const cid = customerId || order?.customerId;
+      const ph = phone || order?.customerPhone || order?.shippingAddress?.phone;
+      const em = email || order?.customerEmail || order?.shippingAddress?.email;
+
+      if (itemList.length > 0) {
+        recordPerUserPurchase({
+          items: itemList,
+          customerId: cid,
+          phone: ph,
+          email: em,
+          orderNumber: orderNumber || order?.orderNumber,
+          sessionId,
+        });
+      }
+
+      if (order && order.id && !ordersList.some((o) => o.id === order.id)) {
+        ordersList.unshift(order as StoreOrder);
+        savePersistedArray(REAL_ORDERS_FILE, ordersList);
+      }
+
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to record purchase.' });
+    }
+  });
 
   // =========================================================================
   // 1. VENDORS MANAGEMENT

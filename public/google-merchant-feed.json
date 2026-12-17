@@ -1,12 +1,12 @@
 {
   "merchantCenterId": "5909118279",
   "feedName": "Vernunt Store Official Product Catalog",
-  "generatedAt": "2026-12-16T09:28:04.403Z",
+  "generatedAt": "2026-12-16T17:18:22.974Z",
   "cronSchedule": "0 2 * * * (Asia/Kolkata)",
   "currency": "INR",
   "targetCountry": "IN",
   "contentLanguage": "en",
-  "totalProducts": 46,
+  "totalProducts": 47,
   "xmlFeedUrl": "https://app.vernunt.com/google-merchant-feed.xml",
   "products": [
     {
@@ -136,7 +136,130 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.403Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
+    },
+    {
+      "merchantCenterId": "5909118279",
+      "offerId": "VRN-BOK-ALPH-FREE",
+      "channel": "online",
+      "contentLanguage": "en",
+      "targetCountry": "IN",
+      "feedLabel": "IN",
+      "attributes": {
+        "title": "English Alphabet With Activities Book (Millennium Series)",
+        "description": "Illustrated English Alphabet (Aa–Zz) & interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/-.",
+        "link": "https://app.vernunt.com/store/english-alphabet-with-activities-free",
+        "imageLink": "/assets/aistudio/file_000000006a008211966d335e9b3516f8_b84021df.png",
+        "additionalImageLinks": [
+          "/assets/aistudio/file_00000000fd2082089d1426128a536caf_0efe5a53.png",
+          "/assets/aistudio/file_00000000971c82a7a101a2a0cc296af9_1bc6287a.png",
+          "/assets/aistudio/file_0000000095b082a7b3c1aa990dd73582_4ced3472.png",
+          "/assets/aistudio/file_00000000025c8208abfd15b8beaffc3e_70092327.png"
+        ],
+        "availability": "in_stock",
+        "condition": "new",
+        "brand": "Subhas (Millennium Series)",
+        "mpn": "VRN-BOK-ALPH-FREE",
+        "identifierExists": false,
+        "googleProductCategory": "Media > Books > Print Books",
+        "productTypes": [
+          "Books & Story Sets"
+        ],
+        "ageGroup": "toddler",
+        "price": {
+          "value": "125.00",
+          "currency": "INR"
+        },
+        "shipping": [
+          {
+            "country": "IN",
+            "service": "Standard Courier Delivery",
+            "price": {
+              "value": "0.00",
+              "currency": "INR"
+            }
+          }
+        ],
+        "customLabel0": "GMC-5909118279",
+        "customLabel1": "Books & Story Sets"
+      },
+      "schemaOrgJsonLd": {
+        "@context": "https://schema.org/",
+        "@type": "Product",
+        "name": "English Alphabet With Activities Book (Millennium Series)",
+        "image": [
+          "/assets/aistudio/file_000000006a008211966d335e9b3516f8_b84021df.png",
+          "/assets/aistudio/file_00000000fd2082089d1426128a536caf_0efe5a53.png",
+          "/assets/aistudio/file_00000000971c82a7a101a2a0cc296af9_1bc6287a.png",
+          "/assets/aistudio/file_0000000095b082a7b3c1aa990dd73582_4ced3472.png",
+          "/assets/aistudio/file_00000000025c8208abfd15b8beaffc3e_70092327.png"
+        ],
+        "description": "Illustrated English Alphabet (Aa–Zz) & interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/-.",
+        "sku": "VRN-BOK-ALPH-FREE",
+        "mpn": "VRN-BOK-ALPH-FREE",
+        "productID": "VRN-BOK-ALPH-FREE",
+        "brand": {
+          "@type": "Brand",
+          "name": "Subhas (Millennium Series)"
+        },
+        "category": "Books & Story Sets",
+        "offers": {
+          "@type": "Offer",
+          "url": "https://app.vernunt.com/store/english-alphabet-with-activities-free",
+          "priceCurrency": "INR",
+          "price": 0,
+          "priceValidUntil": "2027-12-31",
+          "itemCondition": "https://schema.org/NewCondition",
+          "availability": "https://schema.org/InStock",
+          "seller": {
+            "@type": "Organization",
+            "name": "Vernunt Store"
+          },
+          "shippingDetails": {
+            "@type": "OfferShippingDetails",
+            "shippingRate": {
+              "@type": "MonetaryAmount",
+              "value": "0",
+              "currency": "INR"
+            },
+            "shippingDestination": {
+              "@type": "DefinedRegion",
+              "addressCountry": "IN"
+            },
+            "deliveryTime": {
+              "@type": "ShippingDeliveryTime",
+              "handlingTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 0,
+                "maxValue": 1,
+                "unitCode": "DAY"
+              },
+              "transitTime": {
+                "@type": "QuantitativeValue",
+                "minValue": 1,
+                "maxValue": 3,
+                "unitCode": "DAY"
+              }
+            }
+          },
+          "hasMerchantReturnPolicy": {
+            "@type": "MerchantReturnPolicy",
+            "applicableCountry": "IN",
+            "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+            "merchantReturnDays": 7,
+            "returnMethod": "https://schema.org/ReturnByMail",
+            "returnFees": "https://schema.org/FreeReturn"
+          }
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": 4.9,
+          "reviewCount": 18,
+          "bestRating": "5",
+          "worstRating": "1"
+        }
+      },
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -257,7 +380,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -375,7 +498,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -493,7 +616,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -611,7 +734,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -729,7 +852,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -847,7 +970,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -965,7 +1088,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1083,7 +1206,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1201,7 +1324,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1319,7 +1442,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1437,7 +1560,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1555,7 +1678,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1673,7 +1796,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1796,7 +1919,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -1917,7 +2040,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2038,7 +2161,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2159,7 +2282,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2277,7 +2400,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2395,7 +2518,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2518,7 +2641,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2639,7 +2762,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2760,7 +2883,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -2881,7 +3004,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3002,7 +3125,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3123,7 +3246,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3244,7 +3367,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3362,7 +3485,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3483,7 +3606,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.975Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3604,7 +3727,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3722,7 +3845,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3840,7 +3963,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -3958,7 +4081,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4076,7 +4199,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4194,7 +4317,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4312,7 +4435,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4430,7 +4553,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4548,7 +4671,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4666,7 +4789,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4784,7 +4907,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -4902,7 +5025,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5020,7 +5143,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5138,7 +5261,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5256,7 +5379,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5374,7 +5497,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     },
     {
       "merchantCenterId": "5909118279",
@@ -5492,7 +5615,7 @@
           "worstRating": "1"
         }
       },
-      "updatedAt": "2026-12-16T09:28:04.404Z"
+      "updatedAt": "2026-12-16T17:18:22.976Z"
     }
   ]
 }

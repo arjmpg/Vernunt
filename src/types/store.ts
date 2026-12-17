@@ -119,6 +119,7 @@ export interface StoreProduct {
   gtinBarcode?: string;
   allowBackorders?: 'no' | 'notify' | 'yes';
   soldIndividually?: boolean;
+  maxQuantityPerUser?: number;
   shippingClass?: 'standard' | 'express' | 'heavy' | 'free' | 'distance_visit';
   upsellProductIds?: string[];
   crossSellProductIds?: string[];

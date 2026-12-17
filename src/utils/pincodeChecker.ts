@@ -297,8 +297,8 @@ export function calculateCartDimensionalShipping(
     }
   } else if (hasAlphabetBook) {
     baseCharge = alphabetBookShippingFlat;
-    zoneName = alphabetPricing.isBangalore ? 'Bangalore Location Delivery' : 'Non-Bangalore Delivery';
-    zoneDescription = alphabetPricing.shippingLabel;
+    zoneName = 'Standard Shipping';
+    zoneDescription = 'Doorstep Book Dispatch';
   }
 
   // 5. Incremental Weight Charge
@@ -420,11 +420,9 @@ export function checkProductDeliverability(
       shippingFee: bookPricing.shippingFee,
       isFreeDelivery: false,
       estimatedDeliveryDays: days,
-      deliveryDateText: getEstimatedDateText(days),
+      deliveryDateText: getEstimatedDeliveryDate(days),
       courierPartner: courier,
-      message: bookPricing.isBangalore
-        ? `✓ Bangalore PIN ${pin}: Book is FREE (₹0 against ₹125 MRP) + ₹65/- Shipping Charges.`
-        : `✓ Non-Bangalore PIN ${pin}: Sale Price ₹100/- (₹125 MRP) + ₹50/- Delivery Charges.`
+      message: `✓ Deliverable to PIN ${pin} • Shipping ₹${bookPricing.shippingFee}/- (${courier}).`
     };
   }
 

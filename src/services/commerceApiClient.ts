@@ -297,6 +297,88 @@ export class CommerceApiClient {
     }
   }
 
+  // Real-time stock check at the moment of payment (no 10-minute reservation hold)
+  public static async checkStock(
+    items: Array<{ productId: string; variationId?: string; quantity: number; productName?: string }>,
+    customer?: { userId?: string; customerId?: string; phone?: string; email?: string }
+  ): Promise<{ available: boolean; error?: string }> {
+    const res = await fetch('/api/commerce/inventory/check-stock', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ items, customer })
+    });
+    const data = await res.json();
+    return {
+      available: Boolean(data?.available),
+      error: data?.error
+    };
+  }
+
+  public static async checkPurchaseLimit(params: {
+    items: Array<{ productId: string; quantity?: number; productName?: string }>;
+    customerId?: string;
+    phone?: string;
+    email?: string;
+  }): Promise<{ eligible: boolean; reason?: string; productId?: string; error?: string }> {
+    try {
+      const res = await fetch('/api/marketplace/products/check-purchase-limit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      return {
+        eligible: Boolean(data?.eligible),
+        reason: data?.reason,
+        productId: data?.productId,
+        error: data?.error,
+      };
+    } catch {
+      return { eligible: true };
+    }
+  }
+
+  public static async recordPurchase(params: {
+    order?: any;
+    items?: Array<{ productId: string; quantity?: number }>;
+    customerId?: string;
+    phone?: string;
+    email?: string;
+    orderNumber?: string;
+  }): Promise<boolean> {
+    try {
+      const res = await fetch('/api/marketplace/orders/record-purchase', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(params),
+      });
+      const data = await res.json();
+      return Boolean(data?.success);
+    } catch {
+      return false;
+    }
+  }
+
+  public static async deductStock(
+    items: Array<{ productId: string; variationId?: string; quantity: number; productName?: string }>,
+    orderRef?: string
+  ): Promise<{ success: boolean; error?: string }> {
+    try {
+      const res = await fetch('/api/commerce/inventory/deduct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items, orderRef })
+      });
+      const data = await res.json();
+      return {
+        success: Boolean(data?.success),
+        error: data?.error
+      };
+    } catch {
+      return { success: false };
+    }
+  }
+
   public static async getInventoryLockTelemetry(): Promise<InventoryTelemetryResponse['telemetry'] | null> {
     try {
       const res = await fetch('/api/commerce/inventory/status');

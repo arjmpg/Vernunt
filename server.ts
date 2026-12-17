@@ -6089,7 +6089,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         const deliveryPart = product.deliveryWindowLabel
           ? ` • Delivery: ${product.deliveryWindowLabel}`
           : product.directGpayOnly
-          ? ` • BLR Ship ₹${product.shippingFee || 65} • Other Cities ₹100 + ₹50 Del`
+          ? ""
           : product.isFreeShipping
           ? " • Free Shipping"
           : "";

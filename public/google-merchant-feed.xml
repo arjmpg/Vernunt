@@ -5,7 +5,7 @@
     <g:merchant_id>5909118279</g:merchant_id>
     <link>https://app.vernunt.com/store</link>
     <description>Verified child play gear, organic toddler nutrition, Montessori STEM kits, and child safety equipment on Vernunt.</description>
-    <lastBuildDate>Wed, 16 Dec 2026 09:28:04 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 16 Dec 2026 17:18:22 GMT</lastBuildDate>
     <atom:link href="https://app.vernunt.com/google-merchant-feed.xml" rel="self" type="application/rss+xml" />
     <item>
       <g:id>VRN-CAST-3D-01</g:id>
@@ -30,6 +30,33 @@
       <g:age_group>infant</g:age_group>
       <g:custom_label_0>Verified Merchant</g:custom_label_0>
       <g:custom_label_1>Art &amp; Creative Craft</g:custom_label_1>
+      <g:shipping>
+        <g:country>IN</g:country>
+        <g:service>Standard Courier Delivery</g:service>
+        <g:price>0.00 INR</g:price>
+      </g:shipping>
+    </item>
+    <item>
+      <g:id>VRN-BOK-ALPH-FREE</g:id>
+      <g:title>English Alphabet With Activities Book (Millennium Series)</g:title>
+      <g:description>Illustrated English Alphabet (Aa–Zz) &amp; interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/-.</g:description>
+      <g:link>https://app.vernunt.com/store/english-alphabet-with-activities-free</g:link>
+      <g:image_link>/assets/aistudio/file_000000006a008211966d335e9b3516f8_b84021df.png</g:image_link>
+      <g:additional_image_link>/assets/aistudio/file_00000000fd2082089d1426128a536caf_0efe5a53.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_00000000971c82a7a101a2a0cc296af9_1bc6287a.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_0000000095b082a7b3c1aa990dd73582_4ced3472.png</g:additional_image_link>
+      <g:additional_image_link>/assets/aistudio/file_00000000025c8208abfd15b8beaffc3e_70092327.png</g:additional_image_link>
+      <g:availability>in_stock</g:availability>
+      <g:price>125.00 INR</g:price>
+      <g:google_product_category>Media &gt; Books &gt; Print Books</g:google_product_category>
+      <g:product_type>Books &amp; Story Sets</g:product_type>
+      <g:brand>Vernunt</g:brand>
+      <g:condition>new</g:condition>
+      <g:identifier_exists>no</g:identifier_exists>
+      <g:mpn>VRN-BOK-ALPH-FREE</g:mpn>
+      <g:age_group>toddler</g:age_group>
+      <g:custom_label_0>Verified Merchant</g:custom_label_0>
+      <g:custom_label_1>Books &amp; Story Sets</g:custom_label_1>
       <g:shipping>
         <g:country>IN</g:country>
         <g:service>Standard Courier Delivery</g:service>

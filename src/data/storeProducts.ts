@@ -428,7 +428,7 @@ Booking & Delivery Info:
     name: 'English Alphabet With Activities Book (Millennium Series)',
     slug: 'english-alphabet-with-activities-free',
     shortDescription:
-      'Illustrated English Alphabet (Aa–Zz) & interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/- — FREE (₹0) in Bangalore (+₹65 shipping) & ₹100 sale price (+₹50 delivery) for other locations.',
+      'Illustrated English Alphabet (Aa–Zz) & interactive phonics revision workbook for kids aged 2 to 6 years by Subhas (Millennium Series). Printed MRP ₹125/-.',
     description: `English Alphabet With Activities — Millennium Series by Subhas (The Book People)
 
 Give your child a joyful, screen-free head start in English reading, letter recognition, and early writing! Designed with bright, relatable full-color illustrations and guided revision exercises, this workbook keeps toddlers and preschoolers engaged step by step.
@@ -442,15 +442,8 @@ Complete Book Details & Inside Pages:
 • Complete A–Z Alphabet Learning Spreads (Aa to Zz): Each page introduces uppercase and lowercase letters (e.g., Aa, Bb, Jj, Mm, Nn) paired with 4 vivid everyday objects and highlighted red starting letters (Apple, Ant, Aeroplane, Alligator; Bat, Boy, Ball, Bear, Banana; Jellyfish, Jelly, Jug, Jet; Monkey, Mat, Meal, Mouse; Nurse, Nest, Net, Nuts).
 • Interactive Phonics Revision Worksheets: Fun activity pages including "Circle (○) the letters which belong to the pictures" and "Write the first alphabet of the pictures" to test recall, sharpen visual discrimination, and develop early pencil control.
 • Child-Safe Print & Paper Quality: Thick smooth pages with vibrant non-toxic vegetable-ink printing, large kid-friendly typography, and durable softcover binding.
-• HSN Code & Tax: 49019900 (Printed Books — 0% GST Exempt).
-
-Location-Based Pricing & Shipping Charges:
-• Printed Book MRP: ₹125/-
-• Bangalore Location (560xxx / Bengaluru): Book Price FREE (₹0/- • 100% OFF) + ₹65/- Shipping Charges (Total Payable: ₹65/-).
-• Other Locations (Outside Bangalore, Pan-India): Sale Price ₹100/- (20% OFF ₹125 MRP) + ₹50/- Delivery Charges (Total Payable: ₹150/-).
-
-Direct Google Pay Checkout:
-• Pay seamlessly directly via Google Pay (UPI) with zero payment gateway fees. Clicking Pay via Google Pay opens Google Pay on your mobile, verifies your transaction ID/UTR before confirming the order, and dispatches right away.`,
+• Order Limit: Strictly limited to 1 book per user.
+• Printed MRP: ₹125/- • HSN Code: 49019900 (Printed Books — 0% GST Exempt).`,
     price: ALPHABET_BOOK_BANGALORE_PRICE,
     regularPrice: ALPHABET_BOOK_MRP,
     salePrice: ALPHABET_BOOK_BANGALORE_PRICE,
@@ -473,14 +466,13 @@ Direct Google Pay Checkout:
       '/assets/aistudio/file_00000000025c8208abfd15b8beaffc3e_70092327.png',
     ],
     tags: [
-      'Free Product Bangalore',
+      'Free Product',
       'English Alphabet Book',
       'Phonics & Activities',
       'Millennium Series',
       'Subhas Books',
       'Preschool Workbook',
       'Ages 2 to 6 Years',
-      'Direct GPay',
     ],
     attributes: [
       {
@@ -503,22 +495,21 @@ Direct Google Pay Checkout:
       },
       {
         id: 'qa-alph-2',
-        question: 'How do pricing and shipping charges work for Bangalore vs other cities?',
+        question: 'What kind of activities are included inside the book?',
         askedBy: 'Rohan S.',
         date: '2026-12-12',
         answer:
-          'In Bangalore (560xxx PIN codes), the book itself is 100% FREE (₹0 against ₹125 MRP) with a flat ₹65 shipping charge. Outside Bangalore across India, it is available at ₹100 sale price plus ₹50 delivery charges.',
-        answeredBy: 'Vernunt Store Support',
+          'Each spread covers uppercase and lowercase letters with 4 bright picture-word associations, followed by revision worksheets where kids circle matching letters and write the first alphabet of each illustrated object.',
+        answeredBy: 'Vernunt Early Learning Team',
       },
     ],
     customFields: [
       { key: 'Recommended Age', value: '2 to 6 Years (Toddler, Nursery, LKG & UKG)' },
       { key: 'Publisher & Series', value: 'Subhas (The Book People) — Millennium Series' },
       { key: 'Language & Binding', value: 'English • Glossy Illustrated Paperback' },
+      { key: 'Learning Focus', value: 'A–Z Letter Recognition, Phonics & Revision Exercises' },
       { key: 'Printed MRP', value: '₹125/-' },
-      { key: 'Bangalore Price & Shipping', value: 'FREE (₹0) + ₹65/- Shipping Charges' },
-      { key: 'Other Locations Price & Delivery', value: '₹100/- Sale Price + ₹50/- Delivery Charges' },
-      { key: 'Payment Mode', value: 'Direct Google Pay (UPI) — Verified Order Placement' },
+      { key: 'Order Limit', value: '1 Book Per User' },
       { key: 'HSN / GST', value: '49019900 (0% GST — Printed Book)' },
     ],
     isFeatured: true,
@@ -529,9 +520,9 @@ Direct Google Pay Checkout:
     dimensionsCm: { length: 28, width: 22, height: 1 },
     badges: [
       'Ages 2–6 Yrs',
-      'FREE in Bangalore (+₹65 Ship)',
-      '₹100 + ₹50 Del (Other Cities)',
-      'Direct GPay (No Gateway)',
+      'Millennium Series',
+      'A–Z Activities & Revision',
+      '0% GST Printed Book',
     ],
     hsnCode: '49019900',
     gstRate: 0,
@@ -542,6 +533,8 @@ Direct Google Pay Checkout:
     shippingFee: ALPHABET_BOOK_BANGALORE_SHIPPING,
     defaultShippingFee: ALPHABET_BOOK_BANGALORE_SHIPPING,
     shippingClass: 'standard',
+    soldIndividually: true,
+    maxQuantityPerUser: 1,
     directGpayOnly: true,
     approvalStatus: 'approved',
     isActive: true,
@@ -2724,11 +2717,21 @@ export const getStoredProducts = (): StoreProduct[] => {
           p.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
           alphabetBookSeed &&
           (!p.directGpayOnly ||
+            !p.soldIndividually ||
+            p.maxQuantityPerUser !== 1 ||
             p.isFreeShipping !== false ||
             p.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
-            p.ageLabel !== alphabetBookSeed.ageLabel)
+            p.ageLabel !== alphabetBookSeed.ageLabel ||
+            (p.shortDescription && /other locations/i.test(p.shortDescription)) ||
+            (p.description && (/Location-Based Pricing|Direct Google Pay Checkout/i.test(p.description))) ||
+            (p.badges && p.badges.some((b) => /Direct GPay|Other Cities|Bangalore/i.test(b))) ||
+            (p.customFields && p.customFields.some((c) => /Location|Payment Mode/i.test(c.key))))
         ) {
-          return { ...alphabetBookSeed, ...p, ...alphabetBookSeed };
+          return {
+            ...alphabetBookSeed,
+            stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : alphabetBookSeed.stockQuantity,
+            stockStatus: typeof p.stockStatus === 'string' ? p.stockStatus : alphabetBookSeed.stockStatus,
+          };
         }
         return p;
       });

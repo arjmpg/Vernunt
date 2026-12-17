@@ -2,6 +2,11 @@ import type { Request, Response, Express } from 'express';
 import crypto from 'crypto';
 import { INITIAL_STORE_PRODUCTS, STORE_CATEGORIES } from '../src/data/storeProducts.ts';
 import type { StoreProduct, ProductVariation, ProductAttribute } from '../src/types/store.ts';
+import {
+  checkLiveMarketplaceStock,
+  deductMarketplaceStock,
+  checkOnePerUserEligibility,
+} from './marketplaceService.ts';
 
 // ============================================================================
 // ZERO-COST HIGH-PERFORMANCE COMMERCE ENGINE
@@ -1307,6 +1312,67 @@ export function registerCommerceEngineRoutes(app: Express): void {
       res.json({ success: ok });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message });
+    }
+  });
+
+  app.post('/api/commerce/inventory/check-stock', (req: Request, res: Response) => {
+    try {
+      const { items, customer } = req.body || {};
+      if (!items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ available: false, error: 'Cart is empty.' });
+      }
+      const limitCheck = checkOnePerUserEligibility({
+        items,
+        customerId: customer?.userId || customer?.customerId,
+        phone: customer?.phone,
+        email: customer?.email,
+      });
+      if (!limitCheck.eligible) {
+        return res.status(409).json({ available: false, error: limitCheck.error });
+      }
+      const check = checkLiveMarketplaceStock(items);
+      if (!check.available) {
+        return res.status(409).json(check);
+      }
+      return res.json({ available: true });
+    } catch (err: any) {
+      return res.status(500).json({ available: false, error: err?.message || 'Unable to verify stock availability.' });
+    }
+  });
+
+  app.post('/api/commerce/inventory/deduct', (req: Request, res: Response) => {
+    try {
+      const { items, orderRef } = req.body || {};
+      if (!items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ success: false, error: 'Cart is empty.' });
+      }
+      const deductResult = deductMarketplaceStock(items);
+      if (!deductResult.available) {
+        return res.status(409).json({ success: false, error: deductResult.error });
+      }
+
+      // Sync in-memory commerceEngine catalogProducts as well
+      for (const item of items) {
+        const product = catalogProducts.find((p) => p.id === item.productId);
+        if (!product || product.isServiceBookingProduct || product.manageStock === false) continue;
+        const qty = Math.max(1, Math.floor(Number(item.quantity || 1)));
+        if (item.variationId && product.variations) {
+          const v = product.variations.find((vr) => vr.id === item.variationId);
+          if (v) {
+            v.stockQuantity = Math.max(0, (v.stockQuantity || 0) - qty);
+            v.inStock = v.stockQuantity > 0;
+          }
+          product.stockQuantity = product.variations.reduce((acc, vr) => acc + (vr.stockQuantity || 0), 0);
+        } else {
+          product.stockQuantity = Math.max(0, (product.stockQuantity || 0) - qty);
+        }
+        product.stockStatus = product.stockQuantity > 0 ? 'instock' : 'outofstock';
+      }
+      searchIndex.rebuildIndex();
+
+      return res.json({ success: true, orderRef });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Unable to update stock.' });
     }
   });
 
