@@ -9,7 +9,7 @@ import EventWiseUsersManager from '../events/EventWiseUsersManager.tsx';
 import { 
   AdminTicketingConfig, 
   CommissionTierRule, 
-  HostCommissionOverride,
+  HostCustomOverride,
   calculateEventCommissionPolicy,
   calculateTicketOrderBreakdown
 } from '../../utils/ticketingCommission.ts';
@@ -61,12 +61,13 @@ export default function AdminTicketingCommissionDesk({
   // Host Override Modal
   const [showHostOverrideModal, setShowHostOverrideModal] = useState(false);
   const [editingHostKey, setEditingHostKey] = useState<string | null>(null);
-  const [hostOverrideForm, setHostOverrideForm] = useState<HostCommissionOverride>({
+  const [hostOverrideForm, setHostOverrideForm] = useState<HostCustomOverride>({
     hostIdOrName: '',
     freeTicketsQuota: 1000,
     commissionRate: 2.0,
     role: 'influencer',
-    notes: ''
+    notes: '',
+    updatedAt: new Date().toISOString()
   });
 
   // New Tier Rule Modal / State
@@ -97,13 +98,13 @@ export default function AdminTicketingCommissionDesk({
   };
 
   const handleOpenEventModal = (evt: CommunityEvent) => {
-    const policy = calculateEventCommissionPolicy(evt, undefined, ticketingConfig);
+    const policy = calculateEventCommissionPolicy(evt, ticketingConfig);
     setSelectedEventForEdit(evt);
     setEventEditForm({
       freeTicketsQuota: evt.freeTicketsQuota !== undefined ? evt.freeTicketsQuota : policy.freeTicketsQuota,
       freeTicketsIssued: evt.freeTicketsIssued || 0,
       isInfluencerHost: evt.isInfluencerHost || policy.isInfluencerHost,
-      hostRole: evt.hostRole || (policy.isInfluencerHost ? 'influencer' : 'standard'),
+      hostRole: (evt.hostRole === 'influencer' || (!evt.hostRole && policy.isInfluencerHost)) ? 'influencer' : 'standard',
       customCommissionRate: evt.customCommissionRate !== undefined ? evt.customCommissionRate : ''
     });
   };
@@ -172,17 +173,61 @@ export default function AdminTicketingCommissionDesk({
   });
 
   // Simulator Breakdown
-  const simBreakdown = calculateTicketOrderBreakdown({
-    ticketPrice: simPrice,
-    quantity: simCount,
-    alreadyIssuedFreeCount: 0,
-    policy: {
-      freeTicketsQuota: simCustomQuota,
-      effectiveCommissionRate: simCustomFee,
+  const simBreakdown = (() => {
+    const grossAmount = (Number(simPrice) || 0) * (Number(simCount) || 0);
+    const totalCount = Math.max(0, Number(simCount) || 0);
+    const freeTicketsCount = Math.min(totalCount, Math.max(0, Number(simCustomQuota) || 0));
+    const commissionableTicketsCount = Math.max(0, totalCount - freeTicketsCount);
+    const simConfig: AdminTicketingConfig = {
+      ...configDraft,
+      defaultStandardFreeTicketsLimit: simRole === 'standard' ? simCustomQuota : configDraft.defaultStandardFreeTicketsLimit,
+      defaultStandardCommissionRate: simRole === 'standard' ? simCustomFee : configDraft.defaultStandardCommissionRate,
+      defaultInfluencerFreeTicketsLimit: simRole === 'influencer' ? simCustomQuota : configDraft.defaultInfluencerFreeTicketsLimit,
+      defaultInfluencerCommissionRate: simRole === 'influencer' ? simCustomFee : configDraft.defaultInfluencerCommissionRate,
+      enableTieredCommission: false
+    };
+    const simulatedEvent: CommunityEvent = {
+      id: 'sim-preview',
+      title: 'Simulated Event',
+      date: new Date().toISOString().split('T')[0],
+      time: '10:00 AM',
+      location: 'Bengaluru',
+      description: 'Simulator preview',
+      attendeesCount: 0,
+      hostName: simRole === 'influencer' ? '@simulator_influencer' : 'Simulator Host',
+      hostRole: simRole,
       isInfluencerHost: simRole === 'influencer',
-      source: 'simulator'
-    }
-  });
+      category: 'Playdate',
+      joined: false,
+      photoUrl: ''
+    };
+    const commissionableBreakdown =
+      commissionableTicketsCount > 0
+        ? calculateTicketOrderBreakdown(
+            simPrice,
+            commissionableTicketsCount,
+            { ...simulatedEvent, attendeesCount: freeTicketsCount },
+            simConfig
+          )
+        : {
+            subtotal: 0,
+            isFreeTicket: grossAmount === 0,
+            commissionPercentage: 0,
+            commissionEarned: 0,
+            hostPayout: 0,
+            freeQuotaApplied: true
+          };
+    const freeQuotaGross = freeTicketsCount * (Number(simPrice) || 0);
+    const platformCommissionAmount = commissionableBreakdown.commissionEarned;
+    const hostPayoutAmount = Math.max(0, grossAmount - platformCommissionAmount);
+    return {
+      grossAmount,
+      freeTicketsCount,
+      commissionableTicketsCount,
+      platformCommissionAmount,
+      hostPayoutAmount
+    };
+  })();
 
   return (
     <div className="space-y-5 animate-fadeIn">
@@ -335,7 +380,7 @@ export default function AdminTicketingCommissionDesk({
                   </tr>
                 ) : (
                   filteredEvents.map(evt => {
-                    const policy = calculateEventCommissionPolicy(evt, undefined, ticketingConfig);
+                    const policy = calculateEventCommissionPolicy(evt, ticketingConfig);
                     const isInf = evt.isInfluencerHost || evt.hostRole === 'influencer' || policy.isInfluencerHost;
                     const freeQuota = evt.freeTicketsQuota !== undefined ? evt.freeTicketsQuota : policy.freeTicketsQuota;
                     const freeIssued = evt.freeTicketsIssued || 0;
@@ -686,7 +731,8 @@ export default function AdminTicketingCommissionDesk({
                   freeTicketsQuota: 1000,
                   commissionRate: 2.0,
                   role: 'influencer',
-                  notes: ''
+                  notes: '',
+                  updatedAt: new Date().toISOString()
                 });
                 setShowHostOverrideModal(true);
               }}

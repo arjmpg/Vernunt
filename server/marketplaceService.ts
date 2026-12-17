@@ -1409,21 +1409,24 @@ export function registerMarketplaceRoutes(app: Express) {
       }
 
       const vendor = vendorsList.find(v => v.id === vendorId);
-      if (!vendor) {
+      const hasExplicitProducts = Array.isArray(productIds) && productIds.length > 0;
+      if (!vendor && !hasExplicitProducts) {
         return res.status(404).json({ success: false, error: 'Vendor not found' });
       }
 
-      // Update Vendor master serviceable pincodes
-      if (mode === 'replace') {
-        vendor.serviceablePincodes = Array.from(new Set(cleanPins));
-      } else {
-        vendor.serviceablePincodes = Array.from(new Set([...(vendor.serviceablePincodes || []), ...cleanPins]));
+      // Update Vendor master serviceable pincodes if vendor exists
+      if (vendor) {
+        if (mode === 'replace') {
+          vendor.serviceablePincodes = Array.from(new Set(cleanPins));
+        } else {
+          vendor.serviceablePincodes = Array.from(new Set([...(vendor.serviceablePincodes || []), ...cleanPins]));
+        }
       }
 
       // Determine which products to update
       let targetProducts: StoreProduct[] = [];
       if (!productIds || productIds === 'all' || (Array.isArray(productIds) && productIds.length === 0)) {
-        targetProducts = productsList.filter(p => p.vendorId === vendorId || p.brand === vendor.storeName);
+        targetProducts = productsList.filter(p => p.vendorId === vendorId || (vendor && p.brand === vendor.storeName));
       } else if (Array.isArray(productIds)) {
         targetProducts = productsList.filter(p => productIds.includes(p.id));
       }
@@ -1447,12 +1450,15 @@ export function registerMarketplaceRoutes(app: Express) {
         updatedCount++;
       });
 
+      savePersistedArray(REAL_VENDORS_FILE, vendorsList);
+      savePersistedArray(REAL_PRODUCTS_FILE, productsList);
+
       res.json({
         success: true,
-        message: `Successfully assigned ${cleanPins.length} pincodes to ${updatedCount} products for vendor ${vendor.storeName}.`,
+        message: `Successfully assigned ${cleanPins.length} pincodes to ${updatedCount} products${vendor ? ` for vendor ${vendor.storeName}` : ''}.`,
         pincodesCount: cleanPins.length,
         updatedProductsCount: updatedCount,
-        vendorPincodesCount: vendor.serviceablePincodes.length
+        vendorPincodesCount: vendor?.serviceablePincodes?.length || 0
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message });
@@ -1495,6 +1501,9 @@ export function registerMarketplaceRoutes(app: Express) {
           cleanPins.forEach(p => delete prod.pincodeShippingRates![p]);
         }
       });
+
+      savePersistedArray(REAL_VENDORS_FILE, vendorsList);
+      savePersistedArray(REAL_PRODUCTS_FILE, productsList);
 
       res.json({
         success: true,
@@ -1623,6 +1632,8 @@ export function registerMarketplaceRoutes(app: Express) {
         timestamp: new Date().toLocaleString('en-IN'),
         note: note || `Order status updated to ${order.orderStatus} by ${actor}. Tracking: ${order.trackingNumber || 'N/A'}`
       });
+
+      savePersistedArray(REAL_ORDERS_FILE, ordersList);
 
       res.json({
         success: true,

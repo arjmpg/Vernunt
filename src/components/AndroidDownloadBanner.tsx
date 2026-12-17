@@ -14,6 +14,21 @@ export const AndroidDownloadBanner: React.FC<AndroidDownloadBannerProps> = ({
   const [isDownloading, setIsDownloading] = useState(false);
   const [isDismissed, setIsDismissed] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const fromAndroidApp =
+          params.get('utm_source') === 'android_app' ||
+          document.referrer.startsWith('android-app://') ||
+          window.matchMedia('(display-mode: standalone)').matches ||
+          window.matchMedia('(display-mode: fullscreen)').matches ||
+          Boolean((window.navigator as any).standalone);
+        if (fromAndroidApp) {
+          sessionStorage.setItem('vernunt_apk_banner_closed', 'true');
+          return true;
+        }
+      } catch {
+        // ignore
+      }
       return sessionStorage.getItem('vernunt_apk_banner_closed') === 'true';
     }
     return false;

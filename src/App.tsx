@@ -3787,12 +3787,12 @@ export default function App() {
 
       {/* Main Header Navigation: Clean Single Row Contract (from screenshot) */}
       <header id="main-navigation-header" className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs w-full">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 w-full">
+        <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1 sm:gap-3 w-full">
           
           {/* Zone 1: Wordmark & Brand Title (Matching Screenshot) */}
           <div 
             id="logo-branding-block" 
-            className="flex items-center gap-2 cursor-pointer shrink-0 select-none group"
+            className="flex items-center gap-1 sm:gap-2 cursor-pointer shrink-0 min-w-0 select-none group"
             onClick={() => {
               setActiveTab('home');
               setAppMode('dashboard');
@@ -3801,12 +3801,12 @@ export default function App() {
             title="Vernunt - Play Time Connect"
           >
             <VernuntLogo size="xs" showText={false} animated={false} />
-            <div className="flex flex-col">
-              <span className="text-lg sm:text-xl font-black tracking-tight leading-none text-slate-900 font-serif">
+            <div className="flex flex-col min-w-0">
+              <span className="text-[15px] min-[390px]:text-lg sm:text-xl font-black tracking-tight leading-none text-slate-900 font-serif">
                 <span className="text-rose-600">vern</span>
                 <span className="text-amber-500">unt</span>
               </span>
-              <span className="text-[8px] sm:text-[9px] font-bold text-slate-500 uppercase tracking-wider mt-0.5">
+              <span className="hidden min-[410px]:block text-[8px] sm:text-[9px] font-bold text-slate-500 uppercase tracking-wider mt-0.5 whitespace-nowrap">
                 Play Time Connect
               </span>
             </div>
@@ -3845,29 +3845,29 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Actions (Search, Location Selector, Notifications Bell, Profile/Sign In, Menu Drawer) */}
-          <div id="header-action-zone" className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div id="header-action-zone" className="flex items-center gap-0.5 min-[360px]:gap-1 sm:gap-2.5 shrink-0 min-w-0">
             {/* Quick Search Button */}
             <button
               id="header-btn-search"
               type="button"
               onClick={() => setShowGlobalSearchOverlay(true)}
-              className="p-2 text-slate-600 hover:text-rose-600 hover:bg-slate-100 rounded-xl transition cursor-pointer"
+              className="p-1 min-[360px]:p-1.5 sm:p-2 text-slate-600 hover:text-rose-600 hover:bg-slate-100 rounded-xl transition cursor-pointer shrink-0"
               title="Search products, playmates, events, parks..."
             >
-              <Search className="w-5 h-5 text-slate-700" />
+              <Search className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700" />
             </button>
 
             {/* Location Selector (Matching Screenshot: 📍 Indiranagar ˅) */}
-            <div className="relative">
+            <div className="relative shrink-0">
               <button
                 type="button"
                 onClick={() => setShowLocationPicker(!showLocationPicker)}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 bg-rose-50/80 hover:bg-rose-100/80 border border-rose-200/70 rounded-xl text-xs font-bold text-rose-900 transition cursor-pointer"
+                className="flex items-center gap-0.5 sm:gap-1.5 px-1.5 sm:px-3 py-1 sm:py-1.5 bg-rose-50/80 hover:bg-rose-100/80 border border-rose-200/70 rounded-lg sm:rounded-xl text-[11px] sm:text-xs font-bold text-rose-900 transition cursor-pointer"
                 title="Select location"
               >
-                <MapPin className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                <span className="max-w-[85px] sm:max-w-[120px] truncate">{selectedLocality.name}</span>
-                <ChevronDown className="w-3 h-3 text-rose-500 shrink-0" />
+                <MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-rose-600 shrink-0" />
+                <span className="max-w-[38px] min-[360px]:max-w-[52px] min-[390px]:max-w-[70px] sm:max-w-[120px] truncate">{selectedLocality.name}</span>
+                <ChevronDown className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-rose-500 shrink-0" />
               </button>
 
               {showLocationPicker && (
@@ -3998,17 +3998,17 @@ export default function App() {
               id="header-bell-notifications"
               type="button"
               onClick={() => setShowNotificationDrawer(!showNotificationDrawer)}
-              className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition relative cursor-pointer"
+              className="p-1 min-[360px]:p-1.5 sm:p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl transition relative cursor-pointer shrink-0"
               title="Notifications"
             >
-              <Bell className="w-5 h-5 text-slate-700" />
+              <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-slate-700" />
               {notificationsHistory.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+                <span className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
               )}
             </button>
 
             {userProfile ? (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 {/* User Profile Pill */}
                 <button
                   id="header-btn-profile"
@@ -4017,7 +4017,7 @@ export default function App() {
                     setActiveTab('profile');
                     window.scrollTo({ top: 0, behavior: 'smooth' });
                   }}
-                  className="flex items-center gap-1.5 p-1 sm:px-2.5 sm:py-1.5 bg-slate-100 hover:bg-slate-200/80 rounded-2xl transition cursor-pointer"
+                  className="flex items-center gap-1.5 p-0.5 sm:px-2.5 sm:py-1.5 bg-slate-100 hover:bg-slate-200/80 rounded-2xl transition cursor-pointer"
                   title="View Family Profile"
                 >
                   <img
@@ -4043,12 +4043,12 @@ export default function App() {
                 </button>
               </div>
             ) : (
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   id="header-btn-signin"
                   onClick={() => setShowGoogleAccountModal(true)}
-                  className="px-3 sm:px-4 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-xs transition active:scale-95 cursor-pointer"
+                  className="px-2 min-[360px]:px-2.5 sm:px-4 py-1 sm:py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-[11px] sm:text-xs font-bold rounded-lg sm:rounded-xl shadow-xs transition active:scale-95 cursor-pointer whitespace-nowrap"
                 >
                   Sign In
                 </button>
@@ -4060,7 +4060,7 @@ export default function App() {
               id="header-btn-menu-drawer"
               type="button"
               onClick={() => setIsSideMenuOpen(true)}
-              className="p-2 text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-xl transition cursor-pointer"
+              className="p-1 min-[360px]:p-1.5 sm:p-2 text-slate-700 hover:text-slate-900 hover:bg-slate-100 border border-slate-200 rounded-lg sm:rounded-xl transition cursor-pointer shrink-0"
               title="More Features & Tools"
             >
               <Menu className="w-4 h-4" />

@@ -49,7 +49,7 @@ export default function GoogleIndexingInspectorModal({
         "isPartOf": { "@id": "https://app.vernunt.com/#website" },
         "headline": article.title,
         "description": article.summary,
-        "image": article.coverImage || "https://images.unsplash.com/photo-1543269865-cbf427effbad?w=1200&q=80",
+        "image": article.coverImageUrl || "https://images.unsplash.com/photo-1543269865-cbf427effbad?w=1200&q=80",
         "datePublished": article.publishedDate,
         "dateModified": new Date().toISOString(),
         "author": {

@@ -5489,16 +5489,26 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   app.get(
     [
       "/vernunt-playstore.aab",
+      "/vernunt-playstore-v2.aab",
+      "/vernunt-playstore-v9.aab",
       "/vernunt.aab",
       "/api/download/android-aab",
       "/api/download/vernunt-playstore.aab",
+      "/api/download/vernunt-playstore-v2.aab",
+      "/api/download/vernunt-playstore-v9.aab",
       "/api/download/vernunt.aab"
     ],
     (req, res) => {
       const aabPath = path.join(process.cwd(), "public", "vernunt-playstore.aab");
       if (fs.existsSync(aabPath)) {
         const stat = fs.statSync(aabPath);
-        res.setHeader("Content-Disposition", 'attachment; filename="vernunt-playstore.aab"; filename*=UTF-8\'\'vernunt-playstore.aab');
+        const dlFilename =
+          req.path.includes("v9") || req.query.v === "9"
+            ? "vernunt-playstore-v9.aab"
+            : req.path.includes("v2") || req.query.v === "3"
+            ? "vernunt-playstore-v2.aab"
+            : "vernunt-playstore.aab";
+        res.setHeader("Content-Disposition", `attachment; filename="${dlFilename}"; filename*=UTF-8''${dlFilename}`);
         res.setHeader("Content-Type", "application/octet-stream");
         res.setHeader("Content-Length", stat.size.toString());
         res.setHeader("X-Content-Type-Options", "nosniff");

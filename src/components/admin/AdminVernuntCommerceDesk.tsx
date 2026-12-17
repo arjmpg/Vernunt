@@ -38,6 +38,13 @@ import {
   fetchAiCatalogAssist,
   computeInventoryHealthSummary
 } from '../../utils/marketplaceAiEngine.ts';
+import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
+import {
+  loadRealProductsFromFirestore,
+  loadRealVendorsFromFirestore,
+  saveRealProductToFirestore,
+  saveRealVendorToFirestore
+} from '../../utils/firebaseMarketplaceSync.ts';
 
 /**
  * Automatic WebP product image compression + server upload utility.
@@ -92,6 +99,60 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   const [isBroadcastModalOpen, setIsBroadcastModalOpen] = useState<boolean>(false);
   const [broadcastTitle, setBroadcastTitle] = useState<string>('');
   const [broadcastContent, setBroadcastContent] = useState<string>('');
+  const [isSyncingLive, setIsSyncingLive] = useState<boolean>(false);
+
+  const syncLiveCommerceData = useCallback(async () => {
+    setIsSyncingLive(true);
+    try {
+      const [ordersRes, productsRes, apiVendors, fsVendors, fsProducts] = await Promise.all([
+        fetch('/api/marketplace/orders').then(r => r.ok ? r.json() : null).catch(() => null),
+        fetch('/api/marketplace/products').then(r => r.ok ? r.json() : null).catch(() => null),
+        MarketplaceApiClient.getVendors().catch(() => []),
+        loadRealVendorsFromFirestore().catch(() => []),
+        loadRealProductsFromFirestore().catch(() => [])
+      ]);
+
+      const apiOrders: StoreOrder[] = Array.isArray(ordersRes?.orders) ? ordersRes.orders : [];
+      if (apiOrders.length > 0) {
+        setOrders(prev => {
+          const map = new Map<string, StoreOrder>();
+          [...prev, ...apiOrders].forEach(o => { if (o?.id) map.set(o.id, o); });
+          const merged = Array.from(map.values());
+          saveStoredOrders(merged);
+          return merged;
+        });
+      }
+
+      const apiProducts: StoreProduct[] = Array.isArray(productsRes?.products) ? productsRes.products : [];
+      if (apiProducts.length > 0 || fsProducts.length > 0) {
+        setProducts(prev => {
+          const map = new Map<string, StoreProduct>();
+          [...prev, ...apiProducts, ...fsProducts].forEach(p => { if (p?.id) map.set(p.id, p); });
+          const merged = Array.from(map.values());
+          saveStoredProducts(merged);
+          return merged;
+        });
+      }
+
+      if (apiVendors.length > 0 || fsVendors.length > 0) {
+        setVendors(prev => {
+          const map = new Map<string, VendorProfile>();
+          [...prev, ...apiVendors, ...fsVendors].forEach(v => { if (v?.id) map.set(v.id, v); });
+          const merged = Array.from(map.values());
+          saveStoredVendors(merged);
+          return merged;
+        });
+      }
+    } catch (err) {
+      console.warn('[AdminVernuntCommerceDesk] Live sync warning:', err);
+    } finally {
+      setIsSyncingLive(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void syncLiveCommerceData();
+  }, [syncLiveCommerceData]);
 
   const adminInventorySummary = useMemo(
     () => computeInventoryHealthSummary(products, orders),
@@ -220,6 +281,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
   // Status Change handler
   const handleUpdateOrderStatus = (orderId: string, newStatus: ProductOrderStatus) => {
+    void MarketplaceApiClient.updateOrderStatus({ orderId, status: newStatus });
     const updated = orders.map(ord => {
       if (ord.id === orderId) {
         return {
@@ -244,6 +306,13 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
   // Tracking AWB update
   const handleUpdateTracking = (orderId: string, trackingNumber: string, courier: string) => {
+    const existing = orders.find(o => o.id === orderId);
+    void MarketplaceApiClient.updateOrderStatus({
+      orderId,
+      status: existing?.orderStatus || 'shipped',
+      courierPartner: courier,
+      trackingNumber
+    });
     const updated = orders.map(ord => {
       if (ord.id === orderId) {
         return {
@@ -260,51 +329,73 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
   // Stock update
   const handleUpdateProductStock = (productId: string, delta: number) => {
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
         const newStock = Math.max(0, p.stockQuantity + delta);
-        return {
+        updatedProd = {
           ...p,
           stockQuantity: newStock,
           stockStatus: (newStock === 0 ? 'outofstock' : newStock < 5 ? 'lowstock' : 'instock') as any
         };
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stockQuantity: updatedProd.stockQuantity, stockStatus: updatedProd.stockStatus })
+      }).catch(() => {});
+      void saveRealProductToFirestore(updatedProd);
+    }
   };
 
   // Vendor Status Toggles (Approve / Suspend / Activate)
   const handleUpdateVendorStatus = (vendorId: string, status: 'active' | 'pending' | 'suspended') => {
+    let updatedVendor: VendorProfile | undefined;
     const updated = vendors.map(v => {
       if (v.id === vendorId) {
-        return {
+        updatedVendor = {
           ...v,
           status,
           isVerified: status === 'active'
         };
+        return updatedVendor;
       }
       return v;
     });
     setVendors(updated);
     saveStoredVendors(updated);
+    if (updatedVendor) {
+      void MarketplaceApiClient.updateVendor(vendorId, { status, isVerified: status === 'active' });
+      void saveRealVendorToFirestore(updatedVendor);
+    }
     alert(`Vendor status updated to "${status.toUpperCase()}".`);
   };
 
   // Override Vendor Commission Rate
   const handleUpdateVendorCommission = (vendorId: string, newRate: number) => {
+    let updatedVendor: VendorProfile | undefined;
     const updated = vendors.map(v => {
       if (v.id === vendorId) {
-        return {
+        updatedVendor = {
           ...v,
           commissionRate: newRate
         };
+        return updatedVendor;
       }
       return v;
     });
     setVendors(updated);
     saveStoredVendors(updated);
+    if (updatedVendor) {
+      void MarketplaceApiClient.updateVendor(vendorId, { commissionRate: newRate });
+      void saveRealVendorToFirestore(updatedVendor);
+    }
     alert(`Custom commission rate of ${newRate}% applied.`);
   };
 
@@ -336,17 +427,27 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
   // Moderate Vendor Product
   const handleModerateProduct = (productId: string, status: 'approved' | 'rejected') => {
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
-        return {
+        updatedProd = {
           ...p,
           approvalStatus: status
         };
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approvalStatus: status })
+      }).catch(() => {});
+      void saveRealProductToFirestore(updatedProd);
+    }
     alert(`Product ${status === 'approved' ? 'Approved and is now live on marketplace!' : 'Rejected.'}`);
   };
 
@@ -396,8 +497,8 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     const fee = isFree ? 0 : Number(productFormData.shippingFee ?? 49);
 
     if (editingProduct) {
-      const updated = products.map(p => p.id === editingProduct.id ? ({
-        ...p,
+      const savedEdited: StoreProduct = {
+        ...editingProduct,
         ...productFormData,
         weightGrams: weightVal,
         dimensionsCm: dims,
@@ -405,9 +506,16 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
         shippingFee: fee,
         defaultShippingFee: fee,
         badges: finalBadges
-      } as StoreProduct) : p);
+      } as StoreProduct;
+      const updated = products.map(p => p.id === editingProduct.id ? savedEdited : p);
       setProducts(updated);
       saveStoredProducts(updated);
+      fetch(`/api/marketplace/products/${encodeURIComponent(savedEdited.id)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(savedEdited)
+      }).catch(() => {});
+      void saveRealProductToFirestore(savedEdited);
     } else {
       const newProd: StoreProduct = {
         id: 'prod-' + Date.now(),
@@ -451,6 +559,12 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
       const updated = [newProd, ...products];
       setProducts(updated);
       saveStoredProducts(updated);
+      fetch('/api/marketplace/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...newProd, autoApprove: true })
+      }).catch(() => {});
+      void saveRealProductToFirestore(newProd);
     }
 
     setIsProductModalOpen(false);
@@ -702,6 +816,15 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void syncLiveCommerceData()}
+            disabled={isSyncingLive}
+            className="px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-lg transition flex items-center gap-1.5 cursor-pointer border border-slate-200 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-teal-600 ${isSyncingLive ? 'animate-spin' : ''}`} />
+            <span>{isSyncingLive ? 'Syncing...' : 'Sync Live Data'}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -2821,6 +2944,12 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
             saveStoredProducts(nextList);
             return nextList;
           });
+          fetch('/api/marketplace/products', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...savedProduct, autoApprove: true })
+          }).catch(() => {});
+          void saveRealProductToFirestore(savedProduct);
         }}
       />
 

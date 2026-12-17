@@ -718,6 +718,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [pincodeResult, setPincodeResult] = useState<string | null>('🚚 Express Delivery Available (Tomorrow by 2 PM)');
   const [pincodeCheckResult, setPincodeCheckResult] = useState<DeliverabilityCheckResult | null>(null);
   const [isProductDeliverable, setIsProductDeliverable] = useState<boolean>(true);
+  const [pincodeServiceability, setPincodeServiceability] = useState<ShiprocketServiceabilityResult | null>(null);
+  const [isCheckingPincode, setIsCheckingPincode] = useState<boolean>(false);
+  const [isLoadingCheckoutCouriers, setIsLoadingCheckoutCouriers] = useState<boolean>(false);
+  const [shiprocketAvailableCouriers, setShiprocketAvailableCouriers] = useState<ShiprocketCourierService[]>([]);
+  const [selectedShiprocketCourier, setSelectedShiprocketCourier] = useState<ShiprocketCourierService | null>(null);
+  const [shiprocketTrackingModalOrder, setShiprocketTrackingModalOrder] = useState<StoreOrder | null>(null);
+  const [shiprocketTrackingModalAwb, setShiprocketTrackingModalAwb] = useState<string | null>(null);
 
   // Dynamic Google Search & Google Merchant Center Schema.org Product JSON-LD Injection
   useEffect(() => {

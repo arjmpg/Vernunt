@@ -739,14 +739,15 @@ export const AdminSwapRentDesk: React.FC = () => {
                     </p>
                     <p className="text-[#3c434a] mt-1">
                       {(() => {
+                        const listedRent = req.listedRentPrice ?? 0;
                         const baseAmt =
-                          req.type === 'buy'
+                          (req.type === 'buy'
                             ? req.proposedBuyPrice || req.listedBuyPrice || 0
                             : req.type === 'rent'
                             ? req.proposedRentPrice || 0
-                            : req.listedRentPrice > 0
-                            ? req.listedRentPrice
-                            : Math.round((req.targetMrp || 0) * 0.1);
+                            : listedRent > 0
+                            ? listedRent
+                            : Math.round((req.targetMrp || 0) * 0.1)) || 0;
                         const inspAmt =
                           req.includeInspection === false
                             ? 0
@@ -791,10 +792,10 @@ export const AdminSwapRentDesk: React.FC = () => {
                                     requestId: req.id,
                                     cancelAtCycleEnd: false,
                                   });
-                                  setToast({ type: 'success', text: res.message });
+                                  setStatusMsg({ type: 'success', text: res.message });
                                   await loadOverview();
                                 } catch (err) {
-                                  setToast({
+                                  setStatusMsg({
                                     type: 'error',
                                     text:
                                       err instanceof Error

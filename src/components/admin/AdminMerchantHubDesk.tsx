@@ -1065,10 +1065,10 @@ export default function AdminMerchantHubDesk() {
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-slate-900">{log.title}</span>
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-slate-200 text-slate-700">
-                          {log.entityType}
+                          {log.type}
                         </span>
                       </div>
-                      <code className="text-[10px] font-mono text-slate-600 block">{log.targetUrl}</code>
+                      <code className="text-[10px] font-mono text-slate-600 block">{log.url}</code>
                     </div>
                     <span className="text-[10px] text-slate-400 font-mono shrink-0">
                       {new Date(log.timestamp).toLocaleTimeString()}

@@ -5,7 +5,8 @@ import {
   Eye, Edit, Trash2, ShieldCheck, ArrowUpRight, ArrowLeft, Users, Building,
   CreditCard, Sparkles, X, Check, Bell, Printer, Share2, AlertTriangle, ChevronRight,
   MapPin, Sliders, BarChart2, Layers, HelpCircle, FileText, CheckSquare, Square,
-  RotateCcw, Send, CheckCircle, Smartphone, Info, Compass, Shield, Copy, Upload, Image as ImageIcon
+  RotateCcw, Send, CheckCircle, Smartphone, Info, Compass, Shield, Copy, Upload, Image as ImageIcon,
+  LogOut, Scale
 } from 'lucide-react';
 import { VendorProfile, VendorWithdrawal, VendorInquiry, VendorAnnouncement, VendorDashboardStats } from '../../types/vendor.ts';
 import { StoreOrder, StoreProduct, StoreCoupon, StoreSettings, StoreCategory } from '../../types/store.ts';
@@ -122,12 +123,22 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         ]);
 
         let apiProducts: StoreProduct[] = [];
+        let apiOrders: StoreOrder[] = [];
         try {
-          const prodRes = await fetch('/api/marketplace/products');
+          const [prodRes, ordRes] = await Promise.all([
+            fetch('/api/marketplace/products'),
+            fetch('/api/marketplace/orders')
+          ]);
           if (prodRes.ok) {
             const prodJson = await prodRes.json();
             if (prodJson?.success && Array.isArray(prodJson.products)) {
               apiProducts = prodJson.products;
+            }
+          }
+          if (ordRes.ok) {
+            const ordJson = await ordRes.json();
+            if (ordJson?.success && Array.isArray(ordJson.orders)) {
+              apiOrders = ordJson.orders;
             }
           }
         } catch {
@@ -154,6 +165,17 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         if (mergedProds.length > 0) {
           setProducts(mergedProds);
           saveStoredProducts(mergedProds);
+        }
+
+        // Merge live backend orders with locally cached orders
+        const orderMap = new Map<string, StoreOrder>();
+        [...getStoredOrders(), ...apiOrders].forEach((o) => {
+          if (o && o.id) orderMap.set(o.id, o);
+        });
+        const mergedOrders = Array.from(orderMap.values());
+        if (mergedOrders.length > 0) {
+          setOrders(mergedOrders);
+          saveStoredOrders(mergedOrders);
         }
       } catch (err) {
         console.warn('[VendorDashboard] Real marketplace sync notice:', err);
@@ -511,7 +533,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     const clean = cleanPincode(pincodeLookupTest);
     return vendorProducts.map(p => ({
       product: p,
-      check: checkProductDeliverability(p, clean, currentVendor)
+      check: checkProductDeliverability(p, clean, currentVendor || undefined)
     }));
   }, [pincodeLookupTest, vendorProducts, currentVendor]);
 
@@ -774,19 +796,32 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
   // Handle Quick Stock Update
   const handleUpdateStock = (productId: string, delta: number) => {
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
         const nextQty = Math.max(0, (p.stockQuantity || 0) + delta);
-        return {
+        updatedProd = {
           ...p,
           stockQuantity: nextQty,
           stockStatus: (nextQty > 0 ? 'instock' : 'outofstock') as any
         };
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          stockQuantity: updatedProd.stockQuantity,
+          stockStatus: updatedProd.stockStatus
+        })
+      }).catch(() => {});
+      void saveRealProductToFirestore(updatedProd);
+    }
   };
 
   // Handle Apply Bulk Pincodes
@@ -839,12 +874,22 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     setProducts(updated);
     saveStoredProducts(updated);
 
-    // Also update current vendor master serviceable pincodes
+    // Also update current vendor master serviceable pincodes & persist to backend/Firestore
     if (currentVendor) {
       const mergedVendorPins = Array.from(new Set([...(currentVendor.serviceablePincodes || []), ...pins]));
-      const updatedVendors = vendors.map(v => v.id === currentVendor.id ? { ...v, serviceablePincodes: mergedVendorPins } : v);
+      const updatedVendorObj = { ...currentVendor, serviceablePincodes: mergedVendorPins };
+      const updatedVendors = vendors.map(v => v.id === currentVendor.id ? updatedVendorObj : v);
       setVendors(updatedVendors);
       saveStoredVendors(updatedVendors);
+
+      void MarketplaceApiClient.bulkAssignPincodes({
+        vendorId: currentVendor.id,
+        productIds: bulkSelectAll ? 'all' : targetProds.map(p => p.id),
+        pincodes: pins,
+        mode: bulkActionMode,
+        customShippingFee: customFee
+      });
+      void saveRealVendorToFirestore(updatedVendorObj);
     }
 
     showToast(`⚡ Successfully assigned ${pins.length} pincodes to ${targetProds.length} products!`);
@@ -865,20 +910,18 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     e.preventDefault();
     if (!currentVendor) return;
 
-    const updatedVendors = vendors.map(v => {
-      if (v.id === currentVendor.id) {
-        return {
-          ...v,
-          defaultShippingFee: Number(shippingConfig.defaultShippingFee),
-          freeShippingThreshold: Number(shippingConfig.freeShippingThreshold),
-          expressShippingFee: Number(shippingConfig.expressShippingFee)
-        };
-      }
-      return v;
-    });
+    const nextShippingPatch = {
+      defaultShippingFee: Number(shippingConfig.defaultShippingFee),
+      freeShippingThreshold: Number(shippingConfig.freeShippingThreshold),
+      expressShippingFee: Number(shippingConfig.expressShippingFee)
+    };
+    const updatedVendorObj = { ...currentVendor, ...nextShippingPatch };
+    const updatedVendors = vendors.map(v => v.id === currentVendor.id ? updatedVendorObj : v);
 
     setVendors(updatedVendors);
     saveStoredVendors(updatedVendors);
+    void MarketplaceApiClient.updateVendor(currentVendor.id, nextShippingPatch);
+    void saveRealVendorToFirestore(updatedVendorObj);
     showToast('Shipping charges & free delivery thresholds updated successfully.');
   };
 
@@ -908,19 +951,20 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       }
     ];
 
-    const updatedVendors = vendors.map(v => {
-      if (v.id === currentVendor.id) {
-        return {
-          ...v,
-          pincodeShippingOverrides: nextOverrides,
-          shippingRules: nextRules
-        };
-      }
-      return v;
-    });
+    const updatedVendorObj = {
+      ...currentVendor,
+      pincodeShippingOverrides: nextOverrides,
+      shippingRules: nextRules
+    };
+    const updatedVendors = vendors.map(v => v.id === currentVendor.id ? updatedVendorObj : v);
 
     setVendors(updatedVendors);
     saveStoredVendors(updatedVendors);
+    void MarketplaceApiClient.updateVendor(currentVendor.id, {
+      pincodeShippingOverrides: nextOverrides,
+      shippingRules: nextRules
+    });
+    void saveRealVendorToFirestore(updatedVendorObj);
     setShippingConfig({
       ...shippingConfig,
       newRulePincode: '',
@@ -936,15 +980,16 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     const nextOverrides = { ...(currentVendor.pincodeShippingOverrides || {}) };
     if (pincode) delete nextOverrides[pincode];
 
-    const updatedVendors = vendors.map(v => {
-      if (v.id === currentVendor.id) {
-        return { ...v, shippingRules: nextRules, pincodeShippingOverrides: nextOverrides };
-      }
-      return v;
-    });
+    const updatedVendorObj = { ...currentVendor, shippingRules: nextRules, pincodeShippingOverrides: nextOverrides };
+    const updatedVendors = vendors.map(v => v.id === currentVendor.id ? updatedVendorObj : v);
 
     setVendors(updatedVendors);
     saveStoredVendors(updatedVendors);
+    void MarketplaceApiClient.updateVendor(currentVendor.id, {
+      shippingRules: nextRules,
+      pincodeShippingOverrides: nextOverrides
+    });
+    void saveRealVendorToFirestore(updatedVendorObj);
     showToast('Custom shipping rule removed.');
   };
 
@@ -1018,15 +1063,14 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     setWithdrawals(updatedWithdrawals);
     saveStoredWithdrawals(updatedWithdrawals);
 
-    // Deduct balance
-    const updatedVendors = vendors.map(v => {
-      if (v.id === currentVendor.id) {
-        return { ...v, balance: Math.max(0, v.balance - withdrawAmount) };
-      }
-      return v;
-    });
+    // Deduct balance & persist to backend/Firestore
+    const nextBalance = Math.max(0, currentVendor.balance - withdrawAmount);
+    const updatedVendorObj = { ...currentVendor, balance: nextBalance };
+    const updatedVendors = vendors.map(v => v.id === currentVendor.id ? updatedVendorObj : v);
     setVendors(updatedVendors);
     saveStoredVendors(updatedVendors);
+    void MarketplaceApiClient.updateVendor(currentVendor.id, { balance: nextBalance });
+    void saveRealVendorToFirestore(updatedVendorObj);
 
     setIsWithdrawalModalOpen(false);
     showToast(`Payout request of ₹${withdrawAmount.toLocaleString('en-IN')} submitted successfully!`);
@@ -3335,7 +3379,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
             </div>
 
             {/* Shiprocket Automated Integration Hub */}
-            <ShiprocketShippingDesk currentVendor={currentVendor} />
+            <ShiprocketShippingDesk
+              currentVendor={currentVendor || undefined}
+              orders={vendorOrders}
+              onOrderUpdated={(orderId, status, trackingNumber) =>
+                handleUpdateOrderStatus(orderId, status, 'Shiprocket', trackingNumber)
+              }
+            />
           </div>
         )}
 

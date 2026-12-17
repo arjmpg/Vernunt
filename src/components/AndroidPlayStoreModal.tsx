@@ -418,13 +418,13 @@ const AndroidPlayStoreModalContent: React.FC<{ onClose: () => void }> = ({ onClo
                   <div>
                     <h4 className="font-bold text-emerald-950 text-xs sm:text-sm">Google Play App Bundle (.AAB) — Ready to Upload</h4>
                     <p className="text-[11px] text-emerald-800">
-                      Signed <code>app.vernunt.com</code> v1.0.0 release bundle (~3.2 MB) for Google Play Console Internal Testing &amp; Production.
+                      Signed <code>app.vernunt.com</code> v1.0.9 (Version Code 9) release bundle (~3.2 MB) for Google Play Console Closed Testing &amp; Production.
                     </p>
                   </div>
                 </div>
                 <a
-                  href="/api/download/android-aab?v=2"
-                  download="vernunt-playstore.aab"
+                  href="/api/download/android-aab?v=9"
+                  download="vernunt-playstore-v9.aab"
                   className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shrink-0 transition shadow-sm"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -544,12 +544,12 @@ const AndroidPlayStoreModalContent: React.FC<{ onClose: () => void }> = ({ onClo
                     <div className="flex gap-3">
                       <span className="w-5 h-5 rounded-full bg-emerald-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">1</span>
                       <div>
-                        <strong>Download Your Signed <code>.aab</code> App Bundle:</strong> Your Google Play bundle (<code>vernunt-playstore.aab</code>, signed with <code>app.vernunt.com</code>) is already generated and verified with <code>assetlinks.json</code>.
+                        <strong>Download Your Signed <code>.aab</code> App Bundle:</strong> Your Google Play bundle (<code>vernunt-playstore-v9.aab</code>, Version Code 9, signed with <code>app.vernunt.com</code>) is already generated and verified with <code>assetlinks.json</code>.
                       </div>
                     </div>
                     <a
-                      href="/api/download/android-aab?v=2"
-                      download="vernunt-playstore.aab"
+                      href="/api/download/android-aab?v=9"
+                      download="vernunt-playstore-v9.aab"
                       className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold rounded-lg flex items-center gap-1 shrink-0 transition"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -560,7 +560,7 @@ const AndroidPlayStoreModalContent: React.FC<{ onClose: () => void }> = ({ onClo
                   <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex gap-3">
                     <span className="w-5 h-5 rounded-full bg-rose-600 text-white font-bold text-[11px] flex items-center justify-center shrink-0">2</span>
                     <div>
-                      <strong>Upload <code>vernunt-playstore.aab</code> in Google Play Console:</strong> Under <strong>Testing &gt; Internal testing</strong> (or Production), tap <strong>Upload</strong> under <strong>App bundles</strong> and select <code>vernunt-playstore.aab</code>.
+                      <strong>Upload <code>vernunt-playstore-v9.aab</code> in Google Play Console:</strong> Under <strong>Testing &gt; Closed / Internal testing</strong> (or Production), tap <strong>Upload</strong> under <strong>App bundles</strong> and select <code>vernunt-playstore-v9.aab</code>.
                     </div>
                   </div>
 

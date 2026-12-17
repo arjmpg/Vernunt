@@ -1946,7 +1946,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                               </p>
                               <p className="text-[11px] text-indigo-800 font-semibold mt-1 tabular-nums">
                                 Vernunt Shipping Charge:{' '}
-                                {req.shippingCharge > 0 ? formatInr(req.shippingCharge) : 'Free'}
+                                {(req.shippingCharge ?? 0) > 0 ? formatInr(req.shippingCharge ?? 0) : 'Free'}
                               </p>
                               {req.offeredDescription && (
                                 <p className="text-stone-500 mt-1 line-clamp-2">{req.offeredDescription}</p>

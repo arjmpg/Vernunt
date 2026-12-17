@@ -137,6 +137,11 @@ export interface StoreProduct {
   seoTitle?: string;
   seoDescription?: string;
   directGpayOnly?: boolean;
+  serviceBookingConfig?: {
+    vendorPhone?: string;
+    vendorName?: string;
+    [key: string]: any;
+  };
 }
 
 export interface CartItemServiceBooking {

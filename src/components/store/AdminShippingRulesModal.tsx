@@ -6,15 +6,19 @@ import { getStoredShippingRules, saveStoredShippingRules } from '../../utils/pin
 interface AdminShippingRulesModalProps {
   isOpen: boolean;
   onClose: () => void;
+  initialRules?: DimensionalShippingRules;
+  onSaveRules?: (rules: DimensionalShippingRules) => void;
   onRulesUpdated?: (rules: DimensionalShippingRules) => void;
 }
 
 export const AdminShippingRulesModal: React.FC<AdminShippingRulesModalProps> = ({
   isOpen,
   onClose,
+  initialRules,
+  onSaveRules,
   onRulesUpdated
 }) => {
-  const [rules, setRules] = useState<DimensionalShippingRules>(getStoredShippingRules);
+  const [rules, setRules] = useState<DimensionalShippingRules>(() => initialRules || getStoredShippingRules());
   const [newPin, setNewPin] = useState<string>('');
   const [newPinRate, setNewPinRate] = useState<number>(39);
   const [saveSuccess, setSaveSuccess] = useState<boolean>(false);
@@ -23,6 +27,7 @@ export const AdminShippingRulesModal: React.FC<AdminShippingRulesModalProps> = (
 
   const handleSave = () => {
     saveStoredShippingRules(rules);
+    if (onSaveRules) onSaveRules(rules);
     if (onRulesUpdated) onRulesUpdated(rules);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2500);
@@ -31,6 +36,7 @@ export const AdminShippingRulesModal: React.FC<AdminShippingRulesModalProps> = (
   const handleResetDefaults = () => {
     setRules(DEFAULT_DIMENSIONAL_SHIPPING_RULES);
     saveStoredShippingRules(DEFAULT_DIMENSIONAL_SHIPPING_RULES);
+    if (onSaveRules) onSaveRules(DEFAULT_DIMENSIONAL_SHIPPING_RULES);
     if (onRulesUpdated) onRulesUpdated(DEFAULT_DIMENSIONAL_SHIPPING_RULES);
     setSaveSuccess(true);
     setTimeout(() => setSaveSuccess(false), 2000);

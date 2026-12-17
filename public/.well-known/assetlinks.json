@@ -7,7 +7,8 @@
       "namespace": "android_app",
       "package_name": "app.vernunt.com",
       "sha256_cert_fingerprints": [
-        "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9"
+        "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9",
+        "88:54:F8:5C:35:5E:28:13:29:76:A4:81:9A:4B:BC:98:0C:55:90:05:D9:A3:86:6B:08:1A:DB:50:60:DB:1D:9D"
       ]
     }
   },
@@ -19,7 +20,8 @@
       "namespace": "android_app",
       "package_name": "com.vernunt.app",
       "sha256_cert_fingerprints": [
-        "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9"
+        "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9",
+        "88:54:F8:5C:35:5E:28:13:29:76:A4:81:9A:4B:BC:98:0C:55:90:05:D9:A3:86:6B:08:1A:DB:50:60:DB:1D:9D"
       ]
     }
   }

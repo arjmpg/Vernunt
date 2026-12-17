@@ -11,7 +11,7 @@ export enum LocationSharing {
   HIDDEN = 'HIDDEN'
 }
 
-export type UserRole = 'Parent' | 'Daycare Center' | 'Event Organizer' | 'Portfolio Professional' | 'Influencer' | 'Admin' | 'eventbuyers' | 'EventBuyer';
+export type UserRole = 'Parent' | 'Daycare Center' | 'Event Organizer' | 'Portfolio Professional' | 'Influencer' | 'Vendor' | 'Admin' | 'eventbuyers' | 'EventBuyer';
 
 export type ChildProfileVisibility = 'PRIVATE' | 'CONNECTIONS' | 'PUBLIC';
 
@@ -158,7 +158,7 @@ export interface ChildProfile {
   childBirthCertificateName?: string; // Uploaded Child Birth Certificate document filename
   childBirthCertificateSize?: number; // File size in bytes
   kycSkipped?: boolean; // Whether the user skipped KYC document submission at registration
-  kycStatus?: 'pending' | 'verified' | 'skipped' | 'none'; // Current KYC approval workflow status
+  kycStatus?: 'pending' | 'verified' | 'rejected' | 'skipped' | 'none'; // Current KYC approval workflow status
   
   // Official DigiLocker (Government of India) e-Aadhaar verification
   digilockerVerified?: boolean;
@@ -172,7 +172,8 @@ export interface ChildProfile {
   digilockerPincode?: string;
   digilockerGender?: string;
   digilockerDob?: string;
-  verificationMethod?: 'digilocker' | 'manual_upload' | 'admin_verified';
+  verificationMethod?: 'digilocker' | 'manual_upload' | 'admin_verified' | 'admin_bulk_verified' | 'biometric_admin_verified';
+  updatedAt?: string;
   userRole?: UserRole;
   
   // Influencer & Community Ambassador specific fields

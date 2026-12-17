@@ -2296,7 +2296,7 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
                                     <span className="font-semibold text-slate-900">{v.storeName}</span>
                                     <span className="text-slate-500 font-mono">{v.phone}</span>
                                   </span>
-                                  <span className="text-slate-500">{v.city}</span>
+                                  <span className="text-slate-500">{v.address?.city || ''}</span>
                                 </label>
                               );
                             })
