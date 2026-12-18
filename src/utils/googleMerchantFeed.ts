@@ -484,17 +484,17 @@ export function getFullAppPublicIndexingAudit(): {
       instructions: 'Explicitly marked "Disallow: /chat", "Disallow: /messages" in robots.txt.'
     },
     {
-      id: 'private-tracker',
-      sectionName: '💉 Child Health & Vaccine Trackers (/tracker, /vaccines)',
-      publicUrl: 'https://app.vernunt.com/tracker',
+      id: 'private-portfolio',
+      sectionName: '🛡️ Family Safety Vault & Portfolios (/portfolio, /profile)',
+      publicUrl: 'https://app.vernunt.com/portfolio',
       sitemapUrl: 'NONE (Disallowed in robots.txt)',
       schemaType: 'NONE (Noindex)',
       isPubliclyViewable: false,
       indexingStatus: 'Auto-Dispatched',
       estimatedUrlsCount: 0,
-      description: 'Individual child medical records, immunization doses, and health notes.',
+      description: 'Private family playdate preferences, certificates, and emergency contact details.',
       safetyCompliance: 'DPDP / COPPA Protected',
-      instructions: 'Explicitly marked "Disallow: /tracker", "Disallow: /vaccines" in robots.txt.'
+      instructions: 'Explicitly marked "Disallow: /portfolio", "Disallow: /profile" in robots.txt.'
     }
   ];
 

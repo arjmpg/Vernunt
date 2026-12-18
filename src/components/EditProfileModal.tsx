@@ -685,7 +685,7 @@ export default function EditProfileModal({ currentProfile, onSave, onClose }: Ed
               rows={2}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
-              placeholder="Tell other vaccine-verified parents about your neighborhood availability or child sports interests."
+              placeholder="Tell other verified parents about your neighborhood availability or child sports interests."
               className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-700 leading-relaxed resize-none"
             />
           </div>

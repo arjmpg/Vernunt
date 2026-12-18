@@ -10,11 +10,10 @@ interface PortfoliosTabProps {
 export default function PortfoliosTab({ currentProfile }: PortfoliosTabProps) {
   const childName = currentProfile?.childName || 'Your Child';
 
-  // Pediatric immunizations & child growth charts
-  const [vaccines, setVaccines] = useState([
-    { name: 'MMR (Measles, Mumps, Rubella) immunization', date: '2025-11-12', status: 'Cleared booster', reference: 'PED-MMR-1798' },
-    { name: 'DTaP (Diphtheria, Tetanus, Pertussis) booster', date: '2026-02-15', status: 'Cleared booster', reference: 'PED-DTP-4412' },
-    { name: 'Inactivated Polio Vaccine (IPV) school clearance', date: '2026-03-01', status: 'Cleared booster', reference: 'PED-IPV-9908' },
+  const [safetyChecklist] = useState([
+    { name: 'Verified Parent Profile & Neighborhood Check', date: '2026-03-01', status: 'Verified', reference: 'VER-PAR-1042' },
+    { name: 'Emergency Contact & Pickup Preferences Ready', date: '2026-03-05', status: 'Active', reference: 'VER-EMG-2219' },
+    { name: 'Playdate Drop-Off Handshake PIN Enabled', date: '2026-03-10', status: 'Enabled', reference: 'VER-PIN-8840' },
   ]);
 
   const [medals, setMedals] = useState([
@@ -22,10 +21,10 @@ export default function PortfoliosTab({ currentProfile }: PortfoliosTabProps) {
     { title: 'Master Crayon Sketch honor', class: 'Central Park Little Painters 2026', date: '2026-01-10' }
   ]);
 
-  const [growthLogs, setGrowthLogs] = useState([
-    { date: '2026-01-01', height: '105 cm', weight: '38 lbs' },
-    { date: '2026-03-01', height: '108 cm', weight: '41 lbs' },
-    { date: '2026-05-01', height: '110 cm', weight: '43 lbs' },
+  const [activityLogs] = useState([
+    { date: '2026-01-01', milestone: 'Outdoor Park Play', badge: '5 Playdates' },
+    { date: '2026-03-01', milestone: 'Art & Craft Workshop', badge: '3 Sessions' },
+    { date: '2026-05-01', milestone: 'Toy Swap & Reading Circle', badge: '4 Books' },
   ]);
 
   const [showAddMedal, setShowAddMedal] = useState(false);
@@ -60,38 +59,38 @@ export default function PortfoliosTab({ currentProfile }: PortfoliosTabProps) {
         <h3 id="portfolio-title" className="text-xl font-bold text-slate-800 font-serif flex items-center gap-1.5">
           <Award className="w-6 h-6 text-orange-500" /> Digital Milestone Portfolio & Safety Vault
         </h3>
-        <p id="portfolio-subtitle" className="text-xs text-slate-500">Document {childName}'s school health clearances, pediatric growth progress, and playground achievements.</p>
+        <p id="portfolio-subtitle" className="text-xs text-slate-500">Document {childName}'s playdate safety preferences, creative milestones, and playground achievements.</p>
       </div>
 
       <div id="portfolio-grid-layout" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Card 1: Core Health Credentials */}
-        <div id="health-vault-card" className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4">
-          <div id="health-header" className="flex justify-between items-center">
+        {/* Card 1: Playdate Safety Credentials */}
+        <div id="safety-vault-card" className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4">
+          <div id="safety-header" className="flex justify-between items-center">
             <h4 className="font-bold text-sm uppercase tracking-wider text-slate-400 font-serif flex items-center gap-1.5">
-              <ShieldCheck className="w-5 h-5 text-emerald-500 fill-emerald-50" /> Pediatric clearance Log
+              <ShieldCheck className="w-5 h-5 text-emerald-500 fill-emerald-50" /> Playdate Safety Readiness
             </h4>
             <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 border border-emerald-100 px-2 py-0.5 rounded-full uppercase">
-              Form 100% Up to Date
+              100% Verified
             </span>
           </div>
 
-          <div id="vaccines-list" className="space-y-3">
-            {vaccines.map((vac, idx) => (
-              <div id={`vac-item-${idx}`} key={idx} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between text-xs transition hover:bg-slate-100/50">
+          <div id="safety-checklist" className="space-y-3">
+            {safetyChecklist.map((item, idx) => (
+              <div id={`safety-item-${idx}`} key={idx} className="p-4 bg-slate-50 rounded-2xl border border-slate-100 flex items-center justify-between text-xs transition hover:bg-slate-100/50">
                 <div className="space-y-1">
-                  <span className="font-bold text-slate-800 block">{vac.name}</span>
-                  <span className="text-[10px] text-slate-400 font-medium select-all">Clinic Record ID: {vac.reference}</span>
+                  <span className="font-bold text-slate-800 block">{item.name}</span>
+                  <span className="text-[10px] text-slate-400 font-medium select-all">Reference ID: {item.reference}</span>
                 </div>
                 <div className="text-right">
-                  <span className="block font-bold text-emerald-600">Cleared Boosters</span>
-                  <span className="text-[10.5px] text-slate-400 font-medium">Recorded: {vac.date}</span>
+                  <span className="block font-bold text-emerald-600">{item.status}</span>
+                  <span className="text-[10.5px] text-slate-400 font-medium">Updated: {item.date}</span>
                 </div>
               </div>
             ))}
           </div>
 
-          <p id="health-warning-spec" className="text-[10px] text-slate-400">
-            * Health parameters are validated by parents using standard school/daycare entry checklists. Only fully cleared users receive the safety Green Verified identifier tag.
+          <p id="safety-warning-spec" className="text-[10px] text-slate-400">
+            * Playdate safety preferences and neighborhood verification checks are managed directly by parents. Verified profiles receive the Green Verified badge.
           </p>
         </div>
 
@@ -173,22 +172,22 @@ export default function PortfoliosTab({ currentProfile }: PortfoliosTabProps) {
           </div>
         </div>
 
-        {/* Card 3: Growth Tracker */}
-        <div id="biometrics-card" className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4 lg:col-span-2">
+        {/* Card 3: Activity & Playtime Milestones */}
+        <div id="activity-milestones-card" className="bg-white rounded-3xl p-6 border border-slate-100 shadow-sm space-y-4 lg:col-span-2">
           <h4 className="font-bold text-sm uppercase tracking-wider text-slate-400 font-serif flex items-center gap-1.5">
-            <Activity className="w-5 h-5 text-indigo-500" /> Pediatric Pediatric Growth & height tracking
+            <Activity className="w-5 h-5 text-indigo-500" /> Playtime &amp; Learning Milestones
           </h4>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {growthLogs.map((log, idx) => (
-              <div id={`growth-log-${idx}`} key={idx} className="p-4 bg-indigo-50/30 rounded-2xl border border-indigo-150 flex justify-between items-center text-xs">
+            {activityLogs.map((log, idx) => (
+              <div id={`activity-log-${idx}`} key={idx} className="p-4 bg-indigo-50/30 rounded-2xl border border-indigo-150 flex justify-between items-center text-xs">
                 <div>
-                  <span className="text-slate-400 font-medium block text-[10px] uppercase">Record Date</span>
+                  <span className="text-slate-400 font-medium block text-[10px] uppercase">Milestone Date</span>
                   <span className="font-bold text-slate-700">{log.date}</span>
                 </div>
                 <div className="text-right">
-                  <span className="text-slate-400 font-medium block text-[10px] uppercase">Height / Weight</span>
-                  <span className="font-black text-indigo-700 text-base">{log.height} • {log.weight}</span>
+                  <span className="text-slate-400 font-medium block text-[10px] uppercase">{log.milestone}</span>
+                  <span className="font-black text-indigo-700 text-base">{log.badge}</span>
                 </div>
               </div>
             ))}

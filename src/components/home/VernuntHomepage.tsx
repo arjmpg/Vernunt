@@ -2786,10 +2786,10 @@ export default function VernuntHomepage({
               <div className="rounded-2xl bg-slate-50/90 border border-slate-200/80 p-4 space-y-1.5">
                 <div className="flex items-center gap-2 text-amber-600">
                   <ShoppingBag className="w-4 h-4 shrink-0" />
-                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Kids Store &amp; Growth Guides</h3>
+                  <h3 className="text-xs sm:text-sm font-black text-slate-900">Kids Store &amp; Parenting Guides</h3>
                 </div>
                 <p className="text-[11px] sm:text-xs text-slate-600 leading-relaxed">
-                  Shop curated non-toxic kids&apos; essentials and track early childhood developmental milestones, nutrition guides, and vaccination schedules.
+                  Shop curated non-toxic kids&apos; essentials, storybooks, STEM activity kits, and read community parenting &amp; early learning guides.
                 </p>
               </div>
             </div>

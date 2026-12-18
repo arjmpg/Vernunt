@@ -754,11 +754,30 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     };
   }, [selectedProduct]);
 
-  // Open product automatically when arriving via a shared product link (?product=slug-or-id or /product/slug)
+  // Open category or product automatically when arriving via SEO/shared link (/store/category/:slug or /product/:slug)
   useEffect(() => {
     try {
+      const catMatch = window.location.pathname.match(/^\/store\/category\/([^/?#]+)/i);
+      if (catMatch) {
+        const slug = decodeURIComponent(catMatch[1]).toLowerCase();
+        const aliasMap: Record<string, string> = {
+          'kids-food-organic-nutrition': 'kids-food',
+          'art-creative-craft': 'art-craft',
+          'baby-toddler': 'kids-clothing',
+          'child-safety-care': 'baby-care',
+          'montessori-stem': 'montessori-stem',
+          'kids-books': 'kids-books',
+        };
+        const targetCatId = aliasMap[slug] || slug;
+        if (categories.some((c) => c.id === targetCatId)) {
+          setSelectedCategory(targetCatId);
+          setStoreLayoutMode('grid');
+        }
+        return;
+      }
+
       const params = new URLSearchParams(window.location.search);
-      const pathMatch = window.location.pathname.match(/^\/(?:product|store)\/([^/?#]+)/i);
+      const pathMatch = window.location.pathname.match(/^\/(?:product|store)\/(?!category(?:\/|$))([^/?#]+)/i);
       const sharedKey = params.get('product') || (pathMatch ? decodeURIComponent(pathMatch[1]) : '');
       if (!sharedKey || selectedProduct) return;
       const found = products.find(
@@ -774,7 +793,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     } catch {
       // ignore invalid URL params
     }
-  }, [products]);
+  }, [products, categories]);
 
   // Review Form in Detail Modal
   const [showReviewForm, setShowReviewForm] = useState<boolean>(false);

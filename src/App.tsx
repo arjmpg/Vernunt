@@ -164,7 +164,7 @@ export interface TabDefinition {
   label: string;
   shortLabel?: string;
   icon: any;
-  category: 'play' | 'health' | 'learning' | 'finance' | 'tools';
+  category: 'play' | 'learning' | 'finance' | 'tools';
   description: string;
   badge?: string;
   isPopular?: boolean;
@@ -304,12 +304,12 @@ const TAB_DEFINITIONS: TabDefinition[] = [
   // 5. Tools, Safety & Admin
   { 
     id: 'portfolio', 
-    label: 'Safety Vault & Records', 
-    shortLabel: 'Safety Vault', 
+    label: 'Milestone Portfolio & Vault', 
+    shortLabel: 'Milestones', 
     icon: Award, 
     category: 'tools',
-    description: 'Encrypted emergency contacts, allergy cards & health records for playdates',
-    badge: 'Encrypted'
+    description: 'Playground achievements, certificates & family playdate preferences',
+    badge: 'Safe'
   },
   { 
     id: 'business', 
@@ -538,7 +538,8 @@ export default function App() {
           params.get('tab') === 'shop' ||
           Boolean(params.get('product')) ||
           path.startsWith('/store') ||
-          path.startsWith('/product/')
+          path.startsWith('/product/') ||
+          path.startsWith('/bengaluru/')
         ) {
           return 'store';
         }
@@ -551,7 +552,7 @@ export default function App() {
         ) {
           return 'swap_rent';
         }
-        if (params.get('tab') === 'events' || params.get('event') || params.get('eventId')) {
+        if (params.get('tab') === 'events' || params.get('event') || params.get('eventId') || path.startsWith('/events')) {
           return 'events';
         }
       } catch (err) {
@@ -629,7 +630,7 @@ export default function App() {
     window.history.pushState({}, '', `/${portal}`);
   };
   const [isSideMenuOpen, setIsSideMenuOpen] = useState<boolean>(false);
-  const [drawerCategory, setDrawerCategory] = useState<'all' | 'play' | 'health' | 'learning' | 'finance' | 'tools'>('all');
+  const [drawerCategory, setDrawerCategory] = useState<'all' | 'play' | 'learning' | 'finance' | 'tools'>('all');
   const [drawerSearchQuery, setDrawerSearchQuery] = useState<string>('');
   const [isDrawerToolsExpanded, setIsDrawerToolsExpanded] = useState<boolean>(false);
   const [showProfilePrivacyModal, setShowProfilePrivacyModal] = useState<boolean>(false);
@@ -638,6 +639,16 @@ export default function App() {
   const [showIosAppModal, setShowIosAppModal] = useState<boolean>(false);
   const [selectedLocality, setSelectedLocality] = useState(() => {
     try {
+      if (typeof window !== 'undefined') {
+        const areaMatch = window.location.pathname.toLowerCase().match(/^\/bengaluru\/([^/?#]+)/);
+        if (areaMatch) {
+          const areaSlug = decodeURIComponent(areaMatch[1]).replace(/-/g, ' ');
+          const matchedLoc = POPULAR_LOCALITIES.find(
+            (l) => l.name.toLowerCase() === areaSlug || l.id.toLowerCase() === areaMatch[1]
+          );
+          if (matchedLoc) return { ...matchedLoc, detectionMethod: 'manual' as const };
+        }
+      }
       const saved = localStorage.getItem('vernunt_user_locality');
       if (saved) return JSON.parse(saved);
     } catch (e) {
@@ -1309,6 +1320,7 @@ export default function App() {
               path.startsWith('/events') ||
               path.startsWith('/store') ||
               path.startsWith('/product/') ||
+              path.startsWith('/bengaluru/') ||
               path.startsWith('/swap') ||
               path.startsWith('/vendor') ||
               path.startsWith('/host') ||
@@ -1321,11 +1333,11 @@ export default function App() {
 
           if (hasDeepLink) {
             setAppMode('dashboard');
-            if (params?.get('tab') === 'events' || params?.get('eventId') || params?.get('event') || params?.get('id')) {
+            if (params?.get('tab') === 'events' || params?.get('eventId') || params?.get('event') || params?.get('id') || path.startsWith('/events')) {
               setActiveTab('events');
             } else if (params?.get('portal') === 'admin' || params?.get('tab') === 'admin' || path.startsWith('/admin')) {
               setActiveTab('admin');
-            } else if (params?.get('tab') === 'store' || params?.get('tab') === 'shop' || params?.get('product') || path.startsWith('/store') || path.startsWith('/product/')) {
+            } else if (params?.get('tab') === 'store' || params?.get('tab') === 'shop' || params?.get('product') || path.startsWith('/store') || path.startsWith('/product/') || path.startsWith('/bengaluru/')) {
               setActiveTab('store');
             } else if (params?.get('tab') === 'swap_rent' || params?.get('tab') === 'swap' || params?.get('swap') || path.startsWith('/swap')) {
               setActiveTab('swap_rent');
@@ -4476,7 +4488,7 @@ export default function App() {
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onOpenTracker={() => {
-                  setActiveTab('tracker');
+                  setActiveTab('portfolio');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 onOpenCommunity={() => {
@@ -4940,7 +4952,7 @@ export default function App() {
               />
             )}
 
-            {/* Tab: Health vaccine records */}
+            {/* Tab: Milestone portfolio & playground achievements */}
             {activeTab === 'portfolio' && (
               <PortfoliosTab 
                 currentProfile={effectiveProfile} 
@@ -6027,7 +6039,6 @@ export default function App() {
                 {[
                   { id: 'all', label: 'All' },
                   { id: 'play', label: '🧸 Social' },
-                  { id: 'health', label: '🩺 Health' },
                   { id: 'learning', label: '🎪 Learning' },
                   { id: 'finance', label: '💰 Family' },
                   { id: 'tools', label: '🛡️ Tools' },

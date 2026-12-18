@@ -522,7 +522,7 @@ export function securityHeadersMiddleware(req: Request, res: Response, next: Nex
 }
 
 const RESTRICTED_PUBLIC_DISCOVERY_PATH_RE =
-  /^\/(sitemap(?:-[a-z0-9-]+)?\.xml|google-merchant-feed\.(?:xml|json)|google-events-feed\.json|rss\.xml|atom\.xml|llms\.txt|manifest\.json|sw\.js|vernunt-indexnow-key\.txt|\.well-known\/.*)$/i;
+  /^\/(sitemap(?:-[a-z0-9-]+)?\.xml|google-merchant-feed\.(?:xml|json)|google-events-feed\.json|rss\.xml|atom\.xml|llms\.txt|search-index\.json|.*\.md|manifest\.json|sw\.js|vernunt-indexnow-key\.txt|\.well-known\/.*)$/i;
 
 const SEARCH_AND_PREVIEW_BOT_UA_RE =
   /(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|applebot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|slackbot|discordbot|pinterest|ahrefsbot|semrushbot|mj12bot|dotbot|gptbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|ccbot|bytespider|petalbot|curl|wget|python-requests|scrapy|headlesschrome)/i;

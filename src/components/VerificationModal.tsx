@@ -16,7 +16,7 @@ export default function VerificationModal({ profile, onClose, onVerifyCompleted 
 
   const handleStartVerifying = () => {
     setLoading(true);
-    setStepMsg('Scanning Immunization Records...');
+    setStepMsg('Checking Neighborhood & Safety Preferences...');
 
     setTimeout(() => {
       setStepMsg('Checking School District Enrollment Registries...');
@@ -68,7 +68,7 @@ export default function VerificationModal({ profile, onClose, onVerifyCompleted 
                 </p>
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed max-w-sm mx-auto">
-                {profile.childName} has cleared standard pediatric booster logs (MMR, DTaP), parental city address checks, and parent identification factors. This profile is fully approved for companion matching.
+                {profile.childName}&apos;s family profile has completed parental city address checks, neighborhood safety preferences, and parent identification verification. This profile is fully approved for companion matching.
               </p>
               <button
                 id="btn-close-verified"
@@ -85,7 +85,7 @@ export default function VerificationModal({ profile, onClose, onVerifyCompleted 
                 <div className="space-y-1">
                   <span className="block font-bold text-amber-800">Family Profile is Currently Unverified</span>
                   <p className="text-amber-700 leading-relaxed text-[11px]">
-                    To maintain strict security standards and child safety norms, nearby companion lists benefit from completed vaccination & identity indicators.
+                    To maintain strict security standards and child safety norms, nearby companion lists benefit from verified parent &amp; neighborhood identity indicators.
                   </p>
                 </div>
               </div>
@@ -93,7 +93,7 @@ export default function VerificationModal({ profile, onClose, onVerifyCompleted 
               <div id="requirements-bullets" className="space-y-2.5 text-xs text-slate-600 font-medium pt-1">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                  <span>MMR & DTaP pediatric immunization upload</span>
+                  <span>Parent mobile &amp; identity verification</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-500" />
@@ -116,7 +116,7 @@ export default function VerificationModal({ profile, onClose, onVerifyCompleted 
                   onClick={handleStartVerifying}
                   className="w-full py-3.5 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-bold rounded-2xl text-xs tracking-wider uppercase transition shadow-lg shadow-orange-500/10 cursor-pointer"
                 >
-                  Confirm Immunization & ID Checks Instantly
+                  Confirm Safety &amp; ID Checks Instantly
                 </button>
               )}
             </div>

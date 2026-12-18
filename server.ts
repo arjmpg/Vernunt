@@ -161,6 +161,45 @@ async function startServer() {
   // Global Security Headers, Anti-Spam Rate Limiting, Honeypot & Payload Sanitization Shield
   installSecurityShield(app);
 
+  // Pillar 8 ("Never break a link"): Canonical host 301 (no www) + legacy route 301 redirects on public hosts
+  const LEGACY_PERMANENT_REDIRECTS: Record<string, string> = {
+    "/shop": "/store",
+    "/toys": "/store/category/montessori-stem",
+    "/products": "/store",
+    "/marketplace": "/store",
+    "/swap": "/swap-rent",
+    "/rent": "/swap-rent",
+    "/resale": "/swap-rent",
+    "/guides": "/knowledge",
+    "/blog": "/knowledge",
+    "/articles": "/knowledge",
+    "/tracker": "/knowledge",
+    "/vaccines": "/knowledge",
+    "/immunization": "/knowledge",
+    "/growth": "/knowledge",
+    "/daycare": "/events",
+    "/sitting": "/events",
+    "/creches": "/events",
+  };
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    if (isRestrictedPrivateHost(req)) return next();
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
+      .trim()
+      .toLowerCase()
+      .replace(/:\d+$/, "");
+    if (rawHost === "www.app.vernunt.com" || rawHost === "www.vernunt.com") {
+      return res.redirect(301, `https://app.vernunt.com${req.originalUrl || "/"}`);
+    }
+    const cleanReqPath = (req.path || "/").replace(/\/+$/, "").toLowerCase() || "/";
+    if (LEGACY_PERMANENT_REDIRECTS[cleanReqPath]) {
+      const qs = req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : "";
+      return res.redirect(301, `${LEGACY_PERMANENT_REDIRECTS[cleanReqPath]}${qs}`);
+    }
+    return next();
+  });
+
   // Zero-Cost Commerce Engine: Cursor Pagination, Search Index, Taxonomy, Distributed Locks
   registerCommerceEngineRoutes(app);
 
@@ -3174,6 +3213,52 @@ async function startServer() {
   });
 
 
+  // Dedicated Specialized Sub-Sitemaps & AI-First Pillar 1/2/4 Shared Definitions
+  const STORE_CATEGORY_DEFS = [
+    { slug: "montessori-stem", aliases: ["montessori", "stem", "toys"], storeCategoryId: "montessori-stem", name: "Montessori & STEM Toys", match: /montessori|stem|wooden|rattle|block|activity kit|puzzle/i, desc: "Pedagogically designed Montessori wooden toys, STEM robotics kits, and sensory activity boards for ages 6 months to 12 years." },
+    { slug: "kids-books", aliases: ["books", "storybooks"], storeCategoryId: "kids-books", name: "Kids Books & Story Sets", match: /book|story|alphabet|reading|bilingual/i, desc: "Illustrated kids storybooks, bilingual Indian tales, early phonics readers, and alphabet activity books." },
+    { slug: "kids-food-organic-nutrition", aliases: ["kids-food", "food", "nutrition"], storeCategoryId: "kids-food", name: "Organic Kids Nutrition & Snacks", match: /food|nutrition|ragi|millet|porridge|melt|superfood|gummies|rusk/i, desc: "Sprouted ragi baby porridge, millet teething rusks, freeze-dried fruit melts, and clean-label kids snacks." },
+    { slug: "art-creative-craft", aliases: ["art-craft", "art", "craft", "keepsakes"], storeCategoryId: "art-craft", name: "Art, Clay & Keepsake Craft", match: /art|craft|clay|casting|pottery|sketch/i, desc: "Air-dry modeling clay, 3D baby hand and foot casting keepsakes, and screen-free kids creative kits." },
+    { slug: "baby-toddler", aliases: ["kids-clothing", "baby-care", "kids-jewellery", "baby"], storeCategoryId: "kids-clothing", name: "Baby & Toddler Clothing & Care", match: /baby|cloth|romper|swaddle|blanket|wash|lotion|diaper|jewel|nazariya/i, desc: "Organic bamboo cotton rompers, muslin swaddles, tear-free calendula baby wash, hallmarked silver nazariya, and breathable diapers." },
+    { slug: "playdate-outdoor-gear", aliases: ["outdoor", "sports", "strollers"], storeCategoryId: "all", name: "Playdate & Outdoor Sports Gear", match: /outdoor|sport|stroller|carrier|agility|high chair/i, desc: "Foldable travel strollers, hip-healthy baby carriers, convertible high chairs, and junior outdoor sports sets." },
+    { slug: "child-safety-care", aliases: ["safety-gear", "proofing"], storeCategoryId: "baby-care", name: "Child Safety & Home Proofing", match: /safety|corner|proofing/i, desc: "Corner edge guards, cabinet locks, and socket protectors for toddler-safe homes." },
+    { slug: "digital-activity-kits", aliases: ["digital", "printables"], storeCategoryId: "all", name: "Digital Printable Activity Kits", match: /digital|printable|bundle/i, desc: "Instant download sensory flashcards, chore charts, and screen-free activity workbooks." },
+  ];
+
+  const BENGALURU_LOCALITY_DEFS = [
+    { slug: "indiranagar", name: "Indiranagar", pincode: "560038", highlights: "100 Feet Road, HAL 2nd Stage & Defence Colony" },
+    { slug: "koramangala", name: "Koramangala", pincode: "560034", highlights: "Blocks 1–8, Jakkasandra & ST Bed Layout" },
+    { slug: "whitefield", name: "Whitefield", pincode: "560066", highlights: "ITPL Main Road, Brookefield & Varthur" },
+    { slug: "hsr-layout", name: "HSR Layout", pincode: "560102", highlights: "Sectors 1–7 & Agara Lake Park" },
+    { slug: "jp-nagar", name: "JP Nagar", pincode: "560078", highlights: "Phases 1–7, Mini Forest & Puttenahalli" },
+    { slug: "jayanagar", name: "Jayanagar", pincode: "560041", highlights: "Blocks 3–9 & Madhavan Park" },
+    { slug: "marathahalli", name: "Marathahalli", pincode: "560037", highlights: "Outer Ring Road, Kundalahalli & Doddanekundi" },
+    { slug: "hebbal", name: "Hebbal", pincode: "560024", highlights: "Manyata Tech Park corridor & Sahakara Nagar" },
+  ];
+
+  const PUBLIC_FAQ_DEFAULTS = {
+    store: [
+      { question: "What are the delivery times and shipping fees on Vernunt Store?", answer: "Bengaluru orders dispatch within 24–48 hours with free shipping on orders ₹499 and above (₹49 standard shipping below ₹499). Pan-India orders arrive in 3–5 business days." },
+      { question: "How do I pay for kids toys, books, or keepsake services on Vernunt?", answer: "You can pay securely via Google Pay / UPI, Razorpay cards, net banking, or direct UPI checkout. All prices are displayed transparently in INR." },
+      { question: "Are Vernunt toys and kids nutrition products child-safe?", answer: "Yes. Wooden Montessori toys use non-toxic water-based paints with smooth rounded edges, and baby foods use clean-label organic ingredients." },
+      { question: "What is Vernunt's return or replacement policy?", answer: "Damaged, defective, or incorrect items qualify for a hassle-free replacement or refund when reported with a photo within 48 hours of delivery." },
+    ],
+    swapRent: [
+      { question: "How much does it cost to list kids toys or gear on Vernunt Swap & Rent?", answer: "Listing pre-owned kids toys, books, cycles, or strollers on Vernunt Swap & Rent is 100% free (₹0 listing fee). Rental plans start from ₹149/week." },
+      { question: "Is sanitized doorstep pickup and delivery included in Bengaluru?", answer: "Yes. Vernunt Logistics coordinates safety-checked pickup and delivery across Indiranagar, Koramangala, HSR Layout, Whitefield, JP Nagar, Jayanagar, and surrounding Bengaluru neighborhoods." },
+      { question: "Who can list or rent items on Swap & Rent?", answer: "Only verified parents who have completed mobile OTP and identity checks can post or rent items, ensuring safe neighborhood exchanges." },
+    ],
+    events: [
+      { question: "How much do kids weekend events and workshops cost on Vernunt?", answer: "Weekend workshops, hobby camps, and storytelling circles start from ₹199 per child, with transparent seat pricing and instant digital passes." },
+      { question: "What age groups are supported for Bengaluru kids classes and events?", answer: "Vernunt hosts age-matched sessions for toddlers (1–3 years), preschoolers (4–6 years), and juniors (7–14 years) across major Bengaluru localities." },
+      { question: "Can parents receive a refund or reschedule if a child falls unwell?", answer: "Rescheduling or cancellation terms are stated clearly on each event ticket prior to booking, and support is available daily 09:00–21:00 IST at +91 88670 67531." },
+    ],
+    knowledge: [
+      { question: "Are Vernunt parenting and activity guides free to read?", answer: "Yes. All 1,000+ early childhood nutrition, Montessori play, and child-safety guides on Vernunt Knowledge Hub are 100% free to read without login." },
+      { question: "Does Vernunt track personal health or immunization records?", answer: "No. Vernunt focuses purely on curated kids toys, books, local family events, safe community groups, and practical non-clinical parenting guides." },
+    ],
+  };
+
   const buildSitemapXml = (dateStamp: string): string => {
     const baseUrl = "https://app.vernunt.com";
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n`;
@@ -3189,21 +3274,20 @@ async function startServer() {
       xml += `  </url>\n`;
     }
 
-    for (const cat of categoryPages) {
+    for (const cat of STORE_CATEGORY_DEFS) {
       xml += `  <url>\n`;
-      xml += `    <loc>${baseUrl}/explore/${cat}</loc>\n`;
+      xml += `    <loc>${baseUrl}/store/category/${cat.slug}</loc>\n`;
       xml += `    <lastmod>${dateStamp}</lastmod>\n`;
       xml += `    <changefreq>daily</changefreq>\n`;
-      xml += `    <priority>0.8</priority>\n`;
+      xml += `    <priority>0.9</priority>\n`;
       xml += `  </url>\n`;
     }
 
-
-    for (const loc of bangaloreLocalities) {
+    for (const area of BENGALURU_LOCALITY_DEFS) {
       xml += `  <url>\n`;
-      xml += `    <loc>${baseUrl}/radar?locality=${encodeURIComponent(loc)}</loc>\n`;
+      xml += `    <loc>${baseUrl}/bengaluru/${area.slug}</loc>\n`;
       xml += `    <lastmod>${dateStamp}</lastmod>\n`;
-      xml += `    <changefreq>daily</changefreq>\n`;
+      xml += `    <changefreq>weekly</changefreq>\n`;
       xml += `    <priority>0.9</priority>\n`;
       xml += `  </url>\n`;
     }
@@ -3267,13 +3351,16 @@ async function startServer() {
     return res.status(200).send(xml);
   });
 
-  // Dedicated Specialized Sub-Sitemaps
+
   app.get("/sitemap-pages.xml", (req, res) => {
     const today = new Date().toISOString().split("T")[0];
     const baseUrl = "https://app.vernunt.com";
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
     for (const page of corePages) {
       xml += `  <url><loc>${page.path ? `${baseUrl}/${page.path}` : `${baseUrl}/`}</loc><lastmod>${today}</lastmod><priority>${page.priority}</priority></url>\n`;
+    }
+    for (const cat of STORE_CATEGORY_DEFS) {
+      xml += `  <url><loc>${baseUrl}/store/category/${cat.slug}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
     }
     xml += `</urlset>`;
     res.setHeader("Content-Type", "text/xml; charset=utf-8");
@@ -3304,8 +3391,8 @@ async function startServer() {
     const today = new Date().toISOString().split("T")[0];
     const baseUrl = "https://app.vernunt.com";
     let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-    for (const loc of bangaloreLocalities) {
-      xml += `  <url><loc>${baseUrl}/radar?locality=${encodeURIComponent(loc)}</loc><lastmod>${today}</lastmod><priority>0.9</priority></url>\n`;
+    for (const area of BENGALURU_LOCALITY_DEFS) {
+      xml += `  <url><loc>${baseUrl}/bengaluru/${area.slug}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`;
     }
     xml += `</urlset>`;
     res.setHeader("Content-Type", "text/xml; charset=utf-8");
@@ -3526,27 +3613,28 @@ async function startServer() {
     dailySitemapTimer.unref();
   }
 
-  app.get("/robots.txt", (req, res) => {
+  app.get("/robots.txt", (_req, res) => {
     res.setHeader("Content-Type", "text/plain; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.send(`User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 # Strict Child & Parent Safety: Disallow sensitive personal child/family data
 Disallow: /radar
 Disallow: /profile
 Disallow: /playmates
-Disallow: /tracker
-Disallow: /vaccines
+Disallow: /admin
 Disallow: /api/
+Disallow: /chat
+Disallow: /messages
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
 
-# Allow public product preview images for social cards, search engines, and AI review tools
+# Allow public product preview images & discovery endpoints
 Allow: /api/share/og-image/
 Allow: /api/share/product-image/
 
 # Vernunt Groups Privacy Policy:
-# Allow public group names on search, but strictly block all private group chat messages, members & discussions
 Allow: /groups$
 Allow: /groups?
 Disallow: /groups/*/messages
@@ -3557,17 +3645,18 @@ Disallow: /groups/*/media
 Disallow: /groups/*/threads
 Disallow: /groups/*/posts
 Disallow: /groups/*/discussions
-Disallow: /chat
-Disallow: /messages
 
 Allow: /
 Allow: /product/
 Allow: /store
+Allow: /store/category/
+Allow: /bengaluru/
 Allow: /swap-rent
 Allow: /events
 Allow: /knowledge
 Allow: /safety
 Allow: /child-safety
+Allow: /pricing
 Allow: /terms
 Allow: /privacy
 Allow: /shipping
@@ -3576,105 +3665,54 @@ Allow: /disclaimer
 Allow: /grievance
 Allow: /seller-terms
 Allow: /kid-stories/
+Allow: /web-stories/
 Allow: /llms.txt
+Allow: /search-index.json
 
-# Explicit allow for Search Engines & AI Assistants on public product catalog and guides
+# Explicit allow for Search Engines & ChatGPT Search / Answer Engines (never blocks OAI-SearchBot)
 User-agent: Googlebot
+User-agent: GoogleOther
+User-agent: Bingbot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Applebot
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
 Allow: /product/
 Allow: /store
+Allow: /store/category/
+Allow: /bengaluru/
 Allow: /swap-rent
 Allow: /events
 Allow: /knowledge
+Allow: /safety
+Allow: /pricing
 Allow: /kid-stories/
+Allow: /web-stories/
 Allow: /llms.txt
+Allow: /search-index.json
 Allow: /api/share/og-image/
 Allow: /api/share/product-image/
+Disallow: /radar
+Disallow: /profile
+Disallow: /playmates
+Disallow: /admin
+Disallow: /chat
+Disallow: /messages
+Disallow: /api/
+Disallow: /*?token=*
+Disallow: /*?user=*
+Disallow: /*?child=*
 
-User-agent: Google-Extended
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /events
-Allow: /knowledge
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: GoogleOther
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: Google-CloudVertexBot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: Bingbot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: OAI-SearchBot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: ChatGPT-User
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
+# Disallow model-training-only crawlers without affecting Search or AI Answer citations
 User-agent: GPTBot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
+User-agent: Google-Extended
+User-agent: CCBot
 User-agent: ClaudeBot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: Claude-User
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: PerplexityBot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: Perplexity-User
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
-
-User-agent: Applebot
-Allow: /product/
-Allow: /store
-Allow: /swap-rent
-Allow: /llms.txt
-Allow: /api/share/og-image/
+Disallow: /
 
 Sitemap: https://app.vernunt.com/sitemap.xml
 Sitemap: https://app.vernunt.com/sitemap-store.xml
@@ -3686,6 +3724,92 @@ Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-localities.xml
 Sitemap: https://app.vernunt.com/google-merchant-feed.xml
 `);
+  });
+
+  // Pillar 7: Compact machine-readable search index (/search-index.json) listing all public products, categories, and Bengaluru service areas
+  app.get("/search-index.json", (req, res) => {
+    const baseUrl = "https://app.vernunt.com";
+    const publicProducts = getMarketplaceProducts().filter(
+      (p) =>
+        p.isActive !== false &&
+        p.catalogVisibility !== "hidden" &&
+        (!p.approvalStatus || p.approvalStatus === "approved")
+    );
+    const swapListings = getApprovedSwapRentListingsForPreview();
+    const indexPayload = {
+      site: "Vernunt",
+      legalEntity: "Vernunt Ventures",
+      url: baseUrl,
+      updatedAt: new Date().toISOString(),
+      business: {
+        name: "Vernunt",
+        city: "Bengaluru",
+        state: "Karnataka",
+        country: "IN",
+        postalCode: "560062",
+        address: "Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru 560062",
+        phone: "+91 88670 67531",
+        email: "support@vernunt.com",
+        hours: "Daily 09:00-21:00 IST",
+      },
+      categories: STORE_CATEGORY_DEFS.map((cat) => ({
+        slug: cat.slug,
+        name: cat.name,
+        description: cat.desc,
+        url: `${baseUrl}/store/category/${cat.slug}`,
+        markdownUrl: `${baseUrl}/store/category/${cat.slug}.md`,
+        count: publicProducts.filter((p) =>
+          cat.match.test(`${p.name} ${p.category} ${p.subcategory || ""} ${(p.tags || []).join(" ")}`)
+        ).length,
+      })),
+      bengaluruAreas: BENGALURU_LOCALITY_DEFS.map((area) => ({
+        slug: area.slug,
+        name: area.name,
+        pincode: area.pincode,
+        highlights: area.highlights,
+        url: `${baseUrl}/bengaluru/${area.slug}`,
+        markdownUrl: `${baseUrl}/bengaluru/${area.slug}.md`,
+      })),
+      products: publicProducts.map((p) => {
+        const slug = encodeURIComponent(p.slug || p.id);
+        return {
+          id: p.id,
+          slug: p.slug || p.id,
+          sku: p.sku || p.id,
+          name: p.name,
+          brand: p.vendorName || p.brand || "Vernunt",
+          category: p.category,
+          ageGroup: p.ageLabel || p.ageGroup || "All Ages",
+          priceInr: Number(p.price || 0),
+          regularPriceInr: Number(p.regularPrice || p.price || 0),
+          currency: "INR",
+          inStock: p.stockStatus !== "outofstock",
+          delivery: p.deliveryWindowLabel || (p.isFreeShipping ? "Free Shipping" : `${p.deliveryDaysEstimate || 3} days`),
+          serviceArea: p.serviceAreaType === "bangalore_and_rural" ? "Bengaluru Urban & Rural" : "All India",
+          url: `${baseUrl}/product/${slug}`,
+          markdownUrl: `${baseUrl}/product/${slug}.md`,
+          imageWebp: `${baseUrl}/api/share/og-image/${slug}.webp`,
+          summary: String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+        };
+      }),
+      swapHighlights: swapListings.slice(0, 24).map((item) => ({
+        id: item.id,
+        title: item.title,
+        brand: item.brand,
+        category: item.category,
+        ageGroup: item.ageGroup,
+        rentPriceInr: item.rentPrice || 0,
+        rentPeriod: item.rentPeriod || "Monthly",
+        buyPriceInr: item.buyPrice || 0,
+      })),
+    };
+
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=1800, stale-while-revalidate=3600");
+    if (!isRestrictedPrivateHost(req)) {
+      res.setHeader("X-Robots-Tag", "index, follow");
+    }
+    return res.status(200).json(indexPayload);
   });
 
   // Public AI-readable catalog directory (/llms.txt) for Gemini, ChatGPT, Claude, Perplexity & search crawlers
@@ -3702,13 +3826,37 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
     const lines: string[] = [
       "# Vernunt (app.vernunt.com)",
       "",
-      "> Vernunt is a Bengaluru-based neighborhood parenting platform, curated kids marketplace, keepsake service hub, and pre-owned kids gear Swap & Rent community operated by Vernunt Ventures.",
+      "> Vernunt is a Bengaluru-based neighborhood parenting platform, curated kids toys & essentials store, baby keepsake service hub, kids weekend events marketplace, and pre-owned kids gear Swap & Rent community operated by Vernunt Ventures.",
+      "",
+      "## Verified Business Facts",
+      "- Legal Entity: Vernunt Ventures",
+      "- Headquarters: Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru, Karnataka 560062, India",
+      "- Service Coverage: Same/Next-Day delivery & home-visit services across Bengaluru (Indiranagar, Koramangala, Whitefield, HSR Layout, JP Nagar, Jayanagar, Marathahalli, Hebbal); All-India shipping on physical store items.",
+      "- Support Hours: Daily 09:00–21:00 IST | Phone: +91 88670 67531 | Email: support@vernunt.com",
+      "- Accepted Payments: Google Pay / UPI, Razorpay Cards, NetBanking (all prices in INR ₹)",
+      "",
+      "## Machine-Readable Endpoints",
+      `- Compact Search Index JSON: ${baseUrl}/search-index.json`,
+      `- Markdown Copies: Append \`.md\` to any public URL (e.g. ${baseUrl}/store.md, ${baseUrl}/store/category/montessori-stem.md, ${baseUrl}/bengaluru/indiranagar.md, ${baseUrl}/product/<slug>.md) or send \`Accept: text/markdown\`.`,
       "",
       "## Public Links",
-      `- Home & Storefront: ${baseUrl}/`,
-      `- Vernunt Store: ${baseUrl}/store`,
-      `- Kids Events & Workshops: ${baseUrl}/events`,
+      `- Home & Storefront: ${baseUrl}/ (${baseUrl}/.md)`,
+      `- Vernunt Store: ${baseUrl}/store (${baseUrl}/store.md)`,
+      `- Swap & Rent Kids Gear: ${baseUrl}/swap-rent (${baseUrl}/swap-rent.md)`,
+      `- Kids Events & Workshops: ${baseUrl}/events (${baseUrl}/events.md)`,
+      `- 1,000+ Parenting Guides: ${baseUrl}/knowledge (${baseUrl}/knowledge.md)`,
+      `- Safety & Privacy Standards: ${baseUrl}/safety (${baseUrl}/safety.md)`,
       `- Product Sitemap: ${baseUrl}/sitemap-store.xml`,
+      "",
+      "## Store Categories",
+      ...STORE_CATEGORY_DEFS.map(
+        (cat) => `- [${cat.name}](${baseUrl}/store/category/${cat.slug}) ([Markdown](${baseUrl}/store/category/${cat.slug}.md)): ${cat.desc}`
+      ),
+      "",
+      "## Bengaluru Neighborhood Pages",
+      ...BENGALURU_LOCALITY_DEFS.map(
+        (area) => `- [${area.name} (${area.pincode})](${baseUrl}/bengaluru/${area.slug}) ([Markdown](${baseUrl}/bengaluru/${area.slug}.md)): ${area.highlights}`
+      ),
       "",
       "## Public Store Products & Services",
     ];
@@ -3716,7 +3864,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
     for (const p of publicProducts) {
       const slug = encodeURIComponent(p.slug || p.id);
       const url = `${baseUrl}/product/${slug}`;
-      const priceText = `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
+      const priceText = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
       const mrpText =
         p.regularPrice && p.regularPrice > p.price
           ? ` (MRP INR ${Number(p.regularPrice).toLocaleString("en-IN")})`
@@ -3732,7 +3880,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         .trim()
         .slice(0, 220);
       lines.push(
-        `- [${p.name}](${url}): ${priceText}${mrpText} | By ${seller} | Category: ${p.category} | ${p.ageLabel || p.ageGroup} | ${delivery}. ${shortDesc}`
+        `- [${p.name}](${url}) ([.md](${url}.md)): ${priceText}${mrpText} | By ${seller} | Category: ${p.category} | ${p.ageLabel || p.ageGroup} | ${delivery}. ${shortDesc}`
       );
       if (Array.isArray(p.variations) && p.variations.length > 0) {
         const pkgSummary = p.variations
@@ -3771,7 +3919,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
     lines.push(
       "",
       "## Privacy Notice",
-      "- Only public catalog pages, events, and parenting guides are open for indexing. Family profiles, child radar, trackers, and private parent chats are strictly disallowed."
+      "- Only public catalog pages, categories, Bengaluru area pages, events, and parenting guides are open for indexing. Family profiles, child radar, and private parent chats are strictly disallowed."
     );
 
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
@@ -3780,6 +3928,213 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       res.setHeader("X-Robots-Tag", "index, follow");
     }
     return res.status(200).send(lines.join("\n"));
+  });
+
+  // Pillar 7: Clean Markdown renderer for every public route (*.md or Accept: text/markdown)
+  const buildMarkdownForPublicRoute = (req: express.Request): string | null => {
+    const baseUrl = "https://app.vernunt.com";
+    const rawPath = (req.path || "/").replace(/\.md$/i, "").replace(/\/+$/, "") || "/";
+    const publicProducts = getMarketplaceProducts().filter(
+      (p) =>
+        p.isActive !== false &&
+        p.catalogVisibility !== "hidden" &&
+        (!p.approvalStatus || p.approvalStatus === "approved")
+    );
+
+    const catMatch = rawPath.match(/^\/store\/category\/([^/?#]+)$/i);
+    if (catMatch) {
+      const slug = decodeURIComponent(catMatch[1]).toLowerCase();
+      const catDef =
+        STORE_CATEGORY_DEFS.find((c) => c.slug === slug || (c.aliases && c.aliases.includes(slug))) ||
+        null;
+      if (!catDef) return null;
+      const items = publicProducts.filter((p) =>
+        catDef.match.test(`${p.name} ${p.category} ${p.subcategory || ""} ${(p.tags || []).join(" ")}`)
+      );
+      const list = items.length > 0 ? items : publicProducts.slice(0, 12);
+      const prices = list.map((p) => Number(p.price || 0)).filter((n) => n > 0);
+      const minP = prices.length ? Math.min(...prices) : 199;
+      const maxP = prices.length ? Math.max(...prices) : 4999;
+      return [
+        `# ${catDef.name} | Vernunt`,
+        "",
+        `> ${catDef.desc}`,
+        "",
+        `- Canonical URL: ${baseUrl}/store/category/${catDef.slug}`,
+        `- Price Range: INR ${minP.toLocaleString("en-IN")} – INR ${maxP.toLocaleString("en-IN")}`,
+        `- Delivery: 24–48 hours in Bengaluru (Free shipping on ₹499+); 3–5 days across India`,
+        "",
+        `## Products (${list.length})`,
+        ...list.map((p) => {
+          const pSlug = encodeURIComponent(p.slug || p.id);
+          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
+          return `- **${p.name}** — ${priceLabel} | ${p.ageLabel || "All Ages"} | [View Product](${baseUrl}/product/${pSlug})`;
+        }),
+        "",
+        "## Frequently Asked Questions",
+        ...PUBLIC_FAQ_DEFAULTS.store.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    const areaMatch = rawPath.match(/^\/bengaluru\/([^/?#]+)$/i);
+    if (areaMatch) {
+      const slug = decodeURIComponent(areaMatch[1]).toLowerCase();
+      const area = BENGALURU_LOCALITY_DEFS.find((a) => a.slug === slug);
+      if (!area) return null;
+      return [
+        `# Kids Toys, Keepsake Services, Swap & Events in ${area.name}, Bengaluru | Vernunt`,
+        "",
+        `> Same-day & next-day kids toy delivery, 3D baby hand/foot casting home visits, weekend workshops, and pre-owned gear Swap & Rent across ${area.name} (${area.pincode}: ${area.highlights}).`,
+        "",
+        `- Canonical URL: ${baseUrl}/bengaluru/${area.slug}`,
+        `- Service Pincode: ${area.pincode} (${area.name}, Bengaluru)`,
+        `- Support Hours: Daily 09:00–21:00 IST | +91 88670 67531 | support@vernunt.com`,
+        "",
+        "## Available Products & Home Services",
+        ...publicProducts.slice(0, 15).map((p) => {
+          const pSlug = encodeURIComponent(p.slug || p.id);
+          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
+          return `- **${p.name}** — ${priceLabel} (${p.category}) | [Details](${baseUrl}/product/${pSlug})`;
+        }),
+        "",
+        "## Neighborhood FAQs",
+        ...PUBLIC_FAQ_DEFAULTS.store.slice(0, 3).map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    const prodMatch = rawPath.match(/^\/(?:product|store)\/([^/?#]+)$/i);
+    if (prodMatch) {
+      const key = decodeURIComponent(prodMatch[1]).toLowerCase();
+      const product = publicProducts.find(
+        (p) => String(p.slug || "").toLowerCase() === key || String(p.id || "").toLowerCase() === key
+      );
+      if (!product) return null;
+      const pSlug = encodeURIComponent(product.slug || product.id);
+      const priceLabel = Number(product.price || 0) === 0 ? "FREE" : `INR ${Number(product.price || 0).toLocaleString("en-IN")}`;
+      const lines = [
+        `# ${product.name}`,
+        "",
+        `- **Price:** ${priceLabel}${product.regularPrice > product.price ? ` (MRP INR ${Number(product.regularPrice).toLocaleString("en-IN")})` : ""}`,
+        `- **Brand / Seller:** ${product.vendorName || product.brand || "Vernunt"}`,
+        `- **Category:** ${product.category}`,
+        `- **Recommended Age:** ${product.ageLabel || product.ageGroup || "All Ages"}`,
+        `- **Availability:** ${product.stockStatus === "outofstock" ? "Out of Stock" : "In Stock"}`,
+        `- **Delivery:** ${product.deliveryWindowLabel || (product.isFreeShipping ? "Free Shipping" : `Est. ${product.deliveryDaysEstimate || 3} days`)}`,
+        `- **Canonical URL:** ${baseUrl}/product/${pSlug}`,
+        "",
+        "## Description",
+        String(product.shortDescription || product.description || "").trim(),
+      ];
+      if (Array.isArray(product.variations) && product.variations.length > 0) {
+        lines.push("", "## Packages & Variations");
+        for (const v of product.variations) {
+          const label = Object.values(v.attributes || {}).join(" / ") || v.sku;
+          lines.push(`- **${label}**: INR ${Number(v.price || 0).toLocaleString("en-IN")}`);
+        }
+      }
+      if (Array.isArray(product.qaList) && product.qaList.length > 0) {
+        lines.push("", "## Frequently Asked Questions");
+        for (const qa of product.qaList) {
+          lines.push(`- **Q: ${qa.question}**\n  A: ${qa.answer}`);
+        }
+      }
+      return lines.join("\n");
+    }
+
+    if (rawPath === "/" || rawPath === "/index" || rawPath === "/store") {
+      const isHome = rawPath === "/" || rawPath === "/index";
+      return [
+        isHome
+          ? "# Vernunt — Kids Playdates, Curated Toys Store & Family Events (Bengaluru)"
+          : "# Vernunt Store — Montessori Toys, Books & Kids Essentials",
+        "",
+        "Vernunt Ventures | Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru 560062 | +91 88670 67531 | Daily 09:00–21:00 IST",
+        "",
+        "## Categories",
+        ...STORE_CATEGORY_DEFS.map((c) => `- [${c.name}](${baseUrl}/store/category/${c.slug}): ${c.desc}`),
+        "",
+        "## Bengaluru Service Areas",
+        ...BENGALURU_LOCALITY_DEFS.map((a) => `- [${a.name} (${a.pincode})](${baseUrl}/bengaluru/${a.slug}): ${a.highlights}`),
+        "",
+        `## Featured Products (${publicProducts.length})`,
+        ...publicProducts.slice(0, 30).map((p) => {
+          const pSlug = encodeURIComponent(p.slug || p.id);
+          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
+          return `- **${p.name}** — ${priceLabel} (${p.category}) | ${baseUrl}/product/${pSlug}`;
+        }),
+        "",
+        "## Frequently Asked Questions",
+        ...PUBLIC_FAQ_DEFAULTS.store.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    if (rawPath === "/swap-rent") {
+      const swaps = getApprovedSwapRentListingsForPreview();
+      return [
+        "# Swap, Rent & Resell Kids Toys in Bengaluru | Vernunt",
+        "",
+        "- Zero listing fee (INR 0) for verified parents",
+        "- Weekly & monthly toy rentals starting from INR 149/week",
+        "- Sanitized doorstep pickup & delivery across Bengaluru",
+        "",
+        "## Featured Swap & Rent Listings",
+        ...swaps.slice(0, 20).map((s) => `- **${s.title}** (${s.brand}) — Rent INR ${s.rentPrice || 0}/${s.rentPeriod || "Month"} | ${s.ageGroup}`),
+        "",
+        "## Frequently Asked Questions",
+        ...PUBLIC_FAQ_DEFAULTS.swapRent.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    if (rawPath === "/events") {
+      return [
+        "# Kids Events, Workshops & Classes in Bengaluru | Vernunt",
+        "",
+        "- Ticket prices starting from INR 199 per child",
+        "- Verified weekend art, robotics, swimming, chess & storytelling workshops (ages 1–14)",
+        "",
+        "## Frequently Asked Questions",
+        ...PUBLIC_FAQ_DEFAULTS.events.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    if (rawPath === "/knowledge" || rawPath === "/safety" || rawPath === "/pricing" || rawPath === "/kid-stories") {
+      return [
+        `# Vernunt — ${rawPath.slice(1).replace(/-/g, " ").toUpperCase()}`,
+        "",
+        `Canonical URL: ${baseUrl}${rawPath}`,
+        "Support: +91 88670 67531 | support@vernunt.com | Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru 560062",
+        "",
+        "## Frequently Asked Questions",
+        ...PUBLIC_FAQ_DEFAULTS.knowledge.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
+      ].join("\n");
+    }
+
+    return null;
+  };
+
+  app.get(/\.md$/i, (req, res, next) => {
+    if (isRestrictedPrivateHost(req)) return next();
+    const md = buildMarkdownForPublicRoute(req);
+    if (!md) return next();
+    res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=1800, stale-while-revalidate=3600");
+    res.setHeader("X-Robots-Tag", "index, follow");
+    return res.status(200).send(md);
+  });
+
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || isRestrictedPrivateHost(req)) return next();
+    const acceptHeader = String(req.headers.accept || "").toLowerCase();
+    if (acceptHeader.includes("text/markdown") && !acceptHeader.includes("text/html")) {
+      const md = buildMarkdownForPublicRoute(req);
+      if (md) {
+        res.setHeader("Content-Type", "text/markdown; charset=utf-8");
+        res.setHeader("Vary", "Accept");
+        res.setHeader("Cache-Control", "public, max-age=1800");
+        return res.status(200).send(md);
+      }
+    }
+    return next();
   });
 
   // Direct ZIP bundle download endpoint (Admin Only)
@@ -5636,7 +5991,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <p>Vernunt strictly prohibits behavioral tracking, targeted advertising, or commercial exploitation directed at minors. Child profiles are managed solely under verifiable parental consent.</p>
         </div>
         <h3>1. Google Search Index Protection</h3>
-        <p>All sensitive child data (live GPS coordinates, vaccine records, milestone diaries, and internal group chat messages) are strictly blocked from Google Search Engine indexing using robots.txt disallow rules, noindex headers, and data-nosnippet attributes.</p>
+        <p>All sensitive child data (live GPS coordinates, child profiles, milestone diaries, and internal group chat messages) are strictly blocked from Google Search Engine indexing using robots.txt disallow rules, noindex headers, and data-nosnippet attributes.</p>
         <h3>2. Verifiable Parental Consent</h3>
         <p>Parents authenticate via Phone OTP and government DigiLocker ID matching. Parents hold the statutory right to access, rectify, and permanently erase their family data at any time.</p>
       `
@@ -5918,10 +6273,12 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   // DYNAMIC PRODUCT SHARE IMAGE, OPEN GRAPH & AI/SEO SERVER-SIDE PRODUCT HTML
   // =========================================================================
   interface ProductOgMeta {
+    redirect301?: string;
     title: string;
     description: string;
     imageUrl: string;
     canonicalUrl: string;
+    ogType?: "product" | "website" | "article";
     priceAmount?: string;
     brandOrVendor?: string;
     jsonLdGraph: Record<string, unknown>;
@@ -6064,10 +6421,329 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     return jpegBuf;
   };
 
+  // Build compressed 1200x630 WebP (< 150 KB) for fast mobile networks & Core Web Vitals
+  const buildWhatsappOptimizedOgWebp = async (rawBuf: Buffer): Promise<Buffer> => {
+    const sharpMod = await import("sharp");
+    const sharpFn = (sharpMod as any).default || sharpMod;
+
+    const TARGET_W = 1200;
+    const TARGET_H = 630;
+
+    const backdrop = await sharpFn(rawBuf)
+      .rotate()
+      .resize(TARGET_W, TARGET_H, { fit: "cover", position: "centre" })
+      .blur(24)
+      .modulate({ brightness: 1.08, saturation: 0.85 })
+      .toBuffer();
+
+    const foreground = await sharpFn(rawBuf)
+      .rotate()
+      .resize(TARGET_W - 48, TARGET_H - 32, {
+        fit: "inside",
+        withoutEnlargement: false,
+      })
+      .toBuffer();
+
+    return sharpFn(backdrop)
+      .composite([{ input: foreground, gravity: "centre" }])
+      .webp({ quality: 80, effort: 4 })
+      .toBuffer();
+  };
+
   const resolveProductShareOgMeta = (req: express.Request): ProductOgMeta | null => {
     const origin = getPublicOrigin(req);
     const reqPath = req.path || "";
-    const pathProductMatch = reqPath.match(/^\/(?:product|store)\/([^/?#]+)/i);
+    const cleanPath = reqPath.replace(/\/+$/, "") || "/";
+
+    const sharedInternalNavHtml = `
+      <nav aria-label="Vernunt Directory" style="margin-top:22px;padding-top:16px;border-top:1px solid #e2e8f0;font-size:13px;color:#475569;">
+        <p style="margin:0 0 8px;font-weight:800;color:#0f172a;">Explore Categories &amp; Bengaluru Areas</p>
+        <p style="margin:0 0 8px;">
+          ${STORE_CATEGORY_DEFS.map(
+            (c) => `<a href="${escapeHtml(`${origin}/store/category/${c.slug}`)}" style="color:#be123c;margin-right:10px;text-decoration:underline;">${escapeHtml(c.name)}</a>`
+          ).join(" ")}
+        </p>
+        <p style="margin:0;">
+          ${BENGALURU_LOCALITY_DEFS.map(
+            (a) => `<a href="${escapeHtml(`${origin}/bengaluru/${a.slug}`)}" style="color:#0f766e;margin-right:10px;text-decoration:underline;">${escapeHtml(a.name)}</a>`
+          ).join(" ")}
+          <a href="${escapeHtml(`${origin}/events`)}" style="color:#0f766e;margin-right:10px;text-decoration:underline;">Events</a>
+          <a href="${escapeHtml(`${origin}/swap-rent`)}" style="color:#0f766e;margin-right:10px;text-decoration:underline;">Swap &amp; Rent</a>
+          <a href="${escapeHtml(`${origin}/knowledge`)}" style="color:#0f766e;text-decoration:underline;">Parenting Guides</a>
+        </p>
+      </nav>`;
+
+    const buildFaqHtml = (faqs: Array<{ question: string; answer: string }>, heading = "Frequently Asked Questions") =>
+      `<section style="margin-top:22px;">
+        <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">${escapeHtml(heading)}</h2>
+        <dl style="margin:0;">
+          ${faqs
+            .map(
+              (qa) =>
+                `<dt style="font-weight:700;color:#0f172a;margin-top:10px;">Q: ${escapeHtml(qa.question)}</dt><dd style="margin:4px 0 8px 0;color:#475569;">A: ${escapeHtml(qa.answer)}</dd>`
+            )
+            .join("")}
+        </dl>
+      </section>`;
+
+    // Pillar 1 & 8: Store Category pages (/store/category/:slug) with canonical alias 301s
+    const categoryMatch = cleanPath.match(/^\/store\/category\/([^/?#]+)$/i);
+    if (categoryMatch) {
+      const requestedSlug = decodeURIComponent(categoryMatch[1]).toLowerCase();
+      const catDef =
+        STORE_CATEGORY_DEFS.find((c) => c.slug === requestedSlug) ||
+        STORE_CATEGORY_DEFS.find((c) => Array.isArray(c.aliases) && c.aliases.includes(requestedSlug));
+      if (!catDef) {
+        return {
+          redirect301: `${origin}/store`,
+          title: "",
+          description: "",
+          imageUrl: "",
+          canonicalUrl: `${origin}/store`,
+          jsonLdGraph: {},
+          ssrBodyHtml: "",
+        };
+      }
+      if (catDef.slug !== requestedSlug) {
+        return {
+          redirect301: `${origin}/store/category/${catDef.slug}`,
+          title: "",
+          description: "",
+          imageUrl: "",
+          canonicalUrl: `${origin}/store/category/${catDef.slug}`,
+          jsonLdGraph: {},
+          ssrBodyHtml: "",
+        };
+      }
+      const allActive = getMarketplaceProducts().filter(
+        (p) =>
+          p.isActive !== false &&
+          p.catalogVisibility !== "hidden" &&
+          (!p.approvalStatus || p.approvalStatus === "approved")
+      );
+      const matched = allActive.filter((p) =>
+        catDef.match.test(`${p.name} ${p.category} ${p.subcategory || ""} ${(p.tags || []).join(" ")}`)
+      );
+      const list = matched.length > 0 ? matched : allActive.slice(0, 12);
+      const prices = list.map((p) => Number(p.price || 0)).filter((n) => n > 0);
+      const minPrice = prices.length ? Math.min(...prices) : 199;
+      const maxPrice = prices.length ? Math.max(...prices) : 4999;
+      const canonicalUrl = `${origin}/store/category/${catDef.slug}`;
+      const leadProductSlug = encodeURIComponent(list[0]?.slug || list[0]?.id || "kids-3d-casting");
+      const imageUrl = list[0]
+        ? `${origin}/api/share/og-image/${leadProductSlug}.jpg?v=2`
+        : `${origin}/vernunt-logo.png`;
+      const title = `${catDef.name} — ₹${minPrice.toLocaleString("en-IN")} to ₹${maxPrice.toLocaleString("en-IN")} | Vernunt Store`;
+      const description = `${catDef.desc} Fast delivery in Bengaluru & across India. Prices from ₹${minPrice.toLocaleString("en-IN")}.`;
+      const catFaqs = [
+        {
+          question: `What is the price range for ${catDef.name} on Vernunt?`,
+          answer: `Products in ${catDef.name} start from ₹${minPrice.toLocaleString("en-IN")} up to ₹${maxPrice.toLocaleString("en-IN")}, with transparent INR pricing and no hidden fees.`,
+        },
+        ...PUBLIC_FAQ_DEFAULTS.store.slice(0, 3),
+      ];
+
+      return {
+        title,
+        description,
+        imageUrl,
+        canonicalUrl,
+        ogType: "website",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "CollectionPage",
+              "@id": `${canonicalUrl}#webpage`,
+              url: canonicalUrl,
+              name: catDef.name,
+              description,
+              isPartOf: { "@id": "https://app.vernunt.com/#website" },
+              publisher: { "@id": "https://app.vernunt.com/#organization" },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: "Store", item: `${origin}/store` },
+                { "@type": "ListItem", position: 3, name: catDef.name, item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "ItemList",
+              name: catDef.name,
+              numberOfItems: list.length,
+              itemListElement: list.map((p, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: p.name,
+                url: `${origin}/product/${encodeURIComponent(p.slug || p.id)}`,
+              })),
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: catFaqs.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <main style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <a href="${escapeHtml(origin)}/store" style="color:#be123c;text-decoration:none;font-weight:600;">Store</a> /
+            <span>${escapeHtml(catDef.name)}</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(catDef.name)}</h1>
+          <p style="margin:0 0 12px;font-size:15px;color:#475569;">${escapeHtml(catDef.desc)}</p>
+          <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:600;">Price range: ₹${escapeHtml(minPrice.toLocaleString("en-IN"))} – ₹${escapeHtml(maxPrice.toLocaleString("en-IN"))} &bull; Dispatch in 24–48h in Bengaluru (free delivery ₹499+) &bull; Google Pay / UPI accepted</p>
+          <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 10px;">Products in ${escapeHtml(catDef.name)} (${list.length})</h2>
+          <ul style="margin:0;padding-left:20px;">
+            ${list
+              .map((p) => {
+                const pSlug = encodeURIComponent(p.slug || p.id);
+                const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
+                const shortDesc = String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
+                return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong>${p.ageLabel ? ` (${escapeHtml(p.ageLabel)})` : ""}<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
+              })
+              .join("")}
+          </ul>
+          ${buildFaqHtml(catFaqs)}
+          ${sharedInternalNavHtml}
+        </main>
+      </div>`,
+      };
+    }
+
+    // Pillar 1 & 3: Bengaluru Locality Landing Pages (/bengaluru/:slug)
+    const localityMatch = cleanPath.match(/^\/bengaluru\/([^/?#]+)$/i);
+    if (localityMatch) {
+      const slug = decodeURIComponent(localityMatch[1]).toLowerCase();
+      const area = BENGALURU_LOCALITY_DEFS.find((a) => a.slug === slug);
+      if (!area) {
+        return {
+          redirect301: `${origin}/store`,
+          title: "",
+          description: "",
+          imageUrl: "",
+          canonicalUrl: `${origin}/store`,
+          jsonLdGraph: {},
+          ssrBodyHtml: "",
+        };
+      }
+      const allActive = getMarketplaceProducts()
+        .filter(
+          (p) =>
+            p.isActive !== false &&
+            p.catalogVisibility !== "hidden" &&
+            (!p.approvalStatus || p.approvalStatus === "approved")
+        )
+        .slice(0, 20);
+      const canonicalUrl = `${origin}/bengaluru/${area.slug}`;
+      const imageUrl = `${origin}/vernunt-logo.png`;
+      const title = `Kids Toys, 3D Baby Casting, Events & Swap in ${area.name}, Bengaluru | Vernunt`;
+      const description = `Fast same-day & next-day kids toy delivery, weekend 3D baby casting home visits, kids workshops, and zero-fee toy Swap & Rent in ${area.name} (${area.pincode}), Bengaluru.`;
+      const areaFaqs = [
+        {
+          question: `Does Vernunt deliver kids toys and offer 3D baby casting home visits in ${area.name} (${area.pincode})?`,
+          answer: `Yes. Vernunt dispatches store orders within 24–48 hours across ${area.name} (${area.highlights}) and provides weekend home appointment visits for 3D baby hand and foot casting.`,
+        },
+        {
+          question: `Can parents in ${area.name} swap or rent toys with zero listing fee?`,
+          answer: `Yes. Verified parents in ${area.name} can list toys, books, cycles, and strollers for free (₹0 listing fee) or rent items starting from ₹149/week with doorstep logistics.`,
+        },
+        PUBLIC_FAQ_DEFAULTS.store[1],
+      ];
+
+      return {
+        title,
+        description,
+        imageUrl,
+        canonicalUrl,
+        ogType: "website",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "CollectionPage",
+              "@id": `${canonicalUrl}#webpage`,
+              url: canonicalUrl,
+              name: title,
+              description,
+              isPartOf: { "@id": "https://app.vernunt.com/#website" },
+              about: { "@id": "https://app.vernunt.com/#organization" },
+              spatialCoverage: {
+                "@type": "Place",
+                name: `${area.name}, Bengaluru`,
+                address: {
+                  "@type": "PostalAddress",
+                  addressLocality: area.name,
+                  addressRegion: "KA",
+                  postalCode: area.pincode,
+                  addressCountry: "IN",
+                },
+              },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: `${area.name}, Bengaluru`, item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "ItemList",
+              name: `Available Products in ${area.name}`,
+              numberOfItems: allActive.length,
+              itemListElement: allActive.map((p, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: p.name,
+                url: `${origin}/product/${encodeURIComponent(p.slug || p.id)}`,
+              })),
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: areaFaqs.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <main style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <span>Bengaluru</span> / <span>${escapeHtml(area.name)} (${escapeHtml(area.pincode)})</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">Kids Store, Casting Home Visits &amp; Toy Swap in ${escapeHtml(area.name)}</h1>
+          <p style="margin:0 0 12px;font-size:15px;color:#475569;">${escapeHtml(description)}</p>
+          <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:600;">Areas covered: ${escapeHtml(area.highlights)} &bull; Pincode: ${escapeHtml(area.pincode)} &bull; Daily support 09:00–21:00 IST (+91 88670 67531)</p>
+          <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 10px;">Available Kids Products &amp; Services in ${escapeHtml(area.name)}</h2>
+          <ul style="margin:0;padding-left:20px;">
+            ${allActive
+              .map((p) => {
+                const pSlug = encodeURIComponent(p.slug || p.id);
+                const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
+                return `<li style="margin-bottom:10px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong> (${escapeHtml(p.category || "Kids")})</li>`;
+              })
+              .join("")}
+          </ul>
+          ${buildFaqHtml(areaFaqs, `${area.name} Neighborhood FAQs`)}
+          ${sharedInternalNavHtml}
+        </main>
+      </div>`,
+      };
+    }
+
+    const pathProductMatch = cleanPath.match(/^\/(?:product|store)\/([^/?#]+)$/i);
     const rawProductKey =
       (pathProductMatch ? decodeURIComponent(pathProductMatch[1]) : "") ||
       (typeof req.query.product === "string" ? req.query.product.trim() : "");
@@ -6080,6 +6756,41 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           String(p.slug || "").toLowerCase() === normalizedKey ||
           String(p.id || "").toLowerCase() === normalizedKey
       );
+      if (!product && pathProductMatch) {
+        // Pillar 8 ("Never break a link"): redirect renamed/deleted product URLs cleanly (301) to matching product or category
+        const tokens = normalizedKey.split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+        let bestMatch: { slug: string; score: number } | null = null;
+        for (const candidate of allProducts) {
+          if (candidate.isActive === false) continue;
+          const haystack = `${candidate.slug || ""} ${candidate.name || ""}`.toLowerCase();
+          const score = tokens.reduce((acc, t) => (haystack.includes(t) ? acc + 1 : acc), 0);
+          if (score >= 2 && (!bestMatch || score > bestMatch.score)) {
+            bestMatch = { slug: candidate.slug || candidate.id, score };
+          }
+        }
+        if (bestMatch) {
+          return {
+            redirect301: `${origin}/product/${encodeURIComponent(bestMatch.slug)}`,
+            title: "",
+            description: "",
+            imageUrl: "",
+            canonicalUrl: `${origin}/product/${encodeURIComponent(bestMatch.slug)}`,
+            jsonLdGraph: {},
+            ssrBodyHtml: "",
+          };
+        }
+        const inferredCat = STORE_CATEGORY_DEFS.find((c) => c.match.test(normalizedKey));
+        const fallbackDest = inferredCat ? `${origin}/store/category/${inferredCat.slug}` : `${origin}/store`;
+        return {
+          redirect301: fallbackDest,
+          title: "",
+          description: "",
+          imageUrl: "",
+          canonicalUrl: fallbackDest,
+          jsonLdGraph: {},
+          ssrBodyHtml: "",
+        };
+      }
       if (product) {
         const priceNum = Number(product.price || 0);
         const regularPriceNum = Number(product.regularPrice || 0);
@@ -6200,7 +6911,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           brand: { "@type": "Brand", name: vendorOrBrand },
           offers: offersSchema,
           ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
-          ...(product.rating > 0 && product.reviewCount > 0
+          ...(product.rating > 0 && product.reviewCount > 0 && Array.isArray(product.reviews) && product.reviews.length > 0
             ? {
                 aggregateRating: {
                   "@type": "AggregateRating",
@@ -6609,6 +7320,354 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       }
     }
 
+    // Public collection & core routes SSR SEO (ensures full crawlable HTML + JSON-LD matching visible text + FAQs)
+    if (cleanPath === "/store" || cleanPath === "/swap-rent") {
+      const isSwap = cleanPath === "/swap-rent";
+      const canonicalUrl = `${origin}${cleanPath}`;
+      const imageUrl = `${origin}/vernunt-logo.png`;
+      const publicProducts = getMarketplaceProducts()
+        .filter(
+          (p) =>
+            p.isActive !== false &&
+            p.catalogVisibility !== "hidden" &&
+            (!p.approvalStatus || p.approvalStatus === "approved")
+        )
+        .slice(0, 30);
+      const swapListings = isSwap ? getApprovedSwapRentListingsForPreview().slice(0, 15) : [];
+      const title = isSwap
+        ? "Swap, Rent & Resell Kids Toys in Bengaluru | Vernunt"
+        : "Vernunt Store – Montessori Toys, Books & Kids Essentials";
+      const description = isSwap
+        ? "Swap, rent monthly from ₹149/week, or buy pre-owned kids toys, books, cycles, and strollers from verified Bengaluru families with ₹0 listing fees."
+        : "Shop pediatrician-safe Montessori wooden toys, kids storybooks, organic nutrition, and STEM activity kits from ₹199 with 24–48h Bengaluru delivery and India-wide shipping.";
+      const productListHtml = publicProducts
+        .map((p) => {
+          const slug = encodeURIComponent(p.slug || p.id);
+          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
+          const shortDesc = String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
+          return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${slug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong> (${escapeHtml(p.category || "Kids")})<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
+        })
+        .join("");
+      const swapListHtml =
+        isSwap && swapListings.length > 0
+          ? `<h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:18px 0 10px;">Verified Bengaluru Swap &amp; Rent Gear (${swapListings.length})</h2>
+             <ul style="margin:0 0 18px;padding-left:20px;">
+               ${swapListings
+                 .map((item) => {
+                   const priceStr =
+                     item.rentPrice > 0
+                       ? `Rent ₹${item.rentPrice.toLocaleString("en-IN")}/${item.rentPeriod || "Month"}`
+                       : item.buyPrice > 0
+                       ? `Buy ₹${item.buyPrice.toLocaleString("en-IN")}`
+                       : "Swap Available";
+                   return `<li style="margin-bottom:8px;"><strong>${escapeHtml(item.title)}</strong> (${escapeHtml(item.brand)}) — ${escapeHtml(priceStr)} &bull; ${escapeHtml(item.ageGroup)}</li>`;
+                 })
+                 .join("")}
+             </ul>`
+          : "";
+      const activeFaqs = isSwap ? PUBLIC_FAQ_DEFAULTS.swapRent : PUBLIC_FAQ_DEFAULTS.store;
+
+      return {
+        title,
+        description,
+        imageUrl,
+        canonicalUrl,
+        ogType: "website",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "CollectionPage",
+              "@id": `${canonicalUrl}#webpage`,
+              url: canonicalUrl,
+              name: title,
+              description,
+              isPartOf: { "@id": "https://app.vernunt.com/#website" },
+              publisher: { "@id": "https://app.vernunt.com/#organization" },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: isSwap ? "Swap & Rent" : "Store", item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "ItemList",
+              name: isSwap ? "Vernunt Swap & Rent Kids Gear" : "Vernunt Store Catalog",
+              numberOfItems: publicProducts.length,
+              itemListElement: publicProducts.map((p, idx) => ({
+                "@type": "ListItem",
+                position: idx + 1,
+                name: p.name,
+                url: `${origin}/product/${encodeURIComponent(p.slug || p.id)}`,
+              })),
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: activeFaqs.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <main style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> / <span>${escapeHtml(isSwap ? "Swap & Rent" : "Store")}</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(title)}</h1>
+          <p style="margin:0 0 12px;font-size:15px;color:#475569;">${escapeHtml(description)}</p>
+          <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:600;">Accepted Payments: Google Pay / UPI, Razorpay &amp; Cards &bull; Support: Daily 09:00–21:00 IST (+91 88670 67531)</p>
+          ${swapListHtml}
+          <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 10px;">Featured Kids Products (${publicProducts.length})</h2>
+          <ul style="margin:0;padding-left:20px;">${productListHtml}</ul>
+          ${buildFaqHtml(activeFaqs)}
+          ${sharedInternalNavHtml}
+        </main>
+      </div>`,
+      };
+    }
+
+    // Individual Kids Events / Knowledge Guides / Kid Stories SSR so Googlebot sees complete content without JS dependency
+    const eventDetailMatch = cleanPath.match(/^\/events\/([^/]+)\/([^/?#]+)$/i);
+    if (eventDetailMatch) {
+      const subcat = decodeURIComponent(eventDetailMatch[1]);
+      const evtSlug = decodeURIComponent(eventDetailMatch[2]);
+      const readableTitle = evtSlug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      const canonicalUrl = `${origin}/events/${encodeURIComponent(subcat)}/${encodeURIComponent(evtSlug)}`;
+      const title = `${readableTitle} | Kids ${subcat.toUpperCase()} in Bengaluru | Vernunt`;
+      const description = `Book ${readableTitle} on Vernunt. Verified Bengaluru kids ${subcat} with transparent INR pricing from ₹199, instant digital tickets, and supervised parent-safe venues.`;
+      return {
+        title,
+        description,
+        imageUrl: `${origin}/vernunt-logo.png`,
+        canonicalUrl,
+        ogType: "website",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "WebPage",
+              "@id": `${canonicalUrl}#webpage`,
+              url: canonicalUrl,
+              name: title,
+              description,
+              publisher: { "@id": "https://app.vernunt.com/#organization" },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: "Events", item: `${origin}/events` },
+                { "@type": "ListItem", position: 3, name: readableTitle, item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: PUBLIC_FAQ_DEFAULTS.events.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <main style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <a href="${escapeHtml(origin)}/events" style="color:#be123c;text-decoration:none;font-weight:600;">Events</a> /
+            <span>${escapeHtml(readableTitle)}</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(readableTitle)}</h1>
+          <p style="margin:0 0 14px;font-size:15px;color:#475569;">${escapeHtml(description)}</p>
+          <ul style="margin:0 0 18px;padding-left:20px;">
+            <li>Ticket pricing starting from ₹199 per child with instant UPI / card confirmation.</li>
+            <li>Verified organizer &amp; Bengaluru neighborhood venue safety check.</li>
+            <li>Support: +91 88670 67531 (Daily 09:00–21:00 IST).</li>
+          </ul>
+          ${buildFaqHtml(PUBLIC_FAQ_DEFAULTS.events)}
+          ${sharedInternalNavHtml}
+        </main>
+      </div>`,
+      };
+    }
+
+    const knowledgeDetailMatch = cleanPath.match(/^\/knowledge\/([^/?#]+)$/i);
+    if (knowledgeDetailMatch) {
+      const slug = decodeURIComponent(knowledgeDetailMatch[1]);
+      const customArt = serverCustomArticles.get(slug);
+      const readableTitle = customArt?.title || slug.replace(/-guide$/i, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      const canonicalUrl = `${origin}/knowledge/${encodeURIComponent(slug)}`;
+      const description = customArt?.summary || `Practical parenting guide on ${readableTitle}: evidence-based tips, screen-free activities, and daily routines for Indian families on Vernunt.`;
+      return {
+        title: `${readableTitle} | Parenting Guide | Vernunt`,
+        description,
+        imageUrl: `${origin}/vernunt-logo.png`,
+        canonicalUrl,
+        ogType: "article",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Article",
+              headline: readableTitle,
+              description,
+              url: canonicalUrl,
+              author: { "@id": "https://app.vernunt.com/#organization" },
+              publisher: { "@id": "https://app.vernunt.com/#organization" },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: "Parenting Guides", item: `${origin}/knowledge` },
+                { "@type": "ListItem", position: 3, name: readableTitle, item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: PUBLIC_FAQ_DEFAULTS.knowledge.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <article style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> /
+            <a href="${escapeHtml(origin)}/knowledge" style="color:#be123c;text-decoration:none;font-weight:600;">Knowledge Hub</a> /
+            <span>${escapeHtml(readableTitle)}</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(readableTitle)}</h1>
+          <p style="margin:0 0 16px;font-size:15px;color:#475569;">${escapeHtml(description)}</p>
+          ${customArt?.content ? `<div>${escapeHtml(String(customArt.content).slice(0, 1200))}</div>` : ""}
+          ${buildFaqHtml(PUBLIC_FAQ_DEFAULTS.knowledge)}
+          ${sharedInternalNavHtml}
+        </article>
+      </div>`,
+      };
+    }
+
+    const staticPublicRoutes: Record<string, { title: string; description: string; heading: string; bullets: string[]; faqs: Array<{ question: string; answer: string }> }> = {
+      "/events": {
+        title: "Kids Events, Workshops & Classes in Bengaluru | Vernunt",
+        description: "Discover and book verified weekend kids events, robotics camps, pottery workshops, swimming classes, and hobby sessions starting from ₹199.",
+        heading: "Kids Events, Workshops & Weekend Classes in Bengaluru",
+        bullets: [
+          "Weekend art, pottery, robotics, chess, swimming, and nature workshops for ages 1–14 starting from ₹199.",
+          "Transparent ticket pricing with verified organizers and instant digital booking passes via Google Pay / UPI.",
+          "Neighborhood activities across Koramangala, Indiranagar, Whitefield, HSR Layout, JP Nagar, and Jayanagar.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.events,
+      },
+      "/knowledge": {
+        title: "1,000+ Early Childhood & Parenting Guides | Vernunt",
+        description: "Browse practical parenting guides on toddler nutrition, Montessori activities, screen-free play ideas, and child safety.",
+        heading: "1,000+ Evidence-Based Parenting & Activity Guides",
+        bullets: [
+          "Toddler nutrition, sprouted millet recipes, and wholesome family lunchbox ideas.",
+          "Screen-free Montessori activities, STEM kitchen experiments, and outdoor play ideas.",
+          "Emotional resilience, positive parenting frameworks, and age-by-age play guides.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/kid-stories": {
+        title: "Kids Stories & Young Achievers Showcase | Vernunt",
+        description: "Read inspiring stories of young creators, readers, athletes, and innovators celebrated across the Vernunt parent community.",
+        heading: "Young Achievers & Kids Stories",
+        bullets: [
+          "Celebrate creative projects, arts, robotics, sports milestones, and young readers.",
+          "Parent-approved showcases inspiring neighborhood kids across India.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/safety": {
+        title: "Family Safety Matrix & Parent Verification | Vernunt",
+        description: "Learn how Vernunt protects families with Aadhaar DigiLocker verification, 4-digit drop-off PINs, and privacy-first location fuzzing.",
+        heading: "Vernunt Safety & Child Privacy Standards",
+        bullets: [
+          "Verified parent profiles with phone OTP and DigiLocker identity matching.",
+          "DPDP Act 2023 aligned privacy with private profiles excluded from search indexing.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/pricing": {
+        title: "Vernunt Membership Pricing & Free Referral Access",
+        description: "Explore Vernunt store zero-commission shopping, ₹0 fee toys swap & rent listings, and Annual VIP Club pass benefits.",
+        heading: "Transparent Vernunt Plans & Zero-Fee Toy Swaps",
+        bullets: [
+          "Free access to shop curated kids products (₹199–₹8,999), book events, and browse swap/rent gear (₹0 listing fee).",
+          "Annual Golden Membership Pass and free referral rewards for active parents.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.store,
+      },
+    };
+
+    if (staticPublicRoutes[cleanPath]) {
+      const cfg = staticPublicRoutes[cleanPath];
+      const canonicalUrl = `${origin}${cleanPath}`;
+      const imageUrl = `${origin}/vernunt-logo.png`;
+      return {
+        title: cfg.title,
+        description: cfg.description,
+        imageUrl,
+        canonicalUrl,
+        ogType: "website",
+        jsonLdGraph: {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "WebPage",
+              "@id": `${canonicalUrl}#webpage`,
+              url: canonicalUrl,
+              name: cfg.title,
+              description: cfg.description,
+              isPartOf: { "@id": "https://app.vernunt.com/#website" },
+              publisher: { "@id": "https://app.vernunt.com/#organization" },
+            },
+            {
+              "@type": "BreadcrumbList",
+              itemListElement: [
+                { "@type": "ListItem", position: 1, name: "Vernunt", item: `${origin}/` },
+                { "@type": "ListItem", position: 2, name: cfg.heading, item: canonicalUrl },
+              ],
+            },
+            {
+              "@type": "FAQPage",
+              mainEntity: cfg.faqs.map((qa) => ({
+                "@type": "Question",
+                name: qa.question,
+                acceptedAnswer: { "@type": "Answer", text: qa.answer },
+              })),
+            },
+          ],
+        },
+        ssrBodyHtml: `
+      <div style="min-height:100vh;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#1e293b;padding:24px;">
+        <main style="max-width:860px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;padding:28px;line-height:1.6;">
+          <nav aria-label="Breadcrumb" style="font-size:13px;color:#64748b;margin-bottom:14px;">
+            <a href="${escapeHtml(origin)}/" style="color:#be123c;text-decoration:none;font-weight:600;">Vernunt</a> / <span>${escapeHtml(cfg.heading)}</span>
+          </nav>
+          <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(cfg.heading)}</h1>
+          <p style="margin:0 0 16px;font-size:15px;color:#475569;">${escapeHtml(cfg.description)}</p>
+          <ul style="margin:0 0 18px;padding-left:20px;">${cfg.bullets.map((b) => `<li style="margin-bottom:8px;">${escapeHtml(b)}</li>`).join("")}</ul>
+          ${buildFaqHtml(cfg.faqs)}
+          ${sharedInternalNavHtml}
+        </main>
+      </div>`,
+      };
+    }
+
     return null;
   };
 
@@ -6617,6 +7676,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     const safeDesc = escapeHtml(meta.description);
     const safeImg = escapeHtml(meta.imageUrl);
     const safeUrl = escapeHtml(meta.canonicalUrl);
+    const safeOgType = meta.ogType || "product";
 
     const productJsonLd = JSON.stringify(meta.jsonLdGraph).replace(/</g, "\\u003c");
 
@@ -6625,7 +7685,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     out = out.replace(/<meta\s+name="title"\s+content="[^"]*"\s*\/?>/i, `<meta name="title" content="${safeTitle}" />`);
     out = out.replace(/<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`);
     out = out.replace(/<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i, `<link rel="canonical" href="${safeUrl}" />`);
-    out = out.replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="product" />`);
+    out = out.replace(/<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:type" content="${safeOgType}" />`);
     out = out.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`);
     out = out.replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`);
     out = out.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`);
@@ -6638,9 +7698,9 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       }`
     );
     out = out.replace(/<meta\s+property="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:url" content="${safeUrl}" />`);
-    out = out.replace(/<meta\s+property="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:title" content="${safeTitle}" />\n    <meta name="twitter:title" content="${safeTitle}" />`);
-    out = out.replace(/<meta\s+property="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:description" content="${safeDesc}" />\n    <meta name="twitter:description" content="${safeDesc}" />`);
-    out = out.replace(/<meta\s+property="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:image" content="${safeImg}" />\n    <meta name="twitter:card" content="summary_large_image" />\n    <meta name="twitter:image" content="${safeImg}" />`);
+    out = out.replace(/<meta\s+(?:property|name)="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`);
+    out = out.replace(/<meta\s+(?:property|name)="twitter:description"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:description" content="${safeDesc}" />`);
+    out = out.replace(/<meta\s+(?:property|name)="twitter:image"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:image" content="${safeImg}" />`);
     // Replace generic site JSON-LD (which references vernunt-logo.png) with rich product + FAQ + breadcrumb JSON-LD
     out = out.replace(
       /<script\s+type="application\/ld\+json">[\s\S]*?<\/script>/i,
@@ -6656,16 +7716,20 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     return out;
   };
 
-  // Serve WhatsApp/OpenGraph-optimized 1200x630 JPEG (< 220 KB) for ANY product
+  // Serve 1200x630 WebP (fast mobile delivery) or WhatsApp-optimized JPEG (< 220 KB) with 1-year caching
   const handleOgProductImage = async (req: express.Request, res: express.Response) => {
     try {
       const key = decodeURIComponent(String(req.params.key || "")).trim();
-      const cacheKey = key.toLowerCase();
+      const wantsWebp =
+        /\.webp$/i.test(key) || String(req.query.format || "").toLowerCase() === "webp";
+      const fmt = wantsWebp ? "webp" : "jpeg";
+      const contentType = wantsWebp ? "image/webp" : "image/jpeg";
+      const cacheKey = `${fmt}:${key.toLowerCase()}`;
       const cached = ogImageCache.get(cacheKey);
       if (cached && Date.now() - cached.createdAt < OG_IMAGE_CACHE_TTL_MS) {
-        res.setHeader("Content-Type", "image/jpeg");
+        res.setHeader("Content-Type", contentType);
         res.setHeader("Content-Length", String(cached.buf.length));
-        res.setHeader("Cache-Control", "public, max-age=86400");
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         res.setHeader("X-Content-Type-Options", "nosniff");
         return res.status(200).send(cached.buf);
       }
@@ -6673,17 +7737,19 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       const imageSource = resolveRawProductImageSource(key);
       const rawBuf = await loadRawImageBuffer(imageSource);
       if (rawBuf) {
-        const jpegBuf = await buildWhatsappOptimizedOgJpeg(rawBuf);
-        if (ogImageCache.size >= 100) {
+        const outBuf = wantsWebp
+          ? await buildWhatsappOptimizedOgWebp(rawBuf)
+          : await buildWhatsappOptimizedOgJpeg(rawBuf);
+        if (ogImageCache.size >= 150) {
           const oldestKey = ogImageCache.keys().next().value;
           if (oldestKey) ogImageCache.delete(oldestKey);
         }
-        ogImageCache.set(cacheKey, { buf: jpegBuf, createdAt: Date.now() });
-        res.setHeader("Content-Type", "image/jpeg");
-        res.setHeader("Content-Length", String(jpegBuf.length));
-        res.setHeader("Cache-Control", "public, max-age=86400");
+        ogImageCache.set(cacheKey, { buf: outBuf, createdAt: Date.now() });
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Content-Length", String(outBuf.length));
+        res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         res.setHeader("X-Content-Type-Options", "nosniff");
-        return res.status(200).send(jpegBuf);
+        return res.status(200).send(outBuf);
       }
 
       if (/^https?:\/\//i.test(imageSource) || imageSource.startsWith("/")) {
@@ -6723,9 +7789,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
 
     // Inject product-specific OpenGraph tags & full SSR product HTML for AI/search crawlers in dev mode too
     app.use(async (req, res, next) => {
-      if (req.method !== "GET") return next();
+      if (req.method !== "GET" && req.method !== "HEAD") return next();
       const ogMeta = resolveProductShareOgMeta(req);
       if (!ogMeta) return next();
+      if (ogMeta.redirect301 && !isRestrictedPrivateHost(req)) {
+        return res.redirect(301, ogMeta.redirect301);
+      }
+      if (ogMeta.redirect301) return next();
       try {
         const rawHtml = fs.readFileSync(path.join(process.cwd(), "index.html"), "utf8");
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
@@ -6733,7 +7803,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         if (!isRestrictedPrivateHost(req)) {
           res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
-          res.setHeader("X-Robots-Tag", "index, follow, max-image-preview:large, max-snippet:-1");
+          res.setHeader("X-Robots-Tag", "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1");
         } else {
           res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         }
@@ -6749,12 +7819,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     app.use(
       express.static(distPath, {
         index: false,
-        maxAge: "1d",
+        maxAge: "365d",
         setHeaders: (res, filePath) => {
           if (filePath.endsWith("sw.js") || filePath.endsWith("index.html")) {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
             res.setHeader("Pragma", "no-cache");
             res.setHeader("Expires", "0");
+          } else if (/[/\\]assets[/\\]|\.(?:webp|png|jpe?g|svg|woff2|js|css)$/i.test(filePath)) {
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
           }
           if (filePath.endsWith(".apk")) {
             res.setHeader("Content-Type", "application/vnd.android.package-archive");
@@ -6767,7 +7839,10 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     );
     app.get("*all", (req, res) => {
       const ogMeta = resolveProductShareOgMeta(req);
-      if (ogMeta) {
+      if (ogMeta?.redirect301 && !isRestrictedPrivateHost(req)) {
+        return res.redirect(301, ogMeta.redirect301);
+      }
+      if (ogMeta && !ogMeta.redirect301) {
         try {
           const rawHtml = fs.readFileSync(path.join(distPath, "index.html"), "utf8");
           const withOg = injectProductOpenGraphMeta(rawHtml, ogMeta);
@@ -6776,7 +7851,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             res.removeHeader("Pragma");
             res.removeHeader("Expires");
             res.setHeader("Cache-Control", "public, max-age=300, stale-while-revalidate=3600");
-            res.setHeader("X-Robots-Tag", "index, follow, max-image-preview:large, max-snippet:-1");
+            res.setHeader("X-Robots-Tag", "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1");
           } else {
             res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
             res.setHeader("Pragma", "no-cache");
@@ -6791,6 +7866,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         res.removeHeader("Pragma");
         res.removeHeader("Expires");
         res.setHeader("Cache-Control", "public, max-age=120, stale-while-revalidate=1800");
+        res.setHeader("X-Robots-Tag", "index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1");
       } else {
         res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         res.setHeader("Pragma", "no-cache");

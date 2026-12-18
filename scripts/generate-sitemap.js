@@ -12,13 +12,10 @@ const baseUrl = 'https://app.vernunt.com';
 const corePages = [
   { path: '', changefreq: 'daily', priority: '1.0' },
   { path: 'store', changefreq: 'daily', priority: '1.0' },
+  { path: 'swap-rent', changefreq: 'daily', priority: '0.9' },
   { path: 'events', changefreq: 'daily', priority: '0.9' },
   { path: 'knowledge', changefreq: 'daily', priority: '0.9' },
-  { path: 'specialists', changefreq: 'daily', priority: '0.9' },
   { path: 'kid-stories', changefreq: 'daily', priority: '0.9' },
-  { path: 'sitting', changefreq: 'daily', priority: '0.8' },
-  { path: 'planner', changefreq: 'weekly', priority: '0.8' },
-  { path: 'community', changefreq: 'daily', priority: '0.8' },
   { path: 'safety', changefreq: 'monthly', priority: '0.7' },
   { path: 'pricing', changefreq: 'monthly', priority: '0.6' },
   { path: 'terms', changefreq: 'monthly', priority: '0.5' },
@@ -26,50 +23,25 @@ const corePages = [
 ];
 
 const categoryPages = [
-  'kids-activities',
-  'toddler-playgroups',
-  'sports-playdates',
-  'creative-arts-crafts',
-  'lego-building-clubs',
-  'music-dance-classes',
-  'speech-therapy-consults',
-  'child-psychology',
-  'pediatric-specialists'
+  'montessori-stem',
+  'kids-books',
+  'kids-food-organic-nutrition',
+  'art-creative-craft',
+  'baby-toddler',
+  'playdate-outdoor-gear',
+  'child-safety-care',
+  'digital-activity-kits'
 ];
 
-const doctorSeoPages = [
-  'specialists?q=kids+doctors',
-  'specialists?q=kids+doctors+near+me',
-  'specialists?q=pediatrician',
-  'specialists?q=pediatrician+near+me',
-  'specialists?q=gynecologist',
-  'specialists?q=best+pediatrician',
-  'specialists?q=child+specialist',
-  'specialists?q=child+specialist+doctor',
-  'specialists?q=baby+doctor',
-  'specialists?q=newborn+doctor',
-  'specialists?q=newborn+vaccination',
-  'specialists?q=pediatric+pulmonologist',
-  'specialists?q=child+neurologist',
-  'specialists?city=bangalore',
-  'specialists?city=delhi-ncr',
-  'specialists?city=mumbai',
-  'specialists?city=hyderabad',
-  'specialists?city=chennai',
-  'specialists?city=pune',
-  'specialists?city=kolkata',
-  'specialists?city=ahmedabad',
-  'specialists?city=jaipur',
-  'specialists?city=chandigarh',
-  'specialists?city=lucknow',
-  'specialists?city=kochi',
-  'specialists?city=indore',
-  'specialists?city=patna',
-  'specialists?city=coimbatore',
-  'specialists?city=visakhapatnam',
-  'specialists?city=nagpur',
-  'specialists?city=bhubaneswar',
-  'specialists?city=guwahati'
+const bengaluruAreas = [
+  'indiranagar',
+  'koramangala',
+  'whitefield',
+  'hsr-layout',
+  'jp-nagar',
+  'jayanagar',
+  'marathahalli',
+  'hebbal'
 ];
 
 const knowledgePillars = [
@@ -190,21 +162,23 @@ for (const page of corePages) {
 
 for (const cat of categoryPages) {
   xml += `  <url>\n`;
-  xml += `    <loc>${baseUrl}/explore/${cat}</loc>\n`;
-  xml += `    <lastmod>${today}</lastmod>\n`;
-  xml += `    <changefreq>daily</changefreq>\n`;
-  xml += `    <priority>0.8</priority>\n`;
-  xml += `  </url>\n`;
-}
-
-for (const docPath of doctorSeoPages) {
-  xml += `  <url>\n`;
-  xml += `    <loc>${baseUrl}/${docPath}</loc>\n`;
+  xml += `    <loc>${baseUrl}/store/category/${cat}</loc>\n`;
   xml += `    <lastmod>${today}</lastmod>\n`;
   xml += `    <changefreq>daily</changefreq>\n`;
   xml += `    <priority>0.9</priority>\n`;
   xml += `  </url>\n`;
 }
+
+for (const area of bengaluruAreas) {
+  xml += `  <url>\n`;
+  xml += `    <loc>${baseUrl}/bengaluru/${area}</loc>\n`;
+  xml += `    <lastmod>${today}</lastmod>\n`;
+  xml += `    <changefreq>weekly</changefreq>\n`;
+  xml += `    <priority>0.9</priority>\n`;
+  xml += `  </url>\n`;
+}
+
+
 
 // Event Activities & Classes URLs (with type & title for Google SEO)
 for (const evtPath of eventSeoPages) {
@@ -274,13 +248,24 @@ for (const pillar of knowledgePillars) {
 guidesXml += `</urlset>`;
 fs.writeFileSync(path.join(publicDir, 'sitemap-guides.xml'), guidesXml, 'utf-8');
 
-// Sub-sitemap: doctors & pediatricians directory
-let doctorsXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
-for (const docPath of doctorSeoPages) {
-  doctorsXml += `  <url><loc>${baseUrl}/${docPath}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
+// Sub-sitemap: Core pages + Store Categories
+let pagesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
+for (const page of corePages) {
+  pagesXml += `  <url><loc>${page.path ? `${baseUrl}/${page.path}` : `${baseUrl}/`}</loc><lastmod>${today}</lastmod><priority>${page.priority}</priority></url>\n`;
 }
-doctorsXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-doctors.xml'), doctorsXml, 'utf-8');
+for (const cat of categoryPages) {
+  pagesXml += `  <url><loc>${baseUrl}/store/category/${cat}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
+}
+pagesXml += `</urlset>`;
+fs.writeFileSync(path.join(publicDir, 'sitemap-pages.xml'), pagesXml, 'utf-8');
+
+// Sub-sitemap: Bengaluru localities
+let localitiesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
+for (const area of bengaluruAreas) {
+  localitiesXml += `  <url><loc>${baseUrl}/bengaluru/${area}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`;
+}
+localitiesXml += `</urlset>`;
+fs.writeFileSync(path.join(publicDir, 'sitemap-localities.xml'), localitiesXml, 'utf-8');
 
 // Sub-sitemap: Store Products (Vernunt Store)
 const storeProductItems = [
@@ -294,7 +279,7 @@ const storeProductItems = [
 let storeSitemapXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n`;
 storeSitemapXml += `  <url><loc>${baseUrl}/store</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.95</priority></url>\n`;
 for (const p of storeProductItems) {
-  storeSitemapXml += `  <url>\n    <loc>${baseUrl}/store/${p.slug}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n    <image:image><image:loc>${p.img}</image:loc><image:title>${p.name}</image:title></image:image>\n  </url>\n`;
+  storeSitemapXml += `  <url>\n    <loc>${baseUrl}/product/${p.slug}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n    <image:image><image:loc>${p.img}</image:loc><image:title>${p.name}</image:title></image:image>\n  </url>\n`;
 }
 storeSitemapXml += `</urlset>`;
 fs.writeFileSync(path.join(publicDir, 'sitemap-store.xml'), storeSitemapXml, 'utf-8');
@@ -314,7 +299,7 @@ for (const p of storeProductItems) {
   merchantXml += `      <g:id>${p.sku}</g:id>\n`;
   merchantXml += `      <g:title>${p.name}</g:title>\n`;
   merchantXml += `      <g:description>Pediatrician-tested certified child products from Vernunt Store.</g:description>\n`;
-  merchantXml += `      <g:link>${baseUrl}/store/${p.slug}</g:link>\n`;
+  merchantXml += `      <g:link>${baseUrl}/product/${p.slug}</g:link>\n`;
   merchantXml += `      <g:image_link>${p.img}</g:image_link>\n`;
   merchantXml += `      <g:availability>in_stock</g:availability>\n`;
   merchantXml += `      <g:price>${p.price} INR</g:price>\n`;
@@ -328,7 +313,7 @@ for (const p of storeProductItems) {
 merchantXml += `  </channel>\n</rss>`;
 fs.writeFileSync(path.join(publicDir, 'google-merchant-feed.xml'), merchantXml, 'utf-8');
 
-console.log(`[Sitemap Generator] Generated ${publicSitemap} with ${corePages.length + categoryPages.length + doctorSeoPages.length + eventSeoPages.length + kidStoriesSeoPages.length + (knowledgePillars.length * ageSlugs.length)} URLs, plus sitemap-store.xml and google-merchant-feed.xml.`);
+console.log(`[Sitemap Generator] Generated ${publicSitemap} with ${corePages.length + categoryPages.length + bengaluruAreas.length + eventSeoPages.length + kidStoriesSeoPages.length + (knowledgePillars.length * ageSlugs.length)} URLs, plus sitemap-pages.xml, sitemap-localities.xml, sitemap-store.xml and google-merchant-feed.xml.`);
 
 // Also write to /dist/ if /dist exists
 const distDir = path.resolve(__dirname, '../dist');
@@ -338,7 +323,8 @@ if (fs.existsSync(distDir)) {
   fs.writeFileSync(path.join(distDir, 'sitemap-events.xml'), eventsXml, 'utf-8');
   fs.writeFileSync(path.join(distDir, 'sitemap-kid-stories.xml'), storiesXml, 'utf-8');
   fs.writeFileSync(path.join(distDir, 'sitemap-guides.xml'), guidesXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-doctors.xml'), doctorsXml, 'utf-8');
+  fs.writeFileSync(path.join(distDir, 'sitemap-pages.xml'), pagesXml, 'utf-8');
+  fs.writeFileSync(path.join(distDir, 'sitemap-localities.xml'), localitiesXml, 'utf-8');
   fs.writeFileSync(path.join(distDir, 'sitemap-store.xml'), storeSitemapXml, 'utf-8');
   fs.writeFileSync(path.join(distDir, 'google-merchant-feed.xml'), merchantXml, 'utf-8');
   fs.writeFileSync(path.join(distDir, 'vernunt-indexnow-key.txt'), 'vernunt_indexnow_auth_2026', 'utf-8');

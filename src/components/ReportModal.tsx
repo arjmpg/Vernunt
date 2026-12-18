@@ -62,7 +62,7 @@ export default function ReportModal({ profile, onClose }: ReportModalProps) {
               >
                 <option value="Bullying or harmful behavior">Unsafe playing / bullying incidents</option>
                 <option value="Fake parent information">Fake parent or neighborhood details</option>
-                <option value="Safety check breaches">Incomplete vaccinations / health checks</option>
+                <option value="Safety check breaches">Unverified safety or profile check breaches</option>
                 <option value="Inappropriate items listed">Inappropriate profile photos or avatars</option>
               </select>
             </div>

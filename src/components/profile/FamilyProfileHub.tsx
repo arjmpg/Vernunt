@@ -448,7 +448,7 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
             <div className="flex items-center gap-2">
               <Lock className="w-4 h-4 text-emerald-600" />
               <h2 className="text-base font-bold text-slate-900">
-                Encrypted Emergency &amp; Health Vault
+                Encrypted Family Safety Vault
               </h2>
             </div>
             <p className="text-xs text-slate-500">

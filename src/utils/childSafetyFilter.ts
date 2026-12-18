@@ -229,8 +229,8 @@ export function runChildComplianceAudit(): ChildComplianceAuditResult {
           implemented: true
         },
         {
-          rule: 'Pediatric Immunization & Health Safety Cards',
-          description: 'Verified booster indicators (MMR, DTaP) and allergy alerts for safe communal playground activities.',
+          rule: 'Playdate Guardian & Drop-Off PIN Safety Cards',
+          description: 'Verified parent contact cards and 4-digit handshake PINs for safe communal playground activities.',
           implemented: true
         },
         {

@@ -73,20 +73,20 @@ const GUIDE_STEPS = [
   },
   {
     stepNumber: 4,
-    title: 'Pregnancy & Baby Milestone Tracker',
-    subtitle: 'Follow official IAP & WHO pediatric guidelines',
-    badge: 'Step 4 of 5 • Child Health',
+    title: 'Toys Swap, Rent & Curated Store',
+    subtitle: 'Safe Montessori toys, books, cycles & creative kits',
+    badge: 'Step 4 of 5 • Shop & Swap',
     icon: Baby,
-    emoji: '👶',
+    emoji: '🛍️',
     accentColor: 'from-emerald-700 to-teal-900',
-    description: 'Track baby immunization schedules, monitor fetal kicks, and log weight/height percentiles from birth to 5 years.',
+    description: 'Shop non-toxic kids essentials, swap or rent pre-owned toys locally, and save creative playground certificates in your child portfolio.',
     highlights: [
-      'Complete Indian Academy of Pediatrics (IAP) vaccine timeline from birth to 18 months and beyond.',
-      'Toggle doses as received, log clinic details, and print immunization cards.',
-      'Gestational week-by-week fruit size comparison and built-in kick counter with timer.',
-      'Growth logs with WHO benchmark charts for weight, height, and head circumference.'
+      'Direct store checkout with curated Montessori toys, storybooks, and activity kits.',
+      'Swap, rent monthly, or resell gently used baby gear with neighborhood parents.',
+      'Digital Milestone Portfolio to log creative awards and playground certificates.',
+      'Fast local pickup and pan-India delivery on brand-new kids essentials.'
     ],
-    targetTab: 'tracker'
+    targetTab: 'store'
   },
   {
     stepNumber: 5,

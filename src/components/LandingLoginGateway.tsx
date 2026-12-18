@@ -1297,7 +1297,7 @@ export default function LandingLoginGateway({
               </div>
             </button>
 
-            {/* 9. Baby & Pregnancy Tracker */}
+            {/* 9. Milestone Portfolio & Awards */}
             <button
               id="feature-btn-tracker"
               type="button"
@@ -1310,20 +1310,20 @@ export default function LandingLoginGateway({
                     <Baby className="w-5 h-5" />
                   </div>
                   <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border bg-cyan-100 text-cyan-900 border-cyan-200">
-                    Health
+                    Milestones
                   </span>
                 </div>
                 <div>
                   <h3 className="font-black text-xs sm:text-sm text-slate-900 group-hover:text-cyan-600 transition leading-snug">
-                    Baby &amp; Pregnancy Tracker
+                    Kids Milestone Portfolio
                   </h3>
                   <p className="text-[11px] text-slate-500 line-clamp-2 mt-1 leading-relaxed">
-                    Vaccine schedules, pregnancy guide &amp; pediatric growth charts.
+                    Creative certificates, playground awards &amp; activity milestones.
                   </p>
                 </div>
               </div>
               <div className="pt-2.5 mt-2 border-t border-cyan-100 flex items-center justify-between text-[11px] font-extrabold text-cyan-600 group-hover:text-cyan-700">
-                <span>Open Tracker 👶</span>
+                <span>View Portfolio 🏆</span>
                 <ArrowRight className="w-3.5 h-3.5 transform group-hover:translate-x-0.5 transition" />
               </div>
             </button>
