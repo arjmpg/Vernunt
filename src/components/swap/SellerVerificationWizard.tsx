@@ -1,20 +1,20 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BookOpen,
   CalendarClock,
   Camera,
   CheckCircle2,
-  PackageCheck,
+  Loader2,
+  Plus,
+  RefreshCw,
   ScanLine,
+  Send,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
   Upload,
   X,
   XCircle,
-  Loader2,
-  Blocks,
 } from 'lucide-react';
 import {
   createSwapRentListing,
@@ -39,12 +39,11 @@ interface SellerVerificationWizardProps {
   onCreated: (message: string, listing: PublicSwapRentListing) => void;
 }
 
-interface PhotoSlotConfig {
+interface UploadedPhotoItem {
+  id: string;
   slot: string;
   label: string;
-  prompt: string;
-  required: boolean;
-  isExpiryOcrFrame?: boolean;
+  dataUrl: string;
 }
 
 const POPULAR_BRANDS = [
@@ -66,88 +65,7 @@ const POPULAR_BRANDS = [
 ];
 
 const ECD_BRACKETS: EcdAgeBracket[] = ['0–12m', '1–3y', '3–5y', '5+y'];
-
-const CATEGORY_PHOTO_PROMPTS: Record<VerificationCategory, PhotoSlotConfig[]> = {
-  Toys: [
-    {
-      slot: 'front',
-      label: 'Front Full View',
-      prompt: 'Place the toy in bright light showing overall structure',
-      required: true,
-    },
-    {
-      slot: 'parts',
-      label: 'All Pieces / Parts',
-      prompt: 'Lay out all blocks, accessories, or puzzle pieces clearly',
-      required: false,
-    },
-    {
-      slot: 'closeup',
-      label: 'Edges & Surface Close-Up',
-      prompt: 'Close-up of joints, paint, or battery compartment',
-      required: false,
-    },
-    {
-      slot: 'label',
-      label: 'Brand / Safety Label',
-      prompt: 'Brand mark, age warning, or original box if available',
-      required: false,
-    },
-  ],
-  Books: [
-    {
-      slot: 'front_cover',
-      label: 'Front Cover',
-      prompt: 'Clear straight shot of front cover & title',
-      required: true,
-    },
-    {
-      slot: 'back_cover',
-      label: 'Back Cover & Spine',
-      prompt: 'Show back cover, ISBN/MRP, and spine condition',
-      required: true,
-    },
-    {
-      slot: 'interior_pages',
-      label: 'Sample Interior Pages',
-      prompt: 'Open to a middle spread to verify clean, untorn pages',
-      required: true,
-    },
-    {
-      slot: 'extra_spread',
-      label: 'Extra Pages / Binding',
-      prompt: 'Optional second interior spread or corner close-up',
-      required: false,
-    },
-  ],
-  Consumables: [
-    {
-      slot: 'front_sealed',
-      label: 'Sealed Front Pack',
-      prompt: 'Full front view of unopened factory packaging',
-      required: true,
-    },
-    {
-      slot: 'tamper_seal',
-      label: 'Factory Tamper Seal',
-      prompt: 'Close-up proving unbroken shrink-wrap or safety seal',
-      required: true,
-    },
-    {
-      slot: 'expiry_label',
-      label: 'Expiry & Batch OCR Frame',
-      prompt: 'Sharp close-up of Mfg Date, Expiry Date & Batch Number',
-      required: true,
-      isExpiryOcrFrame: true,
-    },
-    {
-      slot: 'mrp_back',
-      label: 'Printed MRP Label',
-      prompt: 'Back label with printed MRP and ingredients',
-      required: false,
-    },
-  ],
-};
+const MAX_TOTAL_PHOTOS = 4;
 
 async function readFileAsDataUrl(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
@@ -188,16 +106,20 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
   onClose,
   onCreated,
 }) => {
-  const [selectedCategory, setSelectedCategory] = useState<VerificationCategory>('Toys');
-  const [photosBySlot, setPhotosBySlot] = useState<Record<string, string>>({});
-  const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  // Photos (photo-first: first item is main photo, up to 3 extra optional photos)
+  const [photos, setPhotos] = useState<UploadedPhotoItem[]>([]);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const galleryInputRef = useRef<HTMLInputElement | null>(null);
+  const extraInputRef = useRef<HTMLInputElement | null>(null);
+  const expiryInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Stage 1 AI Pre-Screening State
+  // Auto-Detection AI state
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<Stage1PreScreenResult | null>(null);
   const [aiError, setAiError] = useState('');
 
-  // Listing Details State
+  // Editable Auto-Filled Listing Details
+  const [category, setCategory] = useState<VerificationCategory>('Toys');
   const [brand, setBrand] = useState('');
   const [title, setTitle] = useState('');
   const [ecdAgeBracket, setEcdAgeBracket] = useState<EcdAgeBracket>('1–3y');
@@ -218,229 +140,252 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
 
-  const slots = CATEGORY_PHOTO_PROMPTS[selectedCategory];
+  const mainPhoto = photos[0] || null;
+  const hasPhoto = Boolean(mainPhoto);
 
   const availabilityPreviewLabel = useMemo(() => {
     const parts: string[] = [];
-    if (availableForSwap && selectedCategory !== 'Consumables') parts.push('Swap');
+    if (availableForSwap && category !== 'Consumables') parts.push('Swap');
     if (availableForRent) parts.push('Rent');
     if (availableForBuy) parts.push('Buy');
     if (parts.length === 0) return 'Select at least one option';
-    if (parts.length === 3) return 'Available for Swap, Rent & Buy';
-    return `Available for ${parts.join(' & ')}`;
-  }, [availableForSwap, availableForRent, availableForBuy, selectedCategory]);
+    if (parts.length === 3) return 'Swap, Rent & Buy';
+    return parts.join(' & ');
+  }, [availableForSwap, availableForRent, availableForBuy, category]);
 
-  const uploadedPhotoList = useMemo(() => {
-    return slots
-      .map((cfg) => ({
-        slot: cfg.slot,
-        label: cfg.label,
-        dataUrl: photosBySlot[cfg.slot] || '',
-      }))
-      .filter((p) => Boolean(p.dataUrl));
-  }, [slots, photosBySlot]);
+  const applyAiSuggestions = (result: Stage1PreScreenResult) => {
+    const detectedCat = result.detectedCategory || 'Toys';
+    setCategory(detectedCat);
 
-  const missingRequiredSlots = useMemo(() => {
-    return slots.filter((cfg) => cfg.required && !photosBySlot[cfg.slot]);
-  }, [slots, photosBySlot]);
+    if (result.detectedBrand) setBrand(result.detectedBrand);
+    if (result.detectedTitle) setTitle(result.detectedTitle);
+    if (result.detectedGender) setGender(result.detectedGender);
+    if (result.ecdAgeBracket) setEcdAgeBracket(result.ecdAgeBracket);
 
-  const handleCategorySwitch = (nextCat: VerificationCategory) => {
-    setSelectedCategory(nextCat);
-    setPhotosBySlot({});
-    setAiResult(null);
-    setAiError('');
-    setSubmitError('');
-    if (nextCat === 'Consumables') {
-      setCondition('Brand New / Factory Sealed');
-      setSealConfirmed(true);
+    const roundedMrp =
+      result.fairResaleMrp >= 500 ? roundToNearest500(result.fairResaleMrp) : 1500;
+    setMrp(String(roundedMrp));
+
+    if (result.fairBuyPrice && result.fairBuyPrice >= 50) {
+      setBuyPrice(String(Math.round(result.fairBuyPrice / 50) * 50));
+    } else {
+      const ratio = detectedCat === 'Consumables' ? 0.8 : 0.55;
+      setBuyPrice(String(Math.max(100, Math.round((roundedMrp * ratio) / 50) * 50)));
+    }
+
+    if (result.fairMonthlyRent >= 50) {
+      setRentPrice(String(Math.round(result.fairMonthlyRent / 50) * 50));
+    }
+
+    if (result.conditionGrade) {
+      setCondition(mapAiGradeToCondition(result.conditionGrade, detectedCat));
+    }
+
+    const draftedDescription = (result.suggestedDescription || result.summary || '').trim();
+    if (draftedDescription) {
+      setDescription(draftedDescription);
+    }
+
+    if (detectedCat === 'Consumables') {
+      setSealConfirmed(result.sealIntact);
       setAvailableForSwap(false);
-      setAvailableForRent(false);
-      setAvailableForBuy(true);
-    } else if (condition === 'Brand New / Factory Sealed') {
-      setCondition('Likely New');
-      setAvailableForSwap(true);
-      setAvailableForRent(true);
-      setAvailableForBuy(true);
+      if (result.expiryDate) setExpiryDate(result.expiryDate);
+      if (result.batchNumber) setBatchNumber(result.batchNumber);
     }
   };
 
-  const handleSlotFilePick = async (
-    slotKey: string,
-    e: React.ChangeEvent<HTMLInputElement>
+  const runAutoDetect = async (
+    nextPhotos: UploadedPhotoItem[],
+    categoryHint?: VerificationCategory
   ) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    try {
-      setAiError('');
-      setSubmitError('');
-      const dataUrl = await readFileAsDataUrl(file);
-      setPhotosBySlot((prev) => ({ ...prev, [slotKey]: dataUrl }));
-      // Reset previous AI result so seller re-runs scan after replacing/adding angles
-      setAiResult(null);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'Invalid photo selected.');
-    }
-    e.target.value = '';
-  };
-
-  const handleRemoveSlotPhoto = (slotKey: string) => {
-    setPhotosBySlot((prev) => {
-      const next = { ...prev };
-      delete next[slotKey];
-      return next;
-    });
-    setAiResult(null);
-  };
-
-  const handleRunAiPreScreen = async () => {
+    if (nextPhotos.length === 0) return;
     setAiError('');
     setSubmitError('');
-
-    if (uploadedPhotoList.length === 0) {
-      setAiError('Upload at least one clear product photo to start Stage 1 AI Pre-Screening.');
-      return;
-    }
-
     setAiLoading(true);
     try {
       const res = await runAiPreScreen({
-        selectedCategory,
-        photos: uploadedPhotoList,
-        title: title.trim() || undefined,
-        brand: brand.trim() || undefined,
-        mrp: Number(mrp) > 0 ? Number(mrp) : undefined,
+        selectedCategory: categoryHint,
+        photos: nextPhotos.map((p) => ({
+          slot: p.slot,
+          label: p.label,
+          dataUrl: p.dataUrl,
+        })),
       });
-
-      const result = res.result;
-      setAiResult(result);
-
-      // Auto-populate extracted ECD & catalog metadata
-      if (result.detectedBrand && !brand.trim()) setBrand(result.detectedBrand);
-      if (result.detectedTitle && !title.trim()) setTitle(result.detectedTitle);
-      if (result.ecdAgeBracket) setEcdAgeBracket(result.ecdAgeBracket);
-      if (result.fairResaleMrp >= 500) {
-        const roundedMrp = roundToNearest500(result.fairResaleMrp);
-        setMrp(String(roundedMrp));
-        setBuyPrice(String(Math.max(100, Math.round((roundedMrp * 0.55) / 50) * 50)));
-      }
-      if (result.fairMonthlyRent >= 50) {
-        setRentPrice(String(Math.round(result.fairMonthlyRent)));
-      }
-      if (result.conditionGrade) {
-        setCondition(mapAiGradeToCondition(result.conditionGrade, result.detectedCategory));
-      }
-      if (result.expiryDate) setExpiryDate(result.expiryDate);
-      if (result.batchNumber) setBatchNumber(result.batchNumber);
-      if (result.detectedCategory === 'Consumables') {
-        setSealConfirmed(result.sealIntact);
-      }
-      if (!description.trim() && result.summary) {
-        setDescription(result.summary);
-      }
+      setAiResult(res.result);
+      applyAiSuggestions(res.result);
     } catch (err) {
       setAiError(
         err instanceof Error
           ? err.message
-          : 'AI Pre-Screening could not analyze these photos. Please check your connection and try again.'
+          : 'Could not auto-detect details from this photo right now. You can retry or fill the details manually below.'
       );
     } finally {
       setAiLoading(false);
     }
   };
 
-  const isConsumableBlockedByAi =
-    selectedCategory === 'Consumables' && aiResult?.status === 'REJECTED';
+  const handlePickPhoto = async (
+    e: React.ChangeEvent<HTMLInputElement>,
+    options: { replaceMain?: boolean; slot?: string; label?: string } = {}
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
 
-  const isMissingAnglesBlocked =
-    aiResult?.status === 'NEEDS_MORE_PHOTOS' && (aiResult.missingAngles?.length || 0) > 0;
+    try {
+      setAiError('');
+      setSubmitError('');
+      const dataUrl = await readFileAsDataUrl(file);
+      let updated: UploadedPhotoItem[] = [];
+
+      if (options.replaceMain || photos.length === 0) {
+        const mainItem: UploadedPhotoItem = {
+          id: `main-${Date.now()}`,
+          slot: 'main',
+          label: 'Main Product Photo',
+          dataUrl,
+        };
+        updated = photos.length === 0 ? [mainItem] : [mainItem, ...photos.slice(1)];
+      } else if (options.slot === 'expiry_label') {
+        const withoutOldExpiry = photos.filter((p) => p.slot !== 'expiry_label');
+        const nextItem: UploadedPhotoItem = {
+          id: `expiry-${Date.now()}`,
+          slot: 'expiry_label',
+          label: 'Expiry & Batch Label',
+          dataUrl,
+        };
+        updated = [...withoutOldExpiry, nextItem].slice(0, MAX_TOTAL_PHOTOS);
+      } else {
+        if (photos.length >= MAX_TOTAL_PHOTOS) return;
+        const idx = photos.length;
+        updated = [
+          ...photos,
+          {
+            id: `extra-${Date.now()}-${idx}`,
+            slot: options.slot || `extra_${idx}`,
+            label: options.label || `Extra Angle ${idx}`,
+            dataUrl,
+          },
+        ];
+      }
+
+      setPhotos(updated);
+      // Immediately auto-detect whenever first/main photo is added or expiry label is uploaded
+      if (options.replaceMain || photos.length === 0 || options.slot === 'expiry_label') {
+        void runAutoDetect(updated, options.slot === 'expiry_label' ? 'Consumables' : undefined);
+      }
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : 'Invalid photo selected.');
+    }
+  };
+
+  const handleRemovePhoto = (id: string) => {
+    setPhotos((prev) => {
+      const next = prev.filter((p) => p.id !== id);
+      if (next.length === 0) {
+        setAiResult(null);
+        setAiError('');
+      }
+      return next;
+    });
+  };
+
+  const handleCategoryChange = (nextCat: VerificationCategory) => {
+    setCategory(nextCat);
+    setSubmitError('');
+    if (nextCat === 'Consumables') {
+      setCondition('Brand New / Factory Sealed');
+      setSealConfirmed(true);
+      setAvailableForSwap(false);
+      if (!availableForBuy && !availableForRent) setAvailableForBuy(true);
+    } else if (condition === 'Brand New / Factory Sealed') {
+      setCondition('Likely New');
+      setAvailableForSwap(true);
+    }
+  };
+
+  const isConsumableRejected =
+    category === 'Consumables' && aiResult?.status === 'REJECTED';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError('');
 
-    if (uploadedPhotoList.length === 0) {
-      setSubmitError('Please upload your guided product photos first.');
+    if (!mainPhoto) {
+      setSubmitError('Please take or upload a product photo first.');
       return;
     }
 
-    if (missingRequiredSlots.length > 0) {
+    if (isConsumableRejected) {
       setSubmitError(
-        `Please upload the required angle(s): ${missingRequiredSlots.map((s) => s.label).join(', ')}.`
+        aiResult?.rejectionReasons[0] ||
+          'This consumable did not pass Vernunt safety checks and cannot be listed.'
       );
       return;
     }
 
-    if (!aiResult) {
-      setSubmitError('Run Stage 1 AI Pre-Screening before publishing your listing.');
-      return;
-    }
-
-    if (aiResult.status === 'REJECTED') {
-      setSubmitError(
-        aiResult.rejectionReasons[0] ||
-          'This item did not pass Vernunt Stage 1 safety pre-screening and cannot be published.'
-      );
-      return;
-    }
-
-    if (aiResult.status === 'NEEDS_MORE_PHOTOS') {
-      setSubmitError(
-        'Please upload the missing angles requested by AI Pre-Screening and re-run the scan.'
-      );
+    const cleanTitle = title.trim();
+    if (cleanTitle.length < 3) {
+      setSubmitError('Please enter a product title (at least 3 characters).');
       return;
     }
 
     const parsedMrp = Math.round(Number(mrp));
     if (!Number.isFinite(parsedMrp) || parsedMrp < 500 || parsedMrp % 500 !== 0) {
-      setSubmitError('Please enter MRP in multiples of ₹500 (e.g. ₹500, ₹1000, ₹1500, ₹2000).');
+      setSubmitError('Please enter Retail MRP in multiples of ₹500 (e.g. ₹500, ₹1000, ₹1500).');
       return;
     }
 
-    const effectiveSwap = selectedCategory === 'Consumables' ? false : availableForSwap;
+    const effectiveSwap = category === 'Consumables' ? false : availableForSwap;
     if (!effectiveSwap && !availableForRent && !availableForBuy) {
-      setSubmitError('Please check at least one option: Swap, Rent, or Sell (Buy Pre-Owned).');
+      setSubmitError('Please select at least one option: Swap, Rent, or Sell.');
       return;
     }
 
     const parsedRent = Math.round(Number(rentPrice));
     if (availableForRent && (!Number.isFinite(parsedRent) || parsedRent < 50)) {
-      setSubmitError('Please enter a valid Rent amount (minimum ₹50).');
+      setSubmitError('Please enter a valid Rent price (minimum ₹50).');
       return;
     }
 
     const parsedBuy = Math.round(Number(buyPrice));
     if (availableForBuy && (!Number.isFinite(parsedBuy) || parsedBuy < 50)) {
-      setSubmitError('Please enter a valid Pre-Owned Selling Price (minimum ₹50).');
+      setSubmitError('Please enter a valid Pre-Owned Selling price (minimum ₹50).');
       return;
     }
 
-    if (selectedCategory === 'Consumables') {
+    if (category === 'Consumables') {
       if (!sealConfirmed) {
-        setSubmitError('Consumables follow a strict Brand New / Factory Sealed only policy.');
+        setSubmitError('Consumables must be Brand New / Factory Sealed only.');
         return;
       }
       if (!expiryDate.trim()) {
-        setSubmitError('Verified Expiry Date is mandatory for Consumables.');
+        setSubmitError(
+          'Please upload an Expiry Date close-up photo or enter the printed Expiry Date for Consumables.'
+        );
         return;
       }
     }
 
     setSubmitting(true);
     try {
-      const [mainPhoto, ...restPhotos] = uploadedPhotoList;
-      const finalCategory: SwapRentCategory = selectedCategory;
-      const cleanBrand = brand.trim() || aiResult.detectedBrand || 'Verified Brand';
+      const restPhotos = photos.slice(1);
+      const finalCategory: SwapRentCategory = category;
+      const cleanBrand = brand.trim() || aiResult?.detectedBrand || 'Verified Brand';
 
       const res = await createSwapRentListing({
-        title: title.trim() || aiResult.detectedTitle,
+        title: cleanTitle,
         category: finalCategory,
         ageGroup: ecdAgeBracket,
         gender,
-        condition:
-          selectedCategory === 'Consumables' ? 'Brand New / Factory Sealed' : condition,
+        condition: category === 'Consumables' ? 'Brand New / Factory Sealed' : condition,
         brand: cleanBrand,
         brandOrAuthor: cleanBrand,
-        description: description.trim() || aiResult.summary,
+        description:
+          description.trim() ||
+          aiResult?.suggestedDescription ||
+          aiResult?.summary ||
+          `${cleanBrand} ${cleanTitle} (${condition}).`,
         imageDataUrl: mainPhoto.dataUrl,
         additionalImageDataUrls: restPhotos.map((p) => p.dataUrl),
         mrp: parsedMrp,
@@ -454,19 +399,28 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         ownerName,
         ownerEmail,
         ownerPhone,
-        aiPreScreen: aiResult,
-        expiryDate: selectedCategory === 'Consumables' ? expiryDate.trim() : undefined,
-        batchNumber: selectedCategory === 'Consumables' ? batchNumber.trim() : undefined,
-        sealIntact: selectedCategory === 'Consumables' ? sealConfirmed : undefined,
+        aiPreScreen: aiResult || undefined,
+        expiryDate: category === 'Consumables' ? expiryDate.trim() : undefined,
+        batchNumber: category === 'Consumables' ? batchNumber.trim() : undefined,
+        sealIntact: category === 'Consumables' ? sealConfirmed : undefined,
       });
 
-      onCreated(res.message, res.listing);
+      onCreated(
+        res.message || 'Product sent for Admin approval! We will notify you once it is live.',
+        res.listing
+      );
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Could not publish listing.');
+      setSubmitError(err instanceof Error ? err.message : 'Could not send listing for approval.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  const estimatedMrpVal = roundToNearest500(Number(mrp) || aiResult?.fairResaleMrp || 1500);
+  const estimatedBuyVal =
+    Number(buyPrice) || aiResult?.fairBuyPrice || Math.round((estimatedMrpVal * 0.55) / 50) * 50;
+  const estimatedRentVal =
+    Number(rentPrice) || aiResult?.fairMonthlyRent || Math.round((estimatedMrpVal * 0.18) / 50) * 50;
 
   return (
     <div className="fixed inset-0 z-[80] bg-stone-950/65 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
@@ -476,524 +430,465 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                List for Free · 0% Seller Fee
+                Free · 0% Seller Fee
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700">
                 <Sparkles className="w-3 h-3" />
-                Stage 1 · AI Pre-Screening
+                Photo Auto-Fill
               </span>
             </div>
             <h2 className="mt-1 text-lg font-extrabold text-stone-900">
-              List Kids Product for Free (0% Seller Charges)
+              List Pre-Owned, Swap or Rent
             </h2>
             <p className="text-xs text-stone-500">
-              List for free and keep 100% of your rent or sale price. Guided camera prompts + automated AI grading before going live.
+              1. Click or upload a photo · 2. Review auto-filled details &amp; used price · 3. Send for approval
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
-            aria-label="Close seller listing wizard"
+            aria-label="Close listing form"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-6">
-          {/* STEP 1: CATEGORY SELECTION */}
-          <div className="space-y-2.5">
+        {/* Hidden File Inputs */}
+        <input
+          ref={cameraInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          capture="environment"
+          onChange={(e) => void handlePickPhoto(e, { replaceMain: true })}
+          className="hidden"
+        />
+        <input
+          ref={galleryInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => void handlePickPhoto(e, { replaceMain: true })}
+          className="hidden"
+        />
+        <input
+          ref={extraInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) => void handlePickPhoto(e)}
+          className="hidden"
+        />
+        <input
+          ref={expiryInputRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={(e) =>
+            void handlePickPhoto(e, { slot: 'expiry_label', label: 'Expiry & Batch Label' })
+          }
+          className="hidden"
+        />
+
+        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+          {/* STEP 1: PHOTO-FIRST CAPTURE / UPLOAD */}
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-                1. Choose Product Category *
-              </label>
-              <span className="text-[11px] text-stone-500">
-                Tailors camera prompts &amp; safety rules
+              <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+                1. Click or Upload Product Photo *
               </span>
+              {hasPhoto && (
+                <button
+                  type="button"
+                  disabled={aiLoading}
+                  onClick={() => void runAutoDetect(photos)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 disabled:opacity-50 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+                  {aiLoading ? 'Detecting...' : 'Re-detect from photo'}
+                </button>
+              )}
             </div>
-            <div className="grid grid-cols-3 gap-2.5">
-              {(
-                [
-                  {
-                    id: 'Toys' as VerificationCategory,
-                    title: 'Toys',
-                    sub: 'Cracks, missing parts & choking scan',
-                    icon: Blocks,
-                  },
-                  {
-                    id: 'Books' as VerificationCategory,
-                    title: 'Books',
-                    sub: 'Cover, spine & interior pages check',
-                    icon: BookOpen,
-                  },
-                  {
-                    id: 'Consumables' as VerificationCategory,
-                    title: 'Consumables',
-                    sub: 'Sealed-only & 6m+ Expiry OCR',
-                    icon: PackageCheck,
-                  },
-                ] as const
-              ).map((item) => {
-                const Icon = item.icon;
-                const active = selectedCategory === item.id;
-                return (
+
+            {!mainPhoto ? (
+              <div className="rounded-2xl border-2 border-dashed border-indigo-300 bg-indigo-50/40 p-6 sm:p-8 text-center space-y-4">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center mx-auto shadow-sm">
+                  <Camera className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm sm:text-base font-extrabold text-stone-900">
+                    Start with a photo of your product
+                  </p>
+                  <p className="text-xs text-stone-600 max-w-md mx-auto">
+                    We will automatically detect the product, category, brand, age group, condition, write the description, and estimate a fair used price.
+                  </p>
+                </div>
+                <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleCategorySwitch(item.id)}
-                    className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                      active
-                        ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
-                        : 'border-stone-200 bg-white hover:border-stone-400 text-stone-800'
+                    onClick={() => cameraInputRef.current?.click()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm font-extrabold shadow-xs cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4 text-[#6EE200]" />
+                    Take Photo
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => galleryInputRef.current?.click()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-stone-50 border border-stone-300 text-stone-900 text-xs sm:text-sm font-bold shadow-2xs cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 text-indigo-600" />
+                    Upload Photo
+                  </button>
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  JPG, PNG or WebP · 1 clear photo is enough to start (you can add up to 3 extra angles)
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {photos.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    className={`relative rounded-xl overflow-hidden border-2 aspect-[4/3] bg-stone-100 ${
+                      idx === 0 ? 'border-emerald-500' : 'border-stone-200'
                     }`}
                   >
-                    <Icon
-                      className={`w-4 h-4 mb-1.5 ${
-                        active ? 'text-[#6EE200]' : 'text-indigo-600'
-                      }`}
+                    <img
+                      src={item.dataUrl}
+                      alt={item.label}
+                      className="w-full h-full object-cover"
                     />
-                    <p className="text-xs font-extrabold">{item.title}</p>
-                    <p
-                      className={`text-[10px] mt-0.5 leading-snug ${
-                        active ? 'text-stone-300' : 'text-stone-500'
-                      }`}
+                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-stone-950/75 text-white text-[10px] font-bold">
+                      {idx === 0 ? 'Main Photo' : item.slot === 'expiry_label' ? 'Expiry OCR' : `Angle ${idx + 1}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleRemovePhoto(item.id)}
+                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-stone-950/75 hover:bg-stone-950 text-white cursor-pointer"
+                      aria-label={`Remove ${item.label}`}
                     >
-                      {item.sub}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-
-            {selectedCategory === 'Consumables' && (
-              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-950">
-                <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div>
-                  <strong className="font-bold">Strict Sealed-Only &amp; Shelf-Life Policy:</strong>{' '}
-                  Only <strong>Brand New / Factory Sealed</strong> diapers, skincare, feeding, or health consumables with at least <strong>6 months remaining shelf life</strong> are permitted. Opened packs or short-expiry labels are automatically rejected.
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* STEP 2: GUIDED CAMERA / PHOTO PROMPTS */}
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-                2. Guided Camera Prompts ({uploadedPhotoList.length}/{slots.length} uploaded)
-              </label>
-              <span className="text-[11px] text-stone-500">JPG / PNG / WebP · Max 2 MB each</span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              {slots.map((cfg) => {
-                const uploaded = photosBySlot[cfg.slot];
-                const isHighlightedOcr = Boolean(cfg.isExpiryOcrFrame);
-
-                return (
-                  <div key={`${selectedCategory}-${cfg.slot}`}>
-                    <input
-                      ref={(el) => {
-                        fileInputRefs.current[cfg.slot] = el;
-                      }}
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
-                      onChange={(e) => handleSlotFilePick(cfg.slot, e)}
-                      className="hidden"
-                    />
-
-                    {uploaded ? (
-                      <div
-                        className={`relative rounded-xl overflow-hidden border-2 aspect-[4/3] bg-stone-100 ${
-                          isHighlightedOcr ? 'border-indigo-500' : 'border-emerald-500'
-                        }`}
-                      >
-                        <img
-                          src={uploaded}
-                          alt={cfg.label}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-stone-950/80 text-white text-[10px] font-bold inline-flex items-center gap-1">
-                          {isHighlightedOcr ? (
-                            <ScanLine className="w-3 h-3 text-sky-300" />
-                          ) : (
-                            <CheckCircle2 className="w-3 h-3 text-emerald-400" />
-                          )}
-                          {cfg.label}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSlotPhoto(cfg.slot)}
-                          className="absolute top-2 right-2 p-1 rounded-full bg-stone-950/80 hover:bg-stone-950 text-white cursor-pointer"
-                          aria-label={`Remove ${cfg.label}`}
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => fileInputRefs.current[cfg.slot]?.click()}
-                          className="absolute bottom-2 right-2 px-2 py-1 rounded-md bg-white/95 text-[10px] font-bold text-stone-900 shadow-xs cursor-pointer"
-                        >
-                          Retake
-                        </button>
-                      </div>
-                    ) : (
+                      <X className="w-3 h-3" />
+                    </button>
+                    {idx === 0 && (
                       <button
                         type="button"
-                        onClick={() => fileInputRefs.current[cfg.slot]?.click()}
-                        className={`w-full aspect-[4/3] rounded-xl border-2 border-dashed p-3 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${
-                          isHighlightedOcr
-                            ? 'border-indigo-400 bg-indigo-50/70 hover:bg-indigo-50 text-indigo-950'
-                            : cfg.required
-                            ? 'border-stone-300 bg-stone-50 hover:border-stone-500 text-stone-800'
-                            : 'border-stone-200 bg-white hover:border-stone-400 text-stone-600'
-                        }`}
+                        onClick={() => galleryInputRef.current?.click()}
+                        className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-white/95 text-[10px] font-bold text-stone-900 shadow-2xs cursor-pointer"
                       >
-                        {isHighlightedOcr ? (
-                          <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center mb-2 shadow-xs">
-                            <ScanLine className="w-5 h-5" />
-                          </div>
-                        ) : (
-                          <Camera className="w-5 h-5 text-stone-400 mb-1.5" />
-                        )}
-                        <span className="text-xs font-extrabold leading-tight">
-                          {cfg.label}
-                          {cfg.required && <span className="text-rose-600 ml-0.5">*</span>}
-                        </span>
-                        <span className="text-[10px] text-stone-500 mt-1 leading-snug line-clamp-2">
-                          {cfg.prompt}
-                        </span>
+                        Replace
                       </button>
                     )}
                   </div>
-                );
-              })}
-            </div>
+                ))}
 
-            {/* Run Stage 1 AI Scan CTA */}
-            <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200">
-              <div className="text-xs text-stone-600">
-                <p className="font-bold text-stone-900">
-                  Run Automated AI Safety, Grading &amp; OCR Check
-                </p>
-                <p className="text-[11px] text-stone-500 mt-0.5">
-                  Auto-extracts brand, ECD age bracket, condition grade, fair price{selectedCategory === 'Consumables' ? ', seal status & Expiry OCR' : ''}.
-                </p>
-              </div>
-              <button
-                type="button"
-                disabled={aiLoading || uploadedPhotoList.length === 0}
-                onClick={handleRunAiPreScreen}
-                className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold shadow-xs disabled:opacity-50 cursor-pointer"
-              >
-                {aiLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Scanning Photos...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-4 h-4" />
-                    {aiResult ? 'Re-Run AI Scan' : 'Run AI Pre-Screening'}
-                  </>
+                {photos.length < MAX_TOTAL_PHOTOS && (
+                  <button
+                    type="button"
+                    onClick={() => extraInputRef.current?.click()}
+                    className="rounded-xl border-2 border-dashed border-stone-300 hover:border-indigo-400 bg-stone-50 hover:bg-indigo-50/40 aspect-[4/3] flex flex-col items-center justify-center gap-1 text-stone-600 hover:text-indigo-700 transition cursor-pointer"
+                  >
+                    <Plus className="w-5 h-5" />
+                    <span className="text-[11px] font-bold">Add Photo</span>
+                    <span className="text-[10px] text-stone-400">Optional</span>
+                  </button>
                 )}
-              </button>
-            </div>
-
-            {aiError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-medium text-rose-800 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                <span>{aiError}</span>
               </div>
             )}
 
-            {/* AI Pre-Screening Result Card */}
-            {aiResult && (
+            {/* Auto-Detect Progress Banner */}
+            {aiLoading && (
+              <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center gap-3 text-xs text-indigo-950">
+                <Loader2 className="w-4 h-4 text-indigo-600 animate-spin shrink-0" />
+                <div>
+                  <p className="font-extrabold">Auto-detecting product &amp; estimating used price...</p>
+                  <p className="text-[11px] text-indigo-700">
+                    Filling category, title, brand, age group, condition &amp; description automatically.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Honest AI Error Banner (still lets user edit & submit manually) */}
+            {aiError && !aiLoading && (
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                  <span>{aiError}</span>
+                </div>
+                {hasPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => void runAutoDetect(photos)}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-900 font-bold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Retry Auto-Detect
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* AI Auto-Fill Result Summary */}
+            {aiResult && !aiLoading && (
               <div
-                className={`rounded-xl border p-4 space-y-3 ${
-                  aiResult.status === 'APPROVED'
-                    ? 'bg-emerald-50/70 border-emerald-200'
+                className={`rounded-xl border p-3.5 space-y-2.5 ${
+                  aiResult.status === 'REJECTED'
+                    ? 'bg-rose-50 border-rose-300'
                     : aiResult.status === 'NEEDS_MORE_PHOTOS'
-                    ? 'bg-amber-50/80 border-amber-200'
-                    : 'bg-rose-50/90 border-rose-300'
+                    ? 'bg-amber-50 border-amber-200'
+                    : 'bg-emerald-50/70 border-emerald-200'
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {aiResult.status === 'APPROVED' ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-700" />
+                  <div className="flex items-center gap-2 min-w-0">
+                    {aiResult.status === 'REJECTED' ? (
+                      <XCircle className="w-4 h-4 text-rose-700 shrink-0" />
                     ) : aiResult.status === 'NEEDS_MORE_PHOTOS' ? (
-                      <Camera className="w-5 h-5 text-amber-700" />
+                      <ScanLine className="w-4 h-4 text-amber-700 shrink-0" />
                     ) : (
-                      <XCircle className="w-5 h-5 text-rose-700" />
+                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
                     )}
-                    <div>
-                      <p className="text-xs font-extrabold text-stone-900">
-                        {aiResult.status === 'APPROVED'
-                          ? 'AI Pre-Screened · Ready to Publish'
-                          : aiResult.status === 'NEEDS_MORE_PHOTOS'
-                          ? 'Additional Photo Angles Needed'
-                          : 'Listing Rejected by Safety Policy'}
-                      </p>
-                      <p className="text-[11px] text-stone-600">{aiResult.summary}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-md border text-[11px] font-extrabold ${
-                      aiResult.status === 'APPROVED'
-                        ? 'bg-emerald-100 border-emerald-300 text-emerald-900'
+                    <p className="text-xs font-extrabold text-stone-900">
+                      {aiResult.status === 'REJECTED'
+                        ? 'Safety Policy Issue Detected'
                         : aiResult.status === 'NEEDS_MORE_PHOTOS'
-                        ? 'bg-amber-100 border-amber-300 text-amber-900'
-                        : 'bg-rose-100 border-rose-300 text-rose-900'
-                    }`}
-                  >
-                    {aiResult.aiTag}
+                        ? 'Please Add Expiry Label Photo for Consumable'
+                        : 'Details & Used Price Auto-Filled — Review & Edit Below'}
+                    </p>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-white border border-stone-200 text-[10px] font-extrabold text-stone-700">
+                    {Math.round((aiResult.confidence || 0.9) * 100)}% Match
                   </span>
                 </div>
 
-                {/* Extracted AI Metadata Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200/80">
-                    <p className="text-[10px] font-bold uppercase text-stone-400">AI Condition Grade</p>
-                    <p className="font-extrabold text-stone-900 mt-0.5">{aiResult.conditionGrade}</p>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200/80">
-                    <p className="text-[10px] font-bold uppercase text-stone-400">ECD Age Bracket</p>
-                    <p className="font-extrabold text-indigo-700 mt-0.5">{aiResult.ecdAgeBracket}</p>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200/80">
-                    <p className="text-[10px] font-bold uppercase text-stone-400">Suggested MRP</p>
-                    <p className="font-extrabold text-stone-900 mt-0.5 tabular-nums">
-                      {formatInr(roundToNearest500(aiResult.fairResaleMrp))}
-                    </p>
-                  </div>
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200/80">
-                    <p className="text-[10px] font-bold uppercase text-stone-400">Suggested Rent</p>
-                    <p className="font-extrabold text-emerald-700 mt-0.5 tabular-nums">
-                      {formatInr(aiResult.fairMonthlyRent)}/mo
-                    </p>
-                  </div>
-                </div>
+                {aiResult.rejectionReasons.length > 0 && (
+                  <ul className="list-disc pl-4 space-y-0.5 text-xs text-rose-900 font-medium">
+                    {aiResult.rejectionReasons.map((reason, idx) => (
+                      <li key={`rej-${idx}`}>{reason}</li>
+                    ))}
+                  </ul>
+                )}
 
-                {/* Consumables OCR Output */}
-                {aiResult.detectedCategory === 'Consumables' && (
-                  <div className="p-2.5 rounded-lg bg-white border border-stone-200 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+                {aiResult.chokingHazardFlag && (
+                  <div className="p-2 rounded-lg bg-amber-100/80 border border-amber-300 text-[11px] text-amber-950 flex items-start gap-1.5">
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Safety Advisory:</strong>{' '}
+                      {aiResult.chokingHazardNote || 'Contains small parts; supervision advised.'}
+                    </span>
+                  </div>
+                )}
+
+                {category === 'Consumables' && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-lg bg-white border border-stone-200 text-xs">
                     <span className="inline-flex items-center gap-1 font-bold text-stone-800">
                       <CalendarClock className="w-3.5 h-3.5 text-indigo-600" />
-                      OCR Expiry: {aiResult.expiryDate || 'Not clearly legible'}
+                      Expiry OCR: {aiResult.expiryDate || 'Not scanned yet'}
                     </span>
-                    <span>
-                      Batch: <strong className="text-stone-900">{aiResult.batchNumber || '—'}</strong>
-                    </span>
-                    {typeof aiResult.shelfLifeMonthsRemaining === 'number' && (
-                      <span
-                        className={`font-bold ${
-                          aiResult.shelfLifeMonthsRemaining >= 6
-                            ? 'text-emerald-700'
-                            : 'text-rose-700'
-                        }`}
-                      >
-                        {aiResult.shelfLifeMonthsRemaining} months left
-                      </span>
-                    )}
-                    <span
-                      className={`font-bold ${
-                        aiResult.sealIntact ? 'text-emerald-700' : 'text-rose-700'
-                      }`}
+                    <button
+                      type="button"
+                      onClick={() => expiryInputRef.current?.click()}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
                     >
-                      Seal: {aiResult.sealIntact ? 'Factory Sealed' : 'Opened / Broken'}
-                    </span>
-                  </div>
-                )}
-
-                {/* Choking Hazard Note for Toys */}
-                {aiResult.chokingHazardFlag && (
-                  <div className="p-2.5 rounded-lg bg-amber-100/80 border border-amber-300 text-xs text-amber-950 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <span>
-                      <strong>Choking-Hazard Advisory:</strong>{' '}
-                      {aiResult.chokingHazardNote ||
-                        'Contains small parts. Recommended with supervision and displayed to buyers.'}
-                    </span>
-                  </div>
-                )}
-
-                {/* Missing Angles Prompts */}
-                {aiResult.missingAngles.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900">
-                      Please Re-Upload These Missing Shots:
-                    </p>
-                    <ul className="list-disc pl-4 space-y-0.5 text-xs text-amber-950">
-                      {aiResult.missingAngles.map((angle, idx) => (
-                        <li key={`missing-${idx}`}>{angle}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Rejection Reasons */}
-                {aiResult.rejectionReasons.length > 0 && (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-rose-900">
-                      Policy Rejection Reasons:
-                    </p>
-                    <ul className="list-disc pl-4 space-y-0.5 text-xs text-rose-900 font-medium">
-                      {aiResult.rejectionReasons.map((reason, idx) => (
-                        <li key={`reject-${idx}`}>{reason}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {/* Detected Defects */}
-                {aiResult.defectsDetected.length > 0 && (
-                  <div className="text-[11px] text-stone-700">
-                    <strong className="font-bold">AI Observations:</strong>{' '}
-                    {aiResult.defectsDetected.join(' · ')}
+                      Scan Expiry Label
+                    </button>
                   </div>
                 )}
               </div>
             )}
           </div>
 
-          {/* STEP 3: LISTING DETAILS & PRICING */}
-          <div className="space-y-4 pt-2 border-t border-stone-200">
-            <label className="block text-xs font-extrabold uppercase tracking-wider text-stone-700">
-              3. Confirm Product Details &amp; Fair Pricing
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Brand Name *</label>
-                <input
-                  type="text"
-                  required
-                  list="vernunt-wizard-brands"
-                  value={brand}
-                  onChange={(e) => setBrand(e.target.value)}
-                  placeholder="e.g., Shumee, R for Rabbit, Little Blossom"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
-                />
-                <datalist id="vernunt-wizard-brands">
-                  {POPULAR_BRANDS.map((b) => (
-                    <option key={b} value={b} />
-                  ))}
-                </datalist>
+          {/* STEP 2: REVIEW & EDIT AUTO-FILLED DETAILS (visible once a photo is chosen) */}
+          {hasPhoto && (
+            <div className="space-y-4 pt-4 border-t border-stone-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+                  2. Review &amp; Edit Details
+                </span>
+                <span className="text-[11px] text-stone-500">
+                  Every field is editable before sending for approval
+                </span>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  ECD Age Bracket *
-                </label>
-                <select
-                  value={ecdAgeBracket}
-                  onChange={(e) => setEcdAgeBracket(e.target.value as EcdAgeBracket)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
-                >
-                  {ECD_BRACKETS.map((b) => (
-                    <option key={b} value={b}>
-                      ECD {b}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Product Title *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="e.g., Wooden Rainbow Montessori Stacking Rings"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Condition *</label>
-                {selectedCategory === 'Consumables' ? (
-                  <div className="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                    Brand New / Factory Sealed
-                  </div>
-                ) : (
-                  <select
-                    value={condition}
-                    onChange={(e) => setCondition(e.target.value as SwapRentCondition)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
-                  >
-                    {CONDITION_OPTIONS.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">Gender *</label>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value as SwapRentGender)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
-                >
-                  <option value="Unisex">Unisex</option>
-                  <option value="Boys">Boys</option>
-                  <option value="Girls">Girls</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Consumables OCR Expiry & Batch Confirmation */}
-            {selectedCategory === 'Consumables' && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-3.5 rounded-xl bg-indigo-50/60 border border-indigo-200">
+              {/* Estimated Valuation Summary Strip */}
+              <div className="grid grid-cols-3 gap-2.5 p-3 rounded-xl bg-stone-50 border border-stone-200">
                 <div>
-                  <label className="block text-xs font-bold text-indigo-950 mb-1">
-                    OCR Verified Expiry Date * (YYYY-MM-DD)
-                  </label>
-                  <input
-                    type="date"
-                    required
-                    value={expiryDate}
-                    onChange={(e) => setExpiryDate(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-sm font-semibold text-stone-900"
-                  />
+                  <p className="text-[10px] font-bold uppercase text-stone-500">Est. Retail MRP</p>
+                  <p className="text-sm font-extrabold text-stone-900 tabular-nums mt-0.5">
+                    {formatInr(estimatedMrpVal)}
+                  </p>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold text-indigo-950 mb-1">
-                    OCR Batch Number
+                <div className="border-x border-stone-200 px-2.5">
+                  <p className="text-[10px] font-bold uppercase text-emerald-700">Est. Used Price</p>
+                  <p className="text-sm font-extrabold text-emerald-800 tabular-nums mt-0.5">
+                    {formatInr(estimatedBuyVal)}
+                  </p>
+                </div>
+                <div className="pl-1">
+                  <p className="text-[10px] font-bold uppercase text-indigo-700">Est. Rent / Mo</p>
+                  <p className="text-sm font-extrabold text-indigo-800 tabular-nums mt-0.5">
+                    {formatInr(estimatedRentVal)}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Product Title *
                   </label>
                   <input
                     type="text"
-                    value={batchNumber}
-                    onChange={(e) => setBatchNumber(e.target.value)}
-                    placeholder="e.g., LB-2604-IND"
-                    className="w-full px-3 py-2 rounded-xl border border-indigo-200 bg-white text-sm font-semibold text-stone-900"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="e.g., Wooden Rainbow Stacking Rings"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-medium text-stone-900 focus:outline-none focus:border-stone-900"
                   />
                 </div>
-                <label className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-indigo-950 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={sealConfirmed}
-                    onChange={(e) => setSealConfirmed(e.target.checked)}
-                    className="rounded border-indigo-300"
-                  />
-                  I confirm this consumable has an unbroken factory shrink-wrap / tamper-evident seal.
-                </label>
-              </div>
-            )}
 
-            {/* MRP & Listing Mode */}
-            <div className="space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Category *</label>
+                  <select
+                    value={category}
+                    onChange={(e) => handleCategoryChange(e.target.value as VerificationCategory)}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
+                  >
+                    <option value="Toys">Toys &amp; Kids Gear</option>
+                    <option value="Books">Books</option>
+                    <option value="Consumables">Consumables (Sealed Only)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Brand *</label>
+                  <input
+                    type="text"
+                    required
+                    list="vernunt-wizard-brands"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    placeholder="e.g., Shumee, Fisher-Price, Lego"
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
+                  />
+                  <datalist id="vernunt-wizard-brands">
+                    {POPULAR_BRANDS.map((b) => (
+                      <option key={b} value={b} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-stone-700 mb-1">Condition *</label>
+                  {category === 'Consumables' ? (
+                    <div className="px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50 text-xs font-extrabold text-emerald-900 flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                      Brand New / Factory Sealed
+                    </div>
+                  ) : (
+                    <select
+                      value={condition}
+                      onChange={(e) => setCondition(e.target.value as SwapRentCondition)}
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
+                    >
+                      {CONDITION_OPTIONS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Age *</label>
+                    <select
+                      value={ecdAgeBracket}
+                      onChange={(e) => setEcdAgeBracket(e.target.value as EcdAgeBracket)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
+                    >
+                      {ECD_BRACKETS.map((b) => (
+                        <option key={b} value={b}>
+                          {b}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-700 mb-1">Gender</label>
+                    <select
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value as SwapRentGender)}
+                      className="w-full px-3 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 bg-white focus:outline-none focus:border-stone-900"
+                    >
+                      <option value="Unisex">Unisex</option>
+                      <option value="Boys">Boys</option>
+                      <option value="Girls">Girls</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-stone-700 mb-1">
+                    Product Description (auto-filled — edit if needed)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Short description, pieces included, condition notes..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
+                  />
+                </div>
+              </div>
+
+              {/* Consumables-only safety fields */}
+              {category === 'Consumables' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-amber-50/80 border border-amber-200">
+                  <div className="sm:col-span-2 flex items-start gap-2 text-xs text-amber-950">
+                    <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Sealed-Only Policy:</strong> Consumables must be factory sealed with at least <strong>6 months</strong> remaining shelf life.
+                    </span>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Expiry Date *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={expiryDate}
+                      onChange={(e) => setExpiryDate(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm text-stone-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-stone-800 mb-1">
+                      Batch Number
+                    </label>
+                    <input
+                      type="text"
+                      value={batchNumber}
+                      onChange={(e) => setBatchNumber(e.target.value)}
+                      placeholder="e.g., LB-2604-IND"
+                      className="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-sm text-stone-900"
+                    />
+                  </div>
+                  <label className="sm:col-span-2 flex items-center gap-2 text-xs font-semibold text-stone-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={sealConfirmed}
+                      onChange={(e) => setSealConfirmed(e.target.checked)}
+                      className="rounded border-amber-400"
+                    />
+                    I confirm this consumable is unopened with an unbroken factory seal.
+                  </label>
+                </div>
+              )}
+
+              {/* Retail MRP */}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Original Retail MRP (multiples of ₹500) *
+                  Original Retail MRP (₹, multiples of 500) *
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
@@ -1003,7 +898,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                     required
                     value={mrp}
                     onChange={(e) => setMrp(e.target.value)}
-                    className="w-36 px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm font-bold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
+                    className="w-32 px-3 py-2 rounded-xl border border-stone-200 text-sm font-bold text-stone-900 tabular-nums focus:outline-none focus:border-stone-900"
                   />
                   {[500, 1000, 1500, 2000, 3000].map((v) => (
                     <button
@@ -1022,123 +917,111 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                 </div>
               </div>
 
-              {/* Free Seller Listing Assurance Banner */}
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs text-emerald-950">
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span>
-                    <strong>List for Free · 0% Seller Charges:</strong> Keep <strong>100%</strong> of your listed rent or selling price with zero listing or commission fees.
-                  </span>
-                </div>
-                <span className="px-2 py-0.5 rounded-md bg-emerald-700 text-white text-[10px] font-extrabold shrink-0">
-                  ₹0 FEE
-                </span>
-              </div>
-
-              {/* Multi-Select Listing Options: Swap, Rent, and/or Sell (Buy Pre-Owned) */}
+              {/* Listing Mode Toggles */}
               <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="text-xs font-bold text-stone-700">
-                    How would you like to list this item? (Check all that apply) *
-                  </label>
-                  <span
-                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-extrabold ${
-                      availableForSwap || availableForRent || availableForBuy
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border border-rose-200'
-                    }`}
-                  >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-700">List For (choose any) *</span>
+                  <span className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
                     {availabilityPreviewLabel}
                   </span>
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {/* Checkbox 1: Swap */}
+                <div className="grid grid-cols-3 gap-2">
                   <label
-                    className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all ${
-                      selectedCategory === 'Consumables'
-                        ? 'border-stone-200 bg-stone-100 opacity-55 cursor-not-allowed'
+                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-extrabold transition ${
+                      category === 'Consumables'
+                        ? 'border-stone-200 bg-stone-100 text-stone-400 cursor-not-allowed'
                         : availableForSwap
                         ? 'border-stone-900 bg-stone-900 text-white cursor-pointer'
-                        : 'border-stone-200 bg-white text-stone-800 hover:border-stone-400 cursor-pointer'
+                        : 'border-stone-200 bg-white text-stone-800 cursor-pointer'
                     }`}
                   >
                     <input
                       type="checkbox"
-                      disabled={selectedCategory === 'Consumables'}
-                      checked={selectedCategory === 'Consumables' ? false : availableForSwap}
+                      disabled={category === 'Consumables'}
+                      checked={category === 'Consumables' ? false : availableForSwap}
                       onChange={(e) => setAvailableForSwap(e.target.checked)}
-                      className="mt-0.5 rounded border-stone-300 accent-[#6EE200]"
+                      className="rounded accent-[#6EE200]"
                     />
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold">Swap</p>
-                      <p
-                        className={`text-[10px] mt-0.5 leading-snug ${
-                          availableForSwap && selectedCategory !== 'Consumables'
-                            ? 'text-stone-300'
-                            : 'text-stone-500'
-                        }`}
-                      >
-                        Exchange with ₹{Number(mrp) || 0}–₹{(Number(mrp) || 0) + 500} items
-                      </p>
-                    </div>
+                    Swap
                   </label>
 
-                  {/* Checkbox 2: Rent */}
                   <label
-                    className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all cursor-pointer ${
+                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-extrabold transition cursor-pointer ${
                       availableForRent
                         ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-200 bg-white text-stone-800 hover:border-stone-400'
+                        : 'border-stone-200 bg-white text-stone-800'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={availableForRent}
                       onChange={(e) => setAvailableForRent(e.target.checked)}
-                      className="mt-0.5 rounded border-stone-300 accent-[#6EE200]"
+                      className="rounded accent-[#6EE200]"
                     />
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold">Rent</p>
-                      <p
-                        className={`text-[10px] mt-0.5 leading-snug ${
-                          availableForRent ? 'text-stone-300' : 'text-stone-500'
-                        }`}
-                      >
-                        Earn recurring rental income
-                      </p>
-                    </div>
+                    Rent
                   </label>
 
-                  {/* Checkbox 3: Sell (Buy Pre-Owned) */}
                   <label
-                    className={`p-3 rounded-xl border flex items-start gap-2.5 transition-all cursor-pointer ${
+                    className={`p-2.5 rounded-xl border flex items-center gap-2 text-xs font-extrabold transition cursor-pointer ${
                       availableForBuy
                         ? 'border-emerald-700 bg-emerald-700 text-white'
-                        : 'border-stone-200 bg-white text-stone-800 hover:border-stone-400'
+                        : 'border-stone-200 bg-white text-stone-800'
                     }`}
                   >
                     <input
                       type="checkbox"
                       checked={availableForBuy}
                       onChange={(e) => setAvailableForBuy(e.target.checked)}
-                      className="mt-0.5 rounded border-stone-300 accent-white"
+                      className="rounded accent-white"
                     />
-                    <div className="min-w-0">
-                      <p className="text-xs font-extrabold">Sell (Buy Pre-Owned)</p>
-                      <p
-                        className={`text-[10px] mt-0.5 leading-snug ${
-                          availableForBuy ? 'text-emerald-100' : 'text-stone-500'
-                        }`}
-                      >
-                        Let parents buy outright
-                      </p>
-                    </div>
+                    Sell Used
                   </label>
                 </div>
               </div>
 
-              {/* Rent Pricing Fields (when Rent is checked) */}
+              {/* Editable Pre-Owned Sell Price */}
+              {availableForBuy && (
+                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-extrabold text-emerald-950">
+                      Your Used Selling Price (₹) *
+                    </label>
+                    {Number(mrp) > 0 && Number(buyPrice) > 0 && Number(buyPrice) < Number(mrp) && (
+                      <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
+                        {Math.round(((Number(mrp) - Number(buyPrice)) / Number(mrp)) * 100)}% off MRP
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="number"
+                      min={50}
+                      required={availableForBuy}
+                      value={buyPrice}
+                      onChange={(e) => setBuyPrice(e.target.value)}
+                      className="w-32 px-3 py-2 rounded-xl border border-emerald-300 bg-white text-sm font-extrabold text-stone-900 tabular-nums focus:outline-none focus:border-emerald-700"
+                    />
+                    {[0.4, 0.55, 0.7].map((pct) => {
+                      const suggested = Math.max(
+                        100,
+                        Math.round(((Number(mrp) || 1500) * pct) / 50) * 50
+                      );
+                      return (
+                        <button
+                          key={pct}
+                          type="button"
+                          onClick={() => setBuyPrice(String(suggested))}
+                          className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 hover:border-emerald-500 text-[11px] font-bold text-emerald-900 tabular-nums cursor-pointer"
+                        >
+                          ₹{suggested} ({Math.round(pct * 100)}%)
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Editable Rent Price */}
               {availableForRent && (
                 <div className="grid grid-cols-2 gap-3 p-3.5 rounded-xl bg-stone-50 border border-stone-200">
                   <div>
@@ -1151,13 +1034,12 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                       required={availableForRent}
                       value={rentPrice}
                       onChange={(e) => setRentPrice(e.target.value)}
-                      placeholder="e.g., 350"
                       className="w-full px-3 py-2 rounded-xl border border-stone-200 bg-white text-sm font-bold text-stone-900 tabular-nums"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-stone-700 mb-1">
-                      Rental Period *
+                      Billing Period
                     </label>
                     <select
                       value={rentPeriod}
@@ -1173,66 +1055,8 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   </div>
                 </div>
               )}
-
-              {/* Pre-Owned Selling Price Field (when Sell / Buy is checked) */}
-              {availableForBuy && (
-                <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <label className="text-xs font-extrabold text-emerald-950">
-                      Selling Price — Buy Pre-Owned (₹) *
-                    </label>
-                    {Number(mrp) > 0 && Number(buyPrice) > 0 && Number(buyPrice) < Number(mrp) && (
-                      <span className="text-[11px] font-bold text-emerald-800 tabular-nums">
-                        Buyer saves {Math.round(((Number(mrp) - Number(buyPrice)) / Number(mrp)) * 100)}% off MRP
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="number"
-                      min={50}
-                      required={availableForBuy}
-                      value={buyPrice}
-                      onChange={(e) => setBuyPrice(e.target.value)}
-                      placeholder="e.g., 850"
-                      className="w-40 px-3 py-2 rounded-xl border border-emerald-300 bg-white text-sm font-extrabold text-stone-900 tabular-nums focus:outline-none focus:border-emerald-700"
-                    />
-                    <div className="flex flex-wrap gap-1.5">
-                      {[0.4, 0.55, 0.7].map((pct) => {
-                        const suggested = Math.max(100, Math.round(((Number(mrp) || 1500) * pct) / 50) * 50);
-                        return (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => setBuyPrice(String(suggested))}
-                            className="px-2.5 py-1.5 rounded-lg bg-white border border-emerald-200 hover:border-emerald-500 text-[11px] font-bold text-emerald-900 tabular-nums cursor-pointer"
-                          >
-                            ₹{suggested} ({Math.round(pct * 100)}%)
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  <p className="text-[11px] text-emerald-800">
-                    Protected by Vernunt Escrow &amp; Stage 2 Physical QA. Payout unlocks automatically upon delivery.
-                  </p>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Item Description &amp; Completeness Notes
-                </label>
-                <textarea
-                  rows={2}
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Share piece count, edition details, or seal/packaging notes..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-stone-200 text-sm text-stone-900 focus:outline-none focus:border-stone-900"
-                />
-              </div>
             </div>
-          </div>
+          )}
 
           {submitError && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-start gap-2">
@@ -1245,7 +1069,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
           <div className="pt-3 border-t border-stone-200 flex flex-wrap items-center justify-between gap-3">
             <span className="text-[11px] text-stone-600 inline-flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
-              <strong>₹0 Listing Fee · 0% Seller Commission</strong> — you keep 100% of your payout
+              <strong>₹0 Fee · 0% Commission</strong> · Keep 100% of your payout
             </span>
             <div className="flex items-center gap-2.5 ml-auto">
               <button
@@ -1257,16 +1081,20 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
               </button>
               <button
                 type="submit"
-                disabled={
-                  submitting ||
-                  !aiResult ||
-                  isConsumableBlockedByAi ||
-                  isMissingAnglesBlocked
-                }
+                disabled={submitting || !hasPhoto || aiLoading || isConsumableRejected}
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold disabled:opacity-45 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5" />
-                {submitting ? 'Submitting...' : 'Publish AI Pre-Screened Listing'}
+                {submitting ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <Send className="w-3.5 h-3.5" />
+                    Send Product for Approval
+                  </>
+                )}
               </button>
             </div>
           </div>

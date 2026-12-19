@@ -5,8 +5,8 @@ import {
 } from 'lucide-react';
 import type { ChildProfile, Booking } from '../../types.ts';
 import { INITIAL_STORE_PRODUCTS } from '../../data/storeProducts.ts';
-import { VernuntStore } from '../store/VernuntStore.tsx';
-import { KnowledgeHub } from '../KnowledgeHub.tsx';
+const VernuntStore = React.lazy(() => import('../store/VernuntStore.tsx').then(m => ({ default: m.VernuntStore })));
+const KnowledgeHub = React.lazy(() => import('../KnowledgeHub.tsx').then(m => ({ default: m.KnowledgeHub })));
 
 export interface UnifiedExploreHubProps {
   currentProfile: ChildProfile | null;
@@ -200,23 +200,27 @@ export const UnifiedExploreHub: React.FC<UnifiedExploreHubProps> = ({
 
       {/* SUB-VIEW 3: Full Vernunt Store */}
       {subTab === 'store' && (
-        <VernuntStore
-          userProfile={currentProfile}
-          onNavigateToTab={(t) => {
-            if (t === 'radar') onNavigateToTab('radar');
-            else if (t === 'events') onNavigateToTab('events');
-            else onNavigateToTab(t);
-          }}
-          onContactSupport={onContactSupport}
-          onOpenGoogleMerchantModal={onOpenGoogleMerchantModal}
-        />
+        <React.Suspense fallback={<div className="p-8 text-center text-xs font-semibold text-slate-500">Loading store...</div>}>
+          <VernuntStore
+            userProfile={currentProfile}
+            onNavigateToTab={(t) => {
+              if (t === 'radar') onNavigateToTab('radar');
+              else if (t === 'events') onNavigateToTab('events');
+              else onNavigateToTab(t);
+            }}
+            onContactSupport={onContactSupport}
+            onOpenGoogleMerchantModal={onOpenGoogleMerchantModal}
+          />
+        </React.Suspense>
       )}
 
       {/* SUB-VIEW 4: Knowledge Guides Hub */}
       {subTab === 'guides' && (
-        <KnowledgeHub
-          onNavigateToRadar={() => onNavigateToTab('radar')}
-        />
+        <React.Suspense fallback={<div className="p-8 text-center text-xs font-semibold text-slate-500">Loading guides...</div>}>
+          <KnowledgeHub
+            onNavigateToRadar={() => onNavigateToTab('radar')}
+          />
+        </React.Suspense>
       )}
 
     </div>

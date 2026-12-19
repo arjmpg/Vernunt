@@ -19,6 +19,11 @@ import {
   isPlayReviewerEmail,
   isPlayReviewerPhone,
 } from '../../utils/playReviewerAccount.ts';
+import {
+  createUatParentProfile,
+  isUatParentEmail,
+  isUatParentPhone,
+} from '../../utils/uatParentAccount.ts';
 
 interface ParentAuthModalProps {
   isOpen: boolean;
@@ -161,6 +166,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           return { registered: true, profile: createPlayReviewerProfile() };
         }
 
+        // Temporary UAT Parent test account
+        if (isUatParentPhone(cleanPhone)) {
+          setCheckingUser(false);
+          return { registered: true, profile: createUatParentProfile() };
+        }
+
         // Default known test profiles
         if (cleanPhone === '9876543210' || cleanPhone === '8073749074') {
           setCheckingUser(false);
@@ -208,6 +219,12 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           return { registered: true, profile: createPlayReviewerProfile() };
         }
 
+        // Temporary UAT Parent test account
+        if (isUatParentEmail(cleanEmail)) {
+          setCheckingUser(false);
+          return { registered: true, profile: createUatParentProfile() };
+        }
+
         // Admin or known emails
         if (cleanEmail === 'arjunmpgupta@gmail.com' || cleanEmail === 'ardha@vernunt.com') {
           setCheckingUser(false);
@@ -245,22 +262,29 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
       if (profile) setRegisteredProfile(profile);
 
       if (method === 'phone') {
-        const result = await sendFirebaseOtp(cleanPhone, 'Parent', 'parent-auth-recaptcha');
+        const result = await sendFirebaseOtp(
+          cleanPhone,
+          'Parent',
+          'parent-auth-recaptcha',
+          profile?.email || undefined,
+          profile?.parentName || undefined
+        );
         if (result.confirmationResult) {
           setConfirmationResult(result.confirmationResult);
         }
         setOtpSent(true);
         setOtpCode(''); // Never prefill code on screen
         setCountdown(60);
-        setInfoMessage(`✓ 6-digit verification code sent via SMS to +91 ${cleanPhone}. Please check your phone and enter it below.`);
+        setInfoMessage(result.message || `✓ 6-digit verification code sent via SMS to +91 ${cleanPhone}. Please check your phone and enter it below.`);
       } else {
-        const emailRes = await sendFirebaseEmailOtp(cleanEmail, 'Parent', 'Parent');
-        setOtpSent(true);
-        setOtpCode(''); // Never prefill code on screen
-        setCountdown(60);
+        const emailRes = await sendFirebaseEmailOtp(cleanEmail, profile?.parentName || 'Parent', 'Parent');
         if (emailRes.success) {
+          setOtpCode(''); // Never prefill code on screen
+          setOtpSent(true);
+          setCountdown(60);
           setInfoMessage(emailRes.message || `✓ 6-digit verification code sent to ${cleanEmail}. Please check your inbox or spam folder.`);
         } else {
+          setOtpSent(false);
           setErrorMessage(emailRes.message || 'Unable to deliver email verification code.');
         }
       }
@@ -717,14 +741,14 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
             {/* OTP Code Input when OTP is sent */}
             {mode === 'otp' && otpSent && (
               <div className="space-y-2.5 pt-1 animate-fade-in">
-                {/* Secure SMS Verification Status Banner (Zero On-Screen OTP Exposure) */}
+                {/* Secure Verification Status Banner (Zero On-Screen OTP Exposure) */}
                 <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-3">
                   <div className="w-8 h-8 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 text-base">
-                    📲
+                    {method === 'email' ? '📧' : '📲'}
                   </div>
                   <div className="text-left min-w-0">
                     <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
-                      SMS Sent via Vernuntbase
+                      {method === 'email' ? 'Email Sent via Vernuntbase' : 'SMS Sent via Vernuntbase'}
                     </span>
                     <p className="text-xs font-semibold text-slate-700 leading-tight truncate">
                       6-digit code dispatched to {method === 'phone' ? `+91 ${cleanPhone}` : cleanEmail}
@@ -804,6 +828,28 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
                     <span>Go to Event Host Login (app.vernunt.com/host)</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
+                )}
+                {!blockedEventHostNotice && method === 'phone' && mode === 'otp' && (
+                  <div className="flex flex-wrap gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMethod('email');
+                        setOtpSent(false);
+                        setErrorMessage('');
+                      }}
+                      className="px-2.5 py-1.5 bg-white border border-rose-200 text-rose-700 font-bold text-[11px] rounded-lg hover:bg-rose-100/60 transition cursor-pointer"
+                    >
+                      Try Email OTP
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleGoogleSignIn}
+                      className="px-2.5 py-1.5 bg-white border border-slate-200 text-slate-700 font-bold text-[11px] rounded-lg hover:bg-slate-50 transition cursor-pointer"
+                    >
+                      Continue with Google
+                    </button>
+                  </div>
                 )}
               </div>
             )}

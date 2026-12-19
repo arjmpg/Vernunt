@@ -318,6 +318,22 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
     loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    try {
+      const pendingOpen = sessionStorage.getItem('vernunt_open_list_modal');
+      if (pendingOpen === '1') {
+        sessionStorage.removeItem('vernunt_open_list_modal');
+        if (userProfile) {
+          setShowListModal(true);
+        } else {
+          onRequireAuth();
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [userProfile, onRequireAuth]);
+
   // Log when a visitor from outside Bangalore opens Swap / Rent / Buy Pre-Owned
   useEffect(() => {
     if (!isInBangalore && selectedLocality) {
@@ -1073,7 +1089,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
     <div className="min-h-screen bg-[#FAFAF9] pb-28">
       {/* Zero-Charges Free Promotional Banner */}
       <div className="bg-gradient-to-r from-emerald-900 via-teal-800 to-emerald-900 text-white border-b border-emerald-700/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start sm:items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
               <Sparkles className="w-5 h-5 text-amber-300" />
@@ -1100,7 +1116,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
       {/* Editorial Top Header */}
       <section className="bg-white border-b border-stone-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
+        <div className="w-full px-3 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
             <div className="max-w-2xl">
               <div className="flex flex-wrap items-center gap-2 mb-2">
@@ -1195,7 +1211,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
         </div>
       </section>
 
-      <div ref={subTabContentRef} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 scroll-mt-24">
+      <div ref={subTabContentRef} className="w-full px-3 sm:px-6 lg:px-8 pt-6 scroll-mt-24">
         {/* Status Toast / Feedback Banner */}
         {bannerMessage && (
           <div

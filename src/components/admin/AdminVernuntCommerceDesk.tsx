@@ -39,6 +39,7 @@ import {
   computeInventoryHealthSummary
 } from '../../utils/marketplaceAiEngine.ts';
 import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
+import { authFetch } from '../../utils/adminAuthHeaders.ts';
 import {
   loadRealProductsFromFirestore,
   loadRealVendorsFromFirestore,
@@ -559,7 +560,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
       const updated = [newProd, ...products];
       setProducts(updated);
       saveStoredProducts(updated);
-      fetch('/api/marketplace/products', {
+      authFetch('/api/marketplace/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...newProd, autoApprove: true })
@@ -2944,7 +2945,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
             saveStoredProducts(nextList);
             return nextList;
           });
-          fetch('/api/marketplace/products', {
+          authFetch('/api/marketplace/products', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ ...savedProduct, autoApprove: true })

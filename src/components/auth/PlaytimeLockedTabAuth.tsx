@@ -6,7 +6,13 @@ import {
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { db } from '../../utils/firebase.ts';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
+import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
 import VernuntLogo from '../VernuntLogo.tsx';
+import {
+  createUatParentProfile,
+  isUatParentEmail,
+  isUatParentPhone,
+} from '../../utils/uatParentAccount.ts';
 
 interface PlaytimeLockedTabAuthProps {
   onSuccessLogin: (userProfile: any) => void;
@@ -89,6 +95,10 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
           console.debug('Firestore phone lookup note:', e);
         }
 
+        if (isUatParentPhone(cleanPhone)) {
+          return { registered: true, profile: createUatParentProfile() };
+        }
+
         return { registered: false };
       } else {
         if (!cleanEmail.includes('@') || !cleanEmail.includes('.')) {
@@ -118,6 +128,10 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
           }
         } catch (e) {
           console.debug('Firestore email check note:', e);
+        }
+
+        if (isUatParentEmail(cleanEmail)) {
+          return { registered: true, profile: createUatParentProfile() };
         }
 
         return { registered: false };
@@ -155,19 +169,15 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
         setCountdown(60);
         setInfoMessage(`✓ 6-digit verification code sent via SMS to +91 ${cleanPhone}. Please enter it below.`);
       } else {
-        await fetch('/api/auth/send-sms-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: cleanEmail,
-            role: 'Parent',
-            purpose: authAction === 'login' ? 'parent_login' : 'parent_registration'
-          })
-        });
+        const res = await sendFirebaseEmailOtp(cleanEmail, 'Parent', 'Parent');
+        if (!res.success) {
+          setErrorMessage(res.message || 'Unable to send Email OTP right now. Please try Google Sign-In or Mobile OTP.');
+          return;
+        }
         setOtpSent(true);
         setOtpCode(''); // Never prefill code on screen
         setCountdown(60);
-        setInfoMessage(`✓ 6-digit verification code sent to ${cleanEmail}. Please enter it below.`);
+        setInfoMessage(res.message || `✓ 6-digit verification code sent to ${cleanEmail}. Please enter it below.`);
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Failed to dispatch verification code. Please check details and retry.');
@@ -201,18 +211,9 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
           if (method === 'phone') {
             await verifyFirebaseOtp(cleanPhone, otpCode, confirmationResult, 'Parent');
           } else {
-            const res = await fetch('/api/auth/verify-sms-otp', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                phone: cleanEmail,
-                otp: otpCode.trim(),
-                role: 'Parent'
-              })
-            });
-            const data = await res.json().catch(() => null);
-            if (!res.ok || !data?.success) {
-              throw new Error(data?.error || 'Incorrect verification code. Please check your email and try again.');
+            const verifyRes = await verifyFirebaseEmailOtp(cleanEmail, otpCode.trim());
+            if (!verifyRes.success && !verifyRes.verified) {
+              throw new Error(verifyRes.message || 'Incorrect verification code. Please check your email and try again.');
             }
           }
 
@@ -281,6 +282,11 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
           }
           if (method === 'phone') {
             await verifyFirebaseOtp(cleanPhone, otpCode, confirmationResult, 'Parent');
+          } else {
+            const verifyRes = await verifyFirebaseEmailOtp(cleanEmail, otpCode.trim());
+            if (!verifyRes.success && !verifyRes.verified) {
+              throw new Error(verifyRes.message || 'Incorrect verification code. Please check your email and try again.');
+            }
           }
         }
 
@@ -516,11 +522,11 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
           {/* OTP Section */}
           {mode === 'otp' && otpSent && (
             <div className="space-y-3 pt-2 animate-fade-in">
-              {/* Secure SMS Verification Status Banner (Zero On-Screen OTP Exposure) */}
+              {/* Secure Verification Status Banner (Zero On-Screen OTP Exposure) */}
               <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 flex items-center gap-2.5">
-                <span className="text-base">📲</span>
+                <span className="text-base">{method === 'email' ? '📧' : '📲'}</span>
                 <div>
-                  <p className="font-bold">SMS Sent via Vernuntbase</p>
+                  <p className="font-bold">{method === 'email' ? 'Email OTP Sent via Vernuntbase' : 'SMS Sent via Vernuntbase'}</p>
                   <p className="text-[11px] text-indigo-700">
                     Verification code dispatched to {method === 'phone' ? `+91 ${cleanPhone}` : cleanEmail}. Enter below.
                   </p>

@@ -1237,7 +1237,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
           id="multi-quote-fixed-action-bar"
           className="fixed left-0 right-0 bottom-[64px] sm:bottom-[68px] z-[45] bg-white/95 backdrop-blur-md border-t border-stone-200 shadow-[0_-6px_24px_rgba(15,23,42,0.10)]"
         >
-          <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
+          <div className="w-full px-3 sm:px-6 py-2.5 flex items-center justify-between gap-2">
             {/* Selected Quote Price & Condition */}
             <div className="min-w-0 shrink hidden sm:block">
               <div className="flex items-center gap-1.5">

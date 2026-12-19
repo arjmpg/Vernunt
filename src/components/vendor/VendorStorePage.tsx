@@ -68,7 +68,7 @@ export const VendorStorePage: React.FC<VendorStorePageProps> = ({
     <div className="min-h-screen bg-[#f8fafc] pb-16 animate-fadeIn">
       {/* Top Breadcrumb & Back Bar */}
       <div className="bg-white border-b border-slate-200 sticky top-0 z-30 px-4 py-3 shadow-2xs">
-        <div className="max-w-7xl mx-auto flex items-center justify-between">
+        <div className="w-full px-3 sm:px-6 flex items-center justify-between">
           <button
             onClick={onBack}
             className="flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-teal-700 transition"
@@ -87,7 +87,7 @@ export const VendorStorePage: React.FC<VendorStorePageProps> = ({
       </div>
 
       {/* Vendor Store Header & Hero Banner */}
-      <div className="max-w-7xl mx-auto px-4 mt-4">
+      <div className="w-full px-3 sm:px-6 mt-4">
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
           {/* Banner */}
           <div className="h-44 md:h-64 relative bg-slate-800">

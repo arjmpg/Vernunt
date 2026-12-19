@@ -135,6 +135,49 @@ export function verifyAdminStealthCookie(req: Request): { email: string; uid: st
   }
 }
 
+const ADMIN_API_TOKEN_PREFIX = 'vnt_adm_';
+
+export function createSignedAdminApiToken(email: string, uid: string): string {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!AUTHORIZED_ADMIN_EMAILS.includes(cleanEmail)) {
+    throw new Error('Unauthorized admin email for token issuance.');
+  }
+  return `${ADMIN_API_TOKEN_PREFIX}${createSignedAdminStealthToken(cleanEmail, uid)}`;
+}
+
+export function verifySignedAdminApiToken(token: string): VerifiedFirebaseUser | null {
+  try {
+    if (!token || !token.startsWith(ADMIN_API_TOKEN_PREFIX)) return null;
+    const raw = token.slice(ADMIN_API_TOKEN_PREFIX.length);
+    if (!raw.includes('.')) return null;
+    const [payloadB64, sig] = raw.split('.');
+    if (!payloadB64 || !sig) return null;
+
+    const expectedSig = crypto
+      .createHmac('sha256', ADMIN_STEALTH_SIGNING_KEY)
+      .update(payloadB64)
+      .digest('base64url');
+
+    if (expectedSig.length !== sig.length) return null;
+    if (!crypto.timingSafeEqual(Buffer.from(expectedSig), Buffer.from(sig))) return null;
+
+    const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (typeof payload?.exp !== 'number' || payload.exp <= nowSec) return null;
+    const email = String(payload?.email || '').trim().toLowerCase();
+    if (!AUTHORIZED_ADMIN_EMAILS.includes(email)) return null;
+
+    return {
+      uid: String(payload?.uid || 'admin-otp-session'),
+      email,
+      emailVerified: true,
+      isAdmin: true
+    };
+  } catch {
+    return null;
+  }
+}
+
 const STEALTH_NOT_FOUND_HTML =
   '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex, nofollow, noarchive, nosnippet, noimageindex"><meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet, noimageindex"><meta name="referrer" content="no-referrer"><title>404 Not Found</title></head><body><h1>404 Not Found</h1></body></html>';
 
@@ -871,12 +914,32 @@ export async function authenticateRequest(
 ): Promise<VerifiedFirebaseUser | null> {
   if (req.verifiedUser) return req.verifiedUser;
   const token = extractBearerToken(req, allowQueryToken);
-  if (!token) return null;
-  const user = await verifyFirebaseIdToken(token);
-  if (user) {
-    req.verifiedUser = user;
+  if (token) {
+    if (token.startsWith(ADMIN_API_TOKEN_PREFIX)) {
+      const adminTokenUser = verifySignedAdminApiToken(token);
+      if (adminTokenUser) {
+        req.verifiedUser = adminTokenUser;
+        return adminTokenUser;
+      }
+    }
+    const user = await verifyFirebaseIdToken(token);
+    if (user) {
+      req.verifiedUser = user;
+      return user;
+    }
   }
-  return user;
+  const stealthCookieAdmin = verifyAdminStealthCookie(req);
+  if (stealthCookieAdmin) {
+    const cookieUser: VerifiedFirebaseUser = {
+      uid: stealthCookieAdmin.uid || 'admin-stealth-cookie',
+      email: stealthCookieAdmin.email,
+      emailVerified: true,
+      isAdmin: true
+    };
+    req.verifiedUser = cookieUser;
+    return cookieUser;
+  }
+  return null;
 }
 
 export function requireAuth(options?: { allowQueryToken?: boolean }) {

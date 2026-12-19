@@ -2,21 +2,58 @@ import { auth } from './firebase.ts';
 
 let fetchInterceptorInstalled = false;
 
+const ADMIN_SESSION_STORAGE_KEY = 'vernunt_admin_api_session';
+let cachedAdminSessionToken: string | null = null;
+
+export function setAdminSessionToken(token: string | null): void {
+  cachedAdminSessionToken = token || null;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      if (token) {
+        window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function getAdminSessionToken(): string | null {
+  if (cachedAdminSessionToken) return cachedAdminSessionToken;
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const stored = window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+      if (stored) {
+        cachedAdminSessionToken = stored;
+        return stored;
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 /**
- * Returns a fresh Firebase ID token for the currently signed-in user (if any).
+ * Returns a fresh Firebase ID token for the currently signed-in user (if any),
+ * falling back to an OTP/Magic-Link verified Admin session token when popups/Firebase Auth are unavailable.
  */
 export async function getFirebaseBearerToken(): Promise<string | null> {
   try {
     const user = auth.currentUser;
-    if (!user) return null;
-    return await user.getIdToken();
+    if (user) {
+      return await user.getIdToken();
+    }
   } catch {
-    return null;
+    // fall through to signed admin session token
   }
+  return getAdminSessionToken();
 }
 
 /**
- * Builds headers with Authorization: Bearer <Firebase ID Token> for protected API routes.
+ * Builds headers with Authorization: Bearer <Token> for protected API routes.
  */
 export async function getAuthenticatedHeaders(
   extraHeaders: Record<string, string> = {}
@@ -75,12 +112,13 @@ export async function authFetch(input: RequestInfo | URL, init?: RequestInit): P
       rawUrl.startsWith('/api/') ||
       (typeof window !== 'undefined' && rawUrl.startsWith(window.location.origin + '/api/'));
 
-    if (isSameOriginApi && auth.currentUser) {
+    const hasAuthCandidate = Boolean(auth.currentUser || getAdminSessionToken());
+    if (isSameOriginApi && hasAuthCandidate) {
       const headers = new Headers(
         init?.headers || (secureInput instanceof Request ? secureInput.headers : undefined)
       );
       if (!headers.has('Authorization')) {
-        const token = await auth.currentUser.getIdToken().catch(() => null);
+        const token = await getFirebaseBearerToken();
         if (token) {
           headers.set('Authorization', `Bearer ${token}`);
         }
@@ -123,12 +161,13 @@ export function installAuthenticatedApiInterceptor(): void {
           rawUrl.startsWith('/api/') ||
           rawUrl.startsWith(window.location.origin + '/api/');
 
-        if (isSameOriginApi && auth.currentUser) {
+        const hasAuthCandidate = Boolean(auth.currentUser || getAdminSessionToken());
+        if (isSameOriginApi && hasAuthCandidate) {
           const headers = new Headers(
             init?.headers || (secureInput instanceof Request ? secureInput.headers : undefined)
           );
           if (!headers.has('Authorization')) {
-            const token = await auth.currentUser.getIdToken().catch(() => null);
+            const token = await getFirebaseBearerToken();
             if (token) {
               headers.set('Authorization', `Bearer ${token}`);
             }

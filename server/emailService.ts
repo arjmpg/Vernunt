@@ -3,7 +3,14 @@ import nodemailer from 'nodemailer';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { requireAdmin, isDisposableEmail, sanitizeHeaderValue } from './securityShield.ts';
+import tls from 'tls';
+import {
+  requireAdmin,
+  isDisposableEmail,
+  sanitizeHeaderValue,
+  AUTHORIZED_ADMIN_EMAILS,
+  createSignedAdminApiToken
+} from './securityShield.ts';
 
 // Firebase configuration for server-side Firestore synchronization
 interface FirebaseConfig {
@@ -29,6 +36,7 @@ try {
 // In-memory OTP storage for rapid response and offline capability
 export interface StoredOtpRecord {
   otp: string;
+  magicToken?: string;
   expiresAt: number;
   attempts: number;
   role: string;
@@ -73,7 +81,7 @@ export type EmailLogType =
   | 'general';
 
 export type EmailDeliveryStatus = 'queued' | 'sent' | 'delivered' | 'bounced' | 'failed';
-export type EmailTransportMode = 'smtp_gmail' | 'smtp_custom' | 'firestore_queue';
+export type EmailTransportMode = 'smtp_host' | 'smtp_custom' | 'smtp_gmail' | 'unconfigured';
 
 export interface EmailLogEntry {
   id: string;
@@ -84,7 +92,7 @@ export interface EmailLogEntry {
   type: EmailLogType;
   category: string;
   triggerSource: string;
-  status: 'sent' | 'delivered' | 'queued' | 'fallback_delivered' | 'bounced' | 'failed';
+  status: 'sent' | 'delivered' | 'queued' | 'bounced' | 'failed';
   deliveryStatus: EmailDeliveryStatus;
   deliveryTransport: EmailTransportMode;
   messageId?: string;
@@ -149,14 +157,14 @@ function loadEmailLogsFromDisk(): EmailLogEntry[] {
           id: item.id || `mail-${Date.now()}`,
           trackingToken: item.trackingToken || crypto.randomBytes(10).toString('hex'),
           to: String(item.to || '').toLowerCase(),
-          from: item.from || `"Vernunt Play Time" <${DEFAULT_SMTP_SENDER_EMAIL}>`,
+          from: item.from || `"Vernunt" <${DEFAULT_BRAND_SENDER_EMAIL}>`,
           subject: item.subject || 'Vernunt Email',
           type: (item.type || 'general') as EmailLogType,
           category: item.category || classifyEmailType(item.type || 'general').category,
           triggerSource: item.triggerSource || classifyEmailType(item.type || 'general').triggerSource,
           status: item.status || 'sent',
           deliveryStatus: item.deliveryStatus || (item.status === 'failed' ? 'failed' : item.status === 'queued' ? 'queued' : 'sent'),
-          deliveryTransport: item.deliveryTransport || 'firestore_queue',
+          deliveryTransport: item.deliveryTransport || 'smtp_host',
           messageId: item.messageId,
           smtpResponse: item.smtpResponse,
           accepted: Array.isArray(item.accepted) ? item.accepted : undefined,
@@ -258,8 +266,39 @@ function classifyEmailType(type: EmailLogType | string): { category: string; tri
 }
 
 const DEFAULT_ADMIN_SIGNUP_RECIPIENTS = ['arjunmpgupta@gmail.com', 'ardha@vernunt.com'];
-const DEFAULT_SMTP_SENDER_EMAIL = 'vernunt@gmail.com';
+const DEFAULT_BRAND_SENDER_EMAIL = 'support@vernunt.com';
+const DEFAULT_MAIL_HOST = 'mail.vernunt.com';
+const DEFAULT_SMTP_PORT = 465;
+const DEFAULT_IMAP_PORT = 993;
+const DEFAULT_POP3_PORT = 995;
 const ADMIN_TRIGGER_SETTINGS_FILE = path.resolve(process.cwd(), 'data', 'admin_notification_settings.json');
+
+let envLoadedFromDotEnv = false;
+function loadDotEnvIfPresent() {
+  if (envLoadedFromDotEnv) return;
+  envLoadedFromDotEnv = true;
+  try {
+    const envPath = path.resolve(process.cwd(), '.env');
+    if (fs.existsSync(envPath)) {
+      const lines = fs.readFileSync(envPath, 'utf8').split(/\r?\n/);
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line || line.startsWith('#') || !line.includes('=')) continue;
+        const eqIdx = line.indexOf('=');
+        const key = line.slice(0, eqIdx).trim();
+        let val = line.slice(eqIdx + 1).trim();
+        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+          val = val.slice(1, -1);
+        }
+        if (key && !process.env[key]) {
+          process.env[key] = val;
+        }
+      }
+    }
+  } catch (err) {
+    console.debug('[EmailService] Note reading .env:', err);
+  }
+}
 
 const emailLogs: EmailLogEntry[] = loadEmailLogsFromDisk();
 
@@ -310,22 +349,68 @@ export function getEmailLogStats() {
   };
 }
 
-function getSmtpRuntimeInfo() {
-  const host = (process.env.SMTP_HOST || process.env.MAIL_HOST || '').trim();
-  const user = (process.env.SMTP_USER || process.env.MAIL_USER || process.env.GMAIL_USER || DEFAULT_SMTP_SENDER_EMAIL).trim();
-  const pass = (process.env.SMTP_PASS || process.env.MAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim();
-  const transportMode: EmailTransportMode =
-    host && user && pass
-      ? 'smtp_custom'
-      : user && pass && user.includes('@gmail.com')
-        ? 'smtp_gmail'
-        : 'firestore_queue';
+function getMailHostConfig() {
+  loadDotEnvIfPresent();
+  const host = (process.env.SMTP_HOST || process.env.MAIL_HOST || DEFAULT_MAIL_HOST).trim();
+  const user = (process.env.SMTP_USER || process.env.MAIL_USER || DEFAULT_BRAND_SENDER_EMAIL).trim();
+  const pass = (process.env.SMTP_PASS || process.env.MAIL_PASS || '').trim();
+  const port = parseInt(process.env.SMTP_PORT || process.env.MAIL_PORT || String(DEFAULT_SMTP_PORT), 10) || DEFAULT_SMTP_PORT;
+  const imapHost = (process.env.IMAP_HOST || process.env.MAIL_INCOMING_HOST || host || DEFAULT_MAIL_HOST).trim();
+  const imapPort = parseInt(process.env.IMAP_PORT || String(DEFAULT_IMAP_PORT), 10) || DEFAULT_IMAP_PORT;
+  const imapUser = (process.env.IMAP_USER || user || DEFAULT_BRAND_SENDER_EMAIL).trim();
+  const imapPass = (process.env.IMAP_PASS || pass).trim();
+  const pop3Host = (process.env.POP3_HOST || imapHost || DEFAULT_MAIL_HOST).trim();
+  const pop3Port = parseInt(process.env.POP3_PORT || String(DEFAULT_POP3_PORT), 10) || DEFAULT_POP3_PORT;
+  const explicitFrom = (process.env.SMTP_FROM || process.env.MAIL_FROM || '').trim();
+  const senderEmail = explicitFrom
+    ? (explicitFrom.match(/<([^>]+)>/)?.[1] || explicitFrom).trim()
+    : (/@vernunt\.com$/i.test(user) ? user : DEFAULT_BRAND_SENDER_EMAIL);
+  const fromAddress = explicitFrom || `"Vernunt" <${senderEmail}>`;
+  const transportMode: EmailTransportMode = !pass
+    ? 'unconfigured'
+    : host.toLowerCase() === 'mail.vernunt.com'
+      ? 'smtp_host'
+      : 'smtp_custom';
 
   return {
-    smtpConfigured: transportMode !== 'firestore_queue',
+    host,
+    port,
+    secure: port === 465,
+    user,
+    pass,
+    imapHost,
+    imapPort,
+    imapUser,
+    imapPass,
+    pop3Host,
+    pop3Port,
+    senderEmail,
+    fromAddress,
     transportMode,
-    senderEmail: user,
-    host: host || (transportMode === 'smtp_gmail' ? 'smtp.gmail.com' : 'Firestore Mail Queue')
+    smtpConfigured: Boolean(host && user && pass),
+    imapConfigured: Boolean(imapHost && imapUser && imapPass)
+  };
+}
+
+function getSmtpRuntimeInfo() {
+  const cfg = getMailHostConfig();
+  return {
+    smtpConfigured: cfg.smtpConfigured,
+    transportMode: cfg.transportMode,
+    senderEmail: cfg.senderEmail,
+    fromAddress: cfg.fromAddress,
+    authUser: cfg.user,
+    port: cfg.port,
+    secure: cfg.secure,
+    host: cfg.host,
+    inbound: {
+      imapHost: cfg.imapHost,
+      imapPort: cfg.imapPort,
+      imapUser: cfg.imapUser,
+      imapConfigured: cfg.imapConfigured,
+      pop3Host: cfg.pop3Host,
+      pop3Port: cfg.pop3Port
+    }
   };
 }
 
@@ -434,52 +519,450 @@ function escapeHtml(val: any): string {
     .replace(/'/g, '&#39;');
 }
 
-// Lazy-initialized Nodemailer transporter
+// Lazy-initialized Nodemailer live SMTP transporter (No sandbox or demo transport)
 let transporter: nodemailer.Transporter | null = null;
+let transporterSignature = '';
 
 async function getTransporter(): Promise<nodemailer.Transporter> {
-  if (transporter) return transporter;
+  const cfg = getMailHostConfig();
+  if (!cfg.pass) {
+    throw new Error(`Live SMTP password (SMTP_PASS) is not set for ${cfg.user} on ${cfg.host}:${cfg.port}.`);
+  }
 
-  // 1. Production SMTP Configuration (via Environment Variables)
-  const host = process.env.SMTP_HOST || process.env.MAIL_HOST;
-  const port = parseInt(process.env.SMTP_PORT || process.env.MAIL_PORT || '587', 10);
-  const user = (process.env.SMTP_USER || process.env.MAIL_USER || process.env.GMAIL_USER || DEFAULT_SMTP_SENDER_EMAIL).trim();
-  const pass = (process.env.SMTP_PASS || process.env.MAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim();
-
-  if (host && user && pass) {
-    console.log(`[EmailService] Initializing custom SMTP transporter via ${host}:${port}...`);
-    transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      requireTLS: true,
-      auth: { user, pass },
-      tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }
-    });
+  const nextSig = `${cfg.host}|${cfg.port}|${cfg.user}|${cfg.pass.length}`;
+  if (transporter && transporterSignature === nextSig) {
     return transporter;
   }
 
-  // 2. Gmail SMTP Direct Service (defaults to vernunt@gmail.com when SMTP_PASS / Google App Password is set)
-  if (user && pass && user.includes('@gmail.com')) {
-    console.log(`[EmailService] Initializing Gmail SMTP transporter for ${user}...`);
-    transporter = nodemailer.createTransport({
-      service: 'gmail',
-      requireTLS: true,
-      auth: { user, pass },
-      tls: { minVersion: 'TLSv1.2', rejectUnauthorized: true }
-    });
-    return transporter;
-  }
-
-  // 3. Fallback: High-speed RFC822 transport with Firestore Trigger Email synchronization
+  console.log(`[EmailService] Initializing live SMTP SSL/TLS transporter via ${cfg.host}:${cfg.port} (${cfg.user})...`);
   transporter = nodemailer.createTransport({
-    streamTransport: true,
-    newline: 'unix',
-    buffer: true
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.port === 465,
+    requireTLS: cfg.port !== 465,
+    auth: { user: cfg.user, pass: cfg.pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+    tls: {
+      minVersion: 'TLSv1.2',
+      servername: cfg.host,
+      rejectUnauthorized: true
+    }
   });
-  console.log('[EmailService] Initialized instant email delivery & Firestore mail queue engine.');
-
+  transporterSignature = nextSig;
   return transporter;
+}
+
+// Probe SSL/TLS connectivity & banner for outbound SMTP (465) and inbound IMAP (993) / POP3 (995)
+function probeTlsMailBanner(host: string, port: number, timeoutMs = 4500): Promise<{
+  host: string;
+  port: number;
+  reachable: boolean;
+  tlsAuthorized: boolean;
+  latencyMs: number;
+  banner?: string;
+  error?: string;
+}> {
+  return new Promise((resolve) => {
+    const start = Date.now();
+    let settled = false;
+    let buf = '';
+    const finish = (result: any) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+
+    const socket = tls.connect(
+      { host, port, servername: host, rejectUnauthorized: true, timeout: timeoutMs },
+      () => {
+        // Wait briefly for initial greeting line
+      }
+    );
+
+    socket.setTimeout(timeoutMs, () => {
+      socket.destroy();
+      finish({
+        host,
+        port,
+        reachable: false,
+        tlsAuthorized: false,
+        latencyMs: Date.now() - start,
+        error: `TLS handshake timed out after ${timeoutMs}ms`
+      });
+    });
+
+    socket.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      if (buf.includes('\n')) {
+        const authorized = socket.authorized;
+        socket.destroy();
+        finish({
+          host,
+          port,
+          reachable: true,
+          tlsAuthorized: authorized,
+          latencyMs: Date.now() - start,
+          banner: buf.trim().split(/\r?\n/)[0]?.slice(0, 180)
+        });
+      }
+    });
+
+    socket.on('error', (err: any) => {
+      socket.destroy();
+      finish({
+        host,
+        port,
+        reachable: false,
+        tlsAuthorized: false,
+        latencyMs: Date.now() - start,
+        error: err?.code || err?.message || String(err)
+      });
+    });
+  });
+}
+
+export interface InboundMailboxMessage {
+  uid: string;
+  protocol: 'IMAP' | 'POP3';
+  from: string;
+  to: string;
+  subject: string;
+  date: string;
+  messageId?: string;
+  snippet: string;
+}
+
+function parseRawRfc822Headers(raw: string): { from: string; to: string; subject: string; date: string; messageId?: string; snippet: string } {
+  const unfolded = raw.replace(/\r\n([ \t]+)/g, ' ');
+  const splitIdx = unfolded.search(/\r?\n\r?\n/);
+  const headerPart = splitIdx >= 0 ? unfolded.slice(0, splitIdx) : unfolded;
+  const bodyPart = splitIdx >= 0 ? unfolded.slice(splitIdx).trim() : '';
+  const getHeader = (name: string) => {
+    const match = headerPart.match(new RegExp(`^${name}:\\s*(.+)$`, 'im'));
+    return match ? match[1].trim() : '';
+  };
+  const snippet = bodyPart
+    .replace(/--[^\r\n]+/g, ' ')
+    .replace(/Content-[^\r\n]+/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 320);
+
+  return {
+    from: getHeader('From') || 'Unknown Sender',
+    to: getHeader('To') || DEFAULT_BRAND_SENDER_EMAIL,
+    subject: getHeader('Subject') || '(No Subject)',
+    date: getHeader('Date') || new Date().toISOString(),
+    messageId: getHeader('Message-ID') || undefined,
+    snippet
+  };
+}
+
+// Live IMAP SSL/TLS client for incoming mailbox on mail.vernunt.com:993
+function fetchInboundViaImapSsl(limit = 20): Promise<{
+  success: boolean;
+  protocol: 'IMAP';
+  host: string;
+  port: number;
+  totalMessages: number;
+  messages: InboundMailboxMessage[];
+  error?: string;
+}> {
+  const cfg = getMailHostConfig();
+  if (!cfg.imapPass) {
+    return Promise.resolve({
+      success: false,
+      protocol: 'IMAP',
+      host: cfg.imapHost,
+      port: cfg.imapPort,
+      totalMessages: 0,
+      messages: [],
+      error: `Inbound mail password (IMAP_PASS / SMTP_PASS) is not set for ${cfg.imapUser} on ${cfg.imapHost}:${cfg.imapPort}.`
+    });
+  }
+
+  return new Promise((resolve) => {
+    const socket = tls.connect(
+      { host: cfg.imapHost, port: cfg.imapPort, servername: cfg.imapHost, rejectUnauthorized: true, timeout: 10000 }
+    );
+
+    let buffer = '';
+    let step: 'greeting' | 'login' | 'examine' | 'fetch' | 'logout' | 'done' = 'greeting';
+    let totalExists = 0;
+    let settled = false;
+
+    const done = (payload: any) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch { /* ignore */ }
+      resolve(payload);
+    };
+
+    socket.setTimeout(10000, () => {
+      done({
+        success: false,
+        protocol: 'IMAP',
+        host: cfg.imapHost,
+        port: cfg.imapPort,
+        totalMessages: totalExists,
+        messages: [],
+        error: `IMAP connection timed out on ${cfg.imapHost}:${cfg.imapPort}`
+      });
+    });
+
+    socket.on('error', (err: any) => {
+      done({
+        success: false,
+        protocol: 'IMAP',
+        host: cfg.imapHost,
+        port: cfg.imapPort,
+        totalMessages: 0,
+        messages: [],
+        error: err?.message || String(err)
+      });
+    });
+
+    const escapeImapStr = (s: string) => `"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+
+      if (step === 'greeting' && /^\* OK /m.test(buffer)) {
+        buffer = '';
+        step = 'login';
+        socket.write(`a1 LOGIN ${escapeImapStr(cfg.imapUser)} ${escapeImapStr(cfg.imapPass)}\r\n`);
+        return;
+      }
+
+      if (step === 'login' && /\r\na1 (OK|NO|BAD)/i.test(`\r\n${buffer}`)) {
+        if (!/\r\na1 OK/i.test(`\r\n${buffer}`)) {
+          return done({
+            success: false,
+            protocol: 'IMAP',
+            host: cfg.imapHost,
+            port: cfg.imapPort,
+            totalMessages: 0,
+            messages: [],
+            error: `IMAP authentication failed for ${cfg.imapUser}.`
+          });
+        }
+        buffer = '';
+        step = 'examine';
+        socket.write(`a2 EXAMINE INBOX\r\n`);
+        return;
+      }
+
+      if (step === 'examine' && /\r\na2 (OK|NO|BAD)/i.test(`\r\n${buffer}`)) {
+        const existsMatch = buffer.match(/\* (\d+) EXISTS/i);
+        totalExists = existsMatch ? parseInt(existsMatch[1], 10) : 0;
+        if (totalExists <= 0) {
+          step = 'logout';
+          socket.write(`a4 LOGOUT\r\n`);
+          return done({
+            success: true,
+            protocol: 'IMAP',
+            host: cfg.imapHost,
+            port: cfg.imapPort,
+            totalMessages: 0,
+            messages: []
+          });
+        }
+        const startSeq = Math.max(1, totalExists - Math.max(1, Math.min(30, limit)) + 1);
+        buffer = '';
+        step = 'fetch';
+        socket.write(`a3 FETCH ${startSeq}:${totalExists} (UID BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE MESSAGE-ID)] BODY.PEEK[TEXT]<0.1200>)\r\n`);
+        return;
+      }
+
+      if (step === 'fetch' && /\r\na3 (OK|NO|BAD)/i.test(`\r\n${buffer}`)) {
+        const messages: InboundMailboxMessage[] = [];
+        const entryRegex = /\* (\d+) FETCH \(([\s\S]*?)(?=\r\n\* \d+ FETCH \(|\r\na3 (?:OK|NO|BAD))/g;
+        let m: RegExpExecArray | null;
+        while ((m = entryRegex.exec(buffer)) !== null) {
+          const seq = m[1];
+          const block = m[2];
+          const uidMatch = block.match(/UID (\d+)/i);
+          const headerLiteralMatch = block.match(/BODY\[HEADER\.FIELDS[^\]]*\]\s*\{(\d+)\}\r\n([\s\S]*?)(?=\r\n\s*BODY\[TEXT\]|\r\n\))/i);
+          const textLiteralMatch = block.match(/BODY\[TEXT\](?:<\d+>)?\s*\{(\d+)\}\r\n([\s\S]*?)(?=\r\n\)|$)/i);
+          const rawHeader = headerLiteralMatch ? headerLiteralMatch[2] : '';
+          const rawText = textLiteralMatch ? textLiteralMatch[2] : '';
+          const parsed = parseRawRfc822Headers(`${rawHeader}\r\n\r\n${rawText}`);
+          messages.push({
+            uid: uidMatch ? uidMatch[1] : seq,
+            protocol: 'IMAP',
+            from: parsed.from,
+            to: parsed.to,
+            subject: parsed.subject,
+            date: parsed.date,
+            messageId: parsed.messageId,
+            snippet: parsed.snippet
+          });
+        }
+        messages.reverse();
+        step = 'logout';
+        socket.write(`a4 LOGOUT\r\n`);
+        return done({
+          success: true,
+          protocol: 'IMAP',
+          host: cfg.imapHost,
+          port: cfg.imapPort,
+          totalMessages: totalExists,
+          messages
+        });
+      }
+    });
+  });
+}
+
+// Live POP3 SSL/TLS client for incoming mailbox on mail.vernunt.com:995
+function fetchInboundViaPop3Ssl(limit = 15): Promise<{
+  success: boolean;
+  protocol: 'POP3';
+  host: string;
+  port: number;
+  totalMessages: number;
+  messages: InboundMailboxMessage[];
+  error?: string;
+}> {
+  const cfg = getMailHostConfig();
+  if (!cfg.imapPass) {
+    return Promise.resolve({
+      success: false,
+      protocol: 'POP3',
+      host: cfg.pop3Host,
+      port: cfg.pop3Port,
+      totalMessages: 0,
+      messages: [],
+      error: `Inbound mail password (IMAP_PASS / SMTP_PASS) is not set for ${cfg.imapUser} on ${cfg.pop3Host}:${cfg.pop3Port}.`
+    });
+  }
+
+  return new Promise((resolve) => {
+    const socket = tls.connect(
+      { host: cfg.pop3Host, port: cfg.pop3Port, servername: cfg.pop3Host, rejectUnauthorized: true, timeout: 10000 }
+    );
+    let buffer = '';
+    let step: 'greeting' | 'user' | 'pass' | 'stat' | 'top' = 'greeting';
+    let totalExists = 0;
+    const queueIds: number[] = [];
+    let currentId = 0;
+    const messages: InboundMailboxMessage[] = [];
+    let settled = false;
+
+    const done = (payload: any) => {
+      if (settled) return;
+      settled = true;
+      try { socket.destroy(); } catch { /* ignore */ }
+      resolve(payload);
+    };
+
+    socket.setTimeout(10000, () => {
+      done({
+        success: false,
+        protocol: 'POP3',
+        host: cfg.pop3Host,
+        port: cfg.pop3Port,
+        totalMessages: totalExists,
+        messages,
+        error: `POP3 connection timed out on ${cfg.pop3Host}:${cfg.pop3Port}`
+      });
+    });
+
+    socket.on('error', (err: any) => {
+      done({
+        success: false,
+        protocol: 'POP3',
+        host: cfg.pop3Host,
+        port: cfg.pop3Port,
+        totalMessages: 0,
+        messages: [],
+        error: err?.message || String(err)
+      });
+    });
+
+    const nextTop = () => {
+      if (queueIds.length === 0) {
+        socket.write(`QUIT\r\n`);
+        return done({
+          success: true,
+          protocol: 'POP3',
+          host: cfg.pop3Host,
+          port: cfg.pop3Port,
+          totalMessages: totalExists,
+          messages
+        });
+      }
+      currentId = queueIds.shift()!;
+      buffer = '';
+      socket.write(`TOP ${currentId} 25\r\n`);
+    };
+
+    socket.on('data', (chunk) => {
+      buffer += chunk.toString('utf8');
+
+      if (step === 'greeting' && buffer.includes('\r\n')) {
+        if (!buffer.startsWith('+OK')) {
+          return done({ success: false, protocol: 'POP3', host: cfg.pop3Host, port: cfg.pop3Port, totalMessages: 0, messages: [], error: buffer.trim() });
+        }
+        buffer = '';
+        step = 'user';
+        socket.write(`USER ${cfg.imapUser}\r\n`);
+        return;
+      }
+
+      if (step === 'user' && buffer.includes('\r\n')) {
+        buffer = '';
+        step = 'pass';
+        socket.write(`PASS ${cfg.imapPass}\r\n`);
+        return;
+      }
+
+      if (step === 'pass' && buffer.includes('\r\n')) {
+        if (!buffer.startsWith('+OK')) {
+          return done({ success: false, protocol: 'POP3', host: cfg.pop3Host, port: cfg.pop3Port, totalMessages: 0, messages: [], error: `POP3 authentication failed for ${cfg.imapUser}.` });
+        }
+        buffer = '';
+        step = 'stat';
+        socket.write(`STAT\r\n`);
+        return;
+      }
+
+      if (step === 'stat' && buffer.includes('\r\n')) {
+        const statMatch = buffer.match(/\+OK\s+(\d+)/i);
+        totalExists = statMatch ? parseInt(statMatch[1], 10) : 0;
+        if (totalExists <= 0) {
+          socket.write(`QUIT\r\n`);
+          return done({ success: true, protocol: 'POP3', host: cfg.pop3Host, port: cfg.pop3Port, totalMessages: 0, messages: [] });
+        }
+        const lowest = Math.max(1, totalExists - Math.max(1, Math.min(20, limit)) + 1);
+        for (let i = totalExists; i >= lowest; i--) {
+          queueIds.push(i);
+        }
+        step = 'top';
+        nextTop();
+        return;
+      }
+
+      if (step === 'top' && buffer.includes('\r\n.\r\n')) {
+        const cleaned = buffer.replace(/^\+OK[^\r\n]*\r\n/i, '').replace(/\r\n\.\r\n[\s\S]*$/, '');
+        const parsed = parseRawRfc822Headers(cleaned);
+        messages.push({
+          uid: String(currentId),
+          protocol: 'POP3',
+          from: parsed.from,
+          to: parsed.to,
+          subject: parsed.subject,
+          date: parsed.date,
+          messageId: parsed.messageId,
+          snippet: parsed.snippet
+        });
+        nextTop();
+      }
+    });
+  });
 }
 
 /**
@@ -556,10 +1039,40 @@ async function syncReadStatusToFirestore(adminInstance: any, logEntry: EmailLogE
   }
 }
 
+function resolveSignInOrigin(candidate?: string): string {
+  const cleaned = String(candidate || '').trim().replace(/\/+$/, '');
+  if (!cleaned) return observedPublicOrigin;
+  try {
+    const parsed = new URL(cleaned);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'app.vernunt.com' ||
+      host === 'www.app.vernunt.com' ||
+      host === 'vernunt.com' ||
+      host === 'www.vernunt.com' ||
+      /^ais-(dev|pre)-[a-z0-9-]+\.[a-z0-9-]+\.run\.app$/i.test(host) ||
+      host === 'localhost' ||
+      host === '127.0.0.1'
+    ) {
+      return `${parsed.protocol}//${parsed.host}`;
+    }
+  } catch {
+    // Fallback to public production origin
+  }
+  return observedPublicOrigin;
+}
+
 /**
  * Sync OTP record to Firebase Firestore `email_otps` collection
  */
-async function syncOtpToFirestore(adminInstance: any, email: string, otp: string, role: string, userName?: string) {
+async function syncOtpToFirestore(
+  adminInstance: any,
+  email: string,
+  otp: string,
+  role: string,
+  userName?: string,
+  magicToken?: string
+) {
   if (!adminInstance) return;
   try {
     const db = firebaseConfig.firestoreDatabaseId
@@ -570,6 +1083,7 @@ async function syncOtpToFirestore(adminInstance: any, email: string, otp: string
     await db.collection('email_otps').doc(cleanEmail).set({
       email: cleanEmail,
       otp,
+      magicToken: magicToken || null,
       role: role || 'Parent',
       userName: userName || 'Parent',
       expiresAt: Date.now() + 10 * 60 * 1000,
@@ -660,7 +1174,7 @@ export function buildVernuntEmailTemplate(options: {
     </div>
     <div class="footer">
       <p><strong>Vernunt Safety &amp; Trust Assurance</strong></p>
-      <p>${options.footerNote || 'This email was dispatched via Vernunt Firebase Child Safety &amp; Notification Engine. Never share sensitive OTPs or security codes.'}</p>
+      <p>${options.footerNote || 'This email was sent by Vernunt Safety &amp; Notification Engine. Never share sensitive OTPs or security codes.'}</p>
       <p>© ${new Date().getFullYear()} Vernunt Ventures LLP • Bangalore, India • <a href="https://app.vernunt.com">app.vernunt.com</a></p>
     </div>
   </div>
@@ -976,7 +1490,8 @@ export async function sendEmailMessage(options: {
   const safeTextContent = String(rawText || safeSubject);
   const safeHtmlContent = rawHtml || `<p>${escapeHtml(safeTextContent)}</p>`;
   const runtimeInfo = getSmtpRuntimeInfo();
-  const fromAddress = process.env.SMTP_FROM || `"Vernunt Play Time" <${runtimeInfo.senderEmail}>`;
+  const fromAddress = runtimeInfo.fromAddress;
+  const replyToAddress = (process.env.SMTP_REPLY_TO || 'support@vernunt.com').trim();
   const logId = `mail-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const trackingToken = crypto.randomBytes(12).toString('hex');
   const nowIso = new Date().toISOString();
@@ -994,6 +1509,7 @@ export async function sendEmailMessage(options: {
 
     const info: any = await mailTransporter.sendMail({
       from: fromAddress,
+      replyTo: replyToAddress,
       to: cleanTo,
       subject: safeSubject,
       text: safeTextContent,
@@ -1001,7 +1517,6 @@ export async function sendEmailMessage(options: {
       attachments: options.attachments
     });
 
-    const previewUrl = nodemailer.getTestMessageUrl(info) || undefined;
     const acceptedList = Array.isArray(info?.accepted) ? info.accepted.map(String) : [];
     const rejectedList = Array.isArray(info?.rejected) ? info.rejected.map(String) : [];
     const smtpResponse = typeof info?.response === 'string' ? info.response : undefined;
@@ -1009,10 +1524,7 @@ export async function sendEmailMessage(options: {
     let deliveryStatus: EmailDeliveryStatus;
     let legacyStatus: EmailLogEntry['status'];
 
-    if (runtimeInfo.transportMode === 'firestore_queue') {
-      deliveryStatus = 'queued';
-      legacyStatus = 'queued';
-    } else if (rejectedList.length > 0 && acceptedList.length === 0) {
+    if (rejectedList.length > 0 && acceptedList.length === 0) {
       deliveryStatus = 'bounced';
       legacyStatus = 'bounced';
     } else if (acceptedList.length > 0 || (smtpResponse && /^250\b/.test(smtpResponse))) {
@@ -1036,12 +1548,11 @@ export async function sendEmailMessage(options: {
       deliveryStatus,
       deliveryTransport: runtimeInfo.transportMode,
       messageId: info?.messageId,
-      smtpResponse: smtpResponse || (runtimeInfo.transportMode === 'firestore_queue' ? 'Queued via Firestore mail engine (set SMTP_PASS for live Gmail SMTP)' : 'Accepted by SMTP relay'),
+      smtpResponse: smtpResponse || `Accepted by ${runtimeInfo.host}:${runtimeInfo.port}`,
       accepted: acceptedList.length > 0 ? acceptedList : undefined,
       rejected: rejectedList.length > 0 ? rejectedList : undefined,
       readStatus: 'unread',
       openCount: 0,
-      previewUrl,
       textPreview,
       htmlContent: safeHtmlContent.slice(0, 48000),
       otpCode: options.otpCode,
@@ -1061,15 +1572,14 @@ export async function sendEmailMessage(options: {
 
     console.log(`[EmailService] ✓ Email logged (${deliveryStatus}/${runtimeInfo.transportMode}) to ${cleanTo} [${safeType}] | ID: ${logId}`);
 
-    // Record in Firestore Trigger Email queue & email_notifications collection
+    // Record in Firestore audit log collection
     await syncToFirestoreMail(options.adminInstance, cleanTo, safeSubject, trackedHtml, safeTextContent, logEntry);
 
     return {
       success: deliveryStatus !== 'bounced',
       logId,
       deliveryStatus,
-      messageId: info?.messageId,
-      previewUrl
+      messageId: info?.messageId
     };
   } catch (err: any) {
     const errMsg = err?.message || String(err);
@@ -1558,9 +2068,15 @@ export async function sendUserKycApprovedEmail(options: {
     adminInstance: options.adminInstance
   });
 
-  console.log(`[EmailService] ✅ KYC approval email sent to "${targetName}" <${toEmail}>`);
+  if (res.success) {
+    console.log(`[EmailService] ✅ KYC approval email delivered to "${targetName}" <${toEmail}>`);
+  } else {
+    recentUserKycApprovalMap.delete(dedupKey);
+    console.error(`[EmailService] ❌ KYC approval email failed for "${targetName}" <${toEmail}>:`, res.error);
+  }
   return {
     success: res.success,
+    deduplicated: false,
     logId: res.logId,
     previewUrl: res.previewUrl,
     error: res.error
@@ -1682,7 +2198,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
   // =========================================================================
   app.post('/api/auth/send-email-otp', async (req: Request, res: Response) => {
     try {
-      const { email, userName, role } = req.body || {};
+      const { email, userName, role, origin } = req.body || {};
       if (!email || typeof email !== 'string' || !email.includes('@')) {
         return res.status(400).json({
           success: false,
@@ -1704,6 +2220,8 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         });
         return res.json({
           success: true,
+          reviewerMode: true,
+          emailDelivered: true,
           email: cleanEmail,
           message: '✓ Verification code ready for Google Play reviewer account. Enter the provided 6-digit reviewer code.',
           expiresInSeconds: 3600,
@@ -1718,13 +2236,17 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       }
       const targetName = userName || (role === 'Parent' ? 'Parent Member' : `${role || 'Parent'} Member`);
 
-      // Generate cryptographically secure 6-digit OTP code
+      // Generate cryptographically secure 6-digit OTP code AND single-use sign-in link token
       const otpCode = crypto.randomInt(100000, 1000000).toString();
+      const magicToken = crypto.randomBytes(24).toString('hex');
       const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+      const targetOrigin = resolveSignInOrigin(origin || req.headers.origin);
+      const signInUrl = `${targetOrigin}/?emailOtpSignIn=1&email=${encodeURIComponent(cleanEmail)}&token=${encodeURIComponent(magicToken)}`;
 
       // Store in memory
       emailOtpMemoryStore.set(cleanEmail, {
         otp: otpCode,
+        magicToken,
         expiresAt,
         attempts: 0,
         role: role || 'Parent',
@@ -1735,31 +2257,34 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       // Synchronize to Firebase Firestore `email_otps`
       const adminInstance = await getAdmin();
-      await syncOtpToFirestore(adminInstance, cleanEmail, otpCode, role || 'Parent', targetName);
+      await syncOtpToFirestore(adminInstance, cleanEmail, otpCode, role || 'Parent', targetName, magicToken);
 
-      // Build HTML Email
+      // Build HTML Email with BOTH 6-digit OTP and one-click Sign-In Link
       const htmlContent = buildVernuntEmailTemplate({
         title: `Your Vernunt Verification Code: ${otpCode}`,
-        badgeText: '🔐 Email OTP Verification',
+        badgeText: '🔐 Email OTP & Instant Sign-In',
         mainContentHtml: `
           <p>Hi <strong>${escapeHtml(targetName)}</strong>,</p>
-          <p>Use the 6-digit verification code below to complete your registration and secure identity authentication on <strong>Vernunt Play Time Connect</strong>:</p>
+          <p>Use the 6-digit verification code below — or tap the instant sign-in button — to sign in and verify your email on <strong>Vernunt</strong>:</p>
           <div class="otp-box">
             <div class="otp-number">${otpCode}</div>
-            <div class="otp-note">⏱️ This code is valid for 10 minutes. Do not share it with anyone.</div>
+            <div class="otp-note">⏱️ Both the code and the sign-in link below are valid for 10 minutes. Do not share them with anyone.</div>
           </div>
-          <p>If you did not request this verification code, please ignore this email or contact Vernunt Trust &amp; Safety.</p>
+          <p style="text-align:center;font-size:13px;color:#475569;margin:16px 0 4px;">
+            <strong>Prefer one-click sign in?</strong> Tap the button below to sign in directly:
+          </p>
         `,
         callToAction: {
-          label: 'Open Vernunt Web App',
-          url: 'https://app.vernunt.com'
+          label: 'Sign in to Vernunt',
+          url: signInUrl
         },
-        footerNote: 'Vernunt Child Safety & Identity Protection System. Powered by Firebase Authentication & Firestore.'
+        footerNote: 'Vernunt Child Safety & Identity Protection. Automated verification email from support@vernunt.com.'
       });
 
-      const textContent = `Vernunt Verification Code: ${otpCode}\n\nHi ${targetName},\n\nYour 6-digit verification code is: ${otpCode}\nThis code is valid for 10 minutes.\n\nOpen Vernunt: https://app.vernunt.com\n\n- Team Vernunt`;
+      const textContent = `Vernunt Verification Code: ${otpCode}\n\nHi ${targetName},\n\nYour 6-digit verification code is: ${otpCode}\n\nOr sign in directly using this one-time link:\n${signInUrl}\n\nBoth the code and link are valid for 10 minutes.\n\n- Team Vernunt (support@vernunt.com)`;
 
       // Dispatch Email
+      const runtimeInfo = getSmtpRuntimeInfo();
       const result = await sendEmailMessage({
         to: cleanEmail,
         subject: `🔐 ${otpCode} is your Vernunt verification code`,
@@ -1770,8 +2295,38 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         adminInstance
       });
 
+      const actuallySentViaSmtp =
+        runtimeInfo.smtpConfigured &&
+        result.success &&
+        (result.deliveryStatus === 'delivered' || result.deliveryStatus === 'sent');
+
+      if (!runtimeInfo.smtpConfigured) {
+        return res.status(503).json({
+          success: false,
+          emailDelivered: false,
+          smtpConfigured: false,
+          deliveryTransport: runtimeInfo.transportMode,
+          email: cleanEmail,
+          error: 'SMTP email credentials (SMTP_PASS) are not configured on this server yet, so the 6-digit OTP email could not be sent.'
+        });
+      }
+
+      if (!actuallySentViaSmtp) {
+        return res.status(502).json({
+          success: false,
+          emailDelivered: false,
+          smtpConfigured: true,
+          deliveryTransport: runtimeInfo.transportMode,
+          email: cleanEmail,
+          error: result.error || 'Email server could not deliver the verification code. Please check the email address or try Google Sign-In.'
+        });
+      }
+
       return res.json({
         success: true,
+        emailDelivered: true,
+        smtpConfigured: true,
+        deliveryTransport: runtimeInfo.transportMode,
         email: cleanEmail,
         message: `✓ 6-digit verification code successfully sent to ${cleanEmail}. Please check your inbox or spam folder.`,
         expiresInSeconds: 600,
@@ -1782,6 +2337,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       console.error('[EmailService] Send OTP Error:', err);
       return res.status(500).json({
         success: false,
+        emailDelivered: false,
         error: `Failed to dispatch email verification code: ${err.message || err}`
       });
     }
@@ -1906,10 +2462,18 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       }
 
       console.log(`[EmailService] ✓ Successfully verified email address: ${cleanEmail}`);
+      const isAdminEmail = AUTHORIZED_ADMIN_EMAILS.includes(cleanEmail);
+      const adminSessionToken = isAdminEmail
+        ? createSignedAdminApiToken(cleanEmail, `email-otp:${cleanEmail}`)
+        : undefined;
+
       return res.json({
         success: true,
         verified: true,
         email: cleanEmail,
+        role: isAdminEmail ? 'Admin' : stored.role || 'Parent',
+        userName: stored.userName,
+        ...(adminSessionToken ? { adminSessionToken } : {}),
         message: '✓ Email address verified successfully!'
       });
     } catch (err: any) {
@@ -1917,6 +2481,121 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       return res.status(500).json({
         success: false,
         error: `Verification error: ${err.message || err}`
+      });
+    }
+  });
+
+  // =========================================================================
+  // 2B. VERIFY ONE-CLICK EMAIL SIGN-IN LINK (SENT ALONGSIDE THE 6-DIGIT OTP)
+  // =========================================================================
+  app.post('/api/auth/verify-email-magic-link', async (req: Request, res: Response) => {
+    try {
+      const { email, token } = req.body || {};
+      if (!email || !token || typeof email !== 'string' || typeof token !== 'string') {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: 'Email address and sign-in token are required.'
+        });
+      }
+
+      const cleanEmail = email.trim().toLowerCase();
+      const providedToken = token.trim();
+      let stored = emailOtpMemoryStore.get(cleanEmail);
+
+      if (!stored) {
+        try {
+          const adminInstance = await getAdmin();
+          if (adminInstance) {
+            const db = firebaseConfig.firestoreDatabaseId
+              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+              : adminInstance.firestore();
+            const snap = await db.collection('email_otps').doc(cleanEmail).get();
+            if (snap.exists) {
+              const data = snap.data();
+              stored = {
+                otp: data.otp,
+                magicToken: data.magicToken || undefined,
+                expiresAt: data.expiresAt || (Date.now() + 600000),
+                attempts: data.attempts || 0,
+                role: data.role || 'Parent',
+                userName: data.userName,
+                verified: !!data.verified,
+                createdAt: data.createdAt || new Date().toISOString()
+              };
+            }
+          }
+        } catch (dbErr) {
+          console.warn('[EmailService] Firestore magic link lookup note:', dbErr);
+        }
+      }
+
+      if (!stored || !stored.magicToken) {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: 'This sign-in link has already been used or is no longer active. Please request a new code.'
+        });
+      }
+
+      if (stored.verified || Date.now() > stored.expiresAt) {
+        emailOtpMemoryStore.delete(cleanEmail);
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: 'This sign-in link has expired. Please request a fresh verification code.'
+        });
+      }
+
+      const a = Buffer.from(providedToken, 'utf8');
+      const b = Buffer.from(String(stored.magicToken), 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: 'Invalid sign-in link. Please request a new verification email.'
+        });
+      }
+
+      // Consume token (single-use)
+      stored.verified = true;
+      emailOtpMemoryStore.delete(cleanEmail);
+
+      try {
+        const adminInstance = await getAdmin();
+        if (adminInstance) {
+          const db = firebaseConfig.firestoreDatabaseId
+            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+            : adminInstance.firestore();
+          await db.collection('email_otps').doc(cleanEmail).update({
+            verified: true,
+            magicToken: null,
+            verifiedAt: new Date().toISOString()
+          });
+        }
+      } catch (e) {
+        console.debug('[EmailService] Firestore mark magic link verified note:', e);
+      }
+
+      const isAdminEmail = AUTHORIZED_ADMIN_EMAILS.includes(cleanEmail);
+      const adminSessionToken = isAdminEmail
+        ? createSignedAdminApiToken(cleanEmail, `magic-link:${cleanEmail}`)
+        : undefined;
+
+      return res.json({
+        success: true,
+        verified: true,
+        email: cleanEmail,
+        role: isAdminEmail ? 'Admin' : stored.role || 'Parent',
+        userName: stored.userName || 'Parent Member',
+        ...(adminSessionToken ? { adminSessionToken } : {}),
+        message: '✓ Signed in via Vernunt email verification link!'
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        verified: false,
+        error: err?.message || 'Unable to verify email sign-in link.'
       });
     }
   });
@@ -2496,11 +3175,20 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
             lastNotificationType: notificationType,
             lastNotificationDispatchedAt: new Date().toISOString(),
             recipientEmail: cleanEmail,
-            notificationStatus: result.success ? 'dispatched' : 'fallback'
+            notificationStatus: result.success ? 'dispatched' : 'failed'
           }, { merge: true });
         } catch (dbErr) {
           console.debug('[EmailService] Order doc notification status note:', dbErr);
         }
+      }
+
+      if (!result.success) {
+        return res.status(502).json({
+          success: false,
+          orderId: orderNum,
+          recipient: cleanEmail,
+          error: result.error || 'SMTP delivery failed for order notification.'
+        });
       }
 
       return res.json({
@@ -2509,7 +3197,6 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         recipient: cleanEmail,
         notificationType,
         subject,
-        previewUrl: result.previewUrl,
         message: `✓ ${badge} email successfully delivered to ${cleanEmail}.`
       });
     } catch (err: any) {
@@ -2518,82 +3205,6 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         success: false,
         error: `Order email delivery error: ${err.message || err}`
       });
-    }
-  });
-
-  // =========================================================================
-  // 3C. TEST / SIMULATE PRODUCT EMAIL NOTIFICATION (TESTING & AUDIT)
-  // =========================================================================
-  app.post('/api/store/test-product-email', async (req: Request, res: Response) => {
-    try {
-      const { toEmail, notificationType = 'purchase' } = req.body || {};
-      const targetEmail = toEmail || 'parent@vernunt.com';
-
-      const sampleOrder = {
-        id: 'ord-test-sample',
-        orderNumber: 'VRN-2026-9482',
-        invoiceNumber: 'INV-VRN-9482',
-        customerName: 'Aarav Sharma (Parent)',
-        customerEmail: targetEmail,
-        customerPhone: '+91 9845012345',
-        placedAt: new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }),
-        items: [
-          {
-            name: 'Montessori Sensory Wooden Rainbow Stacker',
-            quantity: 1,
-            unitPrice: 899,
-            totalPrice: 899
-          },
-          {
-            name: 'Bilingual Kannada & English Picture Flashcards',
-            quantity: 2,
-            unitPrice: 349,
-            totalPrice: 698
-          }
-        ],
-        subtotal: 1597,
-        shippingFee: 0,
-        discountAmount: 150,
-        appliedCouponCode: 'VERNUNT150',
-        taxAmountGst: 173,
-        totalAmount: 1447,
-        paymentMethod: 'Online Gateway / UPI (GPay)',
-        paymentStatus: 'paid',
-        paymentReferenceId: 'CF-TXN-98471203',
-        courierPartner: 'BlueDart Express Air (via Shiprocket)',
-        shiprocketAwb: 'BD89023411',
-        shippingAddress: {
-          fullName: 'Aarav Sharma',
-          phone: '+91 9845012345',
-          email: targetEmail,
-          pincode: '560102',
-          addressLine1: 'Villa 14, Rainbow Greenfields, HSR Layout Sector 2',
-          city: 'Bengaluru',
-          state: 'Karnataka',
-          addressType: 'Home'
-        }
-      };
-
-      // Forward to send-order-email logic internally
-      const fakeReq = {
-        body: {
-          order: sampleOrder,
-          notificationType,
-          cancellationReason: 'Parent selected wrong age variant (re-ordered 3-4y)',
-          refundInfo: {
-            refundAmount: 1447,
-            refundId: 'RFND-CF-892104'
-          }
-        }
-      } as Request;
-
-      return (app as any)._router.handle(
-        { ...fakeReq, url: '/api/store/send-order-email', method: 'POST' },
-        res,
-        () => {}
-      );
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err.message || err });
     }
   });
 
@@ -2708,10 +3319,9 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
   // =========================================================================
   app.get('/api/admin/email-triggers', requireAdmin(), (_req: Request, res: Response) => {
     const settings = getAdminEmailTriggerSettings();
-    const senderEmail = (process.env.SMTP_USER || process.env.MAIL_USER || process.env.GMAIL_USER || DEFAULT_SMTP_SENDER_EMAIL).trim();
-    const smtpConfigured = Boolean(
-      (process.env.SMTP_PASS || process.env.MAIL_PASS || process.env.GMAIL_APP_PASSWORD || '').trim()
-    );
+    const runtimeInfo = getSmtpRuntimeInfo();
+    const senderEmail = runtimeInfo.senderEmail;
+    const smtpConfigured = runtimeInfo.smtpConfigured;
     return res.json({
       success: true,
       enabled: settings.newUserSignupEnabled,
@@ -2759,16 +3369,17 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     try {
       const { recipients } = req.body || {};
       const adminInstance = await getAdmin();
+      const targetEmail = (req as any).user?.email || DEFAULT_BRAND_SENDER_EMAIL;
       const result = await sendAdminNewSignupEmail({
         user: {
-          id: `test-signup-${Date.now()}`,
-          parentName: 'Sample Parent Verification',
-          userRole: 'Parent',
-          email: 'sample.parent@example.com',
-          phoneNumber: '+91 9876543210',
-          currentAddress: 'Koramangala 4th Block, Bengaluru',
+          id: `verify-signup-${Date.now()}`,
+          parentName: 'Vernunt Admin Diagnostic',
+          userRole: 'Admin',
+          email: targetEmail,
+          phoneNumber: 'Verified Admin',
+          currentAddress: 'Bengaluru, Karnataka',
           kycSubmitted: false,
-          verificationStatus: 'PENDING',
+          verificationStatus: 'VERIFIED',
           registeredAt: new Date().toISOString()
         },
         adminInstance,
@@ -2981,5 +3592,210 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       smtp: getSmtpRuntimeInfo(),
       logs: emailLogs.slice(0, 100).map(serializeLogForStream)
     });
+  });
+
+  // =========================================================================
+  // 9. LIVE HOST MAIL SERVER STATUS (OUTBOUND SMTP 465 + INBOUND IMAP 993 / POP3 995)
+  // =========================================================================
+  app.get('/api/admin/mail-host/status', requireAdmin(), async (_req: Request, res: Response) => {
+    try {
+      const cfg = getMailHostConfig();
+      const [smtpProbe, imapProbe, pop3Probe] = await Promise.all([
+        probeTlsMailBanner(cfg.host, cfg.port, 4500),
+        probeTlsMailBanner(cfg.imapHost, cfg.imapPort, 4500),
+        probeTlsMailBanner(cfg.pop3Host, cfg.pop3Port, 4500)
+      ]);
+      return res.json({
+        success: true,
+        account: cfg.user,
+        senderAddress: cfg.fromAddress,
+        smtpConfigured: cfg.smtpConfigured,
+        imapConfigured: cfg.imapConfigured,
+        outbound: {
+          protocol: 'SMTP (SSL/TLS)',
+          host: cfg.host,
+          port: cfg.port,
+          username: cfg.user,
+          ...smtpProbe
+        },
+        inboundImap: {
+          protocol: 'IMAP (SSL/TLS)',
+          host: cfg.imapHost,
+          port: cfg.imapPort,
+          username: cfg.imapUser,
+          ...imapProbe
+        },
+        inboundPop3: {
+          protocol: 'POP3 (SSL/TLS)',
+          host: cfg.pop3Host,
+          port: cfg.pop3Port,
+          username: cfg.imapUser,
+          ...pop3Probe
+        }
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || String(err) });
+    }
+  });
+
+  // =========================================================================
+  // 10. LIVE INBOUND MAILBOX READER (IMAP 993 / POP3 995 ON mail.vernunt.com)
+  // =========================================================================
+  app.get('/api/admin/inbound-emails', requireAdmin(), async (req: Request, res: Response) => {
+    try {
+      const protocol = String(req.query.protocol || 'imap').toLowerCase();
+      const limit = Math.min(30, Math.max(1, parseInt(String(req.query.limit || '20'), 10) || 20));
+      const result = protocol === 'pop3'
+        ? await fetchInboundViaPop3Ssl(limit)
+        : await fetchInboundViaImapSsl(limit);
+      return res.status(result.success ? 200 : 502).json(result);
+    } catch (err: any) {
+      return res.status(500).json({ success: false, messages: [], error: err?.message || String(err) });
+    }
+  });
+
+  // =========================================================================
+  // 11. ONE-CLICK ADMIN ACTION: REQUEST APPLICANT TO RE-UPLOAD KYC DOCUMENT
+  // =========================================================================
+  app.post('/api/admin/kyc-request-reupload', requireAdmin(), async (req: Request, res: Response) => {
+    try {
+      const { userId, email, userName, docType, fileName, reason } = req.body || {};
+      let targetEmail = String(email || '').trim().toLowerCase();
+      let targetName = String(userName || '').trim();
+
+      // Resolve applicant details from registered_users.json if missing
+      const usersFile = path.resolve(process.cwd(), 'data', 'registered_users.json');
+      let usersList: any[] = [];
+      try {
+        if (fs.existsSync(usersFile)) {
+          const parsed = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+          if (Array.isArray(parsed)) usersList = parsed;
+        }
+      } catch {
+        // ignore read error
+      }
+
+      const matchedIdx = userId
+        ? usersList.findIndex(u => u && u.id === userId)
+        : targetEmail
+          ? usersList.findIndex(u => u && String(u.email || '').toLowerCase() === targetEmail)
+          : -1;
+
+      if (matchedIdx >= 0) {
+        const rec = usersList[matchedIdx];
+        if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+        if (!targetName && (rec.parentName || rec.name)) targetName = String(rec.parentName || rec.name).trim();
+      }
+
+      if (!targetEmail || !targetEmail.includes('@')) {
+        return res.status(400).json({
+          success: false,
+          error: 'Applicant email address is missing on this profile. Add/save their email first before sending a re-upload request.'
+        });
+      }
+
+      targetName = targetName || 'Member';
+      const cleanDocType = String(docType || 'Verification Document').trim();
+      const cleanFileName = String(fileName || 'Uploaded file').trim();
+      const cleanReason = String(
+        reason ||
+        `Your previously uploaded ${cleanDocType} (${cleanFileName}) could not be opened for verification. Please re-upload a clear photo or PDF.`
+      ).trim();
+      const reuploadUrl = `${observedPublicOrigin}/?tab=profile&reuploadKyc=1&doc=${encodeURIComponent(cleanDocType)}${userId ? `&user=${encodeURIComponent(String(userId))}` : ''}`;
+
+      const subject = `🪪 Action Required: Re-Upload Your ${cleanDocType} on Vernunt`;
+      const htmlContent = buildVernuntEmailTemplate({
+        title: subject,
+        badgeText: '🪪 Document Re-Upload Needed',
+        mainContentHtml: `
+          <p>Hi <strong>${escapeHtml(targetName)}</strong>,</p>
+          <p>Our Trust &amp; Safety verification team attempted to inspect your submitted <strong>${escapeHtml(cleanDocType)}</strong>, and we need you to re-upload the document so we can complete your approval.</p>
+          <div class="details-card">
+            <div class="details-row"><span class="details-label">Document Requested</span><span class="details-value">${escapeHtml(cleanDocType)}</span></div>
+            <div class="details-row"><span class="details-label">Previous Filename</span><span class="details-value font-mono">${escapeHtml(cleanFileName)}</span></div>
+            <div class="details-row"><span class="details-label">Note from Reviewer</span><span class="details-value">${escapeHtml(cleanReason)}</span></div>
+          </div>
+          <p>Tap the button below to sign in directly to your Vernunt profile and upload a clear copy (under 3 MB):</p>
+        `,
+        callToAction: { label: `Re-Upload ${cleanDocType} Now`, url: reuploadUrl },
+        footerNote: 'Automated KYC Verification Request from Vernunt Trust & Safety (support@vernunt.com).'
+      });
+
+      const textContent = [
+        `Hi ${targetName},`,
+        '',
+        `Our verification team attempted to inspect your ${cleanDocType} (${cleanFileName}), and we need you to re-upload a clear copy (under 3 MB) to finish verification.`,
+        '',
+        `Re-upload directly here: ${reuploadUrl}`,
+        '',
+        '- Vernunt Trust & Safety (support@vernunt.com)'
+      ].join('\n');
+
+      const adminInstance = await getAdmin();
+      const sendResult = await sendEmailMessage({
+        to: targetEmail,
+        subject,
+        type: 'profile_rejected',
+        triggerSource: `Admin Requested ${cleanDocType} Re-Upload`,
+        htmlContent,
+        textContent,
+        adminInstance
+      });
+
+      // Persist re-upload flag cleanly onto backend profile & Firestore
+      const nowIso = new Date().toISOString();
+      if (matchedIdx >= 0) {
+        usersList[matchedIdx] = {
+          ...usersList[matchedIdx],
+          kycReuploadRequestedAt: nowIso,
+          kycReuploadDocType: cleanDocType,
+          kycReuploadReason: cleanReason,
+          kycRejectionReason: cleanReason,
+          updatedAt: nowIso
+        };
+        try {
+          fs.writeFileSync(usersFile, JSON.stringify(usersList, null, 2), 'utf8');
+        } catch {
+          // non-fatal disk write error
+        }
+      }
+
+      if (adminInstance && userId) {
+        try {
+          const db = firebaseConfig.firestoreDatabaseId
+            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+            : adminInstance.firestore();
+          await db.collection('users').doc(String(userId)).set({
+            kycReuploadRequestedAt: nowIso,
+            kycReuploadDocType: cleanDocType,
+            kycReuploadReason: cleanReason,
+            kycRejectionReason: cleanReason,
+            updatedAt: nowIso
+          }, { merge: true });
+        } catch (fsErr) {
+          console.debug('[EmailService] KYC re-upload Firestore flag note:', fsErr);
+        }
+      }
+
+      if (!sendResult.success) {
+        return res.status(502).json({
+          success: false,
+          to: targetEmail,
+          reuploadUrl,
+          error: sendResult.error || `Could not send re-upload email to ${targetEmail}.`
+        });
+      }
+
+      return res.json({
+        success: true,
+        to: targetEmail,
+        logId: sendResult.logId,
+        deliveryStatus: sendResult.deliveryStatus,
+        reuploadUrl,
+        message: `✓ Document re-upload link emailed to ${targetEmail} for ${cleanDocType}.`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || String(err) });
+    }
   });
 }

@@ -19,6 +19,12 @@ import {
   sendUserKycRejectedEmail,
   buildVernuntEmailTemplate
 } from "./server/emailService.ts";
+import {
+  sendUserKycApprovedSms,
+  sendUserKycRejectedSms,
+  getSmsRuntimeInfo,
+  getSmsLogs
+} from "./server/smsService.ts";
 import { generateEventTicketPdfAndQr } from "./server/ticketPdfService.ts";
 import { registerEventAttendeeRoutes, upsertEventAttendee } from "./server/eventAttendeesService.ts";
 import { registerEventAddOnRoutes } from "./server/eventAddOnsService.ts";
@@ -245,8 +251,37 @@ async function startServer() {
   // Google Merchant Center (5909118279) Single-Product Sync, Daily Cron & Google Events Ticketing Partner JSON Feed
   registerGoogleSyncRoutes(app);
 
-  // Client telemetry & IP capture endpoint (visible only to system administrators)
-  app.get("/api/client-telemetry", (req, res) => {
+  // Client telemetry, IP geolocation & address coordinate engine
+  const BENGALURU_LOCALITY_COORDS: Array<{ keywords: string[]; lat: number; lng: number; label: string }> = [
+    { keywords: ["adityanagar", "aditya nagar", "chickabettahalli", "chikkabettahalli", "vidyaranyapura", "ms palya", "m s palya", "doddabettahalli", "thindlu"], lat: 13.0815, lng: 77.5568, label: "Adityanagar / Chickabettahalli, Bengaluru" },
+    { keywords: ["yelahanka", "allalasandra", "mother dairy", "kogilu", "attur", "560064", "560063", "560065"], lat: 13.1007, lng: 77.5963, label: "Yelahanka, Bengaluru" },
+    { keywords: ["jakkur", "sahakarnagar", "sahakar nagar", "amrutahalli", "kodigehalli", "560092"], lat: 13.0626, lng: 77.5912, label: "Sahakarnagar / Jakkur, Bengaluru" },
+    { keywords: ["hebbal", "rt nagar", "r t nagar", "ganganagar", "560024", "560032"], lat: 13.0358, lng: 77.5970, label: "Hebbal, Bengaluru" },
+    { keywords: ["thanisandra", "nagawara", "hennur", "kothanur", "manyata", "560077", "560045"], lat: 13.0478, lng: 77.6309, label: "Thanisandra / Hennur, Bengaluru" },
+    { keywords: ["kalyan nagar", "banaswadi", "kammanahalli", "horamavu", "ramamurthy nagar", "560043", "560016"], lat: 13.0280, lng: 77.6394, label: "Kalyan Nagar / Banaswadi, Bengaluru" },
+    { keywords: ["indiranagar", "domlur", "hal 2nd", "ulsoor", "jeevanbheema nagar", "cv raman nagar", "560038", "560008", "560075"], lat: 12.9784, lng: 77.6408, label: "Indiranagar, Bengaluru" },
+    { keywords: ["koramangala", "ejipura", "aduGodi", "st johns", "560034", "560095", "560047"], lat: 12.9352, lng: 77.6245, label: "Koramangala, Bengaluru" },
+    { keywords: ["hsr layout", "hsr", "agaram", "560102"], lat: 12.9121, lng: 77.6446, label: "HSR Layout, Bengaluru" },
+    { keywords: ["whitefield", "itpl", "kadugodi", "hoodi", "varthur", "marathahalli", "brookefield", "kundalahalli", "560066", "560037", "560048", "560067"], lat: 12.9698, lng: 77.7500, label: "Whitefield, Bengaluru" },
+    { keywords: ["bellandur", "ecospace", "haralur", "kasavanahalli", "560103"], lat: 12.9260, lng: 77.6762, label: "Bellandur, Bengaluru" },
+    { keywords: ["sarjapur", "carmelaram", "kaikondrahalli", "560035"], lat: 12.9103, lng: 77.6845, label: "Sarjapur Road, Bengaluru" },
+    { keywords: ["jayanagar", "560011", "560041"], lat: 12.9308, lng: 77.5838, label: "Jayanagar, Bengaluru" },
+    { keywords: ["jp nagar", "j p nagar", "puttenahalli", "bilekahalli", "bannerghatta", "arekere", "hulimavu", "560078", "560076"], lat: 12.9063, lng: 77.5857, label: "JP Nagar, Bengaluru" },
+    { keywords: ["btm", "madiwala", "560029", "560068"], lat: 12.9166, lng: 77.6101, label: "BTM Layout, Bengaluru" },
+    { keywords: ["electronic city", "bommasandra", "bommanahalli", "begur", "singasandra", "kudlu", "560100", "560099"], lat: 12.8452, lng: 77.6602, label: "Electronic City, Bengaluru" },
+    { keywords: ["malleshwaram", "sadashivanagar", "sanjaynagar", "mathikere", "yeshwanthpur", "560003", "560012", "560080", "560054", "560022"], lat: 13.0031, lng: 77.5643, label: "Malleshwaram / Yeshwanthpur, Bengaluru" },
+    { keywords: ["rajajinagar", "basaveshwaranagar", "mahalakshmi layout", "vijayanagar", "nagarbhavi", "560010", "560079", "560040", "560072"], lat: 12.9982, lng: 77.5530, label: "Rajajinagar / West Bengaluru" },
+    { keywords: ["banashankari", "uttarahalli", "rr nagar", "rajarajeshwari nagar", "kengeri", "padmanabhanagar", "560050", "560070", "560085", "560061", "560098", "560060"], lat: 12.9255, lng: 77.5468, label: "Banashankari / South-West Bengaluru" },
+    { keywords: ["basavanagudi", "chamrajpet", "gandhi bazaar", "hanumanthanagar", "560004", "560019", "560018"], lat: 12.9416, lng: 77.5755, label: "Basavanagudi, Bengaluru" },
+    { keywords: ["kr puram", "k r puram", "mahadevapura", "tin factory", "560036"], lat: 13.0012, lng: 77.6961, label: "KR Puram / Mahadevapura, Bengaluru" },
+    { keywords: ["jalahalli", "peenya", "dasarahalli", "hessarghatta", "hesaraghatta", "560013", "560057", "560058", "560088"], lat: 13.0472, lng: 77.5162, label: "Jalahalli / Peenya, Bengaluru" },
+    { keywords: ["devanahalli", "airport", "kempegowda", "bagalur", "562110", "560300"], lat: 13.2470, lng: 77.7126, label: "Devanahalli, Bengaluru" }
+  ];
+
+  const geocodeCache = new Map<string, { lat: number; lng: number; label: string; source: string; cachedAt: number }>();
+  const ipGeoCache = new Map<string, { lat: number; lng: number; city: string; region: string; locationInfo: string; cachedAt: number }>();
+
+  function extractNormalizedClientIp(req: Request): string {
     let clientIp = (
       (req.headers["x-forwarded-for"] as string)?.split(",")[0] ||
       (req.headers["x-real-ip"] as string) ||
@@ -254,18 +289,328 @@ async function startServer() {
       req.ip ||
       "127.0.0.1"
     ).trim();
-
-    // Clean ipv6-mapped format
     if (clientIp.startsWith("::ffff:")) {
       clientIp = clientIp.replace("::ffff:", "");
     }
+    return clientIp;
+  }
+
+  function isPrivateOrLocalIpAddress(ip: string): boolean {
+    if (!ip || ip === "127.0.0.1" || ip === "::1") return true;
+    return (
+      ip.startsWith("10.") ||
+      ip.startsWith("192.168.") ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(ip) ||
+      ip.toLowerCase().startsWith("fc") ||
+      ip.toLowerCase().startsWith("fd") ||
+      ip.toLowerCase().startsWith("fe80")
+    );
+  }
+
+  function isDefaultBangaloreHubCoord(lat?: number, lng?: number): boolean {
+    if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return false;
+    }
+    return Math.abs(lat - 12.9716) < 0.0008 && Math.abs(lng - 77.5946) < 0.0008;
+  }
+
+  async function resolveCoordinatesFromAddress(rawAddress?: string): Promise<{ lat: number; lng: number; label: string; source: string } | null> {
+    const clean = String(rawAddress || "").trim();
+    if (clean.length < 3) return null;
+    const lower = clean.toLowerCase();
+
+    const cached = geocodeCache.get(lower);
+    if (cached && Date.now() - cached.cachedAt < 60 * 60 * 1000) {
+      return { lat: cached.lat, lng: cached.lng, label: cached.label, source: cached.source };
+    }
+
+    // 1. Live Nominatim OpenStreetMap geocoder for street/neighborhood precision
+    try {
+      const searchQ = /india/i.test(clean)
+        ? clean
+        : /bengaluru|bangalore/i.test(clean)
+          ? `${clean}, Karnataka, India`
+          : `${clean}, Bengaluru, Karnataka, India`;
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2400);
+      const nomRes = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=in&q=${encodeURIComponent(searchQ)}`,
+        {
+          headers: {
+            Accept: "application/json",
+            "User-Agent": "VernuntApp/1.0 (+https://app.vernunt.com)"
+          },
+          signal: controller.signal
+        }
+      );
+      clearTimeout(timeoutId);
+      if (nomRes.ok) {
+        const nomData = (await nomRes.json()) as Array<{ lat?: string; lon?: string; display_name?: string }>;
+        if (Array.isArray(nomData) && nomData.length > 0) {
+          const latNum = Number(nomData[0].lat);
+          const lngNum = Number(nomData[0].lon);
+          if (Number.isFinite(latNum) && Number.isFinite(lngNum) && latNum !== 0 && lngNum !== 0) {
+            const label = String(nomData[0].display_name || clean).split(",").slice(0, 3).join(",").trim();
+            const entry = {
+              lat: Number(latNum.toFixed(6)),
+              lng: Number(lngNum.toFixed(6)),
+              label: label || clean,
+              source: `Address Geocode (${label || clean})`
+            };
+            geocodeCache.set(lower, { ...entry, cachedAt: Date.now() });
+            return entry;
+          }
+        }
+      }
+    } catch {
+      // Fall back to curated locality lookup below
+    }
+
+    // 2. Built-in Bengaluru locality lookup
+    for (const loc of BENGALURU_LOCALITY_COORDS) {
+      if (loc.keywords.some((kw) => lower.includes(kw))) {
+        const entry = {
+          lat: loc.lat,
+          lng: loc.lng,
+          label: loc.label,
+          source: `Locality Geocode (${loc.label})`
+        };
+        geocodeCache.set(lower, { ...entry, cachedAt: Date.now() });
+        return entry;
+      }
+    }
+
+    return null;
+  }
+
+  async function resolveIpGeolocation(clientIp: string, req?: Request): Promise<{ lat: number; lng: number; city?: string; region?: string; locationInfo: string } | null> {
+    if (req) {
+      const appEngineLatLng = String(req.headers["x-appengine-citylatlong"] || "").trim();
+      if (appEngineLatLng.includes(",")) {
+        const [latStr, lngStr] = appEngineLatLng.split(",");
+        const lat = Number(latStr);
+        const lng = Number(lngStr);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+          const city = String(req.headers["x-appengine-city"] || "").trim();
+          const region = String(req.headers["x-appengine-region"] || "").trim();
+          const place = [city, region].filter(Boolean).join(", ");
+          return {
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            city,
+            region,
+            locationInfo: place ? `Edge Network Geolocation (${place})` : "Edge Network Geolocation"
+          };
+        }
+      }
+    }
+
+    if (isPrivateOrLocalIpAddress(clientIp)) return null;
+
+    const cached = ipGeoCache.get(clientIp);
+    if (cached && Date.now() - cached.cachedAt < 30 * 60 * 1000) {
+      return {
+        lat: cached.lat,
+        lng: cached.lng,
+        city: cached.city,
+        region: cached.region,
+        locationInfo: cached.locationInfo
+      };
+    }
+
+    // Supports both IPv4 & IPv6
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2400);
+      const geoRes = await fetch(`https://ipwho.is/${encodeURIComponent(clientIp)}`, {
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      if (geoRes.ok) {
+        const geo = (await geoRes.json()) as Record<string, any>;
+        const lat = Number(geo?.latitude);
+        const lng = Number(geo?.longitude);
+        if (geo?.success !== false && Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+          const city = String(geo.city || "").trim();
+          const region = String(geo.region || "").trim();
+          const place = [city, region].filter(Boolean).join(", ");
+          const locationInfo = place ? `IP Geolocation (${place})` : "IP Geolocation";
+          const entry = {
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            city,
+            region,
+            locationInfo,
+            cachedAt: Date.now()
+          };
+          ipGeoCache.set(clientIp, entry);
+          return entry;
+        }
+      }
+    } catch {
+      // try secondary provider below
+    }
+
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 2400);
+      const geoRes2 = await fetch(`https://ipapi.co/${encodeURIComponent(clientIp)}/json/`, {
+        headers: { "User-Agent": "VernuntApp/1.0" },
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      if (geoRes2.ok) {
+        const geo2 = (await geoRes2.json()) as Record<string, any>;
+        const lat = Number(geo2?.latitude);
+        const lng = Number(geo2?.longitude);
+        if (!geo2?.error && Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+          const city = String(geo2.city || "").trim();
+          const region = String(geo2.region || "").trim();
+          const place = [city, region].filter(Boolean).join(", ");
+          const locationInfo = place ? `IP Geolocation (${place})` : "IP Geolocation";
+          const entry = {
+            lat: Number(lat.toFixed(6)),
+            lng: Number(lng.toFixed(6)),
+            city,
+            region,
+            locationInfo,
+            cachedAt: Date.now()
+          };
+          ipGeoCache.set(clientIp, entry);
+          return entry;
+        }
+      }
+    } catch {
+      // ignore fallback errors
+    }
+
+    return null;
+  }
+
+  async function enrichUserLocationTelemetry(target: Record<string, any>, req: Request): Promise<void> {
+    const reqIp = extractNormalizedClientIp(req);
+    if ((!target.ipAddress || target.ipAddress === "127.0.0.1") && reqIp) {
+      target.ipAddress = reqIp;
+    }
+
+    const locInfoStr = String(target.capturedLocationInfo || "").trim();
+    const hasPreciseClientGps =
+      locInfoStr.startsWith("GPS (") &&
+      typeof target.capturedLat === "number" &&
+      typeof target.capturedLng === "number" &&
+      Number.isFinite(target.capturedLat) &&
+      Number.isFinite(target.capturedLng) &&
+      !isDefaultBangaloreHubCoord(target.capturedLat, target.capturedLng);
+
+    if (hasPreciseClientGps) {
+      return;
+    }
+
+    const needsAccurateCoords =
+      typeof target.capturedLat !== "number" ||
+      typeof target.capturedLng !== "number" ||
+      !Number.isFinite(target.capturedLat) ||
+      !Number.isFinite(target.capturedLng) ||
+      isDefaultBangaloreHubCoord(target.capturedLat, target.capturedLng) ||
+      locInfoStr.includes("Estimate") ||
+      locInfoStr === "Network Geolocation (Bangalore)";
+
+    if (!needsAccurateCoords) {
+      return;
+    }
+
+    const candidateAddress = [
+      target.apartmentCommunityName,
+      target.currentAddress,
+      target.clinicAddress,
+      typeof target.location === "object" ? target.location?.address : ""
+    ]
+      .filter((v) => typeof v === "string" && v.trim().length > 2)
+      .join(", ");
+
+    const addressResolved = candidateAddress
+      ? await resolveCoordinatesFromAddress(candidateAddress)
+      : null;
+
+    if (addressResolved && !isDefaultBangaloreHubCoord(addressResolved.lat, addressResolved.lng)) {
+      target.capturedLat = addressResolved.lat;
+      target.capturedLng = addressResolved.lng;
+      target.capturedLocationInfo = addressResolved.source;
+      target.capturedAt = target.capturedAt || new Date().toISOString();
+      if (typeof target.location !== "object" || !target.location || isDefaultBangaloreHubCoord(target.location.lat, target.location.lng)) {
+        target.location = {
+          ...(typeof target.location === "object" && target.location ? target.location : {}),
+          lat: addressResolved.lat,
+          lng: addressResolved.lng,
+          address: (typeof target.location === "object" && target.location?.address) || target.currentAddress || addressResolved.label
+        };
+      }
+      return;
+    }
+
+    const ipGeo = await resolveIpGeolocation(String(target.ipAddress || reqIp), req);
+    if (ipGeo) {
+      target.capturedLat = ipGeo.lat;
+      target.capturedLng = ipGeo.lng;
+      target.capturedLocationInfo = ipGeo.locationInfo;
+      target.capturedAt = target.capturedAt || new Date().toISOString();
+      if (typeof target.location !== "object" || !target.location || isDefaultBangaloreHubCoord(target.location.lat, target.location.lng)) {
+        target.location = {
+          ...(typeof target.location === "object" && target.location ? target.location : {}),
+          lat: ipGeo.lat,
+          lng: ipGeo.lng,
+          address: (typeof target.location === "object" && target.location?.address) || target.currentAddress || [ipGeo.city, ipGeo.region].filter(Boolean).join(", ") || "Bengaluru, Karnataka"
+        };
+      }
+    }
+  }
+
+  // Client telemetry & IP capture endpoint (visible only to system administrators)
+  app.get("/api/client-telemetry", async (req, res) => {
+    const clientIp = extractNormalizedClientIp(req);
+    const addressQuery = typeof req.query?.address === "string" ? req.query.address.trim() : "";
+
+    const [ipGeo, addressGeo] = await Promise.all([
+      resolveIpGeolocation(clientIp, req),
+      addressQuery ? resolveCoordinatesFromAddress(addressQuery) : Promise.resolve(null)
+    ]);
 
     res.json({
       success: true,
       ip: clientIp,
+      lat: ipGeo?.lat ?? addressGeo?.lat,
+      lng: ipGeo?.lng ?? addressGeo?.lng,
+      city: ipGeo?.city,
+      region: ipGeo?.region,
+      locationInfo: ipGeo?.locationInfo || addressGeo?.source || "",
+      addressLat: addressGeo?.lat,
+      addressLng: addressGeo?.lng,
+      addressLocationInfo: addressGeo?.source,
       userAgent: req.headers["user-agent"] || "",
       timestamp: new Date().toISOString()
     });
+  });
+
+  app.get("/api/location/geocode", async (req, res) => {
+    try {
+      const q = String(req.query?.q || req.query?.address || "").trim();
+      if (!q || q.length < 3) {
+        return res.status(400).json({ success: false, error: "Address query is required." });
+      }
+      const result = await resolveCoordinatesFromAddress(q);
+      if (!result) {
+        return res.json({ success: false, error: "No exact coordinates found for this address." });
+      }
+      return res.json({
+        success: true,
+        lat: result.lat,
+        lng: result.lng,
+        label: result.label,
+        locationInfo: result.source
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Geocode lookup failed" });
+    }
   });
 
   // Note: Email OTP Authentication & App-wide Notification Routes are registered
@@ -664,7 +1009,7 @@ async function startServer() {
   });
 
   // Mandatory Aadhaar Document Upload Gateway with strict 3 MB limit
-  app.post("/api/upload-aadhaar-doc", (req, res) => {
+  app.post("/api/upload-aadhaar-doc", async (req, res) => {
     try {
       const { file, fileName, mimeType, userId, role } = req.body || {};
       if (!file) {
@@ -701,8 +1046,7 @@ async function startServer() {
 
       const safeName = (fileName || `aadhaar_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, "_");
       const generatedFileName = `aadhaar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      const filePath = path.join(UPLOADS_AADHAAR_DIR, generatedFileName);
-      fs.writeFileSync(filePath, fileBuffer);
+      await persistKycDocFile(generatedFileName, fileBuffer, detectedMime);
 
       const documentUrl = `/uploads/aadhaar/${generatedFileName}`;
       console.log(`[Aadhaar Upload] Successfully stored document (${(fileBuffer.length / 1024).toFixed(1)} KB) for ${role || 'User'} ${userId || ''} -> ${documentUrl}`);
@@ -729,6 +1073,45 @@ async function startServer() {
   const UPLOADS_AADHAAR_DIR = path.join(process.cwd(), "uploads", "aadhaar");
   if (!fs.existsSync(UPLOADS_AADHAAR_DIR)) {
     fs.mkdirSync(UPLOADS_AADHAAR_DIR, { recursive: true });
+  }
+
+  async function persistKycDocFile(fileName: string, rawBuffer: Buffer, mimeType: string) {
+    const filePath = path.join(UPLOADS_AADHAAR_DIR, fileName);
+    fs.writeFileSync(filePath, rawBuffer);
+    try {
+      const adminInstance = await getFirebaseAdmin();
+      if (!adminInstance) return;
+      let storedBuf = rawBuffer;
+      let storedMime = mimeType || "image/jpeg";
+      // Keep Firestore doc safely under 1 MB limit by compressing large images
+      if (storedBuf.length > 700 * 1024 && !storedMime.includes("pdf")) {
+        try {
+          const sharpMod = (await import("sharp")).default;
+          storedBuf = await sharpMod(storedBuf)
+            .rotate()
+            .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: 78, mozjpeg: true })
+            .toBuffer();
+          storedMime = "image/jpeg";
+        } catch {
+          // keep original if sharp compression fails
+        }
+      }
+      if (storedBuf.length <= 750 * 1024) {
+        const db = firebaseConfig.firestoreDatabaseId
+          ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+          : adminInstance.firestore();
+        await db.collection("kyc_document_files").doc(fileName).set({
+          fileName,
+          mimeType: storedMime,
+          base64: storedBuf.toString("base64"),
+          size: storedBuf.length,
+          uploadedAt: new Date().toISOString()
+        });
+      }
+    } catch (fsErr) {
+      console.warn("[KYC File Cloud Backup Note]:", fsErr);
+    }
   }
 
   // Create uploads directory for vendor/admin/swap product photos (compressed WebP)
@@ -898,7 +1281,68 @@ async function startServer() {
     }
   });
 
+  app.get("/uploads/aadhaar/:filename", async (req, res) => {
+    try {
+      const safeFileName = path.basename(String(req.params.filename || ""));
+      if (!safeFileName || safeFileName.includes("..")) {
+        return res.status(404).json({ success: false, error: "Invalid document filename" });
+      }
+      const absPath = path.join(UPLOADS_AADHAAR_DIR, safeFileName);
+      const ext = path.extname(safeFileName).toLowerCase();
+      const mimeMap: Record<string, string> = {
+        ".pdf": "application/pdf",
+        ".png": "image/png",
+        ".webp": "image/webp",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg"
+      };
+      if (fs.existsSync(absPath)) {
+        res.setHeader("Content-Type", mimeMap[ext] || "application/octet-stream");
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        res.setHeader("Cache-Control", "private, max-age=86400");
+        return res.sendFile(absPath);
+      }
+
+      // Firestore fallback so documents survive container restarts/redeploys
+      const adminInstance = await getFirebaseAdmin();
+      if (adminInstance) {
+        const db = firebaseConfig.firestoreDatabaseId
+          ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+          : adminInstance.firestore();
+        const docSnap = await db.collection("kyc_document_files").doc(safeFileName).get();
+        if (docSnap.exists) {
+          const data = docSnap.data() || {};
+          if (typeof data.base64 === "string" && data.base64) {
+            const buf = Buffer.from(data.base64, "base64");
+            try {
+              fs.writeFileSync(absPath, buf);
+            } catch {
+              // ignore cache rehydration failure
+            }
+            res.setHeader("Content-Type", data.mimeType || mimeMap[ext] || "image/jpeg");
+            res.setHeader("X-Content-Type-Options", "nosniff");
+            res.setHeader("Cache-Control", "private, max-age=86400");
+            return res.status(200).send(buf);
+          }
+        }
+      }
+
+      return res.status(404).json({
+        success: false,
+        error: "Document file not found in storage."
+      });
+    } catch (err: any) {
+      return res.status(404).json({
+        success: false,
+        error: err?.message || "Document could not be loaded."
+      });
+    }
+  });
+
   app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "30d" }));
+  app.use("/uploads", (_req, res) => {
+    return res.status(404).json({ success: false, error: "Uploaded file not found" });
+  });
 
   // =========================================================================
   // USER REGISTRATIONS & KYC VERIFICATION STORAGE ENGINE
@@ -908,14 +1352,40 @@ async function startServer() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
   const USERS_FILE = path.join(DATA_DIR, "registered_users.json");
+  const DELETED_USERS_FILE = path.join(DATA_DIR, "deleted_user_ids.json");
+
+  function loadDeletedUserIds(): Set<string> {
+    try {
+      if (fs.existsSync(DELETED_USERS_FILE)) {
+        const list = JSON.parse(fs.readFileSync(DELETED_USERS_FILE, "utf-8"));
+        if (Array.isArray(list)) {
+          return new Set(list.map(x => String(x || "").trim()).filter(Boolean));
+        }
+      }
+    } catch (e) {
+      console.warn("[Users Storage] Error reading deleted IDs:", e);
+    }
+    return new Set<string>();
+  }
+
+  function saveDeletedUserIds(ids: Set<string>) {
+    try {
+      fs.writeFileSync(DELETED_USERS_FILE, JSON.stringify(Array.from(ids), null, 2));
+    } catch (e) {
+      console.warn("[Users Storage] Error saving deleted IDs:", e);
+    }
+  }
 
   // Helper to load users with realistic seed users awaiting KYC review if empty
   function loadRegisteredUsers(): any[] {
+    const deletedIds = loadDeletedUserIds();
     try {
       if (fs.existsSync(USERS_FILE)) {
         const raw = fs.readFileSync(USERS_FILE, "utf-8");
         const list = JSON.parse(raw);
-        if (Array.isArray(list) && list.length > 0) return list;
+        if (Array.isArray(list)) {
+          return list.filter((u: any) => u?.id && !deletedIds.has(u.id));
+        }
       }
     } catch (e) {
       console.warn("[Users Storage] Error reading users file:", e);
@@ -1162,13 +1632,14 @@ async function startServer() {
   // API Endpoints for Users & KYC Submissions (DPDP Act 2023 Sec 8(5) PII Minimization)
   app.get("/api/users", async (req: AuthenticatedRequest, res) => {
     try {
+      const deletedIds = loadDeletedUserIds();
       const localUsers = loadRegisteredUsers();
       const firestoreUsers = await syncUsersFromFirestore();
       
       const map = new Map<string, any>();
-      localUsers.forEach((u: any) => { if (u?.id) map.set(u.id, u); });
+      localUsers.forEach((u: any) => { if (u?.id && !deletedIds.has(u.id)) map.set(u.id, u); });
       firestoreUsers.forEach((u: any) => {
-        if (u?.id) map.set(u.id, mergeUserRecords(map.get(u.id), u));
+        if (u?.id && !deletedIds.has(u.id)) map.set(u.id, mergeUserRecords(map.get(u.id), u));
       });
       
       const merged = Array.from(map.values());
@@ -1315,6 +1786,8 @@ async function startServer() {
       if (isNewUserSignup) {
         notifiedNewSignupUserIds.add(profile.id);
       }
+
+      await enrichUserLocationTelemetry(savedUser, req);
 
       saveRegisteredUsers(users);
       // Persist permanently to Firestore cloud database so GitHub redeploy never erases it
@@ -1558,6 +2031,226 @@ async function startServer() {
     }
   });
 
+  // =========================================================================
+  // TEMPORARY UAT PARENT TEST LOGIN (TIME-LIMITED, SCRYPT-HASHED OR ENV-BACKED)
+  // =========================================================================
+  const UAT_PARENT_AUTH_FILE = path.join(process.cwd(), "data", "uat_parent_auth.json");
+  const UAT_PARENT_EMAIL = "uat-parent@vernunt.com";
+  const UAT_PARENT_PHONE = "9000000002";
+  const UAT_PARENT_ID = "uat-parent-temp";
+
+  interface UatParentAuthRecord {
+    salt: string;
+    hash: string;
+    enabled: boolean;
+    createdAt: string;
+    expiresAt: string;
+    updatedAt: string;
+  }
+
+  function loadUatParentAuthRecord(): UatParentAuthRecord | null {
+    try {
+      if (fs.existsSync(UAT_PARENT_AUTH_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(UAT_PARENT_AUTH_FILE, "utf-8"));
+        if (parsed && typeof parsed.salt === "string" && typeof parsed.hash === "string") {
+          return parsed as UatParentAuthRecord;
+        }
+      }
+    } catch (err) {
+      console.warn("[UAT Parent Auth] Read notice:", err);
+    }
+    return null;
+  }
+
+  function saveUatParentAuthRecord(record: UatParentAuthRecord) {
+    try {
+      const dir = path.dirname(UAT_PARENT_AUTH_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(UAT_PARENT_AUTH_FILE, JSON.stringify(record, null, 2));
+    } catch (err) {
+      console.error("[UAT Parent Auth] Write error:", err);
+    }
+  }
+
+  function getEnvUatPasscode(): string {
+    return String(process.env.UAT_PARENT_PASSCODE || "").trim();
+  }
+
+  function timingSafeCompareStrings(a: string, b: string): boolean {
+    const hashA = crypto.createHash("sha256").update(a).digest();
+    const hashB = crypto.createHash("sha256").update(b).digest();
+    return crypto.timingSafeEqual(hashA, hashB);
+  }
+
+  function verifyUatParentPasscode(candidate: string): {
+    ok: boolean;
+    reason?: "not_configured" | "disabled" | "expired" | "invalid";
+    expiresAt?: string | null;
+  } {
+    const trimmed = String(candidate || "").trim();
+    const envPasscode = getEnvUatPasscode();
+    if (envPasscode) {
+      if (timingSafeCompareStrings(trimmed, envPasscode)) {
+        return { ok: true, expiresAt: null };
+      }
+      return { ok: false, reason: "invalid" };
+    }
+
+    const record = loadUatParentAuthRecord();
+    if (!record) {
+      return { ok: false, reason: "not_configured" };
+    }
+    if (!record.enabled) {
+      return { ok: false, reason: "disabled" };
+    }
+    const expiresMs = Date.parse(record.expiresAt);
+    if (!Number.isFinite(expiresMs) || Date.now() > expiresMs) {
+      return { ok: false, reason: "expired", expiresAt: record.expiresAt };
+    }
+
+    const matched = verifyUserPasswordHash(trimmed, {
+      userId: UAT_PARENT_ID,
+      salt: record.salt,
+      hash: record.hash,
+      updatedAt: record.updatedAt
+    });
+    if (!matched) {
+      return { ok: false, reason: "invalid", expiresAt: record.expiresAt };
+    }
+    return { ok: true, expiresAt: record.expiresAt };
+  }
+
+  function getUatParentStatusPayload() {
+    const envConfigured = Boolean(getEnvUatPasscode());
+    const record = loadUatParentAuthRecord();
+    const expiresMs = record?.expiresAt ? Date.parse(record.expiresAt) : NaN;
+    const expired = Boolean(record && (!Number.isFinite(expiresMs) || Date.now() > expiresMs));
+    const configured = envConfigured || Boolean(record && record.enabled && !expired);
+    return {
+      success: true,
+      configured,
+      envConfigured,
+      enabled: envConfigured ? true : Boolean(record?.enabled),
+      expired: envConfigured ? false : expired,
+      expiresAt: envConfigured ? null : (record?.expiresAt || null),
+      email: UAT_PARENT_EMAIL,
+      phone: UAT_PARENT_PHONE,
+      role: "Parent"
+    };
+  }
+
+  app.get("/api/auth/uat-parent/status", requireAdmin(), (_req, res) => {
+    return res.json(getUatParentStatusPayload());
+  });
+
+  app.post("/api/auth/uat-parent/setup", requireAdmin(), async (req: AuthenticatedRequest, res) => {
+    try {
+      const envPasscode = getEnvUatPasscode();
+      if (envPasscode) {
+        return res.status(403).json({
+          success: false,
+          error: "UAT Parent passcode is managed via server environment configuration."
+        });
+      }
+
+      const existing = loadUatParentAuthRecord();
+
+      const rawPasscode = req.body?.passcode;
+      const rawDays = Number(req.body?.expiryDays ?? 14);
+      if (typeof rawPasscode !== "string" || rawPasscode.trim().length < 6 || rawPasscode.trim().length > 128) {
+        return res.status(400).json({
+          success: false,
+          error: "Passcode must be between 6 and 128 characters."
+        });
+      }
+      const expiryDays = Number.isFinite(rawDays) ? Math.min(Math.max(Math.round(rawDays), 1), 30) : 14;
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + expiryDays * 24 * 60 * 60 * 1000).toISOString();
+      const { salt, hash } = hashUserPassword(rawPasscode.trim());
+
+      saveUatParentAuthRecord({
+        salt,
+        hash,
+        enabled: true,
+        createdAt: existing?.createdAt || now.toISOString(),
+        expiresAt,
+        updatedAt: now.toISOString()
+      });
+
+      return res.json({
+        success: true,
+        configured: true,
+        verified: true,
+        role: "Parent",
+        email: UAT_PARENT_EMAIL,
+        phone: UAT_PARENT_PHONE,
+        expiresAt,
+        message: `Temporary UAT Parent login activated for ${expiryDays} days.`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Failed to configure temporary UAT login." });
+    }
+  });
+
+  app.post("/api/auth/uat-parent/login", (req, res) => {
+    try {
+      const passcode = req.body?.passcode;
+      if (typeof passcode !== "string" || !passcode.trim()) {
+        return res.status(400).json({ success: false, verified: false, error: "UAT passcode is required." });
+      }
+      const check = verifyUatParentPasscode(passcode);
+      if (!check.ok) {
+        if (check.reason === "not_configured") {
+          return res.status(400).json({
+            success: false,
+            verified: false,
+            error: "Temporary UAT login has not been set up yet. Set a temporary passcode first."
+          });
+        }
+        if (check.reason === "disabled" || check.reason === "expired") {
+          return res.status(403).json({
+            success: false,
+            verified: false,
+            error: "This temporary UAT login has expired or been disabled."
+          });
+        }
+        return res.status(401).json({
+          success: false,
+          verified: false,
+          error: "Incorrect UAT passcode. Please check with the app admin and try again."
+        });
+      }
+
+      return res.json({
+        success: true,
+        verified: true,
+        role: "Parent",
+        userId: UAT_PARENT_ID,
+        email: UAT_PARENT_EMAIL,
+        phone: UAT_PARENT_PHONE,
+        expiresAt: check.expiresAt || null
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, verified: false, error: err?.message || "UAT login error." });
+    }
+  });
+
+  app.post("/api/auth/uat-parent/revoke", requireAdmin(), (_req, res) => {
+    try {
+      const existing = loadUatParentAuthRecord();
+      if (existing) {
+        saveUatParentAuthRecord({
+          ...existing,
+          enabled: false,
+          updatedAt: new Date().toISOString()
+        });
+      }
+      return res.json({ success: true, message: "Temporary UAT Parent login disabled." });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || "Failed to disable UAT login." });
+    }
+  });
+
   app.post("/api/users/verify-password", (req, res) => {
     try {
       const { userId, email, phoneNumber, password } = req.body || {};
@@ -1575,6 +2268,25 @@ async function startServer() {
             verified: false,
             hasCustomPassword: true,
             error: "Incorrect password. Please try again or sign in with OTP."
+          });
+        }
+        return res.json({ success: true, verified: true, hasCustomPassword: true });
+      }
+
+      if (cleanEmailLower === UAT_PARENT_EMAIL || cleanPhoneDigits === UAT_PARENT_PHONE || userId === UAT_PARENT_ID) {
+        const check = verifyUatParentPasscode(password);
+        if (!check.ok) {
+          const msg =
+            check.reason === "not_configured"
+              ? "Temporary UAT login has not been set up yet. Open 'UAT Testing? Temp Parent Login' below to set a passcode."
+              : check.reason === "expired" || check.reason === "disabled"
+              ? "Temporary UAT login has expired or been disabled."
+              : "Incorrect UAT passcode. Please try again.";
+          return res.status(401).json({
+            success: false,
+            verified: false,
+            hasCustomPassword: true,
+            error: msg
           });
         }
         return res.json({ success: true, verified: true, hasCustomPassword: true });
@@ -1643,6 +2355,7 @@ async function startServer() {
         };
         users.unshift(updatedUser);
       }
+      await enrichUserLocationTelemetry(updatedUser, req);
       saveRegisteredUsers(users);
       // Persist permanently to Firestore cloud database (non-blocking if rules require client auth)
       await persistUserToFirestore(updatedUser);
@@ -1752,6 +2465,27 @@ async function startServer() {
           record.hostApprovalStatus = isApprovedEventHost ? "approved" : "rejected";
           if (isApprovedEventHost) record.hostApprovedAt = now;
         }
+        if (typeof req.body?.facialAuditRequired === "boolean") {
+          record.facialAuditRequired = req.body.facialAuditRequired;
+        }
+        if (typeof req.body?.faceVerificationStatus === "string" && req.body.faceVerificationStatus.trim()) {
+          record.faceVerificationStatus = req.body.faceVerificationStatus.trim();
+        }
+        if (typeof req.body?.capturedLat === "number" && Number.isFinite(req.body.capturedLat)) {
+          record.capturedLat = req.body.capturedLat;
+        }
+        if (typeof req.body?.capturedLng === "number" && Number.isFinite(req.body.capturedLng)) {
+          record.capturedLng = req.body.capturedLng;
+        }
+        if (typeof req.body?.capturedLocationInfo === "string" && req.body.capturedLocationInfo.trim()) {
+          record.capturedLocationInfo = req.body.capturedLocationInfo.trim();
+        }
+        if (req.body?.location && typeof req.body.location === "object") {
+          record.location = {
+            ...(typeof record.location === "object" && record.location ? record.location : {}),
+            ...req.body.location
+          };
+        }
         if (adminNotes) record.adminNotes = adminNotes;
         record.updatedAt = now;
       };
@@ -1778,27 +2512,128 @@ async function startServer() {
       await persistUserToFirestore(user);
       console.log(`[KYC Engine] Admin updated KYC for '${user.parentName}' (${user.id}) to '${user.verificationStatus}' (kycStatus: ${user.kycStatus || 'n/a'}, hostApprovalStatus: ${user.hostApprovalStatus || 'n/a'})`);
 
-      // Automatically notify user by email when Admin approves (or requests re-upload)
-      if (user.email && String(user.email).includes("@")) {
+      // Automatically notify user by Email & SMS when Admin approves (or requests re-upload),
+      // unless caller explicitly handles notification immediately via /api/notify-approval.
+      const skipNotification = Boolean(req.body?.skipNotification);
+      let notifications: { email?: any; sms?: any } | undefined;
+      if (!skipNotification && (nextStatus === "VERIFIED" || nextStatus === "REJECTED")) {
         const adminInstance = await getFirebaseAdmin();
+        const effectiveLoginUrl = user.hostApprovalStatus === "approved"
+          ? `${loginUrl || "https://app.vernunt.com"}/host`
+          : (loginUrl || "https://app.vernunt.com");
         if (nextStatus === "VERIFIED") {
-          sendUserKycApprovedEmail({
-            user,
-            loginUrl: user.hostApprovalStatus === "approved" ? `${loginUrl || "https://app.vernunt.com"}/host` : loginUrl,
-            adminInstance
-          }).catch(err => console.warn("[KYC Engine] User approval email notice:", err));
-        } else if (nextStatus === "REJECTED") {
-          sendUserKycRejectedEmail({
-            user,
-            adminNotes: hostRejectionReason || adminNotes,
-            adminInstance
-          }).catch(err => console.warn("[KYC Engine] User rejection email notice:", err));
+          const emailRes = user.email && String(user.email).includes("@")
+            ? await sendUserKycApprovedEmail({ user, loginUrl: effectiveLoginUrl, adminInstance })
+                .catch(err => ({ success: false, error: err?.message || String(err) }))
+            : { success: false, error: "User email is missing or invalid." };
+          const smsRes = await sendUserKycApprovedSms({ user, loginUrl: effectiveLoginUrl, adminInstance })
+            .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
+          notifications = { email: emailRes, sms: smsRes };
+        } else {
+          const emailRes = user.email && String(user.email).includes("@")
+            ? await sendUserKycRejectedEmail({ user, adminNotes: hostRejectionReason || adminNotes, adminInstance })
+                .catch(err => ({ success: false, error: err?.message || String(err) }))
+            : { success: false, error: "User email is missing or invalid." };
+          const smsRes = await sendUserKycRejectedSms({ user, adminNotes: hostRejectionReason || adminNotes, adminInstance })
+            .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
+          notifications = { email: emailRes, sms: smsRes };
         }
       }
 
-      res.json({ success: true, user });
+      res.json({ success: true, user, ...(notifications ? { notifications } : {}) });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // Bulk / Single Profile Deletion by Verified Admin
+  app.post("/api/admin/users/delete", requireAdmin(), async (req: AuthenticatedRequest, res) => {
+    try {
+      const rawIds = Array.isArray(req.body?.userIds)
+        ? req.body.userIds
+        : req.body?.userId
+          ? [req.body.userId]
+          : [];
+      const requestedIds = Array.from(
+        new Set(rawIds.map((id: any) => String(id || "").trim()).filter(Boolean))
+      ).slice(0, 500);
+
+      if (requestedIds.length === 0) {
+        return res.status(400).json({ success: false, error: "Provide at least one valid userId to delete." });
+      }
+
+      const users = loadRegisteredUsers();
+      const userById = new Map(users.map((u: any) => [String(u.id), u]));
+      const protectedEmails = new Set(["ardha@vernunt.com", "arjunmpgupta@gmail.com"]);
+      const callerUid = req.user?.uid ? String(req.user.uid) : "";
+
+      const deletedIds: string[] = [];
+      const skippedIds: string[] = [];
+
+      for (const id of requestedIds) {
+        const target = userById.get(id);
+        const targetEmail = String(target?.email || "").trim().toLowerCase();
+        if (id === callerUid || protectedEmails.has(targetEmail)) {
+          skippedIds.push(id);
+          continue;
+        }
+        deletedIds.push(id);
+      }
+
+      if (deletedIds.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Selected profile(s) are protected system administrator accounts and cannot be deleted.",
+          skippedIds
+        });
+      }
+
+      const deleteSet = new Set(deletedIds);
+      const remainingUsers = users.filter((u: any) => !deleteSet.has(String(u.id)));
+      saveRegisteredUsers(remainingUsers);
+
+      // Remove associated password hashes for deleted user IDs
+      try {
+        const pwRecords = loadPasswordRecords();
+        const filteredPw = pwRecords.filter(r => !deleteSet.has(String(r.userId || "")));
+        if (filteredPw.length !== pwRecords.length) {
+          savePasswordRecords(filteredPw);
+        }
+      } catch (pwErr) {
+        console.warn("[Admin Delete] Password record cleanup note:", pwErr);
+      }
+
+      // Persist deleted IDs guard so deleted seed/Firestore profiles do not re-hydrate
+      const deletedHistory = loadDeletedUserIds();
+      deletedIds.forEach(id => {
+        deletedHistory.add(id);
+        notifiedNewSignupUserIds.delete(id);
+      });
+      saveDeletedUserIds(deletedHistory);
+
+      // Delete from Firestore cloud database via Admin SDK
+      try {
+        const adminInstance = await getFirebaseAdmin();
+        if (adminInstance) {
+          const fsDb = adminInstance.firestore(FIREBASE_DATABASE_ID);
+          for (const id of deletedIds) {
+            await fsDb.collection("users").doc(id).delete().catch(() => {});
+          }
+        }
+      } catch (fsDelErr) {
+        console.warn("[Admin Delete] Firestore cleanup note:", fsDelErr);
+      }
+
+      console.log(`[Admin Delete] Admin removed ${deletedIds.length} profile(s): ${deletedIds.join(", ")}`);
+      return res.json({
+        success: true,
+        deletedIds,
+        deletedCount: deletedIds.length,
+        skippedIds
+      });
+    } catch (err: any) {
+      console.error("[Admin Delete] Error:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Failed to delete selected profile(s)." });
     }
   });
 
@@ -4613,8 +5448,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       else if (mimeType.includes("webp")) ext = "webp";
 
       const fileName = `aadhaar_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      const filePath = path.join(UPLOADS_AADHAAR_DIR, fileName);
-      fs.writeFileSync(filePath, fileBuffer);
+      await persistKycDocFile(fileName, fileBuffer, mimeType);
       const documentUrl = `/uploads/aadhaar/${fileName}`;
 
       let extractedAadhaar = "";
@@ -5061,56 +5895,114 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   // All payment flows across Vernunt use the unified online payment gateway (UPI, Cards, NetBanking & Wallet).
 
   // =========================================================================
-  // USER PROFILE APPROVAL NOTIFICATIONS (EMAIL + SMS GATEWAY WITH LOGIN LINK)
+  // USER PROFILE APPROVAL NOTIFICATIONS (LIVE EMAIL + LIVE SMS GATEWAY WITH LOGIN LINK)
   // =========================================================================
+  app.get("/api/admin/sms-status", requireAdmin(), (_req, res) => {
+    return res.json({ success: true, ...getSmsRuntimeInfo() });
+  });
+
+  app.get("/api/admin/sms-logs", requireAdmin(), (req, res) => {
+    const limit = parseInt(String(req.query?.limit || "50"), 10) || 50;
+    return res.json({ success: true, ...getSmsRuntimeInfo(), logs: getSmsLogs(limit) });
+  });
+
   app.post("/api/notify-approval", requireAdmin(), async (req, res) => {
     try {
-      const { userId, parentName, email, phoneNumber, role, loginUrl } = req.body || {};
-      const targetName = parentName || "Verified Member";
-      const targetRole = role || "Parent";
-      const userLoginLink = loginUrl || `https://app.vernunt.com/?action=login&user=${userId || 'user'}`;
+      const { userId, parentName, email, phoneNumber, role, loginUrl, force } = req.body || {};
+      const registeredUsers = loadRegisteredUsers();
+      const matchedUser = userId ? registeredUsers.find((u: any) => String(u.id) === String(userId)) : undefined;
 
-      console.log(`[Notification Gateway] Dispatching Approval Email & SMS for ${targetName} (${email || 'No email'}, ${phoneNumber || 'No phone'})`);
+      const targetName = String(parentName || matchedUser?.parentName || "Verified Member").trim();
+      const targetRole = String(role || matchedUser?.userRole || "Parent").trim();
+      const targetEmail = String(email || matchedUser?.email || "").trim().toLowerCase();
+      const targetPhone = String(phoneNumber || matchedUser?.phoneNumber || matchedUser?.phone || "").trim();
+      const baseLoginUrl = String(loginUrl || "https://app.vernunt.com").trim();
+      const userLoginLink = matchedUser?.hostApprovalStatus === "approved" && !/\/host\b/.test(baseLoginUrl)
+        ? `${baseLoginUrl.replace(/\/+$/, "")}/host`
+        : (baseLoginUrl || `https://app.vernunt.com/?action=login&user=${encodeURIComponent(userId || "user")}`);
+
+      console.log(`[Notification Gateway] Dispatching Approval Email & SMS for ${targetName} (${targetEmail || "No email"}, ${targetPhone || "No phone"})`);
 
       const emailSubject = `✅ Your Vernunt Profile & KYC Verification Have Been Approved!`;
-      const smsText = `Vernunt Alert: Hi ${targetName}, your profile & KYC verification have been APPROVED by admin! Log in now to access playdates & activities: ${userLoginLink}`;
+      const adminInstance = await getFirebaseAdmin();
 
-      let emailResult: { success: boolean; deduplicated?: boolean; logId?: string; previewUrl?: string; error?: string } = { success: true };
-      if (email && String(email).includes('@')) {
-        const adminInstance = await getFirebaseAdmin();
+      let emailResult: { success: boolean; deduplicated?: boolean; logId?: string; error?: string };
+      let emailStatus: "delivered" | "failed" | "skipped" | "deduplicated" = "skipped";
+      if (targetEmail && targetEmail.includes("@")) {
         emailResult = await sendUserKycApprovedEmail({
           user: {
-            id: userId,
+            id: userId || matchedUser?.id,
             parentName: targetName,
-            email,
+            email: targetEmail,
             userRole: targetRole
           },
           loginUrl: userLoginLink,
-          adminInstance
+          adminInstance,
+          force: Boolean(force)
         });
+        emailStatus = emailResult.deduplicated
+          ? "deduplicated"
+          : emailResult.success
+            ? "delivered"
+            : "failed";
+      } else {
+        emailResult = { success: false, error: "User email address is missing." };
+        emailStatus = "skipped";
       }
 
+      const smsResult = await sendUserKycApprovedSms({
+        user: {
+          id: userId || matchedUser?.id,
+          parentName: targetName,
+          phoneNumber: targetPhone
+        },
+        loginUrl: userLoginLink,
+        adminInstance
+      });
+
+      const emailOk = emailStatus === "delivered" || emailStatus === "deduplicated";
+      const smsQueued = smsResult.status === "queued_firebase";
+      const parts: string[] = [];
+      if (emailStatus === "delivered") parts.push(`Email delivered to ${targetEmail}`);
+      else if (emailStatus === "deduplicated") parts.push(`Email already sent recently to ${targetEmail}`);
+      else if (emailStatus === "failed") parts.push(`Email failed (${emailResult.error || "SMTP error"})`);
+      else parts.push("Email skipped (no email on profile)");
+
+      if (smsQueued) parts.push(`Firebase SMS queued for ${smsResult.to} (sms_notifications)`);
+      else if (smsResult.status === "skipped") parts.push(`Firebase SMS skipped (${smsResult.error || "no valid mobile number"})`);
+      else parts.push(`Firebase SMS failed (${smsResult.error || "queue error"})`);
+
+      const summaryMessage = `${targetName}: ${parts.join(" • ")}`;
+
       return res.json({
-        success: true,
+        success: emailOk || smsQueued,
+        emailDelivered: emailOk,
+        smsQueued,
+        smsProvider: "google_firebase",
         deduplicated: emailResult.deduplicated,
         logId: emailResult.logId,
-        previewUrl: emailResult.previewUrl,
         dispatched: {
           email: {
-            to: email || "user@example.com",
+            to: targetEmail,
             subject: emailSubject,
-            status: emailResult.success ? "delivered" : "failed",
-            previewUrl: emailResult.previewUrl,
+            status: emailStatus,
+            error: emailResult.error,
+            logId: emailResult.logId,
             timestamp: new Date().toISOString()
           },
           sms: {
-            to: phoneNumber || "+91 98765 43210",
-            body: smsText,
-            status: "delivered",
-            timestamp: new Date().toISOString()
+            to: smsResult.to,
+            body: smsResult.body,
+            provider: smsResult.provider,
+            status: smsResult.status,
+            firestoreSynced: smsResult.firestoreSynced,
+            firestoreDoc: smsResult.firestoreDoc,
+            error: smsResult.error,
+            logId: smsResult.logId,
+            timestamp: smsResult.timestamp
           }
         },
-        message: `✓ Approval Email and SMS sent successfully to ${targetName} with direct login link.`
+        message: summaryMessage
       });
     } catch (err: any) {
       console.error("[Notification Route Error]:", err);
@@ -5296,7 +6188,6 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         deliveryStatus: sendResult.deliveryStatus,
         bodyText: emailBodyText,
         viewUrl,
-        previewUrl: sendResult.previewUrl,
         message: `Event details and QR code PDF (${ticketAssets.pdfFilename}) sent to ${targetEmail}.`,
         timestamp: new Date().toISOString()
       });
@@ -5450,7 +6341,6 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         toEmail: targetEmail,
         agreementRef: refId,
         subject,
-        previewUrl: sendResult.previewUrl,
         message: `Official Signed Vendor Agreement PDF dispatched to ${targetEmail}.`,
         timestamp: new Date().toISOString()
       });
@@ -7816,27 +8706,30 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     app.use(vite.middlewares);
     console.log("[Vernunt Full-Stack Server] Loaded Vite Development Middleware");
   } else {
-    app.use(
-      express.static(distPath, {
-        index: false,
-        maxAge: "365d",
-        setHeaders: (res, filePath) => {
-          if (filePath.endsWith("sw.js") || filePath.endsWith("index.html")) {
-            res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
-            res.setHeader("Pragma", "no-cache");
-            res.setHeader("Expires", "0");
-          } else if (/[/\\]assets[/\\]|\.(?:webp|png|jpe?g|svg|woff2|js|css)$/i.test(filePath)) {
-            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-          }
-          if (filePath.endsWith(".apk")) {
-            res.setHeader("Content-Type", "application/vnd.android.package-archive");
-            res.setHeader("Content-Disposition", 'attachment; filename="vernunt-app.apk"');
-            res.setHeader("X-Content-Type-Options", "nosniff");
-            res.setHeader("Content-Transfer-Encoding", "binary");
-          }
-        },
-      })
-    );
+    const staticOptions = {
+      index: false,
+      maxAge: "365d",
+      setHeaders: (res: express.Response, filePath: string) => {
+        if (filePath.endsWith("sw.js") || filePath.endsWith("index.html")) {
+          res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+          res.setHeader("Pragma", "no-cache");
+          res.setHeader("Expires", "0");
+        } else if (/[/\\]assets[/\\]|\.(?:webp|png|jpe?g|svg|woff2|js|css)$/i.test(filePath)) {
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        }
+        if (filePath.endsWith(".apk")) {
+          res.setHeader("Content-Type", "application/vnd.android.package-archive");
+          res.setHeader("Content-Disposition", 'attachment; filename="vernunt-app.apk"');
+          res.setHeader("X-Content-Type-Options", "nosniff");
+          res.setHeader("Content-Transfer-Encoding", "binary");
+        }
+      },
+    };
+    app.use(express.static(distPath, staticOptions));
+    const publicPath = path.join(process.cwd(), "public");
+    if (fs.existsSync(publicPath)) {
+      app.use(express.static(publicPath, staticOptions));
+    }
     app.get("*all", (req, res) => {
       const ogMeta = resolveProductShareOgMeta(req);
       if (ogMeta?.redirect301 && !isRestrictedPrivateHost(req)) {

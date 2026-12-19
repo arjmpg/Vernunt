@@ -59,15 +59,15 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
       aria-label="Bottom Navigation Carousel"
       className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] py-1.5 transition-all"
     >
-      <div className="max-w-3xl mx-auto relative flex items-center px-1 sm:px-3">
-        {/* Left Carousel Arrow (only when scrollable) */}
+      <div className="max-w-3xl lg:max-w-full mx-auto relative flex items-center px-1 sm:px-3 lg:px-6">
+        {/* Left Carousel Arrow (mobile/tablet only when scrollable) */}
         {hasOverflowTabs && (
           <button
             type="button"
             onClick={() => scrollTrack('left')}
             disabled={!canScrollLeft}
             aria-label="Scroll navigation left"
-            className={`shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border transition-all mr-0.5 sm:mr-1 ${
+            className={`lg:hidden shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border transition-all mr-0.5 sm:mr-1 ${
               canScrollLeft
                 ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-950 shadow-2xs cursor-pointer'
                 : 'bg-slate-50 border-slate-100 text-slate-300 cursor-default'
@@ -77,11 +77,11 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
           </button>
         )}
 
-        {/* Horizontal Snap-Scroll Carousel Track: Exactly 5 icons visible at once (20% width each) */}
+        {/* Horizontal Snap-Scroll Carousel on mobile (5 visible), full bar of all icons on laptop/desktop */}
         <div
           ref={trackRef}
           onScroll={updateScrollButtons}
-          className="flex-1 flex items-center overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-smooth py-0.5"
+          className="flex-1 flex items-center overflow-x-auto lg:overflow-visible lg:justify-center lg:gap-2 no-scrollbar snap-x snap-mandatory lg:snap-none scroll-smooth py-0.5"
         >
           {tabs.map((item) => {
             const IconComponent = item.icon;
@@ -93,7 +93,7 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
                 id={`bottom-nav-${item.id}`}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`snap-start w-1/5 min-w-[20%] shrink-0 flex flex-col items-center justify-center py-1 px-0.5 sm:px-2 rounded-xl cursor-pointer select-none transition-all duration-150 group active:scale-95 ${
+                className={`snap-start w-1/5 min-w-[20%] lg:w-auto lg:min-w-0 lg:flex-1 lg:max-w-[140px] shrink-0 flex flex-col items-center justify-center py-1 px-0.5 sm:px-2 lg:px-3 rounded-xl cursor-pointer select-none transition-all duration-150 group active:scale-95 ${
                   isActive ? 'text-rose-600' : 'text-slate-500 hover:text-slate-900'
                 }`}
               >
@@ -129,14 +129,14 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
           })}
         </div>
 
-        {/* Right Carousel Arrow (only when scrollable) */}
+        {/* Right Carousel Arrow (mobile/tablet only when scrollable) */}
         {hasOverflowTabs && (
           <button
             type="button"
             onClick={() => scrollTrack('right')}
             disabled={!canScrollRight}
             aria-label="Scroll navigation right"
-            className={`shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border transition-all ml-0.5 sm:ml-1 ${
+            className={`lg:hidden shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center border transition-all ml-0.5 sm:ml-1 ${
               canScrollRight
                 ? 'bg-white border-slate-200 text-slate-700 hover:bg-slate-100 hover:text-slate-950 shadow-2xs cursor-pointer'
                 : 'bg-slate-50 border-slate-100 text-slate-300 cursor-default'

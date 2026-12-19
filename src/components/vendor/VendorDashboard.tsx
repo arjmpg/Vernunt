@@ -593,6 +593,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     e.preventDefault();
     setProductFormError('');
 
+    if (!currentVendor || currentVendor.status !== 'active') {
+      setProductFormError(
+        'Only onboarded, approved vendors can post new Shop products. Complete Vendor Onboarding & approval first, or list pre-owned/swap/rent items for free in Swap & Rent.'
+      );
+      return;
+    }
+
     const cleanName = (newProductForm.name || '').trim();
     const numericPrice = Number(newProductForm.price || 0);
     const numericRegularPrice = Number(newProductForm.regularPrice || numericPrice);
@@ -1410,7 +1417,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
       {/* Top Header Bar */}
       <header className="bg-slate-900 text-white sticky top-0 z-40 px-4 py-3 shadow-md border-b border-slate-800">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {onBackToStore && (
               <button
@@ -1479,7 +1486,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       </header>
 
       {/* Main Layout Container */}
-      <div className="max-w-7xl mx-auto px-4 mt-6">
+      <div className="w-full px-3 sm:px-6 mt-6">
         {/* Vendor Header Card */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div className="flex items-center gap-4">

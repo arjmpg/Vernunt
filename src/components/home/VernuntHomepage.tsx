@@ -907,7 +907,7 @@ export default function VernuntHomepage({
       {/* ============================================================ */}
       {!hideHeader && (
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3">
           
           {/* Logo on Left */}
           <div 
@@ -1246,7 +1246,7 @@ export default function VernuntHomepage({
       )}
 
       {/* Main Content Feed Container */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-8 sm:space-y-12">
+      <main className="w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-8 sm:space-y-12">
         
         {/* ============================================================ */}
         {/* 3. HERO BANNER CAROUSEL (SWIPEABLE, CAMPAIGNS, ADMIN CMS)   */}

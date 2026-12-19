@@ -31,16 +31,27 @@ export default defineConfig({
     hmr: false,
   },
   build: {
+    copyPublicDir: false,
+    target: 'es2020',
+    cssMinify: 'esbuild',
+    reportCompressedSize: false,
+    sourcemap: false,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('react') || id.includes('react-dom') || id.includes('scheduler')) {
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
               return 'vendor-react';
             }
             if (id.includes('firebase')) {
               return 'vendor-firebase';
+            }
+            if (id.includes('@google/genai')) {
+              return 'vendor-genai';
+            }
+            if (id.includes('framer-motion')) {
+              return 'vendor-motion';
             }
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
@@ -51,11 +62,17 @@ export default defineConfig({
             if (id.includes('recharts')) {
               return 'vendor-charts';
             }
+            if (id.includes('react-markdown') || id.includes('remark') || id.includes('rehype') || id.includes('unified') || id.includes('micromark')) {
+              return 'vendor-markdown';
+            }
             if (id.includes('jspdf') || id.includes('html2canvas') || id.includes('pdf-parse')) {
               return 'vendor-pdf';
             }
             if (id.includes('tesseract')) {
               return 'vendor-ocr';
+            }
+            if (id.includes('qrcode') || id.includes('jsqr')) {
+              return 'vendor-qr';
             }
           }
         },

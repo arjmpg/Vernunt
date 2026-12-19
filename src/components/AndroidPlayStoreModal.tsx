@@ -634,9 +634,19 @@ const AndroidPlayStoreModalContent: React.FC<{ onClose: () => void }> = ({ onClo
                   </div>
                 </div>
 
-                <div className="text-[11px] text-amber-900 bg-white/70 p-2.5 rounded-xl border border-amber-200/60 font-mono break-all">
-                  SHA-256 Fingerprint:<br />
-                  <strong className="text-slate-800">0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9</strong>
+                <div className="text-[11px] text-amber-900 bg-white/70 p-2.5 rounded-xl border border-amber-200/60 font-mono break-all space-y-1.5">
+                  <div>
+                    Upload Key SHA-256 Fingerprint:<br />
+                    <strong className="text-slate-800">0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9</strong>
+                  </div>
+                  <div>
+                    Google Play App Signing (Classical) SHA-256:<br />
+                    <strong className="text-slate-800">9A:24:FA:E8:9C:5A:DF:AE:AD:EC:F3:2E:83:AC:5E:BD:9F:5E:72:ED:BA:24:93:58:1E:4F:42:B3:0C:1F:80:2D</strong>
+                  </div>
+                  <div>
+                    Google Play App Signing (Post-Quantum) SHA-256:<br />
+                    <strong className="text-slate-800">54:01:1F:7F:84:4F:B7:36:F1:9D:92:23:4C:20:6C:EC:BA:85:5F:8B:AB:03:48:CD:39:37:D9:71:73:D0:D4:39</strong>
+                  </div>
                 </div>
               </div>
 

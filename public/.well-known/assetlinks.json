@@ -7,6 +7,8 @@
       "namespace": "android_app",
       "package_name": "app.vernunt.com",
       "sha256_cert_fingerprints": [
+        "9A:24:FA:E8:9C:5A:DF:AE:AD:EC:F3:2E:83:AC:5E:BD:9F:5E:72:ED:BA:24:93:58:1E:4F:42:B3:0C:1F:80:2D",
+        "54:01:1F:7F:84:4F:B7:36:F1:9D:92:23:4C:20:6C:EC:BA:85:5F:8B:AB:03:48:CD:39:37:D9:71:73:D0:D4:39",
         "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9",
         "88:54:F8:5C:35:5E:28:13:29:76:A4:81:9A:4B:BC:98:0C:55:90:05:D9:A3:86:6B:08:1A:DB:50:60:DB:1D:9D"
       ]
@@ -20,6 +22,8 @@
       "namespace": "android_app",
       "package_name": "com.vernunt.app",
       "sha256_cert_fingerprints": [
+        "9A:24:FA:E8:9C:5A:DF:AE:AD:EC:F3:2E:83:AC:5E:BD:9F:5E:72:ED:BA:24:93:58:1E:4F:42:B3:0C:1F:80:2D",
+        "54:01:1F:7F:84:4F:B7:36:F1:9D:92:23:4C:20:6C:EC:BA:85:5F:8B:AB:03:48:CD:39:37:D9:71:73:D0:D4:39",
         "0E:3F:FB:A7:93:FA:50:8E:4B:12:8C:1E:B0:1B:21:65:A5:B6:C7:CA:93:11:64:CE:35:B9:E7:33:E7:95:D0:E9",
         "88:54:F8:5C:35:5E:28:13:29:76:A4:81:9A:4B:BC:98:0C:55:90:05:D9:A3:86:6B:08:1A:DB:50:60:DB:1D:9D"
       ]

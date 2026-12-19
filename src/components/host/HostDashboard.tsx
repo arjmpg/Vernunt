@@ -113,7 +113,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
       {/* Top Host Brand Header */}
       <header className="bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 text-white sticky top-0 z-30 shadow-md border-b border-amber-900/40">
-        <div className="max-w-7xl mx-auto px-4 py-3.5 flex flex-wrap items-center justify-between gap-4">
+        <div className="w-full px-3 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-xl shrink-0">
               🎪
@@ -191,7 +191,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
       </header>
 
       {/* Main Container */}
-      <main className="max-w-7xl mx-auto px-4 py-6 space-y-6">
+      <main className="w-full px-3 sm:px-6 py-6 space-y-6">
         {/* Metric Cards */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">

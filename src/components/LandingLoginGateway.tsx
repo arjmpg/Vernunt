@@ -49,6 +49,7 @@ import {
 import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 import { auth, db, triggerGoogleSignIn } from '../utils/firebase.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../utils/firebaseEmailAuth.ts';
+import { sendFirebaseOtp, verifyFirebaseOtp } from '../utils/firebasePhoneAuth.ts';
 import VernuntLogo from './VernuntLogo.tsx';
 import { DICTIONARY, LanguageCode, getDictionary } from '../utils/dictionary.ts';
 import RoleSelectionModal from './RoleSelectionModal.tsx';
@@ -60,6 +61,11 @@ import {
   isPlayReviewerPhone,
   PLAY_REVIEWER_EMAIL,
 } from '../utils/playReviewerAccount.ts';
+import {
+  isUatParentEmail,
+  isUatParentPhone,
+  UAT_PARENT_EMAIL,
+} from '../utils/uatParentAccount.ts';
 
 interface LandingLoginGatewayProps {
   onStartSignUp: (
@@ -267,13 +273,14 @@ export default function LandingLoginGateway({
     setInfoMsg('');
 
     const cleanEmail = email.trim().toLowerCase();
-    if (isPlayReviewerEmail(cleanEmail)) {
+    if (isPlayReviewerEmail(cleanEmail) || isUatParentEmail(cleanEmail)) {
+      const isUat = isUatParentEmail(cleanEmail);
       try {
         const verifyResp = await fetch('/api/users/verify-password', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            userId: 'google-play-reviewer',
+            userId: isUat ? 'uat-parent-temp' : 'google-play-reviewer',
             email: cleanEmail,
             password: password.trim()
           })
@@ -286,8 +293,8 @@ export default function LandingLoginGateway({
         }
         if (onSelectGoogleAccount) {
           onSelectGoogleAccount({
-            email: PLAY_REVIEWER_EMAIL,
-            displayName: 'Play Review Parent',
+            email: isUat ? UAT_PARENT_EMAIL : PLAY_REVIEWER_EMAIL,
+            displayName: isUat ? 'UAT Test Parent' : 'Play Review Parent',
             role: 'Parent'
           });
         }
@@ -368,16 +375,19 @@ export default function LandingLoginGateway({
 
     try {
       const res = await sendFirebaseEmailOtp(cleanEmail, 'Parent', 'Parent');
-      setEmailOtpSent(true);
       if (res.success) {
+        setEmailOtpSent(true);
         setInfoMsg(res.message || `📧 6-digit verification code sent to ${cleanEmail}. Please check your inbox or spam folder.`);
       } else {
+        setEmailOtpSent(false);
+        setInfoMsg('');
         setErrorMsg(res.message || 'Unable to deliver verification code. Please check your email address.');
       }
     } catch (e: any) {
       console.debug('Email OTP send dispatch note:', e);
-      setEmailOtpSent(true);
-      setInfoMsg(`📧 6-digit verification code dispatched to ${cleanEmail}. Please check your inbox.`);
+      setEmailOtpSent(false);
+      setInfoMsg('');
+      setErrorMsg(e?.message || 'Unable to send verification email right now. Please try Google Sign-In or Password.');
     }
   };
 
@@ -516,10 +526,10 @@ export default function LandingLoginGateway({
       return true;
     }
 
-    // 3. Admin & Google Play Reviewer Accounts Shortcut (Instant: 0ms)
+    // 3. Admin, Google Play Reviewer & Temp UAT Parent Accounts Shortcut (Instant: 0ms)
     if (
-      (type === 'email' && (cleanVal === 'ardha@vernunt.com' || cleanVal === 'arjunmpgupta@gmail.com' || isPlayReviewerEmail(cleanVal))) ||
-      (type === 'phone' && isPlayReviewerPhone(cleanVal))
+      (type === 'email' && (cleanVal === 'ardha@vernunt.com' || cleanVal === 'arjunmpgupta@gmail.com' || isPlayReviewerEmail(cleanVal) || isUatParentEmail(cleanVal))) ||
+      (type === 'phone' && (isPlayReviewerPhone(cleanVal) || isUatParentPhone(cleanVal)))
     ) {
       searchCacheRef.current.set(cacheKey, true);
       return true;
@@ -693,7 +703,7 @@ export default function LandingLoginGateway({
       setLoading(true);
 
       const isSystemAdmin = cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com';
-      if (isSystemAdmin || isPlayReviewerEmail(cleanEmail)) {
+      if (isSystemAdmin || isPlayReviewerEmail(cleanEmail) || isUatParentEmail(cleanEmail)) {
         setAuthFlowStep('registered');
         setRegisteredContact(cleanEmail);
         setLoading(false);
@@ -730,8 +740,9 @@ export default function LandingLoginGateway({
   // --- FAST PHONE / SMS OTP HANDLERS ---
   const handleSendPhoneOtp = async (targetPhone?: string) => {
     const rawNum = targetPhone || phoneNumber;
-    if (!rawNum.trim()) {
-      setErrorMsg('Please enter your mobile number.');
+    const clean10 = rawNum.replace(/\D/g, '').slice(-10);
+    if (clean10.length !== 10) {
+      setErrorMsg('Please enter a valid 10-digit Indian mobile number.');
       return;
     }
 
@@ -740,59 +751,21 @@ export default function LandingLoginGateway({
     setInfoMsg('');
     setSuccessMsg('');
 
-    let formattedPhone = rawNum.trim();
-    if (!formattedPhone.startsWith('+')) {
-      const clean10 = formattedPhone.replace(/\D/g, '').slice(-10);
-      if (clean10.length === 10) {
-        formattedPhone = '+91' + clean10;
-      } else {
-        setErrorMsg('Please enter a valid 10-digit Indian mobile number.');
-        setIsSendingOtp(false);
-        return;
-      }
-    }
-
     try {
-      let verifier = recaptchaVerifier;
-      if (!verifier) {
-        const container = document.getElementById('recaptcha-invisible-box');
-        if (container) {
-          verifier = new RecaptchaVerifier(auth, 'recaptcha-invisible-box', {
-            size: 'invisible',
-            callback: () => {
-              console.log('Recaptcha verification achieved.');
-            }
-          });
-          setRecaptchaVerifier(verifier);
-        }
-      }
-
-      if (verifier) {
-        try {
-          const result = await signInWithPhoneNumber(auth, formattedPhone, verifier);
-          setConfirmationResult(result);
-          setPhoneOtpSent(true);
-          setSuccessMsg(`✓ SMS OTP dispatched to ${formattedPhone}! Enter the 6-digit code below.`);
-          setIsSendingOtp(false);
-          return;
-        } catch (firebasePhoneErr: any) {
-          console.warn('Direct Firebase phone sign-in notice, using accelerated OTP:', firebasePhoneErr);
-        }
-      }
-
-      // Dispatch OTP notification
-      const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setExpectedEmailOtp(generatedCode);
-      setConfirmationResult(null);
+      const res = await sendFirebaseOtp(
+        clean10,
+        'Parent',
+        'recaptcha-invisible-box',
+        email.trim() || undefined
+      );
+      setConfirmationResult(res.confirmationResult || null);
       setPhoneOtpSent(true);
-      setInfoMsg(`📱 SMS OTP code sent to ${formattedPhone}. Enter the 6-digit code below to proceed.`);
+      setSuccessMsg(res.message || `✓ SMS OTP dispatched to +91${clean10}! Enter the 6-digit code below.`);
     } catch (err: any) {
       console.error('Phone Auth Error:', err);
-      const generatedCode = Math.floor(100000 + Math.random() * 900000).toString();
-      setExpectedEmailOtp(generatedCode);
       setConfirmationResult(null);
-      setPhoneOtpSent(true);
-      setInfoMsg(`📱 Verification code sent. Enter the 6-digit code below.`);
+      setPhoneOtpSent(false);
+      setErrorMsg(err?.message || 'SMS OTP could not be sent right now. Please try Email OTP or Google Sign-In.');
     } finally {
       setIsSendingOtp(false);
     }
@@ -808,30 +781,12 @@ export default function LandingLoginGateway({
     setErrorMsg('');
     setSuccessMsg('Verifying OTP code...');
 
-    let formattedPhone = phoneNumber.trim();
-    if (!formattedPhone.startsWith('+')) {
-      formattedPhone = '+91' + formattedPhone;
-    }
-    const rawPhone = formattedPhone.replace('+91', '').trim();
+    const rawPhone = phoneNumber.replace(/\D/g, '').slice(-10);
+    const formattedPhone = `+91${rawPhone}`;
 
     try {
-      let isVerified = false;
-      if (confirmationResult) {
-        try {
-          await confirmationResult.confirm(phoneOtpCode);
-          isVerified = true;
-        } catch (confirmErr: any) {
-          if (expectedEmailOtp && phoneOtpCode === expectedEmailOtp) {
-            isVerified = true;
-          } else {
-            throw confirmErr;
-          }
-        }
-      } else if (expectedEmailOtp && phoneOtpCode === expectedEmailOtp) {
-        isVerified = true;
-      } else {
-        throw new Error('Invalid verification code entered.');
-      }
+      const verifyResult = await verifyFirebaseOtp(rawPhone, phoneOtpCode, confirmationResult, 'Parent');
+      const isVerified = Boolean(verifyResult?.success);
 
       if (isVerified) {
         setSuccessMsg('Mobile Number Verified! Loading profile...');

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { authFetch } from '../utils/adminAuthHeaders.ts';
+import { authFetch, getAdminSessionToken, setAdminSessionToken } from '../utils/adminAuthHeaders.ts';
+import { geocodeAddressCoordinates } from '../utils/telemetry.ts';
 import { 
   Shield, UserCheck, ShieldAlert, CheckCircle, XSquare, Layers, 
   MapPin, Phone, Search, Users, Edit3, Save, Award, Briefcase,
@@ -15,6 +16,7 @@ import {
   Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail, ArrowLeftRight
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, auth, triggerGoogleSignIn } from '../utils/firebase.ts';
+import { recordFirebaseSmsNotification } from '../utils/firebaseMarketplaceSync.ts';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode, UserRole } from '../types.ts';
@@ -74,6 +76,7 @@ interface AdminDashboardProps {
   playmates: ChildProfile[];
   eventsList?: CommunityEvent[];
   setEventsList?: React.Dispatch<React.SetStateAction<CommunityEvent[]>>;
+  onDeleteUsers?: (deletedIds: string[]) => void;
   initialMenu?: 'dashboard' | 'b2b-partners';
 }
 
@@ -82,6 +85,7 @@ export default function AdminDashboard({
   playmates, 
   eventsList = [], 
   setEventsList,
+  onDeleteUsers,
   initialMenu = 'dashboard'
 }: AdminDashboardProps) {
   // Super Admin Cryptographic Verification & Live Auth Session Tracking
@@ -98,8 +102,20 @@ export default function AdminDashboard({
     return () => unsub();
   }, []);
 
-  const isLiveAdminSession = isAuthorizedSystemAdmin(liveAuthEmail, undefined);
-  const isSuperAdminAuthorized = isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, userProfile?.userRole);
+  const [adminOtpEmail, setAdminOtpEmail] = useState<string>(() => {
+    const candidate = String(auth.currentUser?.email || userProfile?.email || '').trim().toLowerCase();
+    return isAuthorizedSystemAdmin(candidate, undefined) ? candidate : 'arjunmpgupta@gmail.com';
+  });
+  const [adminOtpCode, setAdminOtpCode] = useState<string>('');
+  const [adminOtpSent, setAdminOtpSent] = useState<boolean>(false);
+  const [adminOtpSending, setAdminOtpSending] = useState<boolean>(false);
+  const [adminOtpVerifying, setAdminOtpVerifying] = useState<boolean>(false);
+  const [showInlineAdminOtpBox, setShowInlineAdminOtpBox] = useState<boolean>(false);
+  const [adminOtpVerifiedTick, setAdminOtpVerifiedTick] = useState<number>(0);
+
+  const hasOtpAdminSession = Boolean(adminOtpVerifiedTick >= 0 && getAdminSessionToken());
+  const isLiveAdminSession = isAuthorizedSystemAdmin(liveAuthEmail, undefined) || hasOtpAdminSession;
+  const isSuperAdminAuthorized = isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, userProfile?.userRole) || hasOtpAdminSession;
 
   // Recursively remove undefined fields before cloud database writes
   const stripUndefinedDeep = <T,>(input: T): T => {
@@ -118,34 +134,99 @@ export default function AdminDashboard({
     return input;
   };
 
-  // Ensure an active verified Admin Google session exists before executing privileged mutations
+  // Ensure an active verified Admin session exists (Google Firebase Auth OR signed Admin Email OTP session)
   const ensureLiveAdminSession = async (): Promise<boolean> => {
     if (auth.currentUser?.email && isAuthorizedSystemAdmin(auth.currentUser.email, undefined)) {
       try {
         await auth.currentUser.getIdToken();
         return true;
       } catch {
-        // Token refresh failed; fall through to re-auth
+        // Token refresh failed; fall through
       }
+    }
+    if (getAdminSessionToken()) {
+      return true;
     }
     try {
       setIsReauthenticatingAdmin(true);
       const signedInUser = await triggerGoogleSignIn();
       if (signedInUser?.email && isAuthorizedSystemAdmin(signedInUser.email, undefined)) {
         setLiveAuthEmail(signedInUser.email);
+        setShowInlineAdminOtpBox(false);
         return true;
       }
+      setShowInlineAdminOtpBox(true);
       if (signedInUser?.email) {
-        showNotification('error', `Signed in as ${signedInUser.email}, which is not an authorized Administrator account. Please sign in with arjunmpgupta@gmail.com or ardha@vernunt.com.`);
+        showNotification('error', `Signed in as ${signedInUser.email}, which is not an authorized Administrator account. Verify arjunmpgupta@gmail.com or ardha@vernunt.com below.`);
       } else {
-        showNotification('warning', 'Admin Google sign-in is required to approve or update user verifications.');
+        showNotification('warning', 'Google sign-in was closed. Verify your Admin email with 6-digit OTP below to approve/reject KYC.');
       }
       return false;
     } catch (authErr: any) {
-      showNotification('error', authErr?.message || 'Admin Google sign-in is required before approving profiles.');
+      setShowInlineAdminOtpBox(true);
+      showNotification('warning', authErr?.message || 'Google popup unavailable here. Please verify your Admin email with 6-digit OTP below.');
       return false;
     } finally {
       setIsReauthenticatingAdmin(false);
+    }
+  };
+
+  const handleSendAdminSessionOtp = async () => {
+    const cleanEmail = adminOtpEmail.trim().toLowerCase();
+    if (!isAuthorizedSystemAdmin(cleanEmail, undefined)) {
+      showNotification('error', 'Only authorized Admin emails (arjunmpgupta@gmail.com / ardha@vernunt.com) can unlock Admin actions.');
+      return;
+    }
+    setAdminOtpSending(true);
+    try {
+      const resp = await fetch('/api/auth/send-email-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, userName: 'Vernunt Admin', role: 'Admin', origin: window.location.origin })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.success) {
+        setAdminOtpSent(true);
+        showNotification('info', `✓ 6-digit Admin verification code sent to ${cleanEmail}.`);
+      } else {
+        showNotification('error', data.error || 'Could not send Admin OTP email.');
+      }
+    } catch (err: any) {
+      showNotification('error', err?.message || 'Failed to send Admin OTP email.');
+    } finally {
+      setAdminOtpSending(false);
+    }
+  };
+
+  const handleVerifyAdminSessionOtp = async () => {
+    const cleanEmail = adminOtpEmail.trim().toLowerCase();
+    const cleanOtp = adminOtpCode.trim();
+    if (cleanOtp.length < 4) {
+      showNotification('error', 'Please enter the 6-digit Admin OTP code from your email.');
+      return;
+    }
+    setAdminOtpVerifying(true);
+    try {
+      const resp = await fetch('/api/auth/verify-email-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, otp: cleanOtp })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.verified && data.adminSessionToken) {
+        setAdminSessionToken(data.adminSessionToken);
+        setLiveAuthEmail(cleanEmail);
+        setAdminOtpVerifiedTick(t => t + 1);
+        setShowInlineAdminOtpBox(false);
+        setAdminOtpCode('');
+        showNotification('success', `✓ Verified Admin session for ${cleanEmail}. You can now click Approve / Reject.`);
+      } else {
+        showNotification('error', data.error || 'Invalid Admin OTP code. Please check and try again.');
+      }
+    } catch (err: any) {
+      showNotification('error', err?.message || 'Error verifying Admin OTP.');
+    } finally {
+      setAdminOtpVerifying(false);
     }
   };
   
@@ -314,6 +395,19 @@ export default function AdminDashboard({
   // Selected table items for Bulk Actions
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const [bulkAction, setBulkAction] = useState<string>('-1');
+  const [confirmDeleteUserIds, setConfirmDeleteUserIds] = useState<string[] | null>(null);
+  const [deletedUserIds, setDeletedUserIds] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem('vernunt_admin_deleted_user_ids');
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return new Set(parsed.map(String));
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return new Set<string>();
+  });
   const [hoveredRowId, setHoveredRowId] = useState<string | null>(null);
 
   // Search & Filter state for Users
@@ -339,10 +433,197 @@ export default function AdminDashboard({
   const [targetBusinessCommissionRate, setTargetBusinessCommissionRate] = useState<number>(10);
   
   const [updateLoading, setUpdateLoading] = useState<boolean>(false);
+  const [resolvingTelemetryCoords, setResolvingTelemetryCoords] = useState<boolean>(false);
+  const [inspectedDoc, setInspectedDoc] = useState<{
+    title: string;
+    url?: string;
+    fileName?: string;
+    docType?: string;
+    docSize?: number;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    address?: string;
+  } | null>(null);
+  const [inspectedDocState, setInspectedDocState] = useState<{
+    status: 'loading' | 'image' | 'pdf' | 'missing';
+    resolvedUrl?: string;
+    errorDetail?: string;
+  }>({ status: 'loading' });
+  const [reuploadEmailInput, setReuploadEmailInput] = useState<string>('');
+  const [sendingReuploadMail, setSendingReuploadMail] = useState<boolean>(false);
+  const [reuploadMailFeedback, setReuploadMailFeedback] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+    reuploadUrl?: string;
+  } | null>(null);
+  const inspectedBlobUrlRef = useRef<string | null>(null);
+
   const [wpNotice, setWpNotice] = useState<{ type: 'success' | 'warning' | 'error' | 'info'; message: string } | null>({
     type: 'info',
     message: 'Welcome to the Vernunt Control Center. All system databases are synchronized.'
   });
+
+  const closeDocumentInspector = () => {
+    if (inspectedBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(inspectedBlobUrlRef.current);
+      } catch {
+        // ignore revoke failure
+      }
+      inspectedBlobUrlRef.current = null;
+    }
+    setInspectedDoc(null);
+    setInspectedDocState({ status: 'loading' });
+    setReuploadEmailInput('');
+    setReuploadMailFeedback(null);
+    setSendingReuploadMail(false);
+  };
+
+  const handleSendDocumentReuploadEmail = async () => {
+    if (!inspectedDoc) return;
+    const resolvedEmail = (inspectedDoc.userEmail || reuploadEmailInput || '').trim().toLowerCase();
+    if (!resolvedEmail || !resolvedEmail.includes('@')) {
+      setReuploadMailFeedback({
+        kind: 'error',
+        message: 'Enter a valid applicant email address above so the re-upload link can be emailed.'
+      });
+      return;
+    }
+
+    setSendingReuploadMail(true);
+    setReuploadMailFeedback(null);
+    try {
+      const hasSession = await ensureLiveAdminSession(true);
+      if (!hasSession) {
+        setSendingReuploadMail(false);
+        return;
+      }
+
+      const resp = await authFetch('/api/admin/kyc-request-reupload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          userId: inspectedDoc.userId,
+          email: resolvedEmail,
+          userName: inspectedDoc.userName,
+          docType: inspectedDoc.docType || inspectedDoc.title,
+          fileName: inspectedDoc.fileName,
+          reason: inspectedDocState.errorDetail || `Your previously submitted ${inspectedDoc.docType || 'verification document'} could not be retrieved from storage. Please re-upload a clear copy.`
+        })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data?.success) {
+        setReuploadMailFeedback({
+          kind: 'success',
+          message: data.message || `Re-upload link emailed to ${resolvedEmail}.`,
+          reuploadUrl: data.reuploadUrl
+        });
+        showNotification('success', data.message || `Re-upload link emailed to ${resolvedEmail}.`);
+      } else {
+        setReuploadMailFeedback({
+          kind: 'error',
+          message: data?.error || 'Could not dispatch re-upload email. Check host SMTP settings.',
+          reuploadUrl: data?.reuploadUrl
+        });
+      }
+    } catch (err: any) {
+      setReuploadMailFeedback({
+        kind: 'error',
+        message: err?.message || 'Network error while requesting document re-upload.'
+      });
+    } finally {
+      setSendingReuploadMail(false);
+    }
+  };
+
+  const openDocumentInspector = async (params: {
+    title: string;
+    url?: string;
+    fileName?: string;
+    docType?: string;
+    docSize?: number;
+    userId?: string;
+    userName?: string;
+    userEmail?: string;
+    address?: string;
+  }) => {
+    if (inspectedBlobUrlRef.current) {
+      try {
+        URL.revokeObjectURL(inspectedBlobUrlRef.current);
+      } catch {
+        // ignore
+      }
+      inspectedBlobUrlRef.current = null;
+    }
+    setInspectedDoc(params);
+    setInspectedDocState({ status: 'loading' });
+    setReuploadEmailInput(params.userEmail || '');
+    setReuploadMailFeedback(null);
+    setSendingReuploadMail(false);
+
+    const rawUrl = String(params.url || '').trim();
+    if (!rawUrl || rawUrl === '#' || rawUrl === 'about:blank') {
+      setInspectedDocState({
+        status: 'missing',
+        errorDetail: 'No previewable document URL or file bytes were stored for this record.'
+      });
+      return;
+    }
+
+    if (rawUrl.startsWith('data:')) {
+      if (rawUrl.startsWith('data:application/pdf')) {
+        try {
+          const resp = await fetch(rawUrl);
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          inspectedBlobUrlRef.current = blobUrl;
+          setInspectedDocState({ status: 'pdf', resolvedUrl: blobUrl });
+        } catch {
+          setInspectedDocState({
+            status: 'missing',
+            errorDetail: 'Could not decode embedded PDF document.'
+          });
+        }
+      } else {
+        setInspectedDocState({ status: 'image', resolvedUrl: rawUrl });
+      }
+      return;
+    }
+
+    const isHttpOrAbsolutePath =
+      rawUrl.startsWith('http://') || rawUrl.startsWith('https://') || rawUrl.startsWith('/');
+    const candidateUrls = isHttpOrAbsolutePath
+      ? [rawUrl]
+      : [`/uploads/aadhaar/${encodeURIComponent(rawUrl)}`];
+
+    for (const candidate of candidateUrls) {
+      try {
+        const resp = await fetch(candidate, { method: 'GET' });
+        const contentType = String(resp.headers.get('content-type') || '').toLowerCase();
+        // Critically ignore SPA HTML fallback (which would otherwise render Vernunt Home Page)
+        if (!resp.ok || contentType.includes('text/html')) {
+          continue;
+        }
+        const blob = await resp.blob();
+        if (!blob || blob.size === 0) continue;
+        const blobUrl = URL.createObjectURL(blob);
+        inspectedBlobUrlRef.current = blobUrl;
+        const isPdf = contentType.includes('pdf') || candidate.toLowerCase().endsWith('.pdf');
+        setInspectedDocState({ status: isPdf ? 'pdf' : 'image', resolvedUrl: blobUrl });
+        return;
+      } catch {
+        // try next candidate
+      }
+    }
+
+    setInspectedDocState({
+      status: 'missing',
+      errorDetail: isHttpOrAbsolutePath
+        ? `File could not be retrieved from storage (${rawUrl}).`
+        : `Only filename "${rawUrl}" was recorded without accessible file bytes.`
+    });
+  };
 
   // Events & Classes management states
   const [eventSearchTerm, setEventSearchTerm] = useState<string>('');
@@ -681,7 +962,10 @@ export default function AdminDashboard({
     setShowKycDrawer(true);
   };
 
-  const sendApprovalNotification = async (user: Partial<ChildProfile>) => {
+  const sendApprovalNotification = async (
+    user: Partial<ChildProfile>,
+    options?: { force?: boolean }
+  ): Promise<{ emailOk: boolean; smsOk: boolean; message: string }> => {
     try {
       const res = await authFetch('/api/notify-approval', {
         method: 'POST',
@@ -692,15 +976,47 @@ export default function AdminDashboard({
           email: user.email,
           phoneNumber: user.phoneNumber,
           role: user.userRole,
-          loginUrl: window.location.origin
+          loginUrl: window.location.origin,
+          force: Boolean(options?.force)
         })
       });
-      const data = await res.json();
-      if (data.success) {
-        showNotification('success', `✓ Verified ${user.parentName} & dispatched Approval Email + SMS with login link!`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.error || `Notification request failed (HTTP ${res.status})`;
+        showNotification('error', `Approval saved, but notification failed: ${errMsg}`);
+        return { emailOk: false, smsOk: false, message: errMsg };
       }
-    } catch (notifyErr) {
-      console.warn("Notification trigger warning:", notifyErr);
+      const emailOk = Boolean(data?.emailDelivered ?? (data?.dispatched?.email?.status === 'delivered' || data?.dispatched?.email?.status === 'deduplicated'));
+      const smsData = data?.dispatched?.sms;
+      const smsQueued = Boolean(data?.smsQueued ?? smsData?.status === 'queued_firebase');
+      if (smsQueued && smsData?.to && !smsData?.firestoreSynced) {
+        const fbRes = await recordFirebaseSmsNotification({
+          id: smsData.logId,
+          userId: user.id,
+          recipientPhone: smsData.to,
+          message: smsData.body || `Vernunt: Your profile & KYC verification are APPROVED!`,
+          category: 'kyc_approved',
+          metadata: smsData.firestoreDoc?.metadata || { event: 'kyc_approved', loginUrl: window.location.origin }
+        });
+        if (!fbRes.synced) {
+          console.warn('[Admin KYC] Firebase sms_notifications client write skipped/pending');
+        }
+      }
+      const msg = data?.message || `Email: ${data?.dispatched?.email?.status || 'unknown'} • Firebase SMS: ${smsData?.status || 'unknown'}`;
+
+      if (emailOk && smsQueued) {
+        showNotification('success', `✓ ${msg}`);
+      } else if (emailOk || smsQueued) {
+        showNotification('warning', `Partial notification — ${msg}`);
+      } else {
+        showNotification('error', `Could not send Email or queue Firebase SMS — ${msg}`);
+      }
+      return { emailOk, smsOk: smsQueued, message: msg };
+    } catch (notifyErr: any) {
+      const errMsg = notifyErr?.message || String(notifyErr);
+      console.warn('Notification trigger warning:', notifyErr);
+      showNotification('error', `Approval saved, but notification request failed: ${errMsg}`);
+      return { emailOk: false, smsOk: false, message: errMsg };
     }
   };
 
@@ -817,8 +1133,11 @@ export default function AdminDashboard({
               hostApprovalStatus: extraPatch.hostApprovalStatus,
               isApprovedEventHost: extraPatch.isApprovedEventHost,
               hostRejectionReason: extraPatch.hostRejectionReason,
+              facialAuditRequired: statusPatch.facialAuditRequired,
+              faceVerificationStatus: statusPatch.faceVerificationStatus,
               verificationMethod: (statusPatch as any).verificationMethod,
-              loginUrl: window.location.origin
+              loginUrl: window.location.origin,
+              skipNotification: isVerified && options?.sendNotification !== false
             })
           )
         });
@@ -849,11 +1168,12 @@ export default function AdminDashboard({
         }
       }
 
+      let notifySummary: { emailOk: boolean; smsOk: boolean; message: string } | null = null;
       if (isVerified && options?.sendNotification !== false) {
-        await sendApprovalNotification({ ...targetUser, ...statusPatch });
+        notifySummary = await sendApprovalNotification({ ...targetUser, ...statusPatch });
       }
 
-      if (!options?.silent) {
+      if (!options?.silent && !notifySummary) {
         const displayName = targetUser.parentName || targetUser.childName || targetUser.id;
         if (options?.successMessage) {
           showNotification('success', options.successMessage);
@@ -920,32 +1240,56 @@ export default function AdminDashboard({
         updatedAt: now
       });
 
-      const userRef = doc(db, 'users', selectedUser.id);
-      await setDoc(userRef, updatePayload, { merge: true });
+      let cloudSaved = false;
+      let cloudErrorMsg = '';
+      try {
+        const userRef = doc(db, 'users', selectedUser.id);
+        await setDoc(userRef, updatePayload, { merge: true });
+        cloudSaved = true;
+      } catch (fsErr: any) {
+        cloudErrorMsg = fsErr?.message || String(fsErr);
+        console.warn('[Admin KYC] Cloud save fallback note:', fsErr);
+      }
 
-      const res = await authFetch('/api/users/kyc-review', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          stripUndefinedDeep({
-            userId: selectedUser.id,
-            verificationStatus: targetVerification,
-            aadhaarVerified: targetAadhaarVerified,
-            aadhaarNumber: targetAadhaarNum,
-            phoneNumber: targetPhone,
-            isLocked: targetIsLocked,
-            isBlocked: targetIsBlocked,
-            email: updatePayload.email,
-            parentName: updatePayload.parentName,
-            childName: updatePayload.childName,
-            userRole: updatePayload.userRole,
-            loginUrl: window.location.origin
-          })
-        )
-      });
-      if (!res.ok) {
+      let backendSaved = false;
+      let backendErrorMsg = '';
+      try {
+        const res = await authFetch('/api/users/kyc-review', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            stripUndefinedDeep({
+              userId: selectedUser.id,
+              verificationStatus: targetVerification,
+              aadhaarVerified: targetAadhaarVerified,
+              aadhaarNumber: targetAadhaarNum,
+              phoneNumber: targetPhone,
+              isLocked: targetIsLocked,
+              isBlocked: targetIsBlocked,
+              email: updatePayload.email,
+              parentName: updatePayload.parentName,
+              childName: updatePayload.childName,
+              userRole: updatePayload.userRole,
+              facialAuditRequired: updatePayload.facialAuditRequired,
+              faceVerificationStatus: updatePayload.faceVerificationStatus,
+              loginUrl: window.location.origin,
+              skipNotification: isNewlyVerified
+            })
+          )
+        });
         const errData = await res.json().catch(() => ({}));
-        console.warn('[Admin KYC] Save backend sync warning:', res.status, errData);
+        if (res.ok && errData?.success) {
+          backendSaved = true;
+        } else {
+          backendErrorMsg = errData?.error || `Server update error (${res.status})`;
+          console.warn('[Admin KYC] Save backend sync warning:', res.status, errData);
+        }
+      } catch (apiErr: any) {
+        backendErrorMsg = apiErr?.message || String(apiErr);
+      }
+
+      if (!cloudSaved && !backendSaved) {
+        throw new Error(backendErrorMsg || cloudErrorMsg || 'Could not save user changes.');
       }
 
       applyLocalUserPatch(selectedUser.id, updatePayload, updatePayload);
@@ -1015,7 +1359,8 @@ export default function AdminDashboard({
             hostApprovalStatus: decision,
             isApprovedEventHost: isApproved,
             hostRejectionReason: isApproved ? undefined : firestorePatch.hostRejectionReason,
-            loginUrl: window.location.origin
+            loginUrl: window.location.origin,
+            skipNotification: isApproved
           })
         )
       });
@@ -1048,10 +1393,6 @@ export default function AdminDashboard({
 
       if (isApproved) {
         await sendApprovalNotification({ ...targetUser, ...localPatch });
-        showNotification(
-          'success',
-          `Approved ${targetUser.companyName || targetUser.parentName} as an Event Host (app.vernunt.com/host)!`
-        );
       } else {
         showNotification(
           'warning',
@@ -1063,8 +1404,90 @@ export default function AdminDashboard({
     }
   };
 
+  const executeDeleteUsers = async (targetIds: string[]) => {
+    if (targetIds.length === 0) return;
+    try {
+      const hasAdminAuth = await ensureLiveAdminSession();
+      if (!hasAdminAuth) return;
+
+      setUpdateLoading(true);
+      const uniqueIds = Array.from(new Set(targetIds.map(id => String(id).trim()).filter(Boolean)));
+      const protectedEmails = new Set(['ardha@vernunt.com', 'arjunmpgupta@gmail.com']);
+      const deletableIds = uniqueIds.filter((id) => {
+        const u = allUsers.find(item => item.id === id);
+        const email = String(u?.email || '').trim().toLowerCase();
+        return id !== userProfile?.id && !protectedEmails.has(email);
+      });
+
+      if (deletableIds.length === 0) {
+        showNotification('warning', 'Protected administrator profiles cannot be deleted.');
+        setConfirmDeleteUserIds(null);
+        return;
+      }
+
+      // 1. Delete from Firestore via authenticated Admin client (best-effort parallel)
+      await Promise.allSettled(deletableIds.map(id => deleteDoc(doc(db, 'users', id))));
+
+      // 2. Delete permanently on backend server + Admin SDK Firestore
+      const resp = await authFetch('/api/admin/users/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: deletableIds })
+      });
+      const data = await resp.json().catch(() => ({}));
+      const confirmedDeletedIds: string[] =
+        resp.ok && Array.isArray(data.deletedIds) && data.deletedIds.length > 0
+          ? data.deletedIds
+          : deletableIds;
+
+      if (!resp.ok && data?.error) {
+        throw new Error(data.error);
+      }
+
+      const deleteSet = new Set(confirmedDeletedIds);
+      setDeletedUserIds(prev => {
+        const next = new Set(prev);
+        confirmedDeletedIds.forEach(id => next.add(id));
+        try {
+          localStorage.setItem('vernunt_admin_deleted_user_ids', JSON.stringify(Array.from(next)));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      confirmedDeletedIds.forEach(id => {
+        localUserOverridesRef.current.delete(id);
+        try {
+          localStorage.removeItem(`vernunt_cached_profile_${id}`);
+        } catch {
+          // ignore
+        }
+      });
+      setServerUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
+      setFirestoreUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
+      setSelectedUserIds(prev => prev.filter(id => !deleteSet.has(id)));
+      if (selectedUser && deleteSet.has(selectedUser.id)) {
+        setSelectedUser(null);
+        setShowKycDrawer(false);
+      }
+      onDeleteUsers?.(confirmedDeletedIds);
+
+      setConfirmDeleteUserIds(null);
+      setBulkAction('-1');
+      showNotification('success', `Deleted ${confirmedDeletedIds.length} profile(s) permanently.`);
+    } catch (err: any) {
+      showNotification('error', `Could not delete profile(s): ${err?.message || err}`);
+    } finally {
+      setUpdateLoading(false);
+    }
+  };
+
   const handleBulkUserAction = async () => {
     if (bulkAction === '-1' || selectedUserIds.length === 0) return;
+    if (bulkAction === 'delete') {
+      setConfirmDeleteUserIds([...selectedUserIds]);
+      return;
+    }
     try {
       const hasAdminAuth = await ensureLiveAdminSession();
       if (!hasAdminAuth) return;
@@ -1776,8 +2199,8 @@ export default function AdminDashboard({
         map.set(overrideId, { ...existing, ...entry.patch });
       }
     }
-    return Array.from(map.values());
-  }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest, mergeAdminUserRecords]);
+    return Array.from(map.values()).filter(u => u?.id && !deletedUserIds.has(u.id));
+  }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest, mergeAdminUserRecords, deletedUserIds]);
 
   const isEventHostApplicantOrRole = React.useCallback((u: ChildProfile) => {
     return (
@@ -2718,23 +3141,70 @@ export default function AdminDashboard({
             </div>
           )}
 
-          {/* Live Admin Google Session Verification Banner (only shown if session token is missing) */}
+          {/* Live Admin Session Verification Banner */}
           {!isLiveAdminSession && (
-            <div className="p-3 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-xs shadow-2xs text-xs flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2 text-amber-950 font-medium">
-                <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-                <span>
-                  Admin Google session verification is required so KYC approvals save permanently.
-                </span>
+            <div className="p-3 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-xs shadow-2xs text-xs space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-amber-950 font-medium">
+                  <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>
+                    Admin session verification is required so KYC approvals save permanently.
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isReauthenticatingAdmin}
+                    onClick={() => { void ensureLiveAdminSession(); }}
+                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xs text-xs transition cursor-pointer disabled:opacity-60"
+                  >
+                    {isReauthenticatingAdmin ? 'Verifying...' : 'Verify Admin with Google'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineAdminOtpBox(v => !v)}
+                    className="px-3 py-1.5 bg-white hover:bg-amber-100 text-amber-900 border border-amber-400 font-bold rounded-xs text-xs transition cursor-pointer"
+                  >
+                    {showInlineAdminOtpBox ? 'Hide Email OTP' : 'Verify via Admin Email OTP'}
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                disabled={isReauthenticatingAdmin}
-                onClick={() => { void ensureLiveAdminSession(); }}
-                className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xs text-xs transition cursor-pointer disabled:opacity-60"
-              >
-                {isReauthenticatingAdmin ? 'Verifying...' : 'Verify Admin with Google'}
-              </button>
+              {showInlineAdminOtpBox && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200">
+                  <select
+                    value={adminOtpEmail}
+                    onChange={e => setAdminOtpEmail(e.target.value)}
+                    className="px-2 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-semibold text-[#1d2327]"
+                  >
+                    <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
+                    <option value="ardha@vernunt.com">ardha@vernunt.com</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={adminOtpSending}
+                    onClick={() => { void handleSendAdminSessionOtp(); }}
+                    className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] disabled:opacity-60 text-white font-bold rounded-xs text-xs cursor-pointer"
+                  >
+                    {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
+                  </button>
+                  <input
+                    type="text"
+                    value={adminOtpCode}
+                    onChange={e => setAdminOtpCode(e.target.value)}
+                    placeholder="Enter 6-digit OTP"
+                    maxLength={8}
+                    className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-mono w-36"
+                  />
+                  <button
+                    type="button"
+                    disabled={adminOtpVerifying}
+                    onClick={() => { void handleVerifyAdminSessionOtp(); }}
+                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold rounded-xs text-xs cursor-pointer"
+                  >
+                    {adminOtpVerifying ? 'Verifying...' : 'Unlock Admin'}
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -3002,15 +3472,26 @@ export default function AdminDashboard({
                               <td className="py-3 px-3">
                                 <div className="flex flex-col gap-1 text-[10.5px]">
                                   {u.aadhaarDocUrl ? (
-                                    <a
-                                      href={u.aadhaarDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-xs font-bold transition w-fit"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'National Aadhaar Card Document',
+                                          url: u.aadhaarDocUrl,
+                                          fileName: u.aadhaarDocName,
+                                          docType: 'Aadhaar Card',
+                                          docSize: u.aadhaarDocSize,
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-xs font-bold transition w-fit cursor-pointer"
                                     >
                                       <ShieldCheck className="w-3 h-3 text-emerald-600" />
                                       <span>📄 Aadhaar Card</span>
-                                    </a>
+                                    </button>
                                   ) : u.aadhaarDocName ? (
                                     <span className="inline-flex items-center gap-1 text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-xs font-semibold w-fit">
                                       📄 {u.aadhaarDocName}
@@ -3018,15 +3499,26 @@ export default function AdminDashboard({
                                   ) : null}
 
                                   {(u as any).addressProofDocUrl ? (
-                                    <a
-                                      href={(u as any).addressProofDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-xs font-bold transition w-fit"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'Residential / Facility Address Proof',
+                                          url: (u as any).addressProofDocUrl,
+                                          fileName: (u as any).addressProofDocName,
+                                          docType: (u as any).addressProofDocType || 'Address Proof',
+                                          docSize: (u as any).addressProofDocSize,
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-xs font-bold transition w-fit cursor-pointer"
                                     >
                                       <Eye className="w-3 h-3 text-amber-600" />
                                       <span>📍 Address Proof</span>
-                                    </a>
+                                    </button>
                                   ) : (u as any).addressProofDocName ? (
                                     <span className="inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-xs text-[10px] w-fit">
                                       📍 {(u as any).addressProofDocName}
@@ -3034,15 +3526,25 @@ export default function AdminDashboard({
                                   ) : null}
 
                                   {u.idDocUrl && (
-                                    <a
-                                      href={u.idDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-300 px-2 py-0.5 rounded-xs font-bold transition w-fit"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'Government ID / Certification Document',
+                                          url: u.idDocUrl,
+                                          fileName: u.idDocumentName,
+                                          docType: 'Government ID / Certificate',
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 text-purple-900 bg-purple-50 hover:bg-purple-100 border border-purple-300 px-2 py-0.5 rounded-xs font-bold transition w-fit cursor-pointer"
                                     >
                                       <Eye className="w-3 h-3 text-purple-600" />
                                       <span>📁 ID Document</span>
-                                    </a>
+                                    </button>
                                   )}
                                 </div>
                               </td>
@@ -3400,16 +3902,44 @@ export default function AdminDashboard({
                       <option value="verify">Approve KYC & Verify</option>
                       <option value="block">Block User Account</option>
                       <option value="unblock">Unblock / Unlock Account</option>
+                      <option value="delete">Delete Profiles Permanently</option>
                     </select>
                     <button
                       type="button"
                       onClick={handleBulkUserAction}
-                      disabled={bulkAction === '-1' || selectedUserIds.length === 0}
-                      className="px-3 py-1.5 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#8c8f94] rounded-xs text-xs font-semibold text-[#2c3338] disabled:opacity-40 cursor-pointer"
+                      disabled={bulkAction === '-1' || selectedUserIds.length === 0 || updateLoading}
+                      className={`px-3 py-1.5 border rounded-xs text-xs font-semibold disabled:opacity-40 cursor-pointer ${
+                        bulkAction === 'delete'
+                          ? 'bg-[#d63638] hover:bg-[#b32d2e] text-white border-[#b32d2e]'
+                          : 'bg-[#f6f7f7] hover:bg-[#f0f0f1] border-[#8c8f94] text-[#2c3338]'
+                      }`}
                     >
-                      Apply
+                      {bulkAction === 'delete' ? `Delete (${selectedUserIds.length})` : 'Apply'}
                     </button>
                   </div>
+                  {confirmDeleteUserIds && confirmDeleteUserIds.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 bg-red-50 border border-[#d63638] rounded-xs text-xs text-[#8a1c1d]">
+                      <span className="font-semibold">
+                        Delete {confirmDeleteUserIds.length} profile(s) permanently?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={updateLoading}
+                        onClick={() => void executeDeleteUsers(confirmDeleteUserIds)}
+                        className="px-2.5 py-1 bg-[#d63638] hover:bg-[#b32d2e] text-white font-bold rounded-xs disabled:opacity-50 cursor-pointer"
+                      >
+                        {updateLoading ? 'Deleting...' : 'Confirm Delete'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updateLoading}
+                        onClick={() => setConfirmDeleteUserIds(null)}
+                        className="px-2.5 py-1 bg-white border border-[#8c8f94] text-[#2c3338] font-semibold rounded-xs hover:bg-[#f6f7f7] cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
 
                   {/* Role Filter */}
                   <select
@@ -3634,6 +4164,14 @@ export default function AdminDashboard({
                                     >
                                       Block
                                     </button>
+                                    <span className="text-[#dcdcde]">|</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteUserIds([u.id])}
+                                      className="hover:underline text-[#b32d2e] font-semibold"
+                                    >
+                                      Delete
+                                    </button>
                                   </div>
                                 </div>
                               </div>
@@ -3663,16 +4201,27 @@ export default function AdminDashboard({
                                     <Zap className="w-3 h-3 text-blue-600" /> DigiLocker Verified
                                   </span>
                                 ) : u.aadhaarDocUrl ? (
-                                  <a
-                                    href={u.aadhaarDocUrl}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition"
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void openDocumentInspector({
+                                        title: 'National Aadhaar Card Document',
+                                        url: u.aadhaarDocUrl,
+                                        fileName: u.aadhaarDocName,
+                                        docType: 'Aadhaar Card',
+                                        docSize: u.aadhaarDocSize,
+                                        userId: u.id,
+                                        userName: u.parentName,
+                                        userEmail: u.email,
+                                        address: (u as any).currentAddress || u.location?.address
+                                      });
+                                    }}
+                                    className="inline-flex items-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition cursor-pointer"
                                     title={u.aadhaarDocName || 'Aadhaar Document'}
                                   >
                                     <ShieldCheck className="w-3 h-3 text-emerald-600 shrink-0" />
                                     <span>📄 Aadhaar Document</span>
-                                  </a>
+                                  </button>
                                 ) : u.aadhaarVerified ? (
                                   <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-xs font-bold text-[10px]">
                                     <ShieldCheck className="w-3 h-3 text-emerald-600" /> Aadhaar Linked
@@ -3685,46 +4234,77 @@ export default function AdminDashboard({
 
                                 {u.idDocUrl && (
                                   <div>
-                                    <a
-                                      href={u.idDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'Government ID / Certification Document',
+                                          url: u.idDocUrl,
+                                          fileName: u.idDocumentName,
+                                          docType: 'Government ID / Certificate',
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition cursor-pointer"
                                       title={u.idDocumentName || 'Govt ID Document'}
                                     >
                                       <Eye className="w-3 h-3 text-purple-600 shrink-0" />
                                       <span>📁 ID Document</span>
-                                    </a>
+                                    </button>
                                   </div>
                                 )}
 
                                 {u.companyDocUrl && (
                                   <div>
-                                    <a
-                                      href={u.companyDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'Company Registration Certificate',
+                                          url: u.companyDocUrl,
+                                          fileName: u.companyDocName,
+                                          docType: 'Corporate Registration',
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition cursor-pointer"
                                       title={u.companyDocName || 'Corporate Document'}
                                     >
                                       <Eye className="w-3 h-3 text-blue-600 shrink-0" />
                                       <span>🏢 Corporate Doc</span>
-                                    </a>
+                                    </button>
                                   </div>
                                 )}
 
                                 {u.addressProofDocUrl && (
                                   <div>
-                                    <a
-                                      href={u.addressProofDocUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition"
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void openDocumentInspector({
+                                          title: 'Residential / Facility Address Proof',
+                                          url: u.addressProofDocUrl,
+                                          fileName: u.addressProofDocName,
+                                          docType: u.addressProofDocType || 'Address Proof',
+                                          docSize: u.addressProofDocSize,
+                                          userId: u.id,
+                                          userName: u.parentName,
+                                          userEmail: u.email,
+                                          address: (u as any).currentAddress || u.location?.address
+                                        });
+                                      }}
+                                      className="inline-flex items-center gap-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-xs font-bold text-[10px] transition cursor-pointer"
                                       title={u.addressProofDocName || 'Address Proof'}
                                     >
                                       <Eye className="w-3 h-3 text-amber-600 shrink-0" />
                                       <span>📍 Address Proof</span>
-                                    </a>
+                                    </button>
                                   </div>
                                 )}
                               </div>
@@ -6560,9 +7140,9 @@ export default function AdminDashboard({
                     </button>
                   </div>
                   <p className="text-[11px] text-[#646970]">
-                    Sender: <span className="font-mono font-semibold">vernunt@gmail.com</span> • Delivery Engine:{' '}
+                    Sender: <span className="font-mono font-semibold">support@vernunt.com</span> • Delivery Engine:{' '}
                     {smtpConfigured
-                      ? 'Direct Gmail SMTP active + Firestore Trigger Email (`mail` collection).'
+                      ? 'Direct SMTP active + Firestore Trigger Email (`mail` collection).'
                       : 'Firestore Trigger Email queue (`mail` collection) active.'}
                   </p>
                 </div>
@@ -6698,11 +7278,97 @@ export default function AdminDashboard({
               <button
                 type="button"
                 onClick={() => setShowKycDrawer(false)}
-                className="text-[#646970] hover:text-[#1d2327]"
+                className="text-[#646970] hover:text-[#1d2327] cursor-pointer"
               >
                 <XSquare className="w-5 h-5" />
               </button>
             </div>
+
+            {/* Inline Notification Banner inside KYC Drawer so errors/successes are never hidden behind modal */}
+            {wpNotice && (
+              <div
+                className={`p-2.5 border-l-4 rounded-xs text-[11px] font-medium flex items-center justify-between gap-2 ${
+                  wpNotice.type === 'success' ? 'bg-emerald-50 border-l-[#00a32a] text-emerald-950 border border-emerald-200' :
+                  wpNotice.type === 'warning' ? 'bg-amber-50 border-l-[#dba617] text-amber-950 border border-amber-200' :
+                  wpNotice.type === 'error' ? 'bg-rose-50 border-l-[#d63638] text-rose-950 border border-rose-200' :
+                  'bg-blue-50 border-l-[#2271b1] text-blue-950 border border-blue-200'
+                }`}
+              >
+                <span>{wpNotice.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setWpNotice(null)}
+                  className="text-[#646970] hover:text-[#1d2327] p-0.5 cursor-pointer shrink-0"
+                >
+                  <XSquare className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* Inline Admin OTP Quick-Verify inside KYC Drawer when Google popup isn't available */}
+            {!isLiveAdminSession && (
+              <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xs space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold text-amber-950 text-[11px] flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-amber-700" />
+                    Admin Authorization Needed to Approve / Reject
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isReauthenticatingAdmin}
+                      onClick={() => { void ensureLiveAdminSession(); }}
+                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xs text-[10px] cursor-pointer"
+                    >
+                      Google Sign-In
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowInlineAdminOtpBox(v => !v)}
+                      className="px-2.5 py-1 bg-white hover:bg-amber-100 text-amber-900 border border-amber-400 font-bold rounded-xs text-[10px] cursor-pointer"
+                    >
+                      {showInlineAdminOtpBox ? 'Hide OTP' : 'Verify via Admin Email OTP'}
+                    </button>
+                  </div>
+                </div>
+                {showInlineAdminOtpBox && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-200">
+                    <select
+                      value={adminOtpEmail}
+                      onChange={e => setAdminOtpEmail(e.target.value)}
+                      className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-semibold"
+                    >
+                      <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
+                      <option value="ardha@vernunt.com">ardha@vernunt.com</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={adminOtpSending}
+                      onClick={() => { void handleSendAdminSessionOtp(); }}
+                      className="px-2.5 py-1 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold rounded-xs text-[10px] cursor-pointer"
+                    >
+                      {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
+                    </button>
+                    <input
+                      type="text"
+                      value={adminOtpCode}
+                      onChange={e => setAdminOtpCode(e.target.value)}
+                      placeholder="6-digit OTP"
+                      maxLength={8}
+                      className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-mono w-28"
+                    />
+                    <button
+                      type="button"
+                      disabled={adminOtpVerifying}
+                      onClick={() => { void handleVerifyAdminSessionOtp(); }}
+                      className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xs text-[10px] cursor-pointer"
+                    >
+                      {adminOtpVerifying ? 'Checking...' : 'Unlock'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Biometric Comparison & Facial Audit Card if user has photos */}
             {(selectedUser.parentPhotoUrl || selectedUser.selfiePhotoUrl || selectedUser.photoUrl || selectedUser.facialAuditRequired) && (
@@ -6874,15 +7540,26 @@ export default function AdminDashboard({
                   </div>
 
                   <div className="flex items-center gap-2 flex-wrap">
-                    <a
-                      href={selectedUser.aadhaarDocUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition shadow-xs"
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void openDocumentInspector({
+                          title: 'National Aadhaar Card Document (Government Proof)',
+                          url: selectedUser.aadhaarDocUrl,
+                          fileName: selectedUser.aadhaarDocName || 'Aadhaar_Document.jpg',
+                          docType: 'Aadhaar Card',
+                          docSize: selectedUser.aadhaarDocSize,
+                          userId: selectedUser.id,
+                          userName: selectedUser.parentName,
+                          userEmail: selectedUser.email,
+                          address: selectedUser.currentAddress || selectedUser.location?.address
+                        });
+                      }}
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition shadow-xs cursor-pointer"
                     >
                       <Eye className="w-3.5 h-3.5" />
                       <span>Inspect Aadhaar</span>
-                    </a>
+                    </button>
                     {selectedUser.verificationStatus !== VerificationStatus.VERIFIED && (
                       <button
                         type="button"
@@ -6936,15 +7613,25 @@ export default function AdminDashboard({
                       <span className="text-[10px] text-[#646970]">Government ID / Specialist Certificate</span>
                     </div>
                   </div>
-                  <a
-                    href={selectedUser.idDocUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openDocumentInspector({
+                        title: 'Government ID / Professional Certification',
+                        url: selectedUser.idDocUrl,
+                        fileName: selectedUser.idDocumentName || 'ID_Card_Document.jpg',
+                        docType: 'Government ID / Specialist Certificate',
+                        userId: selectedUser.id,
+                        userName: selectedUser.parentName,
+                        userEmail: selectedUser.email,
+                        address: selectedUser.currentAddress || selectedUser.location?.address
+                      });
+                    }}
+                    className="px-3 py-1.5 bg-purple-700 hover:bg-purple-800 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Inspect ID Document</span>
-                  </a>
+                  </button>
                 </div>
               </div>
             )}
@@ -6966,30 +7653,51 @@ export default function AdminDashboard({
                     <div className="bg-white p-3 border border-blue-200 rounded-xs space-y-2">
                       <span className="text-[10px] font-bold text-slate-500 uppercase block">1. Company Registration</span>
                       <span className="text-xs font-bold text-slate-800 block truncate">{selectedUser.companyDocName || 'Company_Registration.pdf'}</span>
-                      <a
-                        href={selectedUser.companyDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white text-[10px] font-bold rounded-xs transition"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void openDocumentInspector({
+                            title: 'Company Registration Certificate',
+                            url: selectedUser.companyDocUrl,
+                            fileName: selectedUser.companyDocName || 'Company_Registration.pdf',
+                            docType: 'Company Registration',
+                            userId: selectedUser.id,
+                            userName: selectedUser.parentName,
+                            userEmail: selectedUser.email,
+                            address: selectedUser.currentAddress || selectedUser.location?.address
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-700 hover:bg-blue-800 text-white text-[10px] font-bold rounded-xs transition cursor-pointer"
                       >
                         <Eye className="w-3 h-3" />
                         <span>Inspect Certificate</span>
-                      </a>
+                      </button>
                     </div>
                   )}
                   {selectedUser.addressProofDocUrl && (
                     <div className="bg-white p-3 border border-blue-200 rounded-xs space-y-2">
                       <span className="text-[10px] font-bold text-slate-500 uppercase block">2. Facility / Clinic Address Proof</span>
                       <span className="text-xs font-bold text-slate-800 block truncate">{selectedUser.addressProofDocName || 'Address_Proof.pdf'}</span>
-                      <a
-                        href={selectedUser.addressProofDocUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold rounded-xs transition"
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void openDocumentInspector({
+                            title: 'Facility / Residential Address Proof',
+                            url: selectedUser.addressProofDocUrl,
+                            fileName: selectedUser.addressProofDocName || 'Address_Proof.pdf',
+                            docType: selectedUser.addressProofDocType || 'Address Proof',
+                            docSize: selectedUser.addressProofDocSize,
+                            userId: selectedUser.id,
+                            userName: selectedUser.parentName,
+                            userEmail: selectedUser.email,
+                            address: selectedUser.currentAddress || selectedUser.location?.address
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold rounded-xs transition cursor-pointer"
                       >
                         <Eye className="w-3 h-3" />
                         <span>Inspect Address Proof</span>
-                      </a>
+                      </button>
                     </div>
                   )}
                 </div>
@@ -7076,15 +7784,26 @@ export default function AdminDashboard({
                       </span>
                     </div>
                   </div>
-                  <a
-                    href={selectedUser.addressProofDocUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold rounded-xs transition shrink-0"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void openDocumentInspector({
+                        title: 'Confidential Residential Address Proof',
+                        url: selectedUser.addressProofDocUrl,
+                        fileName: selectedUser.addressProofDocName || 'Address_Verification_Doc.pdf',
+                        docType: selectedUser.addressProofDocType || 'Govt Address Proof',
+                        docSize: selectedUser.addressProofDocSize,
+                        userId: selectedUser.id,
+                        userName: selectedUser.parentName,
+                        userEmail: selectedUser.email,
+                        address: selectedUser.currentAddress || selectedUser.location?.address
+                      });
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white text-[10px] font-bold rounded-xs transition shrink-0 cursor-pointer"
                   >
                     <Eye className="w-3 h-3" />
                     <span>Inspect Address Proof</span>
-                  </a>
+                  </button>
                 </div>
               ) : (
                 <p className="text-[10px] text-slate-500 italic bg-white/60 p-2 rounded-xs border border-amber-100">
@@ -7130,6 +7849,8 @@ export default function AdminDashboard({
                   <span className="font-mono font-bold text-slate-800 text-xs block">
                     {selectedUser.capturedLat && selectedUser.capturedLng
                       ? `${selectedUser.capturedLat.toFixed(5)}, ${selectedUser.capturedLng.toFixed(5)}`
+                      : selectedUser.location?.lat && selectedUser.location?.lng
+                      ? `${selectedUser.location.lat.toFixed(5)}, ${selectedUser.location.lng.toFixed(5)}`
                       : 'Unavailable / Denied'}
                   </span>
                   {selectedUser.capturedLat && selectedUser.capturedLng && (
@@ -7142,6 +7863,57 @@ export default function AdminDashboard({
                       View on Google Maps ↗
                     </a>
                   )}
+                  {(selectedUser.currentAddress || selectedUser.location?.address) && (
+                    <button
+                      type="button"
+                      disabled={resolvingTelemetryCoords}
+                      onClick={async () => {
+                        const addr = [
+                          (selectedUser as any).apartmentCommunityName,
+                          selectedUser.currentAddress,
+                          selectedUser.location?.address
+                        ].filter(Boolean).join(', ');
+                        if (!addr) return;
+                        setResolvingTelemetryCoords(true);
+                        try {
+                          const geo = await geocodeAddressCoordinates(addr);
+                          if (!geo) {
+                            showNotification('warning', `Could not find exact coordinates for "${addr}".`);
+                            return;
+                          }
+                          const patch: Partial<ChildProfile> = {
+                            capturedLat: geo.lat,
+                            capturedLng: geo.lng,
+                            capturedLocationInfo: geo.locationInfo,
+                            location: {
+                              ...(selectedUser.location || {}),
+                              lat: geo.lat,
+                              lng: geo.lng,
+                              address: selectedUser.location?.address || selectedUser.currentAddress || geo.label
+                            }
+                          };
+                          applyLocalUserPatch(selectedUser.id, patch, selectedUser);
+                          if (isLiveAdminSession) {
+                            await authFetch('/api/users/kyc-review', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                userId: selectedUser.id,
+                                verificationStatus: selectedUser.verificationStatus || VerificationStatus.PENDING,
+                                ...patch
+                              })
+                            });
+                          }
+                          showNotification('success', `✓ Updated coordinates to ${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)} (${geo.locationInfo}).`);
+                        } finally {
+                          setResolvingTelemetryCoords(false);
+                        }
+                      }}
+                      className="text-[9.5px] text-emerald-700 hover:underline font-bold block cursor-pointer mt-0.5 disabled:opacity-60"
+                    >
+                      {resolvingTelemetryCoords ? 'Resolving...' : '↻ Resolve Exact Coords from Address'}
+                    </button>
+                  )}
                 </div>
 
                 {/* Location & Capture Time */}
@@ -7150,7 +7922,7 @@ export default function AdminDashboard({
                   <span className="text-slate-700 text-[11px] block">
                     {selectedUser.capturedAt ? new Date(selectedUser.capturedAt).toLocaleString() : 'N/A'}
                   </span>
-                  <span className="text-[9.5px] text-slate-500 block truncate">
+                  <span className="text-[9.5px] text-slate-500 block truncate" title={selectedUser.capturedLocationInfo || ''}>
                     {selectedUser.capturedLocationInfo || 'Browser Geolocation API'}
                   </span>
                 </div>
@@ -7250,7 +8022,27 @@ export default function AdminDashboard({
               >
                 Cancel
               </button>
-              {selectedUser.verificationStatus !== VerificationStatus.VERIFIED && (
+              {selectedUser.verificationStatus === VerificationStatus.VERIFIED ? (
+                <button
+                  type="button"
+                  disabled={updateLoading}
+                  onClick={async () => {
+                    setUpdateLoading(true);
+                    try {
+                      await sendApprovalNotification(
+                        { ...selectedUser, phoneNumber: targetPhone || selectedUser.phoneNumber, userRole: targetRole },
+                        { force: true }
+                      );
+                    } finally {
+                      setUpdateLoading(false);
+                    }
+                  }}
+                  className="px-4 py-2 bg-emerald-50 hover:bg-emerald-100 border border-emerald-300 text-emerald-800 font-bold rounded-xs transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <Mail className="w-4 h-4" />
+                  <span>Resend Approval Email + SMS</span>
+                </button>
+              ) : (
                 <button
                   type="button"
                   disabled={!!verifyingUserIds[selectedUser.id] || updateLoading}
@@ -7280,6 +8072,167 @@ export default function AdminDashboard({
               >
                 {updateLoading ? 'Saving Changes...' : 'Update User Record'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* In-App KYC Document Inspector Modal (Never navigates to Home Page) */}
+      {inspectedDoc && (
+        <div className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#c3c4c7] rounded-xs max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden text-xs">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#dcdcde] bg-[#f6f7f7]">
+              <div className="min-w-0">
+                <h3 className="font-bold text-sm text-[#1d2327] truncate">{inspectedDoc.title}</h3>
+                <p className="text-[11px] text-[#646970] truncate">
+                  {inspectedDoc.userName ? `${inspectedDoc.userName} • ` : ''}
+                  {inspectedDoc.fileName || 'Document'}
+                  {inspectedDoc.docSize ? ` • ${(inspectedDoc.docSize / (1024 * 1024)).toFixed(2)} MB` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeDocumentInspector}
+                className="text-[#646970] hover:text-[#1d2327] p-1 cursor-pointer shrink-0"
+              >
+                <XSquare className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-auto p-4 bg-slate-100 flex items-center justify-center min-h-[280px]">
+              {inspectedDocState.status === 'loading' && (
+                <div className="text-center space-y-2 text-[#50575e]">
+                  <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#2271b1]" />
+                  <p className="font-semibold">Loading document preview...</p>
+                </div>
+              )}
+
+              {inspectedDocState.status === 'image' && inspectedDocState.resolvedUrl && (
+                <img
+                  src={inspectedDocState.resolvedUrl}
+                  alt={inspectedDoc.fileName || inspectedDoc.title}
+                  className="max-w-full max-h-[65vh] object-contain rounded-xs border border-[#c3c4c7] bg-white shadow-sm"
+                  onError={() => {
+                    setInspectedDocState({
+                      status: 'missing',
+                      errorDetail: `Browser could not render image (${inspectedDoc.fileName || 'document'}).`
+                    });
+                  }}
+                />
+              )}
+
+              {inspectedDocState.status === 'pdf' && inspectedDocState.resolvedUrl && (
+                <iframe
+                  src={inspectedDocState.resolvedUrl}
+                  title={inspectedDoc.fileName || inspectedDoc.title}
+                  className="w-full h-[65vh] border border-[#c3c4c7] bg-white rounded-xs"
+                />
+              )}
+
+              {inspectedDocState.status === 'missing' && (
+                <div className="max-w-md w-full bg-white border border-amber-300 rounded-xs p-5 text-center space-y-3 shadow-xs">
+                  <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+                  <h4 className="font-bold text-sm text-[#1d2327]">Document File Bytes Not Found</h4>
+                  <p className="text-[11px] text-[#50575e] leading-relaxed">
+                    {inspectedDocState.errorDetail || 'This record only contains filename metadata without stored image/PDF bytes.'}
+                  </p>
+                  <div className="bg-[#f6f7f7] border border-[#dcdcde] p-2.5 rounded-xs text-left space-y-1 text-[11px]">
+                    <div><span className="font-bold text-[#2c3338]">Filename:</span> {inspectedDoc.fileName || 'N/A'}</div>
+                    <div><span className="font-bold text-[#2c3338]">Document Type:</span> {inspectedDoc.docType || 'Verification Document'}</div>
+                    {inspectedDoc.address && (
+                      <div><span className="font-bold text-[#2c3338]">Submitted Address:</span> {inspectedDoc.address}</div>
+                    )}
+                  </div>
+
+                  {/* One-Click Send Mail to Re-Upload Document */}
+                  <div className="bg-sky-50 border border-sky-200 rounded-xs p-3 text-left space-y-2">
+                    <div className="text-[11px] font-bold text-sky-950 flex items-center justify-between gap-2">
+                      <span>Request Applicant to Re-Upload Document</span>
+                      {inspectedDoc.userEmail && (
+                        <span className="font-mono text-[10px] text-sky-700 truncate">{inspectedDoc.userEmail}</span>
+                      )}
+                    </div>
+                    {!inspectedDoc.userEmail && (
+                      <input
+                        type="email"
+                        value={reuploadEmailInput}
+                        onChange={(e) => setReuploadEmailInput(e.target.value)}
+                        placeholder="Applicant email address"
+                        className="w-full px-2.5 py-1.5 border border-sky-300 rounded-xs text-xs bg-white font-mono"
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={sendingReuploadMail}
+                      onClick={() => void handleSendDocumentReuploadEmail()}
+                      className="w-full py-2 px-3 bg-[#2271b1] hover:bg-[#135e96] disabled:opacity-60 text-white font-bold rounded-xs text-xs flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>
+                        {sendingReuploadMail
+                          ? 'Sending Re-Upload Email...'
+                          : `Send Mail to Re-Upload ${inspectedDoc.docType || 'Document'} (1-Click)`}
+                      </span>
+                    </button>
+
+                    {reuploadMailFeedback && (
+                      <div
+                        className={`p-2 rounded-xs text-[11px] font-semibold border ${
+                          reuploadMailFeedback.kind === 'success'
+                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                            : 'bg-rose-50 border-rose-300 text-rose-900'
+                        }`}
+                      >
+                        <div>{reuploadMailFeedback.message}</div>
+                        {reuploadMailFeedback.reuploadUrl && (
+                          <div className="mt-1 pt-1 border-t border-black/10 flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] truncate">{reuploadMailFeedback.reuploadUrl}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(reuploadMailFeedback.reuploadUrl || '');
+                                showNotification('success', 'Copied direct KYC re-upload link!');
+                              }}
+                              className="px-2 py-0.5 bg-white border border-slate-300 rounded-xs text-[10px] font-bold text-slate-800 shrink-0 cursor-pointer"
+                            >
+                              Copy Link
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="text-[10.5px] text-[#646970]">
+                    You can also close this viewer and click Verify / Reject Biometrics directly.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-2 px-4 py-2.5 border-t border-[#dcdcde] bg-white">
+              <div className="text-[10.5px] text-[#646970] truncate">
+                {inspectedDoc.address || 'Confidential Admin-Only Document View'}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {inspectedDocState.resolvedUrl && (
+                  <a
+                    href={inspectedDocState.resolvedUrl}
+                    download={inspectedDoc.fileName || 'vernunt-kyc-document'}
+                    className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold rounded-xs text-xs inline-flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download File</span>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={closeDocumentInspector}
+                  className="px-3 py-1.5 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#8c8f94] text-[#2c3338] font-bold rounded-xs text-xs cursor-pointer"
+                >
+                  Close Viewer
+                </button>
+              </div>
             </div>
           </div>
         </div>

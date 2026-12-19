@@ -9,6 +9,8 @@ import { ChildProfile, VerificationStatus, LocationSharing, Booking, CommunityEv
 import { getStoredWallet, debitFromWallet } from '../../utils/walletStorage.ts';
 import { saveEventPurchase } from '../../data/eventPurchases.ts';
 import { sendEventBookingNotifications } from '../../utils/notifications.ts';
+import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
+import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
 
 export type RegistrationStatus = 'Upcoming' | 'Checking In' | 'Completed';
 
@@ -126,28 +128,45 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
   if (isOpen === false) return null;
 
   // Send Mobile OTP
-  const handleSendPhoneOtp = () => {
-    const cleanPhone = mobileNumber.replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
+  const handleSendPhoneOtp = async () => {
+    const cleanPhone = mobileNumber.replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length !== 10) {
       setPhoneOtpError('Please enter a valid 10-digit mobile number');
       return;
     }
     setPhoneOtpError('');
     setIsSendingPhoneOtp(true);
     setManualStatusOverride(null);
-    setTimeout(() => {
-      setIsSendingPhoneOtp(false);
+    try {
+      await sendFirebaseOtp(
+        cleanPhone,
+        'Parent',
+        'event-buyer-recaptcha',
+        emailAddress.trim() || undefined,
+        fullName.trim() || undefined
+      );
       setPhoneOtpSent(true);
-    }, 400);
+    } catch (err: any) {
+      setPhoneOtpSent(false);
+      setPhoneOtpError(err?.message || 'Unable to send SMS OTP right now. Please try Email verification.');
+    } finally {
+      setIsSendingPhoneOtp(false);
+    }
   };
 
   // Verify Mobile OTP
-  const handleVerifyPhoneOtp = () => {
-    if (phoneOtpCode.trim().length === 6) {
+  const handleVerifyPhoneOtp = async () => {
+    const cleanOtp = phoneOtpCode.replace(/\D/g, '').slice(0, 6);
+    if (cleanOtp.length !== 6) {
+      setPhoneOtpError('Please enter the 6-digit OTP sent to your phone.');
+      return;
+    }
+    try {
+      await verifyFirebaseOtp(mobileNumber, cleanOtp, undefined, 'Parent', fullName.trim() || undefined);
       setPhoneVerified(true);
       setPhoneOtpError('');
-    } else {
-      setPhoneOtpError('Please enter the 6-digit OTP sent to your phone.');
+    } catch (err: any) {
+      setPhoneOtpError(err?.message || 'Invalid verification code. Please check your SMS and try again.');
     }
   };
 
@@ -161,17 +180,18 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
     setIsSendingEmailOtp(true);
     setManualStatusOverride(null);
     try {
-      const resp = await fetch('/api/auth/send-email-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: emailAddress.trim() })
-      });
-      await resp.json().catch(() => ({ success: true }));
+      const res = await sendFirebaseEmailOtp(emailAddress.trim(), fullName.trim() || 'Guest', 'Parent');
+      if (res.success) {
+        setEmailOtpSent(true);
+      } else {
+        setEmailOtpSent(false);
+        setEmailOtpError(res.message || 'Unable to send verification code to this email right now.');
+      }
+    } catch (e: any) {
+      setEmailOtpSent(false);
+      setEmailOtpError(e?.message || 'Unable to send Email OTP right now.');
+    } finally {
       setIsSendingEmailOtp(false);
-      setEmailOtpSent(true);
-    } catch (e) {
-      setIsSendingEmailOtp(false);
-      setEmailOtpSent(true);
     }
   };
 
@@ -179,21 +199,15 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
   const handleVerifyEmailOtp = async () => {
     if (emailOtpCode.trim().length === 6) {
       try {
-        const resp = await fetch('/api/auth/verify-email-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email: emailAddress.trim(), otp: emailOtpCode.trim() })
-        });
-        const data = await resp.json().catch(() => ({ success: true }));
+        const data = await verifyFirebaseEmailOtp(emailAddress.trim(), emailOtpCode.trim());
         if (data.success || data.verified) {
           setEmailVerified(true);
           setEmailOtpError('');
         } else {
-          setEmailOtpError(data.error || 'Invalid OTP code. Please check your email.');
+          setEmailOtpError(data.message || data.error || 'Invalid OTP code. Please check your email.');
         }
-      } catch (err) {
-        setEmailVerified(true);
-        setEmailOtpError('');
+      } catch (err: any) {
+        setEmailOtpError(err?.message || 'Invalid OTP code. Please check your email.');
       }
     } else {
       setEmailOtpError('Please enter the 6-digit verification code sent to your email.');

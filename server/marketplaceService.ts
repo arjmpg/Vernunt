@@ -8,7 +8,7 @@ import type { StoreProduct, StoreOrder, CartItem, OrderStatus } from '../src/typ
 import { checkProductDeliverability, validateCartForDelivery, cleanPincode } from '../src/utils/pincodeChecker.ts';
 import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../src/utils/castingServiceUtils.ts';
 import { FREE_ENGLISH_ALPHABET_BOOK_ID, ALPHABET_BOOK_BANGALORE_SHIPPING } from '../src/utils/alphabetBookPricing.ts';
-import { requireAdmin } from './securityShield.ts';
+import { authenticateRequest, requireAdmin } from './securityShield.ts';
 import { sendEmailMessage } from './emailService.ts';
 
 const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
@@ -1235,15 +1235,26 @@ export function registerMarketplaceRoutes(app: Express) {
     }
   });
 
-  // POST /api/marketplace/products (Vendor Product Creation)
-  app.post('/api/marketplace/products', (req: Request, res: Response) => {
+  // POST /api/marketplace/products (Vendor Product Creation — Onboarded Active Vendors or Admin Only)
+  app.post('/api/marketplace/products', async (req: Request, res: Response) => {
     try {
       const data = req.body || {};
       if (!data.name || data.price === undefined) {
         return res.status(400).json({ success: false, error: 'Product name and price are required.' });
       }
 
+      const authUser = await authenticateRequest(req);
+      const isVerifiedAdmin = Boolean(authUser?.isAdmin);
       const vendor = vendorsList.find(v => v.id === data.vendorId);
+
+      if (!isVerifiedAdmin && (!vendor || vendor.status !== 'active')) {
+        return res.status(403).json({
+          success: false,
+          error:
+            'Only onboarded, approved vendors can post new Shop products. Complete Vendor Onboarding first, or list pre-owned/swap/rent items for free in Swap & Rent.',
+        });
+      }
+
       const id = 'prod-' + Date.now();
       const slug = data.slug || data.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -1307,7 +1318,9 @@ export function registerMarketplaceRoutes(app: Express) {
         vendorId: data.vendorId || vendor?.id,
         vendorName: vendor?.storeName || data.vendorName,
         vendorSlug: vendor?.slug || data.vendorSlug,
-        approvalStatus: data.approvalStatus || (data.autoApprove ? 'approved' : 'pending'),
+        approvalStatus: isVerifiedAdmin
+          ? (data.approvalStatus || (data.autoApprove ? 'approved' : 'pending'))
+          : 'pending',
         isActive: data.isActive !== false,
         isAllIndiaDelivery: Boolean(data.isAllIndiaDelivery),
         serviceablePincodes: pincodes,

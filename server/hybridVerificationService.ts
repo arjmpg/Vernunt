@@ -20,7 +20,10 @@ export interface Stage1PreScreenResult {
   ecdAgeBracket: EcdAgeBracket;
   conditionGrade: string;
   fairResaleMrp: number;
+  fairBuyPrice: number;
   fairMonthlyRent: number;
+  detectedGender: "Unisex" | "Boys" | "Girls";
+  suggestedDescription: string;
   confidence: number;
   sealStatus: "FACTORY_SEALED" | "OPENED_OR_BROKEN" | "NOT_APPLICABLE";
   sealIntact: boolean;
@@ -320,25 +323,26 @@ export async function runStage1AiPreScreen(params: {
 
   const slotSummary = parsedParts.map((p, i) => `Image ${i + 1}: [${p.slot}] ${p.label}`).join("\n");
 
-  const systemInstruction = `You are Vernunt's Hybrid Product Verification & Safety QA AI for a kids marketplace (Toys, Books, and Consumables).
+  const systemInstruction = `You are Vernunt's Hybrid Product Verification & Smart Listing Assistant AI for a kids marketplace (Toys, Books, and Consumables).
 Today's date is ${todayIso}.
-Inspect all uploaded product photographs carefully and return strict JSON following the schema.
+Inspect all uploaded product photographs carefully, auto-detect the product completely, estimate fair Indian market pricing, and return strict JSON following the schema.
 
 Category Rules:
-1. Category & ECD Metadata:
-   - Classify into exactly one of: "Toys", "Books", or "Consumables".
-   - Identify brand, concise product title, and Early Childhood Development (ECD) age bracket: "0–12m", "1–3y", "3–5y", or "5+y".
-   - Estimate a fair retail MRP (in INR, multiple of 500) and fair monthly rental/listing price (in INR).
+1. Category, ECD Metadata & Auto-Fill Details:
+   - Classify into exactly one of: "Toys", "Books", or "Consumables". (Classify kids gear like strollers, car seats, scooters, walkers under "Toys".)
+   - Identify brand, concise parent-friendly product title, gender ("Unisex", "Boys", or "Girls"), and Early Childhood Development (ECD) age bracket: "0–12m", "1–3y", "3–5y", or "5+y".
+   - Write a helpful 2-3 sentence suggestedDescription suitable for a marketplace listing (highlighting what the product is, visible condition, age suitability, and key features parents look for).
+   - Estimate a fair original retail MRP (in INR, multiple of 500), a realistic used/pre-owned selling price fairBuyPrice (in INR, multiple of 50, typically 40%–70% of MRP based on visible condition & category; for Brand New/Factory Sealed ~75%–85%), and a fair monthly rental price fairMonthlyRent (in INR, multiple of 50, typically 15%–25% of MRP).
 
 2. Toys Checks:
-   - Scan for cracks, chipped paint, rust, missing parts (incomplete puzzle/blocks), and small-part choking hazards.
+   - Scan for cracks, chipped paint, rust, missing parts, and small-part choking hazards.
    - Assign conditionGrade: "Brand New (Boxed)", "Like New", or "Gently Used".
-   - If only 1 photo was provided and parts/detail close-up is missing, add a specific prompt in missingAngles (e.g., "Detail close-up of pieces & joints").
+   - Treat extra angles as optional helpful tips in missingAngles only if genuinely unclear.
 
 3. Books Checks:
-   - Inspect covers, spine, and sample interior pages for torn pages, heavy crayon/pen scribbles, water damage, or loose bindings.
+   - Inspect covers, spine, and visible pages for tears, heavy scribbles, water damage, or loose bindings.
    - Assign conditionGrade: "Brand New", "Like New", or "Readable / Gently Used".
-   - If back cover or interior sample pages photo is missing, explicitly list the needed shot in missingAngles (e.g., "Back cover photo", "Sample interior pages photo").
+   - Mention optional extra angles (like interior pages) only as helpful tips.
 
 4. Consumables Checks (Diapers, Skincare, Feeding, Health):
    - STRICT SEALED-ONLY POLICY: Look closely for factory shrink-wrap or tamper-evident seals. Set sealStatus to "OPENED_OR_BROKEN" if the box/bottle is opened, unsealed, partially used, or seal is torn. Set "FACTORY_SEALED" only if factory sealed.
@@ -346,7 +350,7 @@ Category Rules:
    - If no clear expiry/batch label photo is visible or readable, leave ocrExpiryDate empty and add "Clear close-up photo of the Expiry Date & Batch Number label" to missingAngles.
    - Condition grade must be "Brand New / Factory Sealed" if sealed, or "Opened / Unsealed (Not Eligible)" if opened.`;
 
-  const userPromptText = `Analyze these ${parsedParts.length} product photo(s) for Stage 1 Pre-Screening.
+  const userPromptText = `Analyze these ${parsedParts.length} product photo(s) to auto-detect the product, draft full listing details, and estimate fair used pricing in INR.
 Seller selected category hint: ${categoryHint || "Auto-detect"}
 Seller provided brand hint: ${params.sellerBrand || "Not provided"}
 Seller provided title hint: ${params.sellerTitle || "Not provided"}
@@ -384,12 +388,20 @@ ${slotSummary}`;
           },
           detectedBrand: { type: Type.STRING },
           detectedTitle: { type: Type.STRING },
+          detectedGender: {
+            type: Type.STRING,
+            description: 'Must be "Unisex", "Boys", or "Girls".',
+          },
           ecdAgeBracket: {
             type: Type.STRING,
             description: 'Must be "0–12m", "1–3y", "3–5y", or "5+y".',
           },
           conditionGrade: { type: Type.STRING },
           fairResaleMrp: { type: Type.INTEGER },
+          fairBuyPrice: {
+            type: Type.INTEGER,
+            description: "Estimated fair used/pre-owned selling price in INR (multiple of 50).",
+          },
           fairMonthlyRent: { type: Type.INTEGER },
           confidence: { type: Type.NUMBER },
           sealStatus: {
@@ -414,20 +426,27 @@ ${slotSummary}`;
             type: Type.ARRAY,
             items: { type: Type.STRING },
           },
+          suggestedDescription: {
+            type: Type.STRING,
+            description: "Clear, helpful 2-3 sentence marketplace description for parents.",
+          },
           summary: { type: Type.STRING },
         },
         required: [
           "detectedCategory",
           "detectedBrand",
           "detectedTitle",
+          "detectedGender",
           "ecdAgeBracket",
           "conditionGrade",
           "fairResaleMrp",
+          "fairBuyPrice",
           "fairMonthlyRent",
           "sealStatus",
           "chokingHazardFlag",
           "defectsDetected",
           "missingAngles",
+          "suggestedDescription",
           "summary",
         ],
       },
@@ -485,14 +504,7 @@ ${slotSummary}`;
   const batchNumber = String(aiJson.ocrBatchNumber || "").trim();
   let shelfLifeMonthsRemaining: number | undefined;
 
-  if (effectiveCategory === "Books") {
-    if (!uploadedSlots.has("back_cover") && parsedParts.length < 2) {
-      missingAnglesSet.add("Back cover photo (to inspect spine & edition)");
-    }
-    if (!uploadedSlots.has("interior_pages") && parsedParts.length < 3) {
-      missingAnglesSet.add("Sample interior pages photo (to check scribbles & binding)");
-    }
-  } else if (effectiveCategory === "Consumables") {
+  if (effectiveCategory === "Consumables") {
     if (sealStatus === "OPENED_OR_BROKEN") {
       rejectionReasons.push(
         "Strict Sealed-Only Policy: Opened boxes, broken tamper-evident seals, or used consumables are not permitted. Only Brand New / Factory Sealed consumables can be listed."
@@ -531,16 +543,41 @@ ${slotSummary}`;
   const fairResaleMrp = roundToNearest500(
     Number(aiJson.fairResaleMrp) || Number(params.sellerMrp) || 1500
   );
+  const gradeLower = conditionGrade.toLowerCase();
+  const defaultBuyRatio =
+    effectiveCategory === "Consumables"
+      ? 0.8
+      : gradeLower.includes("brand new") || gradeLower.includes("box")
+      ? 0.7
+      : gradeLower.includes("like new")
+      ? 0.55
+      : 0.4;
+  const rawBuyPrice = Number(aiJson.fairBuyPrice);
+  const fairBuyPrice =
+    Number.isFinite(rawBuyPrice) && rawBuyPrice >= 50
+      ? Math.max(50, Math.round(rawBuyPrice / 50) * 50)
+      : Math.max(100, Math.round((fairResaleMrp * defaultBuyRatio) / 50) * 50);
+
   const rawRent = Number(aiJson.fairMonthlyRent);
   const fairMonthlyRent =
     Number.isFinite(rawRent) && rawRent >= 50
       ? Math.round(rawRent / 50) * 50
       : Math.max(150, Math.round((fairResaleMrp * 0.18) / 50) * 50);
 
+  const rawGender = String(aiJson.detectedGender || "").trim().toLowerCase();
+  const detectedGender: "Unisex" | "Boys" | "Girls" =
+    rawGender === "boys" || rawGender === "boy"
+      ? "Boys"
+      : rawGender === "girls" || rawGender === "girl"
+      ? "Girls"
+      : "Unisex";
+
   let status: "APPROVED" | "NEEDS_MORE_PHOTOS" | "REJECTED" = "APPROVED";
   if (rejectionReasons.length > 0) {
     status = "REJECTED";
-  } else if (missingAngles.length > 0) {
+  } else if (effectiveCategory === "Consumables" && missingAngles.length > 0) {
+    // Only consumables strictly block submission for missing expiry/batch label photos.
+    // Single clear photo is accepted for Toys/Books/Kids Gear (admin reviews before publishing).
     status = "NEEDS_MORE_PHOTOS";
   }
 
@@ -549,6 +586,14 @@ ${slotSummary}`;
     Number.isFinite(confidenceRaw) && confidenceRaw > 0
       ? Math.min(0.99, confidenceRaw > 1 ? confidenceRaw / 100 : confidenceRaw)
       : 0.92;
+
+  const detectedBrand = String(aiJson.detectedBrand || params.sellerBrand || "Verified Brand").trim();
+  const detectedTitle = String(aiJson.detectedTitle || params.sellerTitle || "Kids Product").trim();
+  const summaryText =
+    String(aiJson.summary || "").trim() ||
+    `AI detected ${detectedBrand} ${detectedTitle} (${effectiveCategory}, ${conditionGrade}) suitable for ${ecdAgeBracket}.`;
+  const suggestedDescription =
+    String(aiJson.suggestedDescription || "").trim() || summaryText;
 
   return {
     verificationId: `VRN-AI-${Date.now().toString().slice(-6)}-${Math.random()
@@ -559,12 +604,15 @@ ${slotSummary}`;
     status,
     approved: status === "APPROVED",
     detectedCategory: effectiveCategory,
-    detectedBrand: String(aiJson.detectedBrand || params.sellerBrand || "Verified Brand").trim(),
-    detectedTitle: String(aiJson.detectedTitle || params.sellerTitle || "Kids Product").trim(),
+    detectedBrand,
+    detectedTitle,
+    detectedGender,
     ecdAgeBracket,
     conditionGrade,
     fairResaleMrp,
+    fairBuyPrice,
     fairMonthlyRent,
+    suggestedDescription,
     confidence,
     sealStatus,
     sealIntact: sealStatus !== "OPENED_OR_BROKEN",
@@ -576,9 +624,7 @@ ${slotSummary}`;
     defectsDetected,
     missingAngles,
     rejectionReasons,
-    summary:
-      String(aiJson.summary || "").trim() ||
-      `AI Pre-Screening inspected ${parsedParts.length} photo(s) for ${effectiveCategory}.`,
+    summary: summaryText,
     aiTag:
       status === "APPROVED"
         ? "AI Pre-Screened"

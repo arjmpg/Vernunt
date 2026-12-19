@@ -55,19 +55,17 @@ export function getOrCreateRecaptchaVerifier(containerId: string = 'recaptcha-co
       delete (window as any).recaptchaVerifier;
     }
 
-    let container = document.getElementById(containerId);
-    if (container) {
-      // Empty container completely so grecaptcha doesn't complain "Placeholder element must be empty"
-      container.innerHTML = '';
-    } else {
-      container = document.createElement('div');
-      container.id = containerId;
-      container.style.position = 'fixed';
-      container.style.bottom = '0';
-      container.style.right = '0';
-      container.style.zIndex = '99999';
-      document.body.appendChild(container);
+    const existingContainer = document.getElementById(containerId);
+    if (existingContainer) {
+      existingContainer.remove();
     }
+    const container = document.createElement('div');
+    container.id = containerId;
+    container.style.position = 'fixed';
+    container.style.bottom = '0';
+    container.style.right = '0';
+    container.style.zIndex = '99999';
+    document.body.appendChild(container);
 
     window.recaptchaVerifier = new RecaptchaVerifier(auth, containerId, {
       size: 'invisible',
@@ -200,14 +198,15 @@ export async function sendFirebaseOtp(
 
   // 3. Surface exact actionable Google Firebase Phone Auth message (never fake success!)
   const code = firebasePhoneError?.code || '';
-  const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
-  let friendlyMessage = 'SMS OTP could not be sent right now. Please try Email OTP or retry shortly.';
+  let friendlyMessage = 'SMS OTP could not be sent right now. Please try Email OTP or Google Sign-In.';
   if (code === 'auth/unauthorized-domain') {
-    friendlyMessage = 'SMS verification is temporarily unavailable on this domain. Please switch to Email OTP to continue.';
+    friendlyMessage = 'SMS verification is unavailable on this domain. Please switch to Email OTP or Google Sign-In.';
   } else if (code === 'auth/operation-not-allowed') {
-    friendlyMessage = 'SMS OTP verification is currently being configured. Please switch to Email OTP to continue.';
+    friendlyMessage = 'SMS OTP verification is not enabled for this region/project yet. Please switch to Email OTP or Google Sign-In.';
   } else if (code === 'auth/billing-not-enabled') {
-    friendlyMessage = 'SMS delivery is temporarily unavailable right now. Please switch to Email OTP to continue.';
+    friendlyMessage = 'SMS delivery requires Firebase Blaze billing quota. Please switch to Email OTP or Google Sign-In.';
+  } else if (code === 'auth/captcha-check-failed' || code === 'auth/invalid-app-credential' || code === 'auth/missing-app-credential') {
+    friendlyMessage = 'SMS security check (reCAPTCHA) could not complete on this browser/webview. Please retry or use Email OTP / Google Sign-In.';
   } else if (code === 'auth/too-many-requests') {
     friendlyMessage = 'Too many SMS OTP attempts on this number. Please wait a few minutes or switch to Email OTP.';
   } else if (code === 'auth/invalid-phone-number') {

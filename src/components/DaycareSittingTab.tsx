@@ -206,7 +206,7 @@ export default function DaycareSittingTab({
   const inProgressCount = careBookings.filter(b => b.status === 'Dropped Off' || b.status === 'In Care' || b.status === 'Ready for Pickup').length;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="space-y-6 w-full pb-12">
       
       {/* 1. TOP HERO HIGHLIGHT BANNER */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-rose-600 via-orange-600 to-amber-600 p-6 sm:p-8 text-white shadow-xl">

@@ -35,7 +35,7 @@ import { AdminShippingRulesModal } from './AdminShippingRulesModal.tsx';
 import { AdminProductDimensionModal } from './AdminProductDimensionModal.tsx';
 import { StoreInvoiceModal } from './StoreInvoiceModal.tsx';
 import { VendorStorePage } from '../vendor/VendorStorePage.tsx';
-import { VendorDashboard } from '../vendor/VendorDashboard.tsx';
+const VendorDashboard = React.lazy(() => import('../vendor/VendorDashboard.tsx').then(m => ({ default: m.VendorDashboard })));
 import { VendorInquiryModal } from '../vendor/VendorInquiryModal.tsx';
 import { ShiprocketTrackerModal } from './ShiprocketTrackerModal.tsx';
 import { ShiprocketClient } from '../../services/shiprocketClient.ts';
@@ -47,7 +47,7 @@ import { getOptimizedImageUrl, preloadOptimizedImage } from '../../utils/imageOp
 import { CommerceApiClient } from '../../services/commerceApiClient.ts';
 import { getStoredWallet, debitFromWallet } from '../../utils/walletStorage.ts';
 import { generateProductJsonLd } from '../../utils/googleMerchantFeed.ts';
-import { GoogleSearchConsoleAndMerchantModal } from '../seo/GoogleSearchConsoleAndMerchantModal.tsx';
+const GoogleSearchConsoleAndMerchantModal = React.lazy(() => import('../seo/GoogleSearchConsoleAndMerchantModal.tsx').then(m => ({ default: m.GoogleSearchConsoleAndMerchantModal })));
 import { PageCustomBlocksSection } from '../admin/visual/PageCustomBlocksSection.tsx';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
 import { ProductCarouselSection } from './ProductCarouselSection.tsx';
@@ -993,7 +993,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     setIsSendingDeliveryOtp(true);
     setDeliveryOtpError(null);
     try {
-      const res = await sendFirebaseOtp(clean, 'Parent', 'checkout-recaptcha-container');
+      const fallbackEmail = (shippingAddress.email || userProfile?.email || '').trim() || undefined;
+      const res = await sendFirebaseOtp(
+        clean,
+        'Parent',
+        'checkout-recaptcha-container',
+        fallbackEmail,
+        shippingAddress.fullName || userProfile?.parentName || 'Parent'
+      );
       if (res.confirmationResult) {
         setDeliveryConfirmationResult(res.confirmationResult);
       }
@@ -1002,27 +1009,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       }
       setDeliveryOtpSent(true);
       setDeliveryOtpCountdown(60);
-      showToast(res.otp ? `📲 Verification code: ${res.otp} (sent to +91 ${clean})` : `📲 SMS verification code sent to +91 ${clean}`);
+      showToast(res.message || `📲 SMS verification code sent to +91 ${clean}`);
     } catch (err: any) {
-      // In case of carrier/reCAPTCHA delay, dispatch directly via backend
-      try {
-        const fallbackRes = await fetch('/api/auth/send-sms-otp', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: `+91${clean}`, role: 'Parent' })
-        });
-        const fbData = await fallbackRes.json();
-        if (fbData?.otp) {
-          setDispatchedDeliveryOtp(fbData.otp);
-          setDeliveryOtpSent(true);
-          setDeliveryOtpCountdown(60);
-          showToast(`📲 Verification code: ${fbData.otp} (sent to +91 ${clean})`);
-          return;
-        }
-      } catch {
-        // non-blocking
-      }
-      setDeliveryOtpError(err.message || 'SMS service delay. Please check your mobile number.');
+      setDeliveryOtpError(err?.message || 'SMS verification unavailable right now. Please ensure a valid email is entered or try again.');
     } finally {
       setIsSendingDeliveryOtp(false);
     }
@@ -2755,7 +2744,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
       {/* Streamlined Store Header: Search, Track Orders, Wishlist, Cart & Categories */}
       <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5">
+        <div className="w-full px-3 sm:px-5 lg:px-6 py-2.5">
           {/* Top Row: Search Input & Controls (Track Orders, Wishlist, Cart) */}
           <div className="flex items-center gap-2 sm:gap-3">
             {/* Search Input Bar + AI Visual Search Trigger */}
@@ -2865,7 +2854,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
         {/* Categories Bar */}
         <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2">
-          <div className="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth">
+          <div className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth">
             <button
               type="button"
               onClick={() => {
@@ -2951,12 +2940,49 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       </header>
 
       {/* Main Body */}
-      <main className="max-w-7xl mx-auto px-4 py-6">
+      <main className="w-full px-2 sm:px-4 lg:px-6 py-6">
         {/* ========================================================================= */}
         {/* VIEW 1: SHOP CATALOG                                                      */}
         {/* ========================================================================= */}
         {activeView === 'shop' && (
           <div className="space-y-6 animate-fade-in">
+            {/* Clear Seller Access Bar: All Users (Pre-Owned / Swap / Rent) vs Brands (Vendor Onboarding for New Products) */}
+            <div className="bg-slate-900 text-white rounded-2xl px-4 sm:px-5 py-3.5 border border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs sm:text-sm font-extrabold tracking-tight text-white">
+                  Have kids products to list?
+                </p>
+                <p className="text-[11px] sm:text-xs text-slate-300">
+                  Anyone can post <strong className="text-emerald-300">Pre-Owned, Swap &amp; Rent</strong> items free with AI photo auto-fill. <strong className="text-amber-300">New &amp; Shop</strong> items require Vendor Onboarding.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    try {
+                      sessionStorage.setItem('vernunt_open_list_modal', '1');
+                    } catch {
+                      // ignore storage failure
+                    }
+                    onNavigateToTab?.('swap_rent');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition cursor-pointer shadow-xs"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  Sell / Swap Used (Free)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('vendor_dashboard')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition cursor-pointer"
+                >
+                  <Building className="w-3.5 h-3.5 text-amber-300" />
+                  Sell New (Vendor Onboarding)
+                </button>
+              </div>
+            </div>
+
             {/* Visual CMS Admin Custom Blocks for Store Page */}
             <PageCustomBlocksSection pageId="store" isAdmin={userProfile?.userRole === 'Admin'} />
 
@@ -4757,10 +4783,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         {/* ========================================================================= */}
         {activeView === 'vendor_dashboard' && (
           <div className="animate-fade-in">
-            <VendorDashboard
-              userProfile={userProfile}
-              onBackToStore={() => setActiveView('shop')}
-            />
+            <React.Suspense fallback={<div className="p-8 text-center text-xs font-semibold text-slate-500">Loading vendor dashboard...</div>}>
+              <VendorDashboard
+                userProfile={userProfile}
+                onBackToStore={() => setActiveView('shop')}
+              />
+            </React.Suspense>
           </div>
         )}
       </main>
@@ -7342,12 +7370,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       {/* GOOGLE MERCHANT CENTER & SEARCH CONSOLE MODAL                             */}
       {/* ========================================================================= */}
       {showLocalMerchantModal && (
-        <GoogleSearchConsoleAndMerchantModal
-          isOpen={showLocalMerchantModal}
-          onClose={() => setShowLocalMerchantModal(false)}
-          onNavigateToTab={onNavigateToTab}
-          initialTab="merchant"
-        />
+        <React.Suspense fallback={null}>
+          <GoogleSearchConsoleAndMerchantModal
+            isOpen={showLocalMerchantModal}
+            onClose={() => setShowLocalMerchantModal(false)}
+            onNavigateToTab={onNavigateToTab}
+            initialTab="merchant"
+          />
+        </React.Suspense>
       )}
 
       {/* Mobile Sticky Floating Basket Bar (Matching Reference Screenshot) */}

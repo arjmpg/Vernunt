@@ -74,7 +74,10 @@ export interface Stage1PreScreenResult {
   ecdAgeBracket: EcdAgeBracket;
   conditionGrade: string;
   fairResaleMrp: number;
+  fairBuyPrice?: number;
   fairMonthlyRent: number;
+  detectedGender?: SwapRentGender;
+  suggestedDescription?: string;
   confidence: number;
   sealStatus: 'FACTORY_SEALED' | 'OPENED_OR_BROKEN' | 'NOT_APPLICABLE';
   sealIntact: boolean;

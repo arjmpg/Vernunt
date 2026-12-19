@@ -21,6 +21,7 @@ import EditProfileModal from './components/EditProfileModal.tsx';
 import { recordParentMlFeedback, getParentMlState } from './utils/parentMlEngine.ts';
 import { deduplicatePlaymates } from './utils/deduplicatePlaymates.ts';
 import { filterActiveEvents } from './utils/eventExpiry.ts';
+import { captureUserTelemetry } from './utils/telemetry.ts';
 
 // Code-split heavy tab views for instant initial load and high performance
 const TabLoadingFallback = () => (
@@ -72,6 +73,7 @@ import ChildSafetyComplianceModal from './components/ChildSafetyComplianceModal.
 import { ParentAuthModal } from './components/auth/ParentAuthModal.tsx';
 import { isAdminUser, isPureEventHost } from './utils/authRoleHelpers.ts';
 import { createPlayReviewerProfile, isPlayReviewerEmail } from './utils/playReviewerAccount.ts';
+import { createUatParentProfile, isUatParentEmail } from './utils/uatParentAccount.ts';
 import { PlaytimeLockedTabAuth } from './components/auth/PlaytimeLockedTabAuth.tsx';
 import { SubHeaderPillsCarousel } from './components/navigation/SubHeaderPillsCarousel.tsx';
 import ProximityAlertToast, { ProximityAlert, playSubtleProximityChime } from './components/ProximityAlertToast.tsx';
@@ -702,9 +704,16 @@ export default function App() {
     };
     void runInitialLocationDetect();
 
-    // Auto-complete Firebase Passwordless Email Link authentication if user opened link from inbox
+    // Auto-complete one-click Email Sign-In link authentication if user opened link from inbox
     checkAndCompleteEmailLinkSignIn((user) => {
-      triggerToast(`✓ Welcome back! Signed in securely via Vernuntbase email link (${user.email || 'Parent'}).`, "Email Verified");
+      if (user?.email && handleSelectGoogleAccountRef.current) {
+        void handleSelectGoogleAccountRef.current({
+          email: user.email,
+          displayName: user.displayName || 'Parent',
+          role: user.role || 'Parent'
+        });
+      }
+      triggerToast(`✓ Welcome back! Signed in securely via email link (${user.email || 'Parent'}).`, "Email Verified");
     });
 
     return () => {
@@ -1015,6 +1024,11 @@ export default function App() {
         setAppMode('dashboard');
       } else if (targetTab === 'affiliate') {
         setActiveTab('affiliate');
+      } else if (targetTab === 'profile' || params.get('reuploadKyc') === '1') {
+        setActiveTab('profile');
+        if (params.get('reuploadKyc') === '1') {
+          setShowAadhaarModal(true);
+        }
       } else if (targetTab === 'knowledge' || guideSlug || path.startsWith('/knowledge') || path.startsWith('/guide')) {
         let extractedSlug = guideSlug;
         if (!extractedSlug && (path.startsWith('/knowledge/') || path.startsWith('/guide/'))) {
@@ -1533,6 +1547,8 @@ export default function App() {
   const setShowGoogleAccountModal = (val: boolean) => setShowParentAuthModal(val);
   const showGoogleAccountModal = showParentAuthModal;
 
+  const handleSelectGoogleAccountRef = useRef<((account: { email: string; displayName: string; photoURL?: string; role?: string }) => Promise<void>) | null>(null);
+
   const handleSelectGoogleAccount = async (account: { email: string; displayName: string; photoURL?: string; role?: string }) => {
     setIsLoading(true);
     setLoadingTitle(`Checking registration for ${account.displayName}...`);
@@ -1596,6 +1612,18 @@ export default function App() {
       } catch (e) {
         console.debug('Reviewer storage write note:', e);
       }
+      setIsLoading(false);
+      setIsAuthenticating(false);
+      return;
+    }
+
+    if (isUatParentEmail(emailLower)) {
+      const uatProfile = createUatParentProfile();
+      setUserProfile(uatProfile);
+      setUserRole('Parent');
+      setAppMode('dashboard');
+      persistAuthSession(uatProfile, 'Parent');
+      setActiveTab(resolvePostAuthTargetTab('Parent'));
       setIsLoading(false);
       setIsAuthenticating(false);
       return;
@@ -1668,6 +1696,7 @@ export default function App() {
       setShowRoleSelectModal(true);
     }
   };
+  handleSelectGoogleAccountRef.current = handleSelectGoogleAccount;
 
   const handleGoogleSignIn = async () => {
     capturePostAuthReturnTab();
@@ -2652,38 +2681,89 @@ export default function App() {
     }
   };
 
-  const handleAadhaarVerifySuccess = (updatedProfile: ChildProfile) => {
-    setUserProfile(updatedProfile);
+  const handleAadhaarVerifySuccess = async (updatedProfile: ChildProfile) => {
+    const kycAddressHint = [
+      (updatedProfile as any).apartmentCommunityName,
+      (updatedProfile as any).currentAddress,
+      updatedProfile.location?.address
+    ]
+      .filter((v) => typeof v === 'string' && v.trim().length > 2)
+      .join(', ');
+
+    let telemetry: Awaited<ReturnType<typeof captureUserTelemetry>> | null = null;
+    try {
+      telemetry = await Promise.race([
+        captureUserTelemetry(kycAddressHint, { gpsTimeoutMs: 2800 }),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 3200))
+      ]);
+    } catch {
+      telemetry = null;
+    }
+
+    const existingLat = updatedProfile.location?.lat;
+    const existingLng = updatedProfile.location?.lng;
+    const isExistingDefault =
+      typeof existingLat === 'number' &&
+      typeof existingLng === 'number' &&
+      Math.abs(existingLat - 12.9716) < 0.0008 &&
+      Math.abs(existingLng - 77.5946) < 0.0008;
+
+    const finalProfile: ChildProfile = telemetry
+      ? {
+          ...updatedProfile,
+          ipAddress: telemetry.ipAddress || updatedProfile.ipAddress,
+          capturedLat: telemetry.capturedLat ?? updatedProfile.capturedLat,
+          capturedLng: telemetry.capturedLng ?? updatedProfile.capturedLng,
+          capturedLocationInfo: telemetry.capturedLocationInfo || updatedProfile.capturedLocationInfo,
+          capturedAt: telemetry.capturedAt || updatedProfile.capturedAt,
+          location: {
+            lat:
+              existingLat && !isExistingDefault
+                ? existingLat
+                : telemetry.capturedLat ?? existingLat ?? 12.9716,
+            lng:
+              existingLng && !isExistingDefault
+                ? existingLng
+                : telemetry.capturedLng ?? existingLng ?? 77.5946,
+            address:
+              updatedProfile.location?.address ||
+              (updatedProfile as any).currentAddress ||
+              'Bengaluru, Karnataka'
+          }
+        }
+      : updatedProfile;
+
+    setUserProfile(finalProfile);
     setShowAadhaarVerifyModal(false);
 
     // 1. Immediately update playmates state so Admin and Community reflect this KYC submission
     setPlaymates(prev => {
-      const idx = prev.findIndex(p => p.id === updatedProfile.id);
+      const idx = prev.findIndex(p => p.id === finalProfile.id);
       if (idx >= 0) {
         const copy = [...prev];
-        copy[idx] = updatedProfile;
+        copy[idx] = finalProfile;
         return copy;
       }
-      return [updatedProfile, ...prev];
+      return [finalProfile, ...prev];
     });
 
     // 2. Persist locally to auth session and user cache
-    persistAuthSession(updatedProfile, updatedProfile.userRole);
+    persistAuthSession(finalProfile, finalProfile.userRole);
 
     // Dispatch instant admin KYC notification to ardha@vernunt.com and arjunmpgupta@gmail.com
     sendAdminKycPendingNotification({
-      applicantId: updatedProfile.id,
-      applicantName: updatedProfile.parentName || 'Verified Parent',
-      applicantRole: updatedProfile.userRole || 'Parent',
-      applicantPhone: updatedProfile.phoneNumber || '',
-      applicantEmail: updatedProfile.email,
-      currentAddress: (updatedProfile as any).currentAddress || updatedProfile.location?.address,
-      apartmentCommunityName: (updatedProfile as any).apartmentCommunityName,
-      childName: updatedProfile.childName,
-      childAge: updatedProfile.childAge,
-      aadhaarDocName: updatedProfile.aadhaarDocName,
-      addressProofDocName: (updatedProfile as any).addressProofDocName,
-      addressProofDocType: (updatedProfile as any).addressProofDocType,
+      applicantId: finalProfile.id,
+      applicantName: finalProfile.parentName || 'Verified Parent',
+      applicantRole: finalProfile.userRole || 'Parent',
+      applicantPhone: finalProfile.phoneNumber || '',
+      applicantEmail: finalProfile.email,
+      currentAddress: (finalProfile as any).currentAddress || finalProfile.location?.address,
+      apartmentCommunityName: (finalProfile as any).apartmentCommunityName,
+      childName: finalProfile.childName,
+      childAge: finalProfile.childAge,
+      aadhaarDocName: finalProfile.aadhaarDocName,
+      addressProofDocName: (finalProfile as any).addressProofDocName,
+      addressProofDocType: (finalProfile as any).addressProofDocType,
       submittedAt: new Date().toISOString()
     });
 
@@ -2693,24 +2773,30 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: updatedProfile.id,
-          parentName: updatedProfile.parentName,
-          childName: updatedProfile.childName,
-          userRole: updatedProfile.userRole,
-          phoneNumber: updatedProfile.phoneNumber,
-          email: updatedProfile.email,
-          aadhaarNumber: updatedProfile.aadhaarNumber,
-          aadhaarVerified: updatedProfile.aadhaarVerified,
-          aadhaarDocName: updatedProfile.aadhaarDocName,
-          aadhaarDocUrl: updatedProfile.aadhaarDocUrl,
-          aadhaarDocSize: updatedProfile.aadhaarDocSize,
-          addressProofDocName: updatedProfile.addressProofDocName,
-          addressProofDocUrl: updatedProfile.addressProofDocUrl,
-          addressProofDocType: (updatedProfile as any).addressProofDocType || 'Aadhaar Card',
-          currentAddress: (updatedProfile as any).currentAddress || updatedProfile.location?.address,
-          apartmentCommunityName: (updatedProfile as any).apartmentCommunityName,
+          userId: finalProfile.id,
+          parentName: finalProfile.parentName,
+          childName: finalProfile.childName,
+          userRole: finalProfile.userRole,
+          phoneNumber: finalProfile.phoneNumber,
+          email: finalProfile.email,
+          aadhaarNumber: finalProfile.aadhaarNumber,
+          aadhaarVerified: finalProfile.aadhaarVerified,
+          aadhaarDocName: finalProfile.aadhaarDocName,
+          aadhaarDocUrl: finalProfile.aadhaarDocUrl,
+          aadhaarDocSize: finalProfile.aadhaarDocSize,
+          addressProofDocName: finalProfile.addressProofDocName,
+          addressProofDocUrl: finalProfile.addressProofDocUrl,
+          addressProofDocType: (finalProfile as any).addressProofDocType || 'Aadhaar Card',
+          currentAddress: (finalProfile as any).currentAddress || finalProfile.location?.address,
+          apartmentCommunityName: (finalProfile as any).apartmentCommunityName,
+          ipAddress: finalProfile.ipAddress,
+          capturedLat: finalProfile.capturedLat,
+          capturedLng: finalProfile.capturedLng,
+          capturedLocationInfo: finalProfile.capturedLocationInfo,
+          capturedAt: finalProfile.capturedAt,
+          location: finalProfile.location,
           kycSubmitted: true,
-          verificationStatus: updatedProfile.verificationStatus || 'PENDING'
+          verificationStatus: finalProfile.verificationStatus || 'PENDING'
         })
       }).catch(err => console.debug('Backend KYC submit sync note:', err));
     } catch (_syncErr) {
@@ -2720,12 +2806,12 @@ export default function App() {
     // 4. Also persist directly to Firestore cloud database (strip undefined values so setDoc never fails)
     try {
       const cleanProfile = JSON.parse(JSON.stringify({
-        ...updatedProfile,
+        ...finalProfile,
         kycSubmitted: true,
-        kycStatus: updatedProfile.verificationStatus === VerificationStatus.VERIFIED ? 'verified' : 'pending',
+        kycStatus: finalProfile.verificationStatus === VerificationStatus.VERIFIED ? 'verified' : 'pending',
         updatedAt: new Date().toISOString()
       }));
-      setDoc(doc(db, 'users', updatedProfile.id), cleanProfile, { merge: true }).catch(err => {
+      setDoc(doc(db, 'users', finalProfile.id), cleanProfile, { merge: true }).catch(err => {
         console.debug('Firestore KYC write note:', err);
       });
     } catch (_fsErr) {
@@ -2733,13 +2819,13 @@ export default function App() {
     }
 
     // 5. Notify user that their KYC submission is under review
-    if (updatedProfile.email && updatedProfile.email.includes('@')) {
+    if (finalProfile.email && finalProfile.email.includes('@')) {
       dispatchEmailNotification({
-        toEmail: updatedProfile.email,
-        recipientName: updatedProfile.parentName,
+        toEmail: finalProfile.email,
+        recipientName: finalProfile.parentName,
         type: 'kyc_submitted',
         details: {
-          docType: (updatedProfile as any).addressProofDocType || 'Aadhaar / Government ID'
+          docType: (finalProfile as any).addressProofDocType || 'Aadhaar / Government ID'
         }
       }).catch(() => {});
     }
@@ -3799,7 +3885,7 @@ export default function App() {
 
       {/* Main Header Navigation: Clean Single Row Contract (from screenshot) */}
       <header id="main-navigation-header" className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs w-full">
-        <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1 sm:gap-3 w-full">
+        <div className="w-full px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-1 sm:gap-3">
           
           {/* Zone 1: Wordmark & Brand Title (Matching Screenshot) */}
           <div 
@@ -4164,7 +4250,7 @@ export default function App() {
       />
 
       {/* Main content body panel */}
-      <main id="app-main" className={`w-full ${activeTab === 'home' ? 'p-0 pb-0' : 'max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 sm:pt-4 pb-0'}`}>
+      <main id="app-main" className={`w-full ${activeTab === 'home' ? 'p-0 pb-0' : 'px-2 sm:px-4 lg:px-6 pt-3 sm:pt-4 pb-0'}`}>
         
         {appMode === 'register' && (
           <div className="animate-fade-in">
@@ -5007,6 +5093,18 @@ export default function App() {
                 playmates={playmates}
                 eventsList={eventsList}
                 setEventsList={setEventsList}
+                onDeleteUsers={(deletedIds) => {
+                  const delSet = new Set(deletedIds);
+                  setPlaymates(prev => {
+                    const next = prev.filter(p => !delSet.has(p.id));
+                    try {
+                      localStorage.setItem('vernunt_offline_playmates_v5', JSON.stringify(next));
+                    } catch {
+                      // ignore storage error
+                    }
+                    return next;
+                  });
+                }}
               />
             )}
 
@@ -5181,7 +5279,7 @@ export default function App() {
             : 'pb-16 sm:pb-20 portrait:pb-[calc(4rem+20px)] sm:portrait:pb-[calc(5rem+20px)]'
         }`}
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="w-full px-3 sm:px-6 lg:px-8">
 
           {/* Top Row: Brand Identity + Compact Mobile App Strip */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-8 border-b border-slate-800/80">

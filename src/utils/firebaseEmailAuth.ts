@@ -1,6 +1,7 @@
-import { sendSignInLinkToEmail, isSignInWithEmailLink, signInWithEmailLink } from 'firebase/auth';
+import { isSignInWithEmailLink, signInWithEmailLink } from 'firebase/auth';
 import { auth, db } from './firebase';
-import { collection, addDoc, doc, setDoc } from 'firebase/firestore';
+import { collection, addDoc } from 'firebase/firestore';
+import { setAdminSessionToken } from './adminAuthHeaders.ts';
 
 export interface EmailOtpResponse {
   success: boolean;
@@ -8,6 +9,8 @@ export interface EmailOtpResponse {
   previewUrl?: string;
   expiresInSeconds?: number;
   firebaseLinkSent?: boolean;
+  otpCodeSent?: boolean;
+  smtpConfigured?: boolean;
   error?: string;
 }
 
@@ -57,9 +60,9 @@ export interface NotificationEmailPayload {
 }
 
 /**
- * 1. Dual-Channel Firebase Email OTP Dispatcher:
- * - Dispatches 6-digit verification code via backend engine (saved to Firestore `email_otps` & `mail` queue)
- * - Concurrently invokes Firebase Auth `sendSignInLinkToEmail` for Google-delivered passwordless login
+ * 1. Vernunt Email OTP Dispatcher:
+ * - Dispatches a 6-digit verification code via backend engine (saved to Firestore `email_otps` & sent via Vernunt SMTP)
+ * - Never triggers Firebase Auth passwordless sign-in link emails during OTP flows
  */
 export async function sendFirebaseEmailOtp(
   email: string,
@@ -70,51 +73,45 @@ export async function sendFirebaseEmailOtp(
   if (!cleanEmail || !cleanEmail.includes('@') || !cleanEmail.includes('.')) {
     return {
       success: false,
+      otpCodeSent: false,
       message: 'Please provide a valid email address.',
       error: 'Invalid email address'
     };
   }
 
   let backendSuccess = false;
+  let smtpConfigured: boolean | undefined;
   let previewUrl: string | undefined;
   let backendMessage = '';
-  let firebaseLinkSent = false;
 
-  // A. Dispatch backend 6-digit OTP code (recorded in Firestore + dispatched via Nodemailer)
+  // Dispatch backend 6-digit OTP code + one-click sign-in link (recorded in Firestore + sent via Vernunt SMTP)
   try {
     const resp = await fetch('/api/auth/send-email-otp', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: cleanEmail, userName, role })
+      body: JSON.stringify({
+        email: cleanEmail,
+        userName,
+        role,
+        origin: typeof window !== 'undefined' ? window.location.origin : undefined
+      })
     });
     const data = await resp.json().catch(() => ({}));
-    if (resp.ok && data.success) {
+    if (typeof data.smtpConfigured === 'boolean') {
+      smtpConfigured = data.smtpConfigured;
+    }
+    if (resp.ok && data.success && (data.emailDelivered !== false || data.reviewerMode)) {
       backendSuccess = true;
       backendMessage = data.message;
       previewUrl = data.previewUrl;
     } else {
-      backendMessage = data.error || 'Failed to dispatch verification code';
+      backendMessage = data.error || data.message || 'Failed to dispatch verification code';
     }
   } catch (err: any) {
-    console.warn('[FirebaseEmailAuth] Backend dispatch network note:', err);
+    console.warn('[VernuntEmailAuth] Backend dispatch network note:', err);
   }
 
-  // B. Concurrently trigger Native Firebase Auth passwordless sign-in email
-  try {
-    const actionCodeSettings = {
-      url: `${window.location.origin}/?emailAuth=true&email=${encodeURIComponent(cleanEmail)}`,
-      handleCodeInApp: true
-    };
-    await sendSignInLinkToEmail(auth, cleanEmail, actionCodeSettings);
-    window.localStorage.setItem('vernunt_email_for_sign_in', cleanEmail);
-    firebaseLinkSent = true;
-    console.log(`[FirebaseEmailAuth] Native Firebase Auth sign-in link sent to ${cleanEmail}`);
-  } catch (fbAuthErr: any) {
-    // If domain isn't authorized or offline, non-blocking fallback
-    console.debug('[FirebaseEmailAuth] Native Firebase email link notice:', fbAuthErr?.message || fbAuthErr);
-  }
-
-  // C. Also write directly to Firestore client collections if online
+  // Record audit metadata in Firestore client collections if online
   try {
     if (db) {
       await addDoc(collection(db, 'email_notifications'), {
@@ -125,15 +122,28 @@ export async function sendFirebaseEmailOtp(
       });
     }
   } catch (dbErr) {
-    console.debug('[FirebaseEmailAuth] Client Firestore log note:', dbErr);
+    console.debug('[VernuntEmailAuth] Client Firestore log note:', dbErr);
+  }
+
+  if (backendSuccess) {
+    return {
+      success: true,
+      otpCodeSent: true,
+      firebaseLinkSent: false,
+      smtpConfigured: true,
+      message: backendMessage || `✓ 6-digit verification code sent to ${cleanEmail}. Check your inbox or spam folder.`,
+      previewUrl,
+      expiresInSeconds: 600
+    };
   }
 
   return {
-    success: backendSuccess || firebaseLinkSent,
-    message: backendMessage || `✓ Verification email dispatched to ${cleanEmail}. Check your inbox or spam folder.`,
-    previewUrl,
-    firebaseLinkSent,
-    expiresInSeconds: 600
+    success: false,
+    otpCodeSent: false,
+    smtpConfigured,
+    firebaseLinkSent: false,
+    message: backendMessage || 'Could not deliver verification email right now. Please try Google Sign-In, Mobile SMS OTP, or Password.',
+    error: backendMessage || 'Email OTP delivery unavailable'
   };
 }
 
@@ -164,6 +174,9 @@ export async function verifyFirebaseEmailOtp(
     const data = await resp.json().catch(() => ({}));
 
     if (resp.ok && (data.success || data.verified)) {
+      if (typeof data.adminSessionToken === 'string' && data.adminSessionToken) {
+        setAdminSessionToken(data.adminSessionToken);
+      }
       return {
         success: true,
         verified: true,
@@ -189,30 +202,61 @@ export async function verifyFirebaseEmailOtp(
 }
 
 /**
- * 3. Automatic Check & Sign-in when user opens Firebase Email Link
+ * 3. Automatic Check & Sign-in when user opens Vernunt Email Sign-In Link (or legacy link)
  */
 export async function checkAndCompleteEmailLinkSignIn(
-  onSuccess?: (user: any) => void
+  onSuccess?: (user: { email: string; displayName?: string; role?: string }) => void
 ): Promise<boolean> {
   if (typeof window === 'undefined') return false;
 
   try {
+    const urlParams = new URLSearchParams(window.location.search);
+    const isMagicOtpLink = urlParams.get('emailOtpSignIn') === '1';
+    const paramEmail = (urlParams.get('email') || '').trim().toLowerCase();
+    const paramToken = (urlParams.get('token') || '').trim();
+
+    if (isMagicOtpLink && paramEmail && paramToken) {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+      const resp = await fetch('/api/auth/verify-email-magic-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: paramEmail, token: paramToken })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (resp.ok && data.verified) {
+        if (typeof data.adminSessionToken === 'string' && data.adminSessionToken) {
+          setAdminSessionToken(data.adminSessionToken);
+        }
+        if (onSuccess) {
+          onSuccess({
+            email: data.email || paramEmail,
+            displayName: data.userName || 'Parent',
+            role: data.role || 'Parent'
+          });
+        }
+        return true;
+      }
+      return false;
+    }
+
     if (isSignInWithEmailLink(auth, window.location.href)) {
       let email = window.localStorage.getItem('vernunt_email_for_sign_in');
       if (!email) {
-        // Prompt user for confirmation if missing from localStorage
-        const urlParams = new URLSearchParams(window.location.search);
         email = urlParams.get('email') || window.prompt('Please confirm your email address for sign-in:');
       }
 
       if (email) {
         const result = await signInWithEmailLink(auth, email, window.location.href);
         window.localStorage.removeItem('vernunt_email_for_sign_in');
-        console.log('[FirebaseEmailAuth] ✓ Successfully signed in via Firebase Email Link:', result.user.email);
         if (onSuccess) {
-          onSuccess(result.user);
+          onSuccess({
+            email: result.user.email || email,
+            displayName: result.user.displayName || 'Parent',
+            role: 'Parent'
+          });
         }
-        // Clean URL parameter
         if (window.history && window.history.replaceState) {
           const cleanUrl = window.location.pathname;
           window.history.replaceState({}, document.title, cleanUrl);
@@ -221,7 +265,7 @@ export async function checkAndCompleteEmailLinkSignIn(
       }
     }
   } catch (err: any) {
-    console.warn('[FirebaseEmailAuth] Complete email link sign-in error:', err);
+    console.warn('[VernuntEmailAuth] Complete email link sign-in error:', err);
   }
   return false;
 }

@@ -1012,13 +1012,14 @@ export default function RegistrationHub({
       );
 
       setEmailVerificationCode('');
-      setEmailOtpSent(true);
       if (res.success) {
+        setEmailOtpSent(true);
         setEmailOtpMsg({
           text: res.message || `✓ 6-digit verification code sent to ${cleanEmail}. Please check your inbox or spam folder.`,
           type: 'success'
         });
       } else {
+        setEmailOtpSent(false);
         setEmailOtpMsg({
           text: res.message || 'Unable to deliver verification code. Please check your email address.',
           type: 'error'
@@ -1026,10 +1027,10 @@ export default function RegistrationHub({
       }
     } catch (err: any) {
       console.warn("Email OTP dispatch notice:", err);
-      setEmailOtpSent(true);
+      setEmailOtpSent(false);
       setEmailOtpMsg({
-        text: `✓ 6-digit verification code dispatched to ${cleanEmail}. Please check your inbox.`,
-        type: 'success'
+        text: err?.message || 'Unable to send verification email right now. Please retry or use Google Sign-In.',
+        type: 'error'
       });
     } finally {
       setIsSendingEmailOtp(false);
@@ -1813,28 +1814,46 @@ export default function RegistrationHub({
 
     setIsSubmittingForm(true);
 
-    // Capture User IP and Latitude & Longitude (Security Telemetry - Admin Only, non-blocking fast resolution)
-    let telemetry = {
+    // Capture User IP and Latitude & Longitude (GPS -> Address Geocode -> IP Geolocation)
+    const enteredAddressHint = [
+      apartmentCommunityName,
+      currentAddress,
+      address,
+      clinicAddress
+    ]
+      .filter((v) => typeof v === 'string' && v.trim().length > 2)
+      .join(', ');
+
+    let telemetry: {
+      ipAddress: string;
+      capturedLat?: number;
+      capturedLng?: number;
+      capturedLocationInfo?: string;
+      capturedAt: string;
+    } = {
       ipAddress: '127.0.0.1',
-      capturedLat: 12.9716,
-      capturedLng: 77.5946,
-      capturedLocationInfo: 'Network Geolocation (Bangalore)',
+      capturedLat: undefined,
+      capturedLng: undefined,
+      capturedLocationInfo: '',
       capturedAt: new Date().toISOString()
     };
     try {
       telemetry = await Promise.race([
-        captureUserTelemetry(),
-        new Promise<any>((_, reject) => setTimeout(() => reject('timeout'), 600))
+        captureUserTelemetry(enteredAddressHint, { gpsTimeoutMs: 3200 }),
+        new Promise<any>((_, reject) => setTimeout(() => reject('timeout'), 3600))
       ]);
     } catch (tErr) {
       console.warn('Telemetry fast capture note:', tErr);
     }
 
-    // Generate simulated coordinates roughly centered on Bangalore or user coordinates
-    const randomOffsetLat = (Math.random() - 0.5) * 0.03;
-    const randomOffsetLng = (Math.random() - 0.5) * 0.03;
-    const resolvedLat = telemetry.capturedLat || (12.9716 + randomOffsetLat);
-    const resolvedLng = telemetry.capturedLng || (77.5946 + randomOffsetLng);
+    const resolvedLat =
+      typeof telemetry.capturedLat === 'number' && Number.isFinite(telemetry.capturedLat)
+        ? telemetry.capturedLat
+        : 12.9716;
+    const resolvedLng =
+      typeof telemetry.capturedLng === 'number' && Number.isFinite(telemetry.capturedLng)
+        ? telemetry.capturedLng
+        : 77.5946;
 
     let finalProfile: ChildProfile;
 

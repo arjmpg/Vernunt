@@ -49,7 +49,7 @@ export const SubHeaderPillsCarousel: React.FC<SubHeaderPillsCarouselProps> = ({
 
   return (
     <div className="w-full bg-white/95 border-b border-slate-200/80 shadow-2xs py-2.5 px-4 sticky top-14 sm:top-16 z-30 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto flex items-center gap-2.5 overflow-x-auto no-scrollbar scroll-smooth">
+      <div className="w-full flex items-center gap-2.5 overflow-x-auto no-scrollbar scroll-smooth">
         {quickLinks.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;

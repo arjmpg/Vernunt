@@ -17,7 +17,7 @@ export interface AdminEmailLogRecord {
   triggerSource: string;
   status: string;
   deliveryStatus: 'queued' | 'sent' | 'delivered' | 'bounced' | 'failed';
-  deliveryTransport: 'smtp_gmail' | 'smtp_custom' | 'firestore_queue';
+  deliveryTransport: 'smtp_host' | 'smtp_custom' | 'smtp_gmail' | 'unconfigured';
   messageId?: string;
   smtpResponse?: string;
   accepted?: string[];
@@ -27,13 +27,46 @@ export interface AdminEmailLogRecord {
   lastReadAt?: string;
   openCount: number;
   lastReadUserAgent?: string;
-  previewUrl?: string;
   textPreview?: string;
   htmlContent?: string;
   hasHtmlPreview?: boolean;
   timestamp: string;
   updatedAt: string;
   error?: string;
+}
+
+interface InboundMailboxMessage {
+  uid: string;
+  protocol: 'IMAP' | 'POP3';
+  from: string;
+  to: string;
+  subject: string;
+  date: string;
+  messageId?: string;
+  snippet: string;
+}
+
+interface MailHostProbeResult {
+  protocol: string;
+  host: string;
+  port: number;
+  username: string;
+  reachable: boolean;
+  tlsAuthorized: boolean;
+  latencyMs: number;
+  banner?: string;
+  error?: string;
+}
+
+interface MailHostStatusResponse {
+  success: boolean;
+  account: string;
+  senderAddress: string;
+  smtpConfigured: boolean;
+  imapConfigured: boolean;
+  outbound: MailHostProbeResult;
+  inboundImap: MailHostProbeResult;
+  inboundPop3: MailHostProbeResult;
 }
 
 interface EmailLogStats {
@@ -51,9 +84,18 @@ interface EmailLogStats {
 
 interface SmtpRuntimeInfo {
   smtpConfigured: boolean;
-  transportMode: 'smtp_gmail' | 'smtp_custom' | 'firestore_queue';
+  transportMode: 'smtp_host' | 'smtp_custom' | 'smtp_gmail' | 'unconfigured';
   senderEmail: string;
   host: string;
+  port?: number;
+  inbound?: {
+    imapHost: string;
+    imapPort: number;
+    imapUser: string;
+    imapConfigured: boolean;
+    pop3Host: string;
+    pop3Port: number;
+  };
 }
 
 const EMPTY_STATS: EmailLogStats = {
@@ -90,10 +132,26 @@ export default function AdminEmailLogsDesk() {
   const [stats, setStats] = useState<EmailLogStats>(EMPTY_STATS);
   const [smtpInfo, setSmtpInfo] = useState<SmtpRuntimeInfo>({
     smtpConfigured: false,
-    transportMode: 'firestore_queue',
-    senderEmail: 'vernunt@gmail.com',
-    host: 'Firestore Mail Queue'
+    transportMode: 'smtp_host',
+    senderEmail: 'support@vernunt.com',
+    host: 'mail.vernunt.com',
+    port: 465,
+    inbound: {
+      imapHost: 'mail.vernunt.com',
+      imapPort: 993,
+      imapUser: 'support@vernunt.com',
+      imapConfigured: false,
+      pop3Host: 'mail.vernunt.com',
+      pop3Port: 995
+    }
   });
+  const [activeDeskTab, setActiveDeskTab] = useState<'outbound' | 'inbound'>('outbound');
+  const [hostStatus, setHostStatus] = useState<MailHostStatusResponse | null>(null);
+  const [checkingHostStatus, setCheckingHostStatus] = useState(false);
+  const [inboundMessages, setInboundMessages] = useState<InboundMailboxMessage[]>([]);
+  const [inboundProtocol, setInboundProtocol] = useState<'imap' | 'pop3'>('imap');
+  const [inboundLoading, setInboundLoading] = useState(false);
+  const [inboundError, setInboundError] = useState<string | null>(null);
   const [streamState, setStreamState] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
   const [isLoading, setIsLoading] = useState(true);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string>('');
@@ -112,12 +170,12 @@ export default function AdminEmailLogsDesk() {
   const [resendingId, setResendingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Test Email composer
+  // Live SMTP Verification Composer
   const [showTestComposer, setShowTestComposer] = useState(false);
   const [testToEmail, setTestToEmail] = useState('arjunmpgupta@gmail.com');
-  const [testSubject, setTestSubject] = useState('Vernunt Live Email Log & Read-Tracking Test');
+  const [testSubject, setTestSubject] = useState('Vernunt Live SMTP Delivery Verification');
   const [testMessage, setTestMessage] = useState(
-    'Verifying real-time outgoing email logging, SMTP delivery confirmation, and open/read tracking.'
+    'Verifying live SSL/TLS outbound SMTP delivery from support@vernunt.com via mail.vernunt.com.'
   );
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [bannerMessage, setBannerMessage] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -157,8 +215,43 @@ export default function AdminEmailLogsDesk() {
     }
   }, []);
 
+  const fetchMailHostStatus = useCallback(async () => {
+    setCheckingHostStatus(true);
+    try {
+      const resp = await authFetch('/api/admin/mail-host/status');
+      const data = await resp.json();
+      if (resp.ok && data?.success) {
+        setHostStatus(data);
+      }
+    } catch {
+      // ignore probe warning
+    } finally {
+      setCheckingHostStatus(false);
+    }
+  }, []);
+
+  const fetchInboundMailbox = useCallback(async (protocol: 'imap' | 'pop3' = inboundProtocol) => {
+    setInboundLoading(true);
+    setInboundError(null);
+    try {
+      const resp = await authFetch(`/api/admin/inbound-emails?protocol=${protocol}&limit=25`);
+      const data = await resp.json();
+      if (resp.ok && data?.success) {
+        setInboundMessages(Array.isArray(data.messages) ? data.messages : []);
+      } else {
+        setInboundMessages([]);
+        setInboundError(data?.error || `Could not connect to ${protocol.toUpperCase()} mailbox.`);
+      }
+    } catch (err: any) {
+      setInboundError(err?.message || 'Network error reading inbound mailbox.');
+    } finally {
+      setInboundLoading(false);
+    }
+  }, [inboundProtocol]);
+
   useEffect(() => {
     fetchSnapshot();
+    fetchMailHostStatus();
 
     let closed = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -422,9 +515,10 @@ export default function AdminEmailLogsDesk() {
   };
 
   const renderTransportLabel = (mode: AdminEmailLogRecord['deliveryTransport']) => {
+    if (mode === 'smtp_host') return 'Host SMTP (mail.vernunt.com)';
     if (mode === 'smtp_gmail') return 'Gmail SMTP';
     if (mode === 'smtp_custom') return 'Custom SMTP';
-    return 'Firestore Queue';
+    return 'SMTP Credential Required';
   };
 
   return (
@@ -450,10 +544,12 @@ export default function AdminEmailLogsDesk() {
               className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${
                 smtpInfo.smtpConfigured
                   ? 'bg-emerald-500/20 text-emerald-200 border-emerald-400/30'
-                  : 'bg-amber-500/20 text-amber-200 border-amber-400/30'
+                  : 'bg-rose-500/20 text-rose-200 border-rose-400/30'
               }`}
             >
-              {smtpInfo.smtpConfigured ? `SMTP Active (${smtpInfo.host})` : 'Firestore Queue (Set SMTP_PASS for Live Inbox)'}
+              {smtpInfo.smtpConfigured
+                ? `Live SMTP (${smtpInfo.host}:${smtpInfo.port || 465} SSL/TLS)`
+                : `Host: ${smtpInfo.host}:${smtpInfo.port || 465} (Set SMTP_PASS)`}
             </span>
           </div>
           <h2 className="text-xl sm:text-2xl font-black font-serif tracking-tight flex items-center gap-2.5">
@@ -584,7 +680,154 @@ export default function AdminEmailLogsDesk() {
         </form>
       )}
 
+      {/* Host Mail Server Live Connections + Outbound / Inbound View Switcher */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveDeskTab('outbound')}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                activeDeskTab === 'outbound'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              Outbound Logs ({stats.total})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveDeskTab('inbound');
+                void fetchInboundMailbox(inboundProtocol);
+              }}
+              className={`px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${
+                activeDeskTab === 'inbound'
+                  ? 'bg-slate-900 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              Inbound Mailbox (IMAP 993 / POP3 995)
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchMailHostStatus()}
+            disabled={checkingHostStatus}
+            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3 h-3 ${checkingHostStatus ? 'animate-spin' : ''}`} />
+            <span>{checkingHostStatus ? 'Probing TLS...' : 'Test Mail Host TLS'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          {[
+            { label: 'Outbound SMTP SSL', probe: hostStatus?.outbound, fallbackHost: smtpInfo.host, fallbackPort: smtpInfo.port || 465, configured: hostStatus?.smtpConfigured ?? smtpInfo.smtpConfigured },
+            { label: 'Inbound IMAP SSL', probe: hostStatus?.inboundImap, fallbackHost: smtpInfo.inbound?.imapHost || 'mail.vernunt.com', fallbackPort: smtpInfo.inbound?.imapPort || 993, configured: hostStatus?.imapConfigured ?? smtpInfo.inbound?.imapConfigured },
+            { label: 'Inbound POP3 SSL', probe: hostStatus?.inboundPop3, fallbackHost: smtpInfo.inbound?.pop3Host || 'mail.vernunt.com', fallbackPort: smtpInfo.inbound?.pop3Port || 995, configured: hostStatus?.imapConfigured ?? smtpInfo.inbound?.imapConfigured }
+          ].map((item) => (
+            <div key={item.label} className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-900">{item.label}</span>
+                {item.probe ? (
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${item.probe.reachable ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                    {item.probe.reachable ? `TLS Connected (${item.probe.latencyMs}ms)` : item.probe.error || 'Unreachable'}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700">Checking...</span>
+                )}
+              </div>
+              <div className="font-mono text-[11px] text-slate-600">
+                {item.probe?.host || item.fallbackHost}:{item.probe?.port || item.fallbackPort} • {smtpInfo.senderEmail}
+              </div>
+              {item.probe?.banner && (
+                <div className="text-[10px] font-mono text-emerald-700 truncate" title={item.probe.banner}>
+                  {item.probe.banner}
+                </div>
+              )}
+              {!item.configured && (
+                <div className="text-[10px] text-rose-700 font-semibold">
+                  Set SMTP_PASS on host environment to enable live auth.
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Inbound Mailbox Panel (IMAP 993 / POP3 995) */}
+      {activeDeskTab === 'inbound' && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Live Inbound Mailbox ({smtpInfo.inbound?.imapUser || 'support@vernunt.com'})
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Reads real messages directly from {smtpInfo.inbound?.imapHost || 'mail.vernunt.com'} over SSL/TLS.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={inboundProtocol}
+                onChange={e => {
+                  const next = (e.target.value === 'pop3' ? 'pop3' : 'imap') as 'imap' | 'pop3';
+                  setInboundProtocol(next);
+                  void fetchInboundMailbox(next);
+                }}
+                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-bold bg-white"
+              >
+                <option value="imap">IMAP SSL (Port 993)</option>
+                <option value="pop3">POP3 SSL (Port 995)</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => void fetchInboundMailbox(inboundProtocol)}
+                disabled={inboundLoading}
+                className="px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${inboundLoading ? 'animate-spin' : ''}`} />
+                <span>Refresh Inbox</span>
+              </button>
+            </div>
+          </div>
+
+          {inboundError && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>{inboundError}</span>
+            </div>
+          )}
+
+          {inboundLoading ? (
+            <div className="py-10 text-center text-xs text-slate-500">Connecting to {smtpInfo.inbound?.imapHost || 'mail.vernunt.com'} over SSL/TLS...</div>
+          ) : inboundMessages.length === 0 ? (
+            <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-xl">
+              {inboundError ? 'Authenticate mailbox credentials on the host environment to inspect incoming emails.' : 'No messages found in INBOX.'}
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {inboundMessages.map(msg => (
+                <div key={`${msg.protocol}-${msg.uid}`} className="p-3 hover:bg-slate-50 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-900 text-xs">{msg.subject}</span>
+                    <span className="text-[10px] font-mono text-slate-500 shrink-0">
+                      {msg.protocol} #{msg.uid} • {msg.date}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-mono text-sky-700">From: {msg.from}</div>
+                  {msg.snippet && <p className="text-[11px] text-slate-600 line-clamp-2">{msg.snippet}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* KPI Metrics Grid */}
+      {activeDeskTab === 'outbound' && (
+      <>
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Emails Logged</div>
@@ -599,9 +842,9 @@ export default function AdminEmailLogsDesk() {
           </div>
         </div>
         <div className="bg-white border border-amber-200 rounded-2xl p-4 shadow-2xs">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Queued</div>
+          <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700">Pending Relay</div>
           <div className="text-2xl font-black text-amber-700 mt-1">{stats.queued}</div>
-          <div className="text-[11px] text-amber-600 mt-0.5">Firestore / pending relay</div>
+          <div className="text-[11px] text-amber-600 mt-0.5">Awaiting SMTP ack</div>
         </div>
         <div className="bg-white border border-rose-200 rounded-2xl p-4 shadow-2xs">
           <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Failed / Bounced</div>
@@ -786,7 +1029,6 @@ export default function AdminEmailLogsDesk() {
           </table>
         </div>
 
-        {/* Honest Read-Tracking Note */}
         <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-[11px] text-slate-600 flex items-start gap-2">
           <ShieldCheck className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
           <p>
@@ -794,6 +1036,8 @@ export default function AdminEmailLogsDesk() {
           </p>
         </div>
       </div>
+      </>
+      )}
 
       {/* Inspect Email Modal */}
       {inspectingLog && (
