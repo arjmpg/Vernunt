@@ -33,6 +33,7 @@ export default defineConfig({
   build: {
     copyPublicDir: false,
     target: 'es2020',
+    minify: 'esbuild',
     cssMinify: 'esbuild',
     reportCompressedSize: false,
     sourcemap: false,
@@ -40,6 +41,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes('/src/data/')) {
+            return 'app-data';
+          }
           if (id.includes('node_modules')) {
             if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
               return 'vendor-react';

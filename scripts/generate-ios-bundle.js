@@ -90,7 +90,7 @@ async function generateIosZip() {
   }
   return new Promise((resolve) => {
     const output = fs.createWriteStream(zipOutPath);
-    const archive = typeof archiverModule === 'function' ? archiverModule('zip', { zlib: { level: 9 } }) : (archiverModule.ZipArchive ? new archiverModule.ZipArchive() : null);
+    const archive = typeof archiverModule === 'function' ? archiverModule('zip', { zlib: { level: 6 } }) : (archiverModule.ZipArchive ? new archiverModule.ZipArchive() : null);
     if (!archive) {
       resolve();
       return;

@@ -6,7 +6,7 @@ import {
   CreditCard, Sparkles, X, Check, Bell, Printer, Share2, AlertTriangle, ChevronRight,
   MapPin, Sliders, BarChart2, Layers, HelpCircle, FileText, CheckSquare, Square,
   RotateCcw, Send, CheckCircle, Smartphone, Info, Compass, Shield, Copy, Upload, Image as ImageIcon,
-  LogOut, Scale
+  LogOut, Scale, Camera, Loader2, RefreshCw
 } from 'lucide-react';
 import { VendorProfile, VendorWithdrawal, VendorInquiry, VendorAnnouncement, VendorDashboardStats } from '../../types/vendor.ts';
 import { StoreOrder, StoreProduct, StoreCoupon, StoreSettings, StoreCategory } from '../../types/store.ts';
@@ -18,7 +18,8 @@ import {
 } from '../../data/storeVendors.ts';
 import { getStoredProducts, saveStoredProducts, getStoredOrders, saveStoredOrders, STORE_CATEGORIES } from '../../data/storeProducts.ts';
 import { REGIONAL_PINCODE_PRESETS, cleanPincode, checkProductDeliverability, getEstimatedDeliveryDate } from '../../utils/pincodeChecker.ts';
-import { uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
+import { compressImageToDataUrl, uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
+import { runAiPreScreen, type Stage1PreScreenResult, type SwapRentGender } from '../../utils/swapRentApi.ts';
 import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
 import { ShiprocketShippingDesk } from './ShiprocketShippingDesk.tsx';
 import ServiceLevelAgreementModal from '../legal/ServiceLevelAgreementModal.tsx';
@@ -338,6 +339,128 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
   // New Product Form State (strictly clean empty inputs — zero fake defaults)
   const [newProductForm, setNewProductForm] = useState<Partial<StoreProduct>>(createEmptyProductForm);
+  const [productCondition, setProductCondition] = useState<string>('Brand New (Boxed)');
+  const [productGender, setProductGender] = useState<SwapRentGender>('Unisex');
+  const [photoPreviewDataUrl, setPhotoPreviewDataUrl] = useState<string>('');
+  const [photoAiLoading, setPhotoAiLoading] = useState<boolean>(false);
+  const [photoAiError, setPhotoAiError] = useState<string>('');
+  const [photoAiResult, setPhotoAiResult] = useState<Stage1PreScreenResult | null>(null);
+  const vendorCameraInputRef = React.useRef<HTMLInputElement | null>(null);
+  const vendorGalleryInputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const mapAiToStoreCategory = (aiCat: string, titleHint = ''): string => {
+    const t = titleHint.toLowerCase();
+    const matchByKeyword = (kw: string[]) =>
+      STORE_CATEGORIES.find((c) => kw.some((k) => c.name.toLowerCase().includes(k) || c.slug.toLowerCase().includes(k)))?.name;
+
+    if (aiCat === 'Books' || t.includes('book') || t.includes('story')) {
+      return matchByKeyword(['book']) || STORE_CATEGORIES[0]?.name || 'Kids Books';
+    }
+    if (aiCat === 'Consumables') {
+      if (t.includes('snack') || t.includes('food') || t.includes('cereal') || t.includes('puree') || t.includes('gumm') || t.includes('milk')) {
+        return matchByKeyword(['food', 'nutrition']) || STORE_CATEGORIES[0]?.name || 'Kids Food & Organic Nutrition';
+      }
+      return matchByKeyword(['safety', 'care', 'baby', 'toddler']) || STORE_CATEGORIES[0]?.name || 'Baby & Toddler';
+    }
+    if (t.includes('stroller') || t.includes('car seat') || t.includes('bike') || t.includes('scooter') || t.includes('outdoor')) {
+      return matchByKeyword(['outdoor', 'playdate', 'gear']) || STORE_CATEGORIES[0]?.name || 'Playdate & Outdoor Gear';
+    }
+    if (t.includes('cloth') || t.includes('dress') || t.includes('shirt') || t.includes('kurta') || t.includes('frock')) {
+      return matchByKeyword(['cloth']) || STORE_CATEGORIES[0]?.name || 'Kids Clothing';
+    }
+    return matchByKeyword(['montessori', 'stem', 'toy']) || STORE_CATEGORIES[0]?.name || 'Montessori & STEM';
+  };
+
+  const mapEcdToStoreAge = (ecd?: string): { group: StoreProduct['ageGroup']; label: string } => {
+    const s = String(ecd || '').toLowerCase();
+    if (s.includes('0–12') || s.includes('0-12')) return { group: '0-12m', label: '0–12 Months' };
+    if (s.includes('1–3') || s.includes('1-3')) return { group: '1-3y', label: '1–3 Years' };
+    if (s.includes('3–5') || s.includes('3-5')) return { group: '3-6y', label: '3–6 Years' };
+    return { group: '6-10y', label: '5+ Years' };
+  };
+
+  const runVendorPhotoAutoFill = async (dataUrl: string) => {
+    if (!dataUrl) return;
+    setPhotoAiError('');
+    setPhotoAiLoading(true);
+    try {
+      const res = await runAiPreScreen({
+        photos: [{ slot: 'main', label: 'Main Product Photo', dataUrl }],
+      });
+      const result = res.result;
+      setPhotoAiResult(result);
+
+      const mappedCat = mapAiToStoreCategory(result.detectedCategory, result.detectedTitle);
+      const mappedAge = mapEcdToStoreAge(result.ecdAgeBracket);
+      const draftedDesc = (result.suggestedDescription || result.summary || '').trim();
+      const shortDraft = draftedDesc.length > 150 ? draftedDesc.slice(0, 147).trimEnd() + '...' : draftedDesc;
+      const retailMrp = result.fairResaleMrp >= 500 ? result.fairResaleMrp : undefined;
+      const estUsedSell = result.fairBuyPrice && result.fairBuyPrice >= 50 ? result.fairBuyPrice : retailMrp ? Math.round((retailMrp * 0.6) / 50) * 50 : undefined;
+      const defaultGst = result.detectedCategory === 'Books' || mappedCat.toLowerCase().includes('food') ? 5 : 12;
+
+      if (result.conditionGrade) {
+        setProductCondition(result.conditionGrade);
+      }
+      if (result.detectedGender) {
+        setProductGender(result.detectedGender);
+      }
+
+      setNewProductForm((prev) => ({
+        ...prev,
+        name: result.detectedTitle || prev.name || '',
+        brand: result.detectedBrand || prev.brand || currentVendor?.storeName || '',
+        category: mappedCat,
+        ageGroup: mappedAge.group,
+        ageLabel: mappedAge.label,
+        shortDescription: shortDraft || prev.shortDescription || '',
+        description: draftedDesc || prev.description || '',
+        regularPrice: retailMrp ?? prev.regularPrice,
+        price: prev.price ?? retailMrp ?? estUsedSell,
+        gstRate: prev.gstRate ?? defaultGst,
+      }));
+      showToast('Details & price estimates auto-filled from photo! Review, edit if needed, and submit for Admin approval.');
+    } catch (err: any) {
+      setPhotoAiError(
+        err?.message || 'Could not auto-detect product details from this photo right now. You can retry or fill fields manually.'
+      );
+    } finally {
+      setPhotoAiLoading(false);
+    }
+  };
+
+  const handleVendorPhotoPick = async (file?: File) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoAiError('Please select a JPG, PNG, or WebP photo.');
+      return;
+    }
+    setPhotoAiError('');
+    setProductFormError('');
+    try {
+      const { dataUrl } = await compressImageToDataUrl(file, {
+        maxDimension: 1200,
+        maxKB: 220,
+        preferWebp: false,
+      });
+      setPhotoPreviewDataUrl(dataUrl);
+      setNewProductForm((prev) => ({ ...prev, featuredImage: prev.featuredImage || dataUrl }));
+
+      // Upload optimized WebP URL in parallel with AI auto-detection
+      const uploadPromise = uploadAndCompressProductImage(file)
+        .then(({ url }) => {
+          if (url) {
+            setNewProductForm((prev) => ({ ...prev, featuredImage: url }));
+          }
+        })
+        .catch(() => {
+          // Keep compressed dataUrl as featuredImage if upload endpoint unavailable
+        });
+
+      await Promise.all([runVendorPhotoAutoFill(dataUrl), uploadPromise]);
+    } catch (err: any) {
+      setPhotoAiError(err?.message || 'Could not read that photo. Please try another image.');
+    }
+  };
 
   // Shipping Configuration State for Current Vendor
   const [shippingConfig, setShippingConfig] = useState({
@@ -657,9 +780,15 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         ageLabel: (newProductForm.ageLabel || '').trim(),
         featuredImage: cleanFeaturedImage,
         galleryImages: finalGallery,
-        tags: Array.isArray(newProductForm.tags) && newProductForm.tags.length > 0
-          ? newProductForm.tags
-          : [newProductForm.category || 'Kids Product'],
+        tags: Array.from(
+          new Set([
+            ...(Array.isArray(newProductForm.tags) && newProductForm.tags.length > 0
+              ? newProductForm.tags
+              : [newProductForm.category || 'Kids Product']),
+            productGender,
+            productCondition,
+          ])
+        ),
         attributes: newProductForm.attributes || [],
         variations: newProductForm.variations || [],
         rating: 0,
@@ -672,7 +801,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         isDigital: false,
         weightGrams: Number(newProductForm.weightGrams || 0),
         dimensionsCm: newProductForm.dimensionsCm || { length: 0, width: 0, height: 0 },
-        badges: Array.isArray(newProductForm.badges) ? newProductForm.badges : [],
+        badges: Array.from(new Set([...(Array.isArray(newProductForm.badges) ? newProductForm.badges : []), productCondition])),
         hsnCode: (newProductForm.hsnCode || '').trim(),
         gstRate: Number(newProductForm.gstRate ?? 0),
         brand: (newProductForm.brand || currentVendor?.storeName || '').trim(),
@@ -681,7 +810,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         vendorName: currentVendor?.storeName,
         vendorSlug: currentVendor?.slug,
         ...(firebaseUid ? { ownerUid: firebaseUid } : {}),
-        approvalStatus: storeSettings.autoApproveVendorProducts ? 'approved' : 'pending',
+        approvalStatus: 'pending',
         isActive: true,
         isAllIndiaDelivery: Boolean(newProductForm.isAllIndiaDelivery),
         serviceablePincodes:
@@ -693,12 +822,12 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         createdAt: new Date().toISOString()
       } as StoreProduct;
 
-      // Persist real product to Backend API + Google Firebase Firestore
+      // Persist real product to Backend API + Google Firebase Firestore for Admin Approval
       await Promise.all([
         fetch('/api/marketplace/products', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...newProd, autoApprove: storeSettings.autoApproveVendorProducts })
+          body: JSON.stringify({ ...newProd, autoApprove: false })
         }).catch(() => {}),
         saveRealProductToFirestore(newProd),
       ]);
@@ -707,9 +836,12 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       setProducts(updated);
       saveStoredProducts(updated);
       setNewProductForm(createEmptyProductForm());
-      showToast(
-        `Product "${newProd.name}" saved! ${storeSettings.autoApproveVendorProducts ? 'Live on Vernunt Shop.' : 'Submitted for Admin review.'}`
-      );
+      setPhotoPreviewDataUrl('');
+      setPhotoAiResult(null);
+      setPhotoAiError('');
+      setProductCondition('Brand New (Boxed)');
+      setProductGender('Unisex');
+      showToast(`Product "${newProd.name}" submitted for Admin approval!`);
       setActiveTab('products');
     } finally {
       setIsSavingProduct(false);
@@ -2356,14 +2488,20 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         )}
 
         {/* ========================================================================= */}
-        {/* VIEW 4: ADD NEW PRODUCT                                                   */}
+        {/* VIEW 4: ADD NEW PRODUCT (PHOTO-FIRST AI AUTO-FILL)                        */}
         {/* ========================================================================= */}
         {activeTab === 'add_product' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-6">
             <div className="border-b border-slate-100 pb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
+                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50 border border-indigo-200 text-[10px] font-extrabold uppercase tracking-wider text-indigo-700 mb-1">
+                  <Sparkles className="w-3 h-3" />
+                  Photo-First AI Auto-Fill
+                </div>
                 <h3 className="text-base font-black text-slate-900">Add New Marketplace Product</h3>
-                <p className="text-xs text-slate-500">Configure catalog information, pricing, stock levels, and deliverable pincodes.</p>
+                <p className="text-xs text-slate-500">
+                  1. Snap or upload a photo · 2. Review auto-filled details &amp; price estimates · 3. Submit directly for Admin approval.
+                </p>
               </div>
               <button
                 type="button"
@@ -2372,7 +2510,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-indigo-900 text-xs font-bold transition cursor-pointer disabled:opacity-60"
               >
                 <Sparkles className={`w-3.5 h-3.5 text-indigo-600 ${isAiAssistingProduct ? 'animate-spin' : ''}`} />
-                <span>{isAiAssistingProduct ? 'Generating Catalog...' : 'AI Auto-Write & Classify (Title → Copy/HSN)'}</span>
+                <span>{isAiAssistingProduct ? 'Generating Catalog...' : 'Refine Copy / HSN from Title'}</span>
               </button>
             </div>
 
@@ -2383,6 +2521,207 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   <span>{productFormError}</span>
                 </div>
               )}
+
+              {/* STEP 1: PHOTO-FIRST CAPTURE / UPLOAD */}
+              <input
+                ref={vendorCameraInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                capture="environment"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleVendorPhotoPick(f);
+                }}
+              />
+              <input
+                ref={vendorGalleryInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  void handleVendorPhotoPick(f);
+                }}
+              />
+
+              <div className="p-4 sm:p-5 bg-indigo-50/40 border-2 border-dashed border-indigo-300 rounded-2xl space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                    <ImageIcon className="w-4 h-4 text-indigo-600" />
+                    <span>1. Snap or Upload Product Photo *</span>
+                  </label>
+                  {(photoPreviewDataUrl || newProductForm.featuredImage) && photoPreviewDataUrl && (
+                    <button
+                      type="button"
+                      disabled={photoAiLoading}
+                      onClick={() => void runVendorPhotoAutoFill(photoPreviewDataUrl)}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 disabled:opacity-50 cursor-pointer"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${photoAiLoading ? 'animate-spin' : ''}`} />
+                      {photoAiLoading ? 'Detecting...' : 'Re-detect from photo'}
+                    </button>
+                  )}
+                </div>
+
+                {!newProductForm.featuredImage ? (
+                  <div className="py-4 text-center space-y-3">
+                    <p className="text-xs text-slate-600 max-w-md mx-auto">
+                      Upload 1 clear photo to automatically detect category, title, brand, condition, age group, gender, description, and fair retail, used selling &amp; rental prices.
+                    </p>
+                    <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => vendorCameraInputRef.current?.click()}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-extrabold shadow-xs cursor-pointer"
+                      >
+                        <Camera className="w-4 h-4 text-emerald-400" />
+                        Take Photo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => vendorGalleryInputRef.current?.click()}
+                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-900 text-xs font-bold shadow-2xs cursor-pointer"
+                      >
+                        <Upload className="w-4 h-4 text-indigo-600" />
+                        Upload Photo
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white p-3 rounded-xl border border-slate-200">
+                    <img
+                      src={newProductForm.featuredImage}
+                      alt="Product preview"
+                      className="w-24 h-20 rounded-lg object-cover border border-slate-200 shrink-0"
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <p className="text-xs font-bold text-slate-900">Main Product Photo Ready</p>
+                      <p className="text-[11px] text-slate-500">
+                        {photoAiResult
+                          ? `Detected: ${photoAiResult.detectedTitle} (${Math.round((photoAiResult.confidence || 0.9) * 100)}% match)`
+                          : 'Photo attached. You can replace it or paste an image URL below.'}
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => vendorGalleryInputRef.current?.click()}
+                          className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-bold text-slate-800 cursor-pointer"
+                        >
+                          Replace Photo
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewProductForm((prev) => ({ ...prev, featuredImage: '' }));
+                            setPhotoPreviewDataUrl('');
+                            setPhotoAiResult(null);
+                            setPhotoAiError('');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <input
+                  type="text"
+                  value={newProductForm.featuredImage || ''}
+                  onChange={e => setNewProductForm({ ...newProductForm, featuredImage: e.target.value })}
+                  placeholder="Or paste HTTPS image URL..."
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono bg-white"
+                />
+
+                {photoAiLoading && (
+                  <div className="p-3 rounded-xl bg-indigo-100/70 border border-indigo-200 flex items-center gap-2.5 text-xs text-indigo-950 font-bold">
+                    <Loader2 className="w-4 h-4 text-indigo-700 animate-spin shrink-0" />
+                    <span>Scanning photo &amp; auto-filling details + retail, used &amp; rental price estimates...</span>
+                  </div>
+                )}
+
+                {photoAiError && !photoAiLoading && (
+                  <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-950">
+                    <span className="flex items-center gap-1.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                      {photoAiError}
+                    </span>
+                    {photoPreviewDataUrl && (
+                      <button
+                        type="button"
+                        onClick={() => void runVendorPhotoAutoFill(photoPreviewDataUrl)}
+                        className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 font-bold text-amber-900 cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {photoAiResult && !photoAiLoading && (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div className="p-3 rounded-xl bg-white border border-slate-200 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-slate-500">Est. Retail MRP</p>
+                        <p className="text-sm font-black text-slate-900 font-mono">
+                          ₹{Math.round(photoAiResult.fairResaleMrp).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewProductForm((prev) => ({
+                            ...prev,
+                            regularPrice: photoAiResult.fairResaleMrp,
+                            price: photoAiResult.fairResaleMrp,
+                          }))
+                        }
+                        className="px-2 py-1 rounded-lg bg-slate-900 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Use
+                      </button>
+                    </div>
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase text-emerald-700">Est. Used Sell</p>
+                        <p className="text-sm font-black text-emerald-900 font-mono">
+                          ₹{Math.round(photoAiResult.fairBuyPrice || photoAiResult.fairResaleMrp * 0.6).toLocaleString('en-IN')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setNewProductForm((prev) => ({
+                            ...prev,
+                            price: Math.round(photoAiResult.fairBuyPrice || photoAiResult.fairResaleMrp * 0.6),
+                          }))
+                        }
+                        className="px-2 py-1 rounded-lg bg-emerald-700 text-white text-[10px] font-bold cursor-pointer"
+                      >
+                        Use
+                      </button>
+                    </div>
+                    <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+                      <p className="text-[10px] font-bold uppercase text-indigo-700">Est. Rental / Mo</p>
+                      <p className="text-sm font-black text-indigo-900 font-mono">
+                        ₹{Math.round(photoAiResult.fairMonthlyRent).toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* STEP 2: REVIEW & EDIT AUTO-FILLED DETAILS */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                  2. Review &amp; Edit Product Details
+                </span>
+                <span className="text-[11px] text-slate-500">All fields are freely editable</span>
+              </div>
 
               {/* Product Info */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -2406,6 +2745,41 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     {STORE_CATEGORIES.map(c => (
                       <option key={c.id} value={c.name}>{c.name}</option>
                     ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Brand *</label>
+                  <input
+                    type="text"
+                    value={newProductForm.brand || ''}
+                    onChange={e => setNewProductForm({ ...newProductForm, brand: e.target.value })}
+                    placeholder={currentVendor?.storeName || 'Brand name'}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Condition</label>
+                  <select
+                    value={productCondition}
+                    onChange={e => setProductCondition(e.target.value)}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
+                  >
+                    <option value="Brand New (Boxed)">Brand New (Boxed)</option>
+                    <option value="Brand New / Factory Sealed">Brand New / Factory Sealed</option>
+                    <option value="Like New">Like New</option>
+                    <option value="Gently Used">Gently Used</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Gender</label>
+                  <select
+                    value={productGender}
+                    onChange={e => setProductGender(e.target.value as SwapRentGender)}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
+                  >
+                    <option value="Unisex">Unisex</option>
+                    <option value="Boys">Boys</option>
+                    <option value="Girls">Girls</option>
                   </select>
                 </div>
               </div>
@@ -2504,6 +2878,21 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   />
                 </div>
                 <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Age Group</label>
+                  <select
+                    value={newProductForm.ageGroup || '3-6y'}
+                    onChange={e => setNewProductForm({ ...newProductForm, ageGroup: e.target.value as StoreProduct['ageGroup'] })}
+                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
+                  >
+                    <option value="0-12m">0–12 Months</option>
+                    <option value="1-3y">1–3 Years</option>
+                    <option value="3-6y">3–6 Years</option>
+                    <option value="6-10y">6–10 Years</option>
+                    <option value="10-14y">10–14 Years</option>
+                    <option value="all-ages">All Ages</option>
+                  </select>
+                </div>
+                <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Weight (Grams)</label>
                   <input
                     type="number"
@@ -2513,69 +2902,6 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
                   />
                 </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Suitable Age Range</label>
-                  <input
-                    type="text"
-                    value={newProductForm.ageLabel || ''}
-                    onChange={e => setNewProductForm({ ...newProductForm, ageLabel: e.target.value })}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden"
-                  />
-                </div>
-              </div>
-
-              {/* Real Product Photo Upload or Image URL */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                    <ImageIcon className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Main Product Photo *</span>
-                  </label>
-                  <span className="text-[10px] text-slate-500 font-medium">Upload real product photo or paste HTTPS URL</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={newProductForm.featuredImage || ''}
-                    onChange={e => setNewProductForm({ ...newProductForm, featuredImage: e.target.value })}
-                    placeholder="https://... or upload photo below"
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono bg-white"
-                  />
-                  <label className="flex items-center justify-center gap-1.5 px-3 py-2 bg-teal-50 hover:bg-teal-100 border border-teal-200 text-teal-800 text-xs font-bold rounded-lg cursor-pointer transition">
-                    <Upload className="w-3.5 h-3.5 text-teal-600" />
-                    <span>Upload Photo From Device (Auto WebP)</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={async (e) => {
-                        const file = e.target.files?.[0];
-                        if (!file) return;
-                        try {
-                          const { url } = await uploadAndCompressProductImage(file);
-                          setNewProductForm((prev) => ({ ...prev, featuredImage: url }));
-                        } catch {
-                          // ignore unreadable file
-                        } finally {
-                          if (e.target) e.target.value = '';
-                        }
-                      }}
-                    />
-                  </label>
-                </div>
-                {newProductForm.featuredImage && (
-                  <div className="flex items-center gap-2 mt-1 bg-white p-1.5 rounded-lg border border-slate-200">
-                    <img src={newProductForm.featuredImage} alt="Preview" className="w-10 h-10 rounded-md object-cover border" />
-                    <span className="text-[11px] text-slate-600 truncate flex-1">Main image ready (compressed WebP)</span>
-                    <button
-                      type="button"
-                      onClick={() => setNewProductForm({ ...newProductForm, featuredImage: '' })}
-                      className="text-[10px] text-rose-600 font-bold hover:underline"
-                    >
-                      Clear
-                    </button>
-                  </div>
-                )}
               </div>
 
               {/* Serviceable Pincodes & Delivery Availability (Core Requirement) */}
@@ -2638,9 +2964,10 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition"
+                  disabled={isSavingProduct || photoAiLoading}
+                  className="px-6 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs transition disabled:opacity-60 cursor-pointer"
                 >
-                  Create &amp; Publish Product
+                  {isSavingProduct ? 'Submitting...' : 'Submit Product for Admin Approval'}
                 </button>
               </div>
             </form>
