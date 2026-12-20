@@ -79,9 +79,9 @@ async function readFileAsDataUrl(file: File): Promise<string> {
   return dataUrl;
 }
 
-function roundToNearest500(val: number): number {
-  if (!Number.isFinite(val) || val < 500) return 500;
-  return Math.max(500, Math.round(val / 500) * 500);
+function normalizeMrpValue(val: number): number {
+  if (!Number.isFinite(val) || val < 50) return 500;
+  return Math.max(50, Math.round(val));
 }
 
 function mapAiGradeToCondition(grade: string, category: VerificationCategory): SwapRentCondition {
@@ -162,15 +162,15 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
     if (result.detectedGender) setGender(result.detectedGender);
     if (result.ecdAgeBracket) setEcdAgeBracket(result.ecdAgeBracket);
 
-    const roundedMrp =
-      result.fairResaleMrp >= 500 ? roundToNearest500(result.fairResaleMrp) : 1500;
-    setMrp(String(roundedMrp));
+    const normalizedMrp =
+      result.fairResaleMrp >= 50 ? normalizeMrpValue(result.fairResaleMrp) : 1500;
+    setMrp(String(normalizedMrp));
 
     if (result.fairBuyPrice && result.fairBuyPrice >= 50) {
       setBuyPrice(String(Math.round(result.fairBuyPrice / 50) * 50));
     } else {
       const ratio = detectedCat === 'Consumables' ? 0.8 : 0.55;
-      setBuyPrice(String(Math.max(100, Math.round((roundedMrp * ratio) / 50) * 50)));
+      setBuyPrice(String(Math.max(100, Math.round((normalizedMrp * ratio) / 50) * 50)));
     }
 
     if (result.fairMonthlyRent >= 50) {
@@ -181,10 +181,8 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
       setCondition(mapAiGradeToCondition(result.conditionGrade, detectedCat));
     }
 
-    const draftedDescription = (result.suggestedDescription || result.summary || '').trim();
-    if (draftedDescription) {
-      setDescription(draftedDescription);
-    }
+    const draftedDescription = (result.suggestedDescription || '').trim();
+    setDescription(draftedDescription);
 
     if (detectedCat === 'Consumables') {
       setSealConfirmed(result.sealIntact);
@@ -331,8 +329,8 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
     }
 
     const parsedMrp = Math.round(Number(mrp));
-    if (!Number.isFinite(parsedMrp) || parsedMrp < 500 || parsedMrp % 500 !== 0) {
-      setSubmitError('Please enter Retail MRP in multiples of ₹500 (e.g. ₹500, ₹1000, ₹1500).');
+    if (!Number.isFinite(parsedMrp) || parsedMrp < 50) {
+      setSubmitError('Please enter a valid Retail MRP (minimum ₹50).');
       return;
     }
 
@@ -383,8 +381,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         brandOrAuthor: cleanBrand,
         description:
           description.trim() ||
-          aiResult?.suggestedDescription ||
-          aiResult?.summary ||
+          aiResult?.suggestedDescription?.trim() ||
           `${cleanBrand} ${cleanTitle} (${condition}).`,
         imageDataUrl: mainPhoto.dataUrl,
         additionalImageDataUrls: restPhotos.map((p) => p.dataUrl),
@@ -416,7 +413,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
     }
   };
 
-  const estimatedMrpVal = roundToNearest500(Number(mrp) || aiResult?.fairResaleMrp || 1500);
+  const estimatedMrpVal = normalizeMrpValue(Number(mrp) || aiResult?.fairResaleMrp || 1500);
   const estimatedBuyVal =
     Number(buyPrice) || aiResult?.fairBuyPrice || Math.round((estimatedMrpVal * 0.55) / 50) * 50;
   const estimatedRentVal =
@@ -666,6 +663,15 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   </ul>
                 )}
 
+                {aiResult.photoWarning && (
+                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Photo Notice:</strong> {aiResult.photoWarning}
+                    </span>
+                  </div>
+                )}
+
                 {aiResult.chokingHazardFlag && (
                   <div className="p-2 rounded-lg bg-amber-100/80 border border-amber-300 text-[11px] text-amber-950 flex items-start gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
@@ -888,13 +894,13 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
               {/* Retail MRP */}
               <div>
                 <label className="block text-xs font-bold text-stone-700 mb-1">
-                  Original Retail MRP (₹, multiples of 500) *
+                  Original Retail MRP (₹) *
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
                   <input
                     type="number"
-                    min={500}
-                    step={500}
+                    min={50}
+                    step={1}
                     required
                     value={mrp}
                     onChange={(e) => setMrp(e.target.value)}

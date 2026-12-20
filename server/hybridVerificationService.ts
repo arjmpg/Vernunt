@@ -24,6 +24,7 @@ export interface Stage1PreScreenResult {
   fairMonthlyRent: number;
   detectedGender: "Unisex" | "Boys" | "Girls";
   suggestedDescription: string;
+  photoWarning?: string;
   confidence: number;
   sealStatus: "FACTORY_SEALED" | "OPENED_OR_BROKEN" | "NOT_APPLICABLE";
   sealIntact: boolean;
@@ -335,9 +336,50 @@ function parseInlineDataUrl(dataUrl: string): { mimeType: string; data: string }
   return { mimeType, data };
 }
 
-function roundToNearest500(value: number): number {
+function normalizeWholeRupeeMrp(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 1000;
-  return Math.max(500, Math.round(value / 500) * 500);
+  return Math.max(50, Math.round(value));
+}
+
+const PHOTO_WARNING_PATTERN =
+  /\b(please upload|upload (?:a )?clear|clearer photo|re-upload|retake|not an eligible|ineligible|rather than an eligible|appears to show a (?:used )?(?:phone|smartphone|laptop|person|selfie|random)|not a kids|valid marketplace listing|photo is (?:blurry|unclear|dark|too dark))\b/i;
+
+function splitDescriptionAndWarning(rawDesc: string, rawWarning: string): {
+  cleanDescription: string;
+  photoWarning: string;
+} {
+  const desc = String(rawDesc || "").trim();
+  const warningParts: string[] = [];
+  if (rawWarning && String(rawWarning).trim()) {
+    warningParts.push(String(rawWarning).trim());
+  }
+
+  if (!desc) {
+    return {
+      cleanDescription: "",
+      photoWarning: warningParts.join(" ").trim(),
+    };
+  }
+
+  // Split into sentences and keep only actual product-description sentences in description.
+  const sentences = desc
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const productSentences: string[] = [];
+  for (const s of sentences) {
+    if (PHOTO_WARNING_PATTERN.test(s)) {
+      warningParts.push(s);
+    } else {
+      productSentences.push(s);
+    }
+  }
+
+  return {
+    cleanDescription: productSentences.join(" ").trim(),
+    photoWarning: Array.from(new Set(warningParts)).join(" ").trim(),
+  };
 }
 
 function normalizeConditionGradeByCategory(
@@ -406,8 +448,9 @@ Category Rules:
 1. Category, ECD Metadata & Auto-Fill Details:
    - Classify into exactly one of: "Toys", "Books", or "Consumables". (Classify kids gear like strollers, car seats, scooters, walkers under "Toys".)
    - Identify brand, concise parent-friendly product title, gender ("Unisex", "Boys", or "Girls"), and Early Childhood Development (ECD) age bracket: "0–12m", "1–3y", "3–5y", or "5+y".
-   - Write a helpful 2-3 sentence suggestedDescription suitable for a marketplace listing (highlighting what the product is, visible condition, age suitability, and key features parents look for).
-   - Estimate a fair original retail MRP (in INR, multiple of 500), a realistic used/pre-owned selling price fairBuyPrice (in INR, multiple of 50, typically 40%–70% of MRP based on visible condition & category; for Brand New/Factory Sealed ~75%–85%), and a fair monthly rental price fairMonthlyRent (in INR, multiple of 50, typically 15%–25% of MRP).
+   - Write suggestedDescription strictly as a 2-3 sentence marketplace listing description ONLY about the actual product itself (what it is, visible condition, age suitability, key features parents look for). NEVER put photo-quality feedback, "please upload clear photos", upload instructions, eligibility warnings, or error/policy notices in suggestedDescription. If the photo is unclear, blurry, or does not show an eligible kids product, leave suggestedDescription as an empty string "" (or describe only the visible item factually without instructions) and put the warning/instruction in photoWarning instead.
+   - Use photoWarning for any warning/notice about blurry/unclear photos, missing angles, or non-kids/ineligible items (otherwise leave photoWarning as "").
+   - Estimate a fair original retail MRP (in INR, realistic whole-rupee price — do NOT force multiples of 500), a realistic used/pre-owned selling price fairBuyPrice (in INR, multiple of 50, typically 40%–70% of MRP based on visible condition & category; for Brand New/Factory Sealed ~75%–85%), and a fair monthly rental price fairMonthlyRent (in INR, multiple of 50, typically 15%–25% of MRP).
 
 2. Toys Checks:
    - Scan for cracks, chipped paint, rust, missing parts, and small-part choking hazards.
@@ -503,7 +546,13 @@ ${slotSummary}`;
           },
           suggestedDescription: {
             type: Type.STRING,
-            description: "Clear, helpful 2-3 sentence marketplace description for parents.",
+            description:
+              "Strict 2-3 sentence product description ONLY about the item itself. Never include warnings, eligibility notices, or requests to upload clearer photos. Leave empty if no eligible product can be described.",
+          },
+          photoWarning: {
+            type: Type.STRING,
+            description:
+              "Separate warning/instruction for blurry photos, unclear items, or ineligible non-kids products (e.g., 'Please upload clear photos of a kids toy, book, or sealed consumable.'). Empty string when photo is valid.",
           },
           summary: { type: Type.STRING },
         },
@@ -522,6 +571,7 @@ ${slotSummary}`;
           "defectsDetected",
           "missingAngles",
           "suggestedDescription",
+          "photoWarning",
           "summary",
         ],
       },
@@ -615,7 +665,7 @@ ${slotSummary}`;
   }
 
   const missingAngles = Array.from(missingAnglesSet);
-  const fairResaleMrp = roundToNearest500(
+  const fairResaleMrp = normalizeWholeRupeeMrp(
     Number(aiJson.fairResaleMrp) || Number(params.sellerMrp) || 1500
   );
   const gradeLower = conditionGrade.toLowerCase();
@@ -667,8 +717,10 @@ ${slotSummary}`;
   const summaryText =
     String(aiJson.summary || "").trim() ||
     `AI detected ${detectedBrand} ${detectedTitle} (${effectiveCategory}, ${conditionGrade}) suitable for ${ecdAgeBracket}.`;
-  const suggestedDescription =
-    String(aiJson.suggestedDescription || "").trim() || summaryText;
+  const { cleanDescription: suggestedDescription, photoWarning } = splitDescriptionAndWarning(
+    String(aiJson.suggestedDescription || ""),
+    String(aiJson.photoWarning || "")
+  );
 
   return {
     verificationId: `VRN-AI-${Date.now().toString().slice(-6)}-${Math.random()
@@ -688,6 +740,7 @@ ${slotSummary}`;
     fairBuyPrice,
     fairMonthlyRent,
     suggestedDescription,
+    photoWarning: photoWarning || undefined,
     confidence,
     sealStatus,
     sealIntact: sealStatus !== "OPENED_OR_BROKEN",

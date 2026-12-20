@@ -629,12 +629,11 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       }
       if (
         !Number.isFinite(parsedOfferMrp) ||
-        parsedOfferMrp % 500 !== 0 ||
         parsedOfferMrp < swapTarget.mrp ||
         parsedOfferMrp > swapTarget.mrp + 500
       ) {
         setSwapError(
-          `Swap items must be in multiples of ₹500 between ${formatInr(swapTarget.mrp)} and ${formatInr(swapTarget.mrp + 500)}.`
+          `Swap items must have an MRP between ${formatInr(swapTarget.mrp)} and ${formatInr(swapTarget.mrp + 500)}.`
         );
         return;
       }
@@ -1696,7 +1695,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
                 <h3 className="text-base font-bold text-stone-900">You haven’t listed any products yet</h3>
                 <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
-                  Upload photos (1 main + up to 3 additional), set the MRP in multiples of ₹500, and choose Swap, Rent, or Both. Vernunt verifies and approves it before going live.
+                  Upload photos (1 main + up to 3 additional), enter the Retail MRP, and choose Swap, Rent, or Both. Vernunt verifies and approves it before going live.
                 </p>
                 <button
                   type="button"
@@ -2719,18 +2718,20 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                       <label className="block text-xs font-bold text-stone-700 mb-1">
                         Your MRP *
                       </label>
-                      <select
+                      <input
+                        type="number"
+                        min={swapTarget.mrp}
+                        max={swapTarget.mrp + 500}
+                        step={1}
+                        required
                         value={swapOfferMrp}
                         onChange={(e) => setSwapOfferMrp(e.target.value)}
+                        placeholder={`${swapTarget.mrp} – ${swapTarget.mrp + 500}`}
                         className="w-full px-3 py-2.5 rounded-xl border border-stone-200 bg-white text-xs font-bold text-stone-900 tabular-nums"
-                      >
-                        <option value={String(swapTarget.mrp)}>
-                          {formatInr(swapTarget.mrp)}
-                        </option>
-                        <option value={String(swapTarget.mrp + 500)}>
-                          {formatInr(swapTarget.mrp + 500)}
-                        </option>
-                      </select>
+                      />
+                      <p className="text-[10px] text-stone-500 mt-1">
+                        Eligible: {formatInr(swapTarget.mrp)} – {formatInr(swapTarget.mrp + 500)}
+                      </p>
                     </div>
                   </div>
 

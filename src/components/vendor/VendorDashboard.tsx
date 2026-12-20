@@ -393,9 +393,9 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
       const mappedCat = mapAiToStoreCategory(result.detectedCategory, result.detectedTitle);
       const mappedAge = mapEcdToStoreAge(result.ecdAgeBracket);
-      const draftedDesc = (result.suggestedDescription || result.summary || '').trim();
+      const draftedDesc = (result.suggestedDescription || '').trim();
       const shortDraft = draftedDesc.length > 150 ? draftedDesc.slice(0, 147).trimEnd() + '...' : draftedDesc;
-      const retailMrp = result.fairResaleMrp >= 500 ? result.fairResaleMrp : undefined;
+      const retailMrp = result.fairResaleMrp >= 50 ? result.fairResaleMrp : undefined;
       const estUsedSell = result.fairBuyPrice && result.fairBuyPrice >= 50 ? result.fairBuyPrice : retailMrp ? Math.round((retailMrp * 0.6) / 50) * 50 : undefined;
       const defaultGst = result.detectedCategory === 'Books' || mappedCat.toLowerCase().includes('food') ? 5 : 12;
 
@@ -2683,6 +2683,15 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                         Retry
                       </button>
                     )}
+                  </div>
+                )}
+
+                {photoAiResult && !photoAiLoading && photoAiResult.photoWarning && (
+                  <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                    <span>
+                      <strong>Photo Notice:</strong> {photoAiResult.photoWarning}
+                    </span>
                   </div>
                 )}
 

@@ -1244,7 +1244,6 @@ async function dispatchDualSmsAndEmail(params: {
 /**
  * Validates the user's Swap MRP Rule:
  * - Offered product MRP must be >= Target MRP and within Rs. 500 difference (targetMrp <= offeredMrp <= targetMrp + 500)
- * - Multiple-of-500 bracket check: difference between offeredMrp and targetMrp must be in Rs. 500 step bracket (0 to +500, and MRP itself in Rs. 500 increments or within the exact Rs. 500 range).
  */
 function validateSwapMrpEligibility(targetMrp: number, offeredMrp: number): { valid: boolean; error?: string } {
   if (!Number.isFinite(offeredMrp) || offeredMrp <= 0) {
@@ -1802,10 +1801,10 @@ export function registerSwapRentRoutes(app: Express): void {
       if (!title || title.length < 3) {
         return res.status(400).json({ success: false, error: "Please enter a clear product title." });
       }
-      if (!Number.isFinite(mrp) || mrp < 500 || mrp % 500 !== 0) {
+      if (!Number.isFinite(mrp) || mrp < 50) {
         return res.status(400).json({
           success: false,
-          error: "Please enter product MRP in multiples of ₹500 (e.g. ₹500, ₹1000, ₹1500, ₹2000, ₹2500).",
+          error: "Please enter a valid Retail MRP (minimum ₹50).",
         });
       }
       if (availableForRent && (!Number.isFinite(rentPrice) || rentPrice < 50)) {
@@ -2053,12 +2052,6 @@ export function registerSwapRentRoutes(app: Express): void {
 
         if (!offeredTitle || offeredTitle.length < 3) {
           return res.status(400).json({ success: false, error: "Please enter the title of the product you are offering to swap." });
-        }
-        if (offeredMrp % 500 !== 0) {
-          return res.status(400).json({
-            success: false,
-            error: `Swap offer MRP must be in multiples of ₹500 between ₹${target.mrp.toLocaleString("en-IN")} and ₹${(target.mrp + 500).toLocaleString("en-IN")}.`,
-          });
         }
         const mrpCheck = validateSwapMrpEligibility(target.mrp, offeredMrp);
         if (!mrpCheck.valid) {

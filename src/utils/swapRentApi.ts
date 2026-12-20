@@ -84,6 +84,7 @@ export interface Stage1PreScreenResult {
   fairMonthlyRent: number;
   detectedGender?: SwapRentGender;
   suggestedDescription?: string;
+  photoWarning?: string;
   confidence: number;
   sealStatus: 'FACTORY_SEALED' | 'OPENED_OR_BROKEN' | 'NOT_APPLICABLE';
   sealIntact: boolean;
