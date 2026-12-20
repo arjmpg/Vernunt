@@ -13,7 +13,7 @@ import LoadingScreen from './components/LoadingScreen.tsx';
 
 // UI Sub components (Eagerly loaded core)
 import LandingLoginGateway from './components/LandingLoginGateway.tsx';
-import RegistrationHub from './components/RegistrationHub.tsx';
+const RegistrationHub = lazyWithRetry(() => import('./components/RegistrationHub.tsx'));
 import PlaymateCard, { calculateMatchScore } from './components/PlaymateCard.tsx';
 import { PlaymateDetailModal } from './components/PlaymateDetailModal.tsx';
 import ChatPanel from './components/ChatPanel.tsx';
@@ -22,6 +22,7 @@ import { recordParentMlFeedback, getParentMlState } from './utils/parentMlEngine
 import { deduplicatePlaymates } from './utils/deduplicatePlaymates.ts';
 import { filterActiveEvents } from './utils/eventExpiry.ts';
 import { captureUserTelemetry } from './utils/telemetry.ts';
+import { getRichMetaForPathOrTab, updatePageMetadata } from './utils/richLinkMeta.ts';
 
 // Code-split heavy tab views for instant initial load and high performance
 const TabLoadingFallback = () => (
@@ -58,7 +59,7 @@ import GlobalUniversalSearch from './components/GlobalUniversalSearch.tsx';
 // Modal helpers
 import ReportModal from './components/ReportModal.tsx';
 import VerificationModal from './components/VerificationModal.tsx';
-import AadhaarVerificationModal from './components/AadhaarVerificationModal.tsx';
+const AadhaarVerificationModal = lazyWithRetry(() => import('./components/AadhaarVerificationModal.tsx'));
 import EmergencySOSModal from './components/EmergencySOSModal.tsx';
 import { RazorpayStatusModal } from './components/payment/RazorpayStatusModal.tsx';
 import { VernuntGuideChat } from './components/help/VernuntGuideChat.tsx';
@@ -78,15 +79,15 @@ import { PlaytimeLockedTabAuth } from './components/auth/PlaytimeLockedTabAuth.t
 import { SubHeaderPillsCarousel } from './components/navigation/SubHeaderPillsCarousel.tsx';
 import ProximityAlertToast, { ProximityAlert, playSubtleProximityChime } from './components/ProximityAlertToast.tsx';
 import { getSafeChildAreaName } from './utils/childSafetyFilter.ts';
-import EventDynamicQrPassModal from './components/events/EventDynamicQrPassModal.tsx';
-import EventOrganizerCheckInStation from './components/events/EventOrganizerCheckInStation.tsx';
-import EventBuyerRegistrationModal from './components/events/EventBuyerRegistrationModal.tsx';
+const EventDynamicQrPassModal = lazyWithRetry(() => import('./components/events/EventDynamicQrPassModal.tsx'));
+const EventOrganizerCheckInStation = lazyWithRetry(() => import('./components/events/EventOrganizerCheckInStation.tsx'));
+const EventBuyerRegistrationModal = lazyWithRetry(() => import('./components/events/EventBuyerRegistrationModal.tsx'));
 import { logProductSearch } from './data/productSearchAnalytics.ts';
 import ActivityFeedWidget from './components/ActivityFeedWidget.tsx';
 import SyncOutboxDrawer, { SyncStatusBadge } from './components/SyncOutboxDrawer.tsx';
-import { KannadaVoiceAgentModal } from './components/voice/KannadaVoiceAgentModal.tsx';
+const KannadaVoiceAgentModal = lazyWithRetry(() => import('./components/voice/KannadaVoiceAgentModal.tsx').then(m => ({ default: m.KannadaVoiceAgentModal })));
 import { ContactUsModal } from './components/ContactUsModal.tsx';
-import InstagramFlyerModal from './components/influencer/InstagramFlyerModal.tsx';
+const InstagramFlyerModal = lazyWithRetry(() => import('./components/influencer/InstagramFlyerModal.tsx'));
 import { 
   queueConnectionRequest, 
   queueAcceptConnection, 
@@ -128,7 +129,6 @@ import { getStoredWallet } from './utils/walletStorage.ts';
 import { UserWallet } from './types.ts';
 import { LegalPolicyTab } from './components/LegalPolicyModal.tsx';
 import { isAuthorizedSystemAdmin } from './utils/security.ts';
-import { auth } from './utils/firebase.ts';
 import { sendAdminKycPendingNotification } from './utils/notifications.ts';
 const AdminVisualPageEditor = React.lazy(() => import('./components/admin/visual/AdminVisualPageEditor.tsx').then(m => ({ default: m.AdminVisualPageEditor })));
 import { PageCustomBlocksSection } from './components/admin/visual/PageCustomBlocksSection.tsx';
@@ -794,6 +794,8 @@ export default function App() {
       if (activeBtn) {
         activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }
+      // Keep browser tab title & OpenGraph link previews synced with the current section
+      updatePageMetadata(getRichMetaForPathOrTab(window.location.pathname, activeTab));
     }
   }, [activeTab]);
 
@@ -4254,6 +4256,7 @@ export default function App() {
         
         {appMode === 'register' && (
           <div className="animate-fade-in">
+            <Suspense fallback={<TabLoadingFallback />}>
             <RegistrationHub 
               onCompleteSignup={handleCompleteRegistration} 
               onCancel={() => setAppMode('dashboard')} 
@@ -4271,6 +4274,7 @@ export default function App() {
               initialPhoneVerified={pendingRegisterDetails.phoneVerified}
               initialEmailVerified={pendingRegisterDetails.emailVerified}
             />
+            </Suspense>
           </div>
         )}
 
@@ -5913,6 +5917,7 @@ export default function App() {
       )}
 
       {showAadhaarVerifyModal && userProfile && (
+        <Suspense fallback={null}>
         <AadhaarVerificationModal 
           userProfile={userProfile}
           onClose={() => {
@@ -5922,10 +5927,12 @@ export default function App() {
           onVerifySuccess={handleAadhaarVerifySuccess}
           actionMessage={aadhaarActionMessage}
         />
+        </Suspense>
       )}
 
       {/* Dynamic Event QR Pass & Check-In Modal */}
       {showDynamicQrModal && (
+        <Suspense fallback={null}>
         <EventDynamicQrPassModal
           eventsList={eventsList}
           bookingsList={bookingsList}
@@ -5938,10 +5945,12 @@ export default function App() {
             setBookingsList(prev => prev.map(b => b.id === updatedBooking.id ? updatedBooking : b));
           }}
         />
+        </Suspense>
       )}
 
       {/* Organizer Camera Check-In Station Desk */}
       {organizerGateEvent && (
+        <Suspense fallback={null}>
         <EventOrganizerCheckInStation
           event={organizerGateEvent}
           userProfile={userProfile}
@@ -5950,6 +5959,7 @@ export default function App() {
             setEventsList(prev => prev.map(e => e.id === updated.id ? updated : e));
           }}
         />
+        </Suspense>
       )}
 
       {/* Real-time 1km Immediate Proximity Alert Toast (Non-blocking) */}
@@ -6714,6 +6724,7 @@ export default function App() {
 
       {/* Multilingual AI Voice Calling Agent & Telephony Enquiry Assistant */}
       {showKannadaVoiceModal && (
+        <Suspense fallback={null}>
         <KannadaVoiceAgentModal
           isOpen={showKannadaVoiceModal}
           onClose={() => setShowKannadaVoiceModal(false)}
@@ -6723,10 +6734,12 @@ export default function App() {
             setActiveTab(tab as any);
           }}
         />
+        </Suspense>
       )}
 
       {/* Event Buyer Registration Modal */}
       {showEventBuyerRegModal && (
+        <Suspense fallback={null}>
         <EventBuyerRegistrationModal
           isOpen={showEventBuyerRegModal}
           onClose={() => setShowEventBuyerRegModal(false)}
@@ -6744,15 +6757,18 @@ export default function App() {
           actionTitle="Event Ticket Buyer Instant Pass"
           userProfile={userProfile}
         />
+        </Suspense>
       )}
 
       {/* Instagram Influencer Flyer Generator Modal */}
       {showInstagramFlyerModal && (
+        <Suspense fallback={null}>
         <InstagramFlyerModal
           isOpen={showInstagramFlyerModal}
           onClose={() => setShowInstagramFlyerModal(false)}
           defaultAffiliateCode={userProfile?.referralCode}
         />
+        </Suspense>
       )}
 
       {/* Profile Privacy & Visibility Settings Modal */}

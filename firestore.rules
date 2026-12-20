@@ -255,7 +255,27 @@ service cloud.firestore {
         && data.price >= 0
         && (!('stockQuantity' in data) || ((data.stockQuantity is int || data.stockQuantity is float) && data.stockQuantity >= 0))
         && (!('approvalStatus' in data) || (data.approvalStatus in ['approved', 'pending', 'draft', 'rejected']))
-        && (!('isActive' in data) || data.isActive is bool);
+        && (!('isActive' in data) || data.isActive is bool)
+        && (!('isDeleted' in data) || data.isDeleted is bool);
+    }
+
+    // Entity validator: SwapRentListing (strictly PII-free public catalog)
+    function isValidSwapRentListing(data) {
+      return data.id is string
+        && data.id.size() <= 128
+        && data.ownerUid is string
+        && data.ownerUid.size() <= 128
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 200
+        && (data.mrp is int || data.mrp is float)
+        && data.mrp >= 0
+        && (!('rentPrice' in data) || ((data.rentPrice is int || data.rentPrice is float) && data.rentPrice >= 0))
+        && (!('buyPrice' in data) || ((data.buyPrice is int || data.buyPrice is float) && data.buyPrice >= 0))
+        && (!('status' in data) || (data.status in ['PENDING_ADMIN_APPROVAL', 'APPROVED', 'INFO_REQUESTED', 'REJECTED', 'INACTIVE', 'SWAPPED', 'RENTED', 'SOLD']))
+        && (!('isDeleted' in data) || data.isDeleted is bool)
+        && !('ownerEmail' in data)
+        && !('ownerPhone' in data);
     }
 
     // Entity validator: OtpVerification
@@ -596,15 +616,35 @@ service cloud.firestore {
 
     // Real Marketplace Products Catalog: Public read, authenticated owner or Admin create/update/delete
     match /marketplace_products/{productId} {
-      allow get, list: if true;
+      allow get: if isValidId(productId);
+      allow list: if true;
       allow create: if isSignedIn()
+        && isValidId(productId)
         && isValidMarketplaceProduct(incoming())
         && (incoming().ownerUid == request.auth.uid || isAdmin());
       allow update: if isSignedIn()
+        && isValidId(productId)
         && isValidMarketplaceProduct(incoming())
         && (existing().ownerUid == request.auth.uid || isAdmin())
         && (isAdmin() || incoming().ownerUid == existing().ownerUid);
-      allow delete: if isSignedIn() && (existing().ownerUid == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() && isValidId(productId) && (existing().ownerUid == request.auth.uid || isAdmin());
+    }
+
+    // Swap, Rent & Pre-Owned Listings: Public PII-free read, owner/admin write (non-admins cannot self-approve)
+    match /swap_rent_listings/{listingId} {
+      allow get: if isValidId(listingId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(listingId)
+        && isValidSwapRentListing(incoming())
+        && (incoming().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || !('status' in incoming()) || incoming().status == 'PENDING_ADMIN_APPROVAL');
+      allow update: if isSignedIn()
+        && isValidId(listingId)
+        && isValidSwapRentListing(incoming())
+        && (existing().ownerUid == request.auth.uid || isAdmin())
+        && (isAdmin() || (incoming().ownerUid == existing().ownerUid && (!('status' in incoming()) || incoming().status == existing().status)));
+      allow delete: if isSignedIn() && isValidId(listingId) && (existing().ownerUid == request.auth.uid || isAdmin());
     }
 
     // Google Firebase Phone OTP Verification Audit Records: Owner or Admin only

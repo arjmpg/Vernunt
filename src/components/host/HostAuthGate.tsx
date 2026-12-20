@@ -1175,15 +1175,31 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                   </div>
                 )}
 
+                {loading && loginMode === 'otp' && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5 animate-pulse"
+                  >
+                    <RefreshCw className="w-4 h-4 animate-spin text-amber-600 shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold">Sending Host Login OTP...</p>
+                      <p className="text-[11px] text-amber-800/90">
+                        Please wait a few seconds while we verify security and open the OTP field.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 disabled:opacity-50 text-white font-black text-xs sm:text-sm rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                  className="w-full py-3 bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 disabled:opacity-70 text-white font-black text-xs sm:text-sm rounded-xl transition flex items-center justify-center gap-2 cursor-pointer shadow-md"
                 >
                   {loading ? (
                     <>
                       <RefreshCw className="w-4 h-4 animate-spin" />
-                      <span>Please wait...</span>
+                      <span>{loginMode === 'otp' ? 'Sending OTP...' : 'Please wait...'}</span>
                     </>
                   ) : (
                     <>

@@ -937,16 +937,48 @@ export default function UnifiedParentAuthModal({
                 </div>
               )}
 
+              {/* Inline OTP Sending Loading State */}
+              {mode === 'otp' && !otpSent && (loading || isCheckingAccount) && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2.5 animate-pulse"
+                >
+                  <RefreshCw className="w-4 h-4 animate-spin text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-bold">
+                      {isCheckingAccount
+                        ? 'Checking your account...'
+                        : method === 'phone'
+                        ? `Sending OTP to +91 ${phone.replace(/\D/g, '').slice(-10)}...`
+                        : `Sending OTP to ${email.trim()}...`}
+                    </p>
+                    <p className="text-[11px] text-rose-700/90">
+                      Please wait a few seconds while we verify security and open the OTP field.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               {/* Action Button */}
               {mode === 'otp' && !otpSent && (
                 <button
                   type="button"
                   disabled={loading || isCheckingAccount}
                   onClick={handleSendOtp}
-                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl transition shadow-md active:scale-95 cursor-pointer disabled:opacity-50 flex items-center justify-center gap-2"
+                  className="w-full py-3 bg-rose-600 hover:bg-rose-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl transition shadow-md active:scale-95 cursor-pointer disabled:opacity-70 flex items-center justify-center gap-2"
                 >
-                  <KeyRound className="w-4 h-4" />
-                  <span>{loading ? 'Sending OTP...' : 'Send Verification OTP'}</span>
+                  {loading || isCheckingAccount ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>{isCheckingAccount ? 'Checking account...' : 'Sending OTP...'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <KeyRound className="w-4 h-4" />
+                      <span>Send Verification OTP</span>
+                    </>
+                  )}
                 </button>
               )}
 

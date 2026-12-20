@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { copyRichLink } from '../../utils/richLinkMeta.ts';
 import { 
   VernuntGroup, 
   VernuntGroupMessage, 
@@ -1917,9 +1918,15 @@ export function VernuntGroupsHub({
               <button
                 type="button"
                 onClick={() => {
-                  navigator.clipboard.writeText(`${window.location.origin}/?group=${selectedGroup.inviteSlug}`);
-                  setCopiedLink(true);
-                  setTimeout(() => setCopiedLink(false), 2500);
+                  void copyRichLink(
+                    `${window.location.origin}/?group=${selectedGroup.inviteSlug}`,
+                    `${selectedGroup.name} | Vernunt`
+                  ).then((ok) => {
+                    if (ok) {
+                      setCopiedLink(true);
+                      setTimeout(() => setCopiedLink(false), 2500);
+                    }
+                  });
                 }}
                 className="bg-rose-700 hover:bg-rose-800 text-white p-2 rounded-lg font-bold text-xs transition cursor-pointer shrink-0"
                 title="Copy Link"

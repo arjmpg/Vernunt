@@ -102,7 +102,13 @@ import {
   redeemCouponOnServer,
   getPendingDeepLinkCoupon,
 } from '../../utils/couponRewardsApi.ts';
-import { loadRealProductsFromFirestore } from '../../utils/firebaseMarketplaceSync.ts';
+import {
+  loadRealProductsFromFirestore,
+  mergeProductsWithFirestore,
+  saveRealProductToFirestore,
+} from '../../utils/firebaseMarketplaceSync.ts';
+import { authFetch } from '../../utils/adminAuthHeaders.ts';
+import { getRichMetaForPathOrTab, updatePageMetadata } from '../../utils/richLinkMeta.ts';
 
 interface VernuntStoreProps {
   userProfile: ChildProfile | null;
@@ -251,25 +257,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         if (!mounted || (fsProds.length === 0 && apiProds.length === 0)) return;
 
         setProducts((prev) => {
-          const map = new Map<string, StoreProduct>();
-          prev.forEach((p) => {
-            if (p && p.id) map.set(p.id, p);
-          });
-          // Apply Firestore docs first so backend-authoritative seeded products stay current
-          const coreSeedIds = new Set([KIDS_3D_CASTING_PRODUCT_ID, FREE_ENGLISH_ALPHABET_BOOK_ID]);
-          fsProds.forEach((p) => {
-            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
-              map.set(p.id, p);
-            }
-          });
-          apiProds.forEach((p) => {
-            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
-              if (!map.has(p.id) || coreSeedIds.has(p.id)) {
-                map.set(p.id, p);
-              }
-            }
-          });
-          const merged = Array.from(map.values());
+          const merged = mergeProductsWithFirestore(prev, apiProds, fsProds, { includeDrafts: false });
           saveStoredProducts(merged);
           return merged;
         });
@@ -464,13 +452,20 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [editingDimensionProduct, setEditingDimensionProduct] = useState<StoreProduct | null>(null);
 
   const handleSaveProductDimensions = (updatedProduct: StoreProduct) => {
-    const updated = products.map(p => p.id === updatedProduct.id ? updatedProduct : p);
+    const stampedProduct = { ...updatedProduct, updatedAt: new Date().toISOString() } as StoreProduct;
+    const updated = products.map(p => p.id === stampedProduct.id ? stampedProduct : p);
     setProducts(updated);
     saveStoredProducts(updated);
-    if (selectedProduct?.id === updatedProduct.id) {
-      setSelectedProduct(updatedProduct);
+    void saveRealProductToFirestore(stampedProduct);
+    authFetch(`/api/marketplace/products/${encodeURIComponent(stampedProduct.id)}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(stampedProduct),
+    }).catch(() => {});
+    if (selectedProduct?.id === stampedProduct.id) {
+      setSelectedProduct(stampedProduct);
     }
-    showToast(`Updated weight & dimensions for "${updatedProduct.name}"`);
+    showToast(`Updated weight & dimensions for "${stampedProduct.name}"`);
   };
 
   const handleSaveShippingRules = (rules: DimensionalShippingRules) => {
@@ -504,40 +499,67 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   // Toggle Featured & Highlighted handlers with instant sync & storage
   const handleToggleProductFeatured = (productId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
-        return { ...p, isFeatured: !p.isFeatured };
+        updatedProd = { ...p, isFeatured: !p.isFeatured, updatedAt: new Date().toISOString() } as StoreProduct;
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      void saveRealProductToFirestore(updatedProd);
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: updatedProd.isFeatured, updatedAt: (updatedProd as any).updatedAt }),
+      }).catch(() => {});
+    }
     window.dispatchEvent(new CustomEvent('vernunt_products_updated', { detail: updated }));
-    if (selectedProduct && selectedProduct.id === productId) {
-      setSelectedProduct(prev => prev ? { ...prev, isFeatured: !prev.isFeatured } : null);
+    if (selectedProduct && selectedProduct.id === productId && updatedProd) {
+      setSelectedProduct(updatedProd);
     }
   };
 
   const handleToggleProductHighlighted = (productId: string, e?: React.MouseEvent) => {
     if (e) e.stopPropagation();
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
-        return { ...p, isHighlighted: !p.isHighlighted };
+        updatedProd = { ...p, isHighlighted: !p.isHighlighted, updatedAt: new Date().toISOString() } as StoreProduct;
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      void saveRealProductToFirestore(updatedProd);
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isHighlighted: updatedProd.isHighlighted, updatedAt: (updatedProd as any).updatedAt }),
+      }).catch(() => {});
+    }
     window.dispatchEvent(new CustomEvent('vernunt_products_updated', { detail: updated }));
-    if (selectedProduct && selectedProduct.id === productId) {
-      setSelectedProduct(prev => prev ? { ...prev, isHighlighted: !prev.isHighlighted } : null);
+    if (selectedProduct && selectedProduct.id === productId && updatedProd) {
+      setSelectedProduct(updatedProd);
     }
   };
 
   const handleBatchUpdateProducts = (updatedProducts: StoreProduct[]) => {
+    const prevMap = new Map(products.map((p) => [p.id, p]));
     setProducts(updatedProducts);
     saveStoredProducts(updatedProducts);
     window.dispatchEvent(new CustomEvent('vernunt_products_updated', { detail: updatedProducts }));
+    updatedProducts.forEach((p) => {
+      const prev = prevMap.get(p.id);
+      if (!prev || JSON.stringify(prev) !== JSON.stringify(p)) {
+        void saveRealProductToFirestore(p);
+      }
+    });
   };
 
   // Accurate Product Discount Percentage helper
@@ -735,6 +757,16 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     }
 
     try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com';
+      const productSlug = encodeURIComponent(selectedProduct.slug || selectedProduct.id);
+      const priceLabel = Number(selectedProduct.price || 0) === 0 ? 'FREE' : `₹${Number(selectedProduct.price || 0).toLocaleString('en-IN')}`;
+      updatePageMetadata({
+        title: `${selectedProduct.name} | Vernunt`,
+        description: `${priceLabel} • ${selectedProduct.shortDescription || selectedProduct.description || selectedProduct.category || 'Curated kids essentials on Vernunt.'}`,
+        image: selectedProduct.featuredImage,
+        url: `${origin}/product/${productSlug}`,
+        type: 'product',
+      });
       const jsonLd = generateProductJsonLd(selectedProduct);
       let scriptTag = document.getElementById('vernunt-active-product-jsonld') as HTMLScriptElement | null;
       if (!scriptTag) {
@@ -751,6 +783,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return () => {
       const existing = document.getElementById('vernunt-active-product-jsonld');
       if (existing) existing.remove();
+      updatePageMetadata(getRichMetaForPathOrTab('/store', 'store'));
     };
   }, [selectedProduct]);
 

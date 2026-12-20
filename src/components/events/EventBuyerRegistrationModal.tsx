@@ -812,12 +812,24 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
                   type="button"
                   onClick={handleSendPhoneOtp}
                   disabled={isSendingPhoneOtp || mobileNumber.length < 10}
-                  className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-bold rounded-xl transition shrink-0 whitespace-nowrap cursor-pointer"
+                  className="px-3 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-70 text-white text-xs font-bold rounded-xl transition shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-1.5"
                 >
-                  {isSendingPhoneOtp ? 'Sending...' : phoneOtpSent ? 'Resend' : 'Send OTP'}
+                  {isSendingPhoneOtp && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                  <span>{isSendingPhoneOtp ? 'Sending OTP...' : phoneOtpSent ? 'Resend' : 'Send OTP'}</span>
                 </button>
               )}
             </div>
+
+            {isSendingPhoneOtp && !phoneOtpSent && !phoneVerified && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-2.5 bg-orange-50 border border-orange-200 rounded-xl text-[11px] text-orange-900 flex items-center gap-2 animate-pulse"
+              >
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-orange-600 shrink-0" />
+                <span>Sending OTP to +91 {mobileNumber}... Please wait while we open the OTP field.</span>
+              </div>
+            )}
 
             {phoneOtpError && (
               <p className="text-[10px] text-red-500 font-semibold">{phoneOtpError}</p>

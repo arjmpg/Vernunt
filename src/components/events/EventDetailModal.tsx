@@ -6,6 +6,7 @@ import {
   Copy, Check, ArrowRight, UserCheck, AlertCircle, Info, Heart
 } from 'lucide-react';
 import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
+import { copyRichLink, getRichMetaForPathOrTab, updatePageMetadata } from '../../utils/richLinkMeta.ts';
 
 interface EventDetailModalProps {
   event: CommunityEvent | null;
@@ -28,17 +29,32 @@ export default function EventDetailModal({
 }: EventDetailModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
 
+  React.useEffect(() => {
+    if (!event) return;
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com';
+    updatePageMetadata({
+      title: `${event.title} | Vernunt`,
+      description: event.description || `${event.date || ''} • ${event.location || 'Bengaluru'}`,
+      image: event.imageUrl,
+      url: `${origin}/?tab=events&eventId=${event.id}`,
+      type: 'website',
+    });
+    return () => {
+      updatePageMetadata(getRichMetaForPathOrTab('/events', 'events'));
+    };
+  }, [event]);
+
   if (!event) return null;
 
   const subCategoryKey = getGatheringSubCategory(event);
   const subCategoryMeta = GATHERING_SUBCATEGORIES[subCategoryKey];
   const isFree = !event.ticketPrice || event.ticketPrice === 0;
 
-  const handleCopyLink = () => {
+  const handleCopyLink = async () => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com';
     const link = `${origin}/?tab=events&eventId=${event.id}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(link);
+    const ok = await copyRichLink(link, event.title);
+    if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
     }

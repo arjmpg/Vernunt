@@ -6,6 +6,7 @@ import {
   generateProgrammaticKnowledgeIndex, 
   getKnowledgeArticleBySlug 
 } from '../data/knowledgeBase.ts';
+import { copyRichLink } from '../utils/richLinkMeta.ts';
 import { 
   Search, 
   BookOpen, 
@@ -173,24 +174,31 @@ export function KnowledgeHub({
     };
 
     if (currentArticle) {
-      document.title = currentArticle.title;
-      setOrUpdateMeta('title', currentArticle.title);
+      const richTitle = `${currentArticle.title} | Vernunt`;
+      document.title = richTitle;
+      setOrUpdateMeta('title', richTitle);
       setOrUpdateMeta('description', currentArticle.summary);
       setOrUpdateMeta('keywords', currentArticle.keywords.join(', '));
-      setOrUpdateMeta('og:title', currentArticle.title, true);
+      setOrUpdateMeta('og:type', 'article', true);
+      setOrUpdateMeta('og:title', richTitle, true);
       setOrUpdateMeta('og:description', currentArticle.summary, true);
       setOrUpdateMeta('og:url', `https://app.vernunt.com/knowledge/${currentArticle.slug}`, true);
-      setOrUpdateMeta('twitter:title', currentArticle.title);
+      if (currentArticle.coverImageUrl) {
+        setOrUpdateMeta('og:image', currentArticle.coverImageUrl, true);
+        setOrUpdateMeta('twitter:image', currentArticle.coverImageUrl);
+      }
+      setOrUpdateMeta('twitter:title', richTitle);
       setOrUpdateMeta('twitter:description', currentArticle.summary);
     } else {
-      const defaultTitle = '1,000+ Child Growth Guides & Nutrition Blueprints | Vernunt (vernunt.com)';
-      const defaultDesc = 'Explore 1,000+ evidence-based pediatric child growth guides, newborn sleep routines, baby-led weaning recipes, and Montessori development blueprints on Vernunt.';
+      const defaultTitle = 'Parenting Guides & Blogs | Vernunt';
+      const defaultDesc = 'Explore 1,000+ evidence-based child growth guides, newborn sleep routines, baby-led weaning recipes, and Montessori parenting blogs on Vernunt.';
       const defaultKeywords = 'vernunt, child growth guides, baby milestone tracker, toddler parenting india, newborn sleep routines, blw recipes, montessori parenting';
       
       document.title = defaultTitle;
       setOrUpdateMeta('title', defaultTitle);
       setOrUpdateMeta('description', defaultDesc);
       setOrUpdateMeta('keywords', defaultKeywords);
+      setOrUpdateMeta('og:type', 'website', true);
       setOrUpdateMeta('og:title', defaultTitle, true);
       setOrUpdateMeta('og:description', defaultDesc, true);
       setOrUpdateMeta('og:url', 'https://app.vernunt.com/knowledge', true);
@@ -211,10 +219,11 @@ export function KnowledgeHub({
     });
   };
 
-  const handleCopyShareLink = (slug: string) => {
+  const handleCopyShareLink = async (slug: string) => {
     const url = `https://app.vernunt.com/knowledge/${slug}`;
-    if (navigator.clipboard) {
-      navigator.clipboard.writeText(url);
+    const label = currentArticle?.slug === slug ? currentArticle.title : 'Vernunt Parenting Guide';
+    const ok = await copyRichLink(url, label);
+    if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 3000);
     }

@@ -43,8 +43,11 @@ import { authFetch } from '../../utils/adminAuthHeaders.ts';
 import {
   loadRealProductsFromFirestore,
   loadRealVendorsFromFirestore,
+  markRealProductDeletedInFirestore,
+  mergeProductsWithFirestore,
   saveRealProductToFirestore,
-  saveRealVendorToFirestore
+  saveRealVendorToFirestore,
+  syncAllProductsToFirestore
 } from '../../utils/firebaseMarketplaceSync.ts';
 
 /**
@@ -127,9 +130,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
       const apiProducts: StoreProduct[] = Array.isArray(productsRes?.products) ? productsRes.products : [];
       if (apiProducts.length > 0 || fsProducts.length > 0) {
         setProducts(prev => {
-          const map = new Map<string, StoreProduct>();
-          [...prev, ...apiProducts, ...fsProducts].forEach(p => { if (p?.id) map.set(p.id, p); });
-          const merged = Array.from(map.values());
+          const merged = mergeProductsWithFirestore(prev, apiProducts, fsProducts, { includeDrafts: true });
           saveStoredProducts(merged);
           return merged;
         });
@@ -346,10 +347,14 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     setProducts(updated);
     saveStoredProducts(updated);
     if (updatedProd) {
-      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stockQuantity: updatedProd.stockQuantity, stockStatus: updatedProd.stockStatus })
+        body: JSON.stringify({
+          stockQuantity: updatedProd.stockQuantity,
+          stockStatus: updatedProd.stockStatus,
+          updatedAt: new Date().toISOString()
+        })
       }).catch(() => {});
       void saveRealProductToFirestore(updatedProd);
     }
@@ -442,12 +447,16 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     setProducts(updated);
     saveStoredProducts(updated);
     if (updatedProd) {
-      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approvalStatus: status })
+        body: JSON.stringify({ approvalStatus: status, updatedAt: new Date().toISOString() })
       }).catch(() => {});
-      void saveRealProductToFirestore(updatedProd);
+      void saveRealProductToFirestore(updatedProd).then((res) => {
+        if (!res.synced) {
+          alert(`Warning: Product status changed locally, but cloud sync failed (${res.error || 'sign in as Admin'}).`);
+        }
+      });
     }
     alert(`Product ${status === 'approved' ? 'Approved and is now live on marketplace!' : 'Rejected.'}`);
   };
@@ -511,12 +520,16 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
       const updated = products.map(p => p.id === editingProduct.id ? savedEdited : p);
       setProducts(updated);
       saveStoredProducts(updated);
-      fetch(`/api/marketplace/products/${encodeURIComponent(savedEdited.id)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(savedEdited.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(savedEdited)
       }).catch(() => {});
-      void saveRealProductToFirestore(savedEdited);
+      void saveRealProductToFirestore(savedEdited).then((res) => {
+        if (!res.synced) {
+          alert(`Warning: Product edit saved locally, but cloud sync failed (${res.error || 'sign in as Admin'}).`);
+        }
+      });
     } else {
       const newProd: StoreProduct = {
         id: 'prod-' + Date.now(),
@@ -565,7 +578,11 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...newProd, autoApprove: true })
       }).catch(() => {});
-      void saveRealProductToFirestore(newProd);
+      void saveRealProductToFirestore(newProd).then((res) => {
+        if (!res.synced) {
+          alert(`Warning: New product saved locally, but cloud sync failed (${res.error || 'sign in as Admin'}).`);
+        }
+      });
     }
 
     setIsProductModalOpen(false);
@@ -739,25 +756,45 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   }, [products, productSearch, productCategoryFilter, productShowcaseFilter]);
 
   const handleToggleProductFeatured = (productId: string) => {
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
-        return { ...p, isFeatured: !p.isFeatured };
+        updatedProd = { ...p, isFeatured: !p.isFeatured, updatedAt: new Date().toISOString() } as StoreProduct;
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isFeatured: updatedProd.isFeatured, updatedAt: (updatedProd as any).updatedAt })
+      }).catch(() => {});
+      void saveRealProductToFirestore(updatedProd);
+    }
   };
 
   const handleToggleProductHighlighted = (productId: string) => {
+    let updatedProd: StoreProduct | undefined;
     const updated = products.map(p => {
       if (p.id === productId) {
-        return { ...p, isHighlighted: !p.isHighlighted };
+        updatedProd = { ...p, isHighlighted: !p.isHighlighted, updatedAt: new Date().toISOString() } as StoreProduct;
+        return updatedProd;
       }
       return p;
     });
     setProducts(updated);
     saveStoredProducts(updated);
+    if (updatedProd) {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isHighlighted: updatedProd.isHighlighted, updatedAt: (updatedProd as any).updatedAt })
+      }).catch(() => {});
+      void saveRealProductToFirestore(updatedProd);
+    }
   };
 
   const filteredCategories = useMemo(() => {
@@ -1126,6 +1163,27 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                   <option value="deals">🔥 Top Deals (≥20% OFF)</option>
                 </select>
               </div>
+              <button
+                type="button"
+                disabled={isSyncingLive}
+                onClick={async () => {
+                  setIsSyncingLive(true);
+                  try {
+                    const res = await syncAllProductsToFirestore(products);
+                    alert(
+                      res.failed === 0
+                        ? `Synced all ${res.synced} products permanently to Firestore cloud!`
+                        : `Synced ${res.synced}/${res.total} products (${res.failed} failed: ${res.error || 'check Admin login'}).`
+                    );
+                  } finally {
+                    setIsSyncingLive(false);
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
+                title="Persist all current catalog products to Firestore so they never disappear after republish or GitHub push"
+              >
+                {isSyncingLive ? 'Syncing Cloud...' : 'Sync All to Cloud'}
+              </button>
             </div>
           </div>
 
@@ -1282,6 +1340,14 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                               const updated = products.filter(p => p.id !== prod.id);
                               setProducts(updated);
                               saveStoredProducts(updated);
+                              authFetch(`/api/marketplace/products/${encodeURIComponent(prod.id)}`, {
+                                method: 'DELETE'
+                              }).catch(() => {});
+                              void markRealProductDeletedInFirestore(prod.id, prod).then((res) => {
+                                if (!res.synced) {
+                                  alert(`Warning: Deleted locally, but cloud delete failed (${res.error || 'sign in as Admin'}).`);
+                                }
+                              });
                             }
                           }}
                           className="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition cursor-pointer"

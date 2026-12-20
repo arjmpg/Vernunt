@@ -568,16 +568,37 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
             </div>
           )}
 
+          {/* Inline OTP Sending Loading Banner */}
+          {loading && mode === 'otp' && !otpSent && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 flex items-start gap-2.5 animate-pulse"
+            >
+              <RefreshCw className="w-4 h-4 animate-spin text-indigo-600 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <p className="font-bold">
+                  {method === 'phone'
+                    ? `Sending OTP to +91 ${cleanPhone}...`
+                    : `Sending OTP to ${cleanEmail}...`}
+                </p>
+                <p className="text-[11px] text-indigo-700/90">
+                  Please wait a few seconds while we verify security and open the OTP field.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Action Button */}
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-sm cursor-pointer active:scale-[0.99]"
+            className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-70 text-white font-bold rounded-2xl shadow-md transition-all flex items-center justify-center gap-2 text-sm cursor-pointer active:scale-[0.99]"
           >
             {loading ? (
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" />
-                <span>Processing...</span>
+                <span>{mode === 'otp' && !otpSent ? 'Sending OTP...' : 'Processing...'}</span>
               </>
             ) : mode === 'otp' && !otpSent ? (
               <>

@@ -1002,7 +1002,26 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                 )}
               </div>
 
-              <div className="pt-2">
+              <div className="pt-2 space-y-2.5">
+                {isSending && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 flex items-start gap-2.5 animate-pulse"
+                  >
+                    <span className="w-4 h-4 border-2 border-slate-700 border-t-transparent rounded-full animate-spin shrink-0 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-bold">
+                        {otpChannel === 'email'
+                          ? `Sending Email OTP to ${emailAddress.trim()}...`
+                          : `Sending SMS OTP to +91 ${phoneNumber.replace(/\D/g, '').slice(-10)}...`}
+                      </p>
+                      <p className="text-[11px] text-slate-600">
+                        Please wait a few seconds while we verify security and open the OTP field.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={
@@ -1010,22 +1029,29 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     (otpChannel === 'sms' && phoneNumber.replace(/\D/g, '').length < 10) ||
                     (otpChannel === 'email' && !emailAddress.includes('@'))
                   }
-                  className={`w-full py-3 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${portalConfig.accentBg}`}
+                  className={`w-full py-3 text-white font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed ${portalConfig.accentBg}`}
                 >
-                  <span>
-                    {isSending
-                      ? otpChannel === 'email'
-                        ? 'Sending Email OTP...'
-                        : 'Sending SMS OTP...'
-                      : authMode === 'signup'
-                      ? otpChannel === 'email'
-                        ? 'Complete Registration with Email OTP'
-                        : 'Complete Registration with SMS OTP'
-                      : otpChannel === 'email'
-                      ? 'Send Email OTP Verification Code'
-                      : 'Send SMS OTP Code'}
-                  </span>
-                  <ArrowRight className="w-4 h-4" />
+                  {isSending ? (
+                    <>
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin shrink-0" />
+                      <span>
+                        {otpChannel === 'email' ? 'Sending Email OTP...' : 'Sending SMS OTP...'}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        {authMode === 'signup'
+                          ? otpChannel === 'email'
+                            ? 'Complete Registration with Email OTP'
+                            : 'Complete Registration with SMS OTP'
+                          : otpChannel === 'email'
+                          ? 'Send Email OTP Verification Code'
+                          : 'Send SMS OTP Code'}
+                      </span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
                 </button>
               </div>
             </form>

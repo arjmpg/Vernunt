@@ -2501,9 +2501,10 @@ export default function RegistrationHub({
                         type="button"
                         onClick={handleRegSendPhoneOtp}
                         disabled={isSendingOtp || phoneNumber.length < 10}
-                        className="px-3 sm:px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                        className="px-3 sm:px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-70 shrink-0 whitespace-nowrap flex items-center gap-1.5"
                       >
-                        {isSendingOtp ? 'Sending...' : 'Send OTP'}
+                        {isSendingOtp && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                        <span>{isSendingOtp ? 'Sending OTP...' : 'Send OTP'}</span>
                       </button>
                     ) : (
                       <span className="px-2.5 sm:px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl shrink-0 flex items-center gap-1">
@@ -2512,6 +2513,18 @@ export default function RegistrationHub({
                       </span>
                     )}
                   </div>
+                  {isSendingOtp && !otpSent && !phoneVerified && (
+                    <div
+                      role="status"
+                      aria-live="polite"
+                      className="p-2.5 bg-orange-50 border border-orange-200 rounded-xl text-[11px] text-orange-900 flex items-center gap-2 animate-pulse"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-orange-600 shrink-0" />
+                      <span>
+                        Sending OTP to +91 {phoneNumber}... Please wait while we open the OTP field.
+                      </span>
+                    </div>
+                  )}
                   {errors.phoneNumber && <p className="text-[10px] text-red-500 font-semibold">{errors.phoneNumber}</p>}
 
                   {otpMsg.text && (
@@ -3802,9 +3815,10 @@ export default function RegistrationHub({
                             type="button"
                             onClick={handleRegSendPhoneOtp}
                             disabled={isSendingOtp || phoneNumber.length < 10}
-                            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-70 shrink-0 whitespace-nowrap flex items-center gap-1.5"
                           >
-                            {isSendingOtp ? 'Sending...' : 'Send OTP'}
+                            {isSendingOtp && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                            <span>{isSendingOtp ? 'Sending OTP...' : 'Send OTP'}</span>
                           </button>
                         ) : (
                           <span className="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl shrink-0 flex items-center gap-1">
@@ -3813,6 +3827,18 @@ export default function RegistrationHub({
                           </span>
                         )}
                       </div>
+                      {isSendingOtp && !otpSent && !phoneVerified && (
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          className="p-2.5 bg-orange-50 border border-orange-200 rounded-xl text-[11px] text-orange-900 flex items-center gap-2 animate-pulse"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-orange-600 shrink-0" />
+                          <span>
+                            Sending OTP to +91 {phoneNumber}... Please wait while we open the OTP field.
+                          </span>
+                        </div>
+                      )}
                       {errors.phoneNumber && <p className="text-[10px] text-red-500 font-semibold">{errors.phoneNumber}</p>}
 
                       {otpMsg.text && (
@@ -4047,9 +4073,10 @@ export default function RegistrationHub({
                             type="button"
                             onClick={handleRegSendPhoneOtp}
                             disabled={isSendingOtp || phoneNumber.length < 10}
-                            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-50 shrink-0 whitespace-nowrap"
+                            className="px-3.5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer disabled:opacity-70 shrink-0 whitespace-nowrap flex items-center gap-1.5"
                           >
-                            {isSendingOtp ? 'Sending...' : 'Send OTP'}
+                            {isSendingOtp && <RefreshCw className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                            <span>{isSendingOtp ? 'Sending OTP...' : 'Send OTP'}</span>
                           </button>
                         ) : (
                           <span className="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold rounded-xl shrink-0 flex items-center gap-1">
@@ -4058,6 +4085,18 @@ export default function RegistrationHub({
                           </span>
                         )}
                       </div>
+                      {isSendingOtp && !otpSent && !phoneVerified && (
+                        <div
+                          role="status"
+                          aria-live="polite"
+                          className="p-2.5 bg-orange-50 border border-orange-200 rounded-xl text-[11px] text-orange-900 flex items-center gap-2 animate-pulse"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin text-orange-600 shrink-0" />
+                          <span>
+                            Sending OTP to +91 {phoneNumber}... Please wait while we open the OTP field.
+                          </span>
+                        </div>
+                      )}
                       {errors.phoneNumber && <p className="text-[10px] text-red-500 font-semibold">{errors.phoneNumber}</p>}
 
                       {otpMsg.text && (

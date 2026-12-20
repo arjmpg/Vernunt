@@ -112,10 +112,42 @@ export default function AdminDashboard({
   const [adminOtpVerifying, setAdminOtpVerifying] = useState<boolean>(false);
   const [showInlineAdminOtpBox, setShowInlineAdminOtpBox] = useState<boolean>(false);
   const [adminOtpVerifiedTick, setAdminOtpVerifiedTick] = useState<number>(0);
+  const [failedApprovalNotifyUser, setFailedApprovalNotifyUser] = useState<Partial<ChildProfile> | null>(null);
+  const [brokenKycImages, setBrokenKycImages] = useState<Record<string, boolean>>({});
 
   const hasOtpAdminSession = Boolean(adminOtpVerifiedTick >= 0 && getAdminSessionToken());
-  const isLiveAdminSession = isAuthorizedSystemAdmin(liveAuthEmail, undefined) || hasOtpAdminSession;
+  const isVerifiedFirebaseAdmin = Boolean(
+    auth.currentUser?.emailVerified && isAuthorizedSystemAdmin(liveAuthEmail, undefined)
+  );
+  const isLiveAdminSession = isVerifiedFirebaseAdmin || hasOtpAdminSession;
   const isSuperAdminAuthorized = isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, userProfile?.userRole) || hasOtpAdminSession;
+
+  const clearStaleAdminSession = (openOtpPrompt = true) => {
+    setAdminSessionToken(null);
+    setAdminOtpVerifiedTick(t => t + 1);
+    if (openOtpPrompt) {
+      setShowInlineAdminOtpBox(true);
+    }
+  };
+
+  // Validate any cached Admin OTP session token on mount so expired tokens (e.g. after restart/8h) never fake a live session
+  useEffect(() => {
+    if (!getAdminSessionToken()) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await authFetch('/api/admin/session-status');
+        if (!cancelled && (res.status === 401 || res.status === 403)) {
+          clearStaleAdminSession(false);
+        }
+      } catch {
+        // Keep token on transient network error
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Recursively remove undefined fields before cloud database writes
   const stripUndefinedDeep = <T,>(input: T): T => {
@@ -136,7 +168,11 @@ export default function AdminDashboard({
 
   // Ensure an active verified Admin session exists (Google Firebase Auth OR signed Admin Email OTP session)
   const ensureLiveAdminSession = async (): Promise<boolean> => {
-    if (auth.currentUser?.email && isAuthorizedSystemAdmin(auth.currentUser.email, undefined)) {
+    if (
+      auth.currentUser?.email &&
+      auth.currentUser.emailVerified &&
+      isAuthorizedSystemAdmin(auth.currentUser.email, undefined)
+    ) {
       try {
         await auth.currentUser.getIdToken();
         return true;
@@ -145,7 +181,17 @@ export default function AdminDashboard({
       }
     }
     if (getAdminSessionToken()) {
-      return true;
+      try {
+        const check = await authFetch('/api/admin/session-status');
+        if (check.ok) {
+          return true;
+        }
+        if (check.status === 401 || check.status === 403) {
+          clearStaleAdminSession(true);
+        }
+      } catch {
+        // Fall through to re-auth prompt if token check fails
+      }
     }
     try {
       setIsReauthenticatingAdmin(true);
@@ -219,7 +265,7 @@ export default function AdminDashboard({
         setAdminOtpVerifiedTick(t => t + 1);
         setShowInlineAdminOtpBox(false);
         setAdminOtpCode('');
-        showNotification('success', `✓ Verified Admin session for ${cleanEmail}. You can now click Approve / Reject.`);
+        showNotification('success', `✓ Verified Admin session for ${cleanEmail}. You can now click Approve / Reject${failedApprovalNotifyUser ? ' or resend the approval notification.' : '.'}`);
       } else {
         showNotification('error', data.error || 'Invalid Admin OTP code. Please check and try again.');
       }
@@ -983,9 +1029,20 @@ export default function AdminDashboard({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const errMsg = data?.error || `Notification request failed (HTTP ${res.status})`;
-        showNotification('error', `Approval saved, but notification failed: ${errMsg}`);
+        if (res.status === 401 || res.status === 403) {
+          clearStaleAdminSession(true);
+          setFailedApprovalNotifyUser(user);
+          showNotification(
+            'error',
+            'Approval saved, but your Admin session expired. Verify with Google Sign-In or Admin Email OTP below, then tap Resend Notification.'
+          );
+        } else {
+          setFailedApprovalNotifyUser(null);
+          showNotification('error', `Approval saved, but notification failed: ${errMsg}`);
+        }
         return { emailOk: false, smsOk: false, message: errMsg };
       }
+      setFailedApprovalNotifyUser(null);
       const emailOk = Boolean(data?.emailDelivered ?? (data?.dispatched?.email?.status === 'delivered' || data?.dispatched?.email?.status === 'deduplicated'));
       const smsData = data?.dispatched?.sms;
       const smsQueued = Boolean(data?.smsQueued ?? smsData?.status === 'queued_firebase');
@@ -1146,6 +1203,9 @@ export default function AdminDashboard({
           backendSaved = true;
         } else {
           backendErrorMsg = data?.error || `Server rejected update (HTTP ${res.status})`;
+          if (res.status === 401 || res.status === 403) {
+            clearStaleAdminSession(true);
+          }
           console.error('[Admin KYC] Backend review sync failed:', res.status, data);
         }
       } catch (apiErr: any) {
@@ -7294,7 +7354,20 @@ export default function AdminDashboard({
                   'bg-blue-50 border-l-[#2271b1] text-blue-950 border border-blue-200'
                 }`}
               >
-                <span>{wpNotice.message}</span>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <span>{wpNotice.message}</span>
+                  {failedApprovalNotifyUser && isLiveAdminSession && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void sendApprovalNotification(failedApprovalNotifyUser, { force: true });
+                      }}
+                      className="px-2 py-0.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xs text-[10px] font-bold cursor-pointer shrink-0"
+                    >
+                      Resend Notification
+                    </button>
+                  )}
+                </div>
                 <button
                   type="button"
                   onClick={() => setWpNotice(null)}
@@ -7393,15 +7466,18 @@ export default function AdminDashboard({
                   <div className="space-y-1 text-center bg-white p-2 border border-[#dcdcde] rounded-xs">
                     <span className="text-[10px] font-bold text-[#50575e] block">Step A: Portrait / ID Photo</span>
                     <div className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center">
-                      {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) ? (
+                      {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) && !brokenKycImages[`stepA:${selectedUser.id}`] ? (
                         <img 
                           src={selectedUser.parentPhotoUrl || selectedUser.photoUrl} 
                           alt="Step A Portrait" 
                           className="w-full h-full object-cover" 
                           referrerPolicy="no-referrer"
+                          onError={() => setBrokenKycImages(prev => ({ ...prev, [`stepA:${selectedUser.id}`]: true }))}
                         />
                       ) : (
-                        <span className="text-[9px] text-[#8c8f94]">No Photo</span>
+                        <span className="text-[9px] text-[#8c8f94] px-1">
+                          {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) ? 'Photo Unavailable' : 'No Photo'}
+                        </span>
                       )}
                     </div>
                     <span className="text-[9px] text-[#646970] block">Source: {selectedUser.stepAPhotoSource || 'Gallery / Portrait'}</span>
@@ -7410,15 +7486,18 @@ export default function AdminDashboard({
                   <div className="space-y-1 text-center bg-white p-2 border border-[#dcdcde] rounded-xs">
                     <span className="text-[10px] font-bold text-[#50575e] block">Step B: Live Camera Selfie</span>
                     <div className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center">
-                      {selectedUser.selfiePhotoUrl ? (
+                      {selectedUser.selfiePhotoUrl && !brokenKycImages[`stepB:${selectedUser.id}`] ? (
                         <img 
                           src={selectedUser.selfiePhotoUrl} 
                           alt="Step B Live Selfie" 
                           className="w-full h-full object-cover" 
                           referrerPolicy="no-referrer"
+                          onError={() => setBrokenKycImages(prev => ({ ...prev, [`stepB:${selectedUser.id}`]: true }))}
                         />
                       ) : (
-                        <span className="text-[9px] text-[#8c8f94]">Skipped (Direct Selfie in Step A)</span>
+                        <span className="text-[9px] text-[#8c8f94] px-1">
+                          {selectedUser.selfiePhotoUrl ? 'Photo Unavailable' : 'Skipped (Direct Selfie in Step A)'}
+                        </span>
                       )}
                     </div>
                     <span className="text-[9px] text-emerald-700 font-bold block">

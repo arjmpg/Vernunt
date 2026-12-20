@@ -50,6 +50,7 @@ import {
   type AuthenticatedRequest
 } from "./server/securityShield.ts";
 import { generateStoreSitemapXml } from "./src/utils/googleMerchantFeed.ts";
+import { getKnowledgeArticleBySlug } from "./src/data/knowledgeBase.ts";
 import { initializeApp as initializeClientApp, getApps as getClientApps } from "firebase/app";
 import { initializeFirestore as initializeClientFirestore, collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc } from "firebase/firestore";
 
@@ -183,7 +184,6 @@ async function startServer() {
     "/vaccines": "/knowledge",
     "/immunization": "/knowledge",
     "/growth": "/knowledge",
-    "/daycare": "/events",
     "/sitting": "/events",
     "/creches": "/events",
   };
@@ -5897,6 +5897,11 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   // =========================================================================
   // USER PROFILE APPROVAL NOTIFICATIONS (LIVE EMAIL + LIVE SMS GATEWAY WITH LOGIN LINK)
   // =========================================================================
+  app.get("/api/admin/session-status", requireAdmin(), (req, res) => {
+    const verifiedUser = (req as AuthenticatedRequest).verifiedUser;
+    return res.json({ success: true, authenticated: true, email: verifiedUser?.email || "" });
+  });
+
   app.get("/api/admin/sms-status", requireAdmin(), (_req, res) => {
     return res.json({ success: true, ...getSmsRuntimeInfo() });
   });
@@ -7077,10 +7082,25 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${doc.title} | Vernunt Legal Center</title>
+  <title>${doc.title} | Vernunt</title>
   <meta name="description" content="Official statutory legal policy, intermediary safe harbor disclaimers, and compliance documentation for Vernunt (app.vernunt.com).">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="${canonicalUrl}">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="icon" type="image/png" href="/pwa-192x192.png">
+  <link rel="shortcut icon" type="image/png" href="/pwa-192x192.png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <meta property="og:site_name" content="Vernunt">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="${canonicalUrl}">
+  <meta property="og:title" content="${doc.title} | Vernunt">
+  <meta property="og:description" content="Official statutory legal policy, intermediary safe harbor disclaimers, and compliance documentation for Vernunt.">
+  <meta property="og:image" content="${baseUrl}/vernunt-logo.png">
+  <meta property="og:image:type" content="image/png">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="${doc.title} | Vernunt">
+  <meta name="twitter:description" content="Official statutory legal policy, intermediary safe harbor disclaimers, and compliance documentation for Vernunt.">
+  <meta name="twitter:image" content="${baseUrl}/vernunt-logo.png">
   <style>
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; line-height: 1.6; color: #1e293b; background: #f8fafc; margin: 0; padding: 20px; }
     .container { max-width: 860px; margin: 0 auto; background: #ffffff; padding: 36px; border-radius: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.06); border: 1px solid #e2e8f0; }
@@ -8086,7 +8106,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       </div>`;
 
         return {
-          title: `${product.name} — ${priceFormatted}`,
+          title: `${product.name} | Vernunt`,
           description: fullMetaDesc.slice(0, 260),
           imageUrl,
           canonicalUrl,
@@ -8179,7 +8199,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       </div>`;
 
         return {
-          title: `${lead.title} — ${priceLabel}`,
+          title: `${lead.title} | Vernunt`,
           description: desc.slice(0, 260),
           imageUrl,
           canonicalUrl,
@@ -8322,15 +8342,18 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       };
     }
 
-    // Individual Kids Events / Knowledge Guides / Kid Stories SSR so Googlebot sees complete content without JS dependency
+    // Individual Kids Events (/events/:cat/:slug or /events/:slug)
     const eventDetailMatch = cleanPath.match(/^\/events\/([^/]+)\/([^/?#]+)$/i);
-    if (eventDetailMatch) {
-      const subcat = decodeURIComponent(eventDetailMatch[1]);
-      const evtSlug = decodeURIComponent(eventDetailMatch[2]);
+    const eventShortMatch = !eventDetailMatch ? cleanPath.match(/^\/events\/([^/?#]+)$/i) : null;
+    if (eventDetailMatch || eventShortMatch) {
+      const subcat = eventDetailMatch ? decodeURIComponent(eventDetailMatch[1]) : "kids-event";
+      const evtSlug = decodeURIComponent(eventDetailMatch ? eventDetailMatch[2] : eventShortMatch![1]);
       const readableTitle = evtSlug.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-      const canonicalUrl = `${origin}/events/${encodeURIComponent(subcat)}/${encodeURIComponent(evtSlug)}`;
-      const title = `${readableTitle} | Kids ${subcat.toUpperCase()} in Bengaluru | Vernunt`;
-      const description = `Book ${readableTitle} on Vernunt. Verified Bengaluru kids ${subcat} with transparent INR pricing from ₹199, instant digital tickets, and supervised parent-safe venues.`;
+      const canonicalUrl = eventDetailMatch
+        ? `${origin}/events/${encodeURIComponent(subcat)}/${encodeURIComponent(evtSlug)}`
+        : `${origin}/events/${encodeURIComponent(evtSlug)}`;
+      const title = `${readableTitle} | Vernunt`;
+      const description = `Book ${readableTitle} on Vernunt. Verified Bengaluru kids ${subcat.replace(/-/g, " ")} with transparent INR pricing from ₹199, instant digital tickets, and parent-safe venues.`;
       return {
         title,
         description,
@@ -8388,17 +8411,32 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       };
     }
 
-    const knowledgeDetailMatch = cleanPath.match(/^\/knowledge\/([^/?#]+)$/i);
+    // Individual Blogs, Guides & Knowledge Hub Articles (/knowledge/:slug, /guides/:slug, /blog/:slug, /blogs/:slug)
+    const knowledgeDetailMatch = cleanPath.match(/^\/(knowledge|guides|blog|blogs)\/([^/?#]+)$/i);
     if (knowledgeDetailMatch) {
-      const slug = decodeURIComponent(knowledgeDetailMatch[1]);
+      const sectionKey = knowledgeDetailMatch[1].toLowerCase();
+      const slug = decodeURIComponent(knowledgeDetailMatch[2]);
       const customArt = serverCustomArticles.get(slug);
-      const readableTitle = customArt?.title || slug.replace(/-guide$/i, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-      const canonicalUrl = `${origin}/knowledge/${encodeURIComponent(slug)}`;
-      const description = customArt?.summary || `Practical parenting guide on ${readableTitle}: evidence-based tips, screen-free activities, and daily routines for Indian families on Vernunt.`;
+      const bundledArt = !customArt ? getKnowledgeArticleBySlug(slug) : null;
+      const readableTitle =
+        customArt?.title ||
+        bundledArt?.title ||
+        slug.replace(/-guide$/i, "").replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+      const canonicalUrl = `${origin}/${sectionKey}/${encodeURIComponent(slug)}`;
+      const description =
+        customArt?.summary ||
+        bundledArt?.summary ||
+        `Practical parenting guide on ${readableTitle}: evidence-based tips, screen-free activities, and daily routines for Indian families on Vernunt.`;
+      const coverImgRaw = customArt?.coverImageUrl || bundledArt?.coverImageUrl || "";
+      const imageUrl = /^https?:\/\//i.test(coverImgRaw)
+        ? coverImgRaw
+        : coverImgRaw.startsWith("/")
+        ? `${origin}${coverImgRaw}`
+        : `${origin}/vernunt-logo.png`;
       return {
-        title: `${readableTitle} | Parenting Guide | Vernunt`,
+        title: `${readableTitle} | Vernunt`,
         description,
-        imageUrl: `${origin}/vernunt-logo.png`,
+        imageUrl,
         canonicalUrl,
         ogType: "article",
         jsonLdGraph: {
@@ -8491,8 +8529,135 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         ],
         faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
       },
+      "/guides": {
+        title: "Parenting Guides & Blogs | Vernunt",
+        description: "Browse 1,000+ evidence-based parenting guides on toddler nutrition, Montessori activities, screen-free play ideas, and child safety.",
+        heading: "1,000+ Evidence-Based Parenting Guides",
+        bullets: [
+          "Toddler nutrition, sprouted millet recipes, and wholesome family lunchbox ideas.",
+          "Screen-free Montessori activities, STEM experiments, and outdoor play ideas.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/blog": {
+        title: "Parenting Blogs & Stories | Vernunt",
+        description: "Read practical parenting blogs, toy reviews, activity ideas, and Bengaluru family stories on Vernunt.",
+        heading: "Vernunt Parenting Blogs & Stories",
+        bullets: [
+          "Practical everyday tips for raising curious, screen-free kids in India.",
+          "Neighborhood stories, event recaps, and curated toy guides.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/blogs": {
+        title: "Parenting Blogs & Stories | Vernunt",
+        description: "Read practical parenting blogs, toy reviews, activity ideas, and Bengaluru family stories on Vernunt.",
+        heading: "Vernunt Parenting Blogs & Stories",
+        bullets: [
+          "Practical everyday tips for raising curious, screen-free kids in India.",
+          "Neighborhood stories, event recaps, and curated toy guides.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/parks": {
+        title: "Kids Parks & Play Spaces | Vernunt",
+        description: "Discover kid-friendly parks, playgrounds, and verified parent playdate meetups across Bengaluru.",
+        heading: "Bengaluru Kids Parks & Play Spaces",
+        bullets: [
+          "Curated safe neighborhood parks with playground notes and parent check-ins.",
+          "Meet verified families nearby for screen-free outdoor play.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/playtime": {
+        title: "Playdate Radar | Vernunt",
+        description: "Connect safely with verified neighborhood parents for real-world kids playdates and screen-free play.",
+        heading: "Verified Neighborhood Playdate Radar",
+        bullets: [
+          "Match by age group, interests, and neighborhood with privacy-first location fuzzing.",
+          "Verified parent profiles with phone OTP and DigiLocker options.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/daycare": {
+        title: "Daycare & Babysitting | Vernunt",
+        description: "Find verified drop-in babysitters, playhomes, and certified Montessori daycare centers near you.",
+        heading: "Verified Daycare & Babysitting in Bengaluru",
+        bullets: [
+          "Browse trusted playhomes and sitters with transparent hourly rates.",
+          "Secure 4-digit drop-off/pickup verification PINs for parent peace of mind.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/portfolios": {
+        title: "Educator & Childcare Portfolios | Vernunt",
+        description: "Explore verified childcare professionals, tutors, art coaches, and Montessori educators on Vernunt.",
+        heading: "Verified Educator & Childcare Portfolios",
+        bullets: [
+          "Discover trusted tutors, coaches, and early childhood specialists with parent reviews.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/groups": {
+        title: "Parent Community Groups | Vernunt",
+        description: "Join safe neighborhood moms, dads, and parenting circles across Bengaluru on Vernunt.",
+        heading: "Vernunt Parent Community Groups",
+        bullets: [
+          "Safe local circles for playdates, toy swaps, school advice, and parenting discussions.",
+        ],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/planner": {
+        title: "Playdate Planner | Vernunt",
+        description: "Coordinate group play sessions, park meetups, and family co-op activity rosters with neighborhood parents.",
+        heading: "Playdate Planner",
+        bullets: ["Schedule group park meetups and recurring kids play sessions easily."],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/referral": {
+        title: "Refer & Earn Free Access | Vernunt",
+        description: "Invite neighborhood parents and unlock free Vernunt membership access and reward credits.",
+        heading: "Refer a Parent & Earn Free Access",
+        bullets: ["Share Vernunt with friends to unlock Full App Access rewards."],
+        faqs: PUBLIC_FAQ_DEFAULTS.store,
+      },
+      "/host": {
+        title: "Event Host Portal | Vernunt",
+        description: "Create, manage, and promote verified kids events, classes, and workshops on Vernunt.",
+        heading: "Vernunt Event Host Portal",
+        bullets: ["Publish events, manage bookings, and check in attendees with dynamic QR passes."],
+        faqs: PUBLIC_FAQ_DEFAULTS.events,
+      },
+      "/vendors": {
+        title: "Vendor Seller Portal | Vernunt",
+        description: "List and sell your kids products, toys, books, and essentials to Bengaluru families on Vernunt Store.",
+        heading: "Vernunt Vendor Seller Portal",
+        bullets: ["Photo-first product listing, order fulfillment, and direct payouts."],
+        faqs: PUBLIC_FAQ_DEFAULTS.store,
+      },
+      "/care": {
+        title: "Daycare & Care Partner Portal | Vernunt",
+        description: "Onboard your daycare, playhome, or childcare center with verified families on Vernunt.",
+        heading: "Vernunt Care Partner Portal",
+        bullets: ["Reach verified neighborhood parents seeking trusted daycare and drop-in care."],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/legal/privacy": {
+        title: "Privacy Policy | Vernunt",
+        description: "Read Vernunt privacy, child safety, and DPDP Act 2023 data protection policy.",
+        heading: "Vernunt Privacy Policy",
+        bullets: ["Privacy-first family data handling aligned with India's DPDP Act 2023."],
+        faqs: PUBLIC_FAQ_DEFAULTS.knowledge,
+      },
+      "/legal/terms": {
+        title: "Terms of Service | Vernunt",
+        description: "Terms and conditions for Vernunt Store, Swap & Rent, Events, and Parenting Community.",
+        heading: "Vernunt Terms of Service",
+        bullets: ["Clear terms covering marketplace orders, Swap & Rent, events, and safe use."],
+        faqs: PUBLIC_FAQ_DEFAULTS.store,
+      },
       "/pricing": {
-        title: "Vernunt Membership Pricing & Free Referral Access",
+        title: "Vernunt Membership Pricing | Vernunt",
         description: "Explore Vernunt store zero-commission shopping, ₹0 fee toys swap & rent listings, and Annual VIP Club pass benefits.",
         heading: "Transparent Vernunt Plans & Zero-Fee Toy Swaps",
         bullets: [
@@ -8503,9 +8668,35 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       },
     };
 
-    if (staticPublicRoutes[cleanPath]) {
-      const cfg = staticPublicRoutes[cleanPath];
-      const canonicalUrl = `${origin}${cleanPath}`;
+    const rawTabParam = typeof req.query.tab === "string" ? req.query.tab.trim().toLowerCase() : "";
+    const tabPathMap: Record<string, string> = {
+      store: "/store",
+      swap_rent: "/swap-rent",
+      events: "/events",
+      knowledge: "/knowledge",
+      parks: "/parks",
+      radar: "/playtime",
+      daycare: "/daycare",
+      portfolio: "/portfolios",
+      groups: "/groups",
+      planner: "/planner",
+      referral: "/referral",
+      pricing: "/pricing",
+      safety: "/safety",
+      host: "/host",
+      vendor: "/vendors",
+      care: "/care",
+    };
+    const effectiveStaticPath =
+      staticPublicRoutes[cleanPath]
+        ? cleanPath
+        : cleanPath === "/" && rawTabParam && tabPathMap[rawTabParam]
+        ? tabPathMap[rawTabParam]
+        : "";
+
+    if (effectiveStaticPath && staticPublicRoutes[effectiveStaticPath]) {
+      const cfg = staticPublicRoutes[effectiveStaticPath];
+      const canonicalUrl = `${origin}${effectiveStaticPath}`;
       const imageUrl = `${origin}/vernunt-logo.png`;
       return {
         title: cfg.title,
@@ -8579,9 +8770,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     out = out.replace(/<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:url" content="${safeUrl}" />`);
     out = out.replace(/<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:title" content="${safeTitle}" />`);
     out = out.replace(/<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i, `<meta property="og:description" content="${safeDesc}" />`);
+    const ogImageType = /\.png(\?|$)/i.test(meta.imageUrl)
+      ? "image/png"
+      : /\.webp(\?|$)/i.test(meta.imageUrl)
+      ? "image/webp"
+      : "image/jpeg";
     out = out.replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:type" content="image/jpeg" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
+      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:type" content="${ogImageType}" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
         meta.priceAmount
           ? `\n    <meta property="product:price:amount" content="${escapeHtml(meta.priceAmount)}" />\n    <meta property="product:price:currency" content="INR" />`
           : ""

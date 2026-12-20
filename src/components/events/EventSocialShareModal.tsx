@@ -6,6 +6,7 @@ import {
   Ticket, Sparkles, ExternalLink
 } from 'lucide-react';
 import { generateAffiliateShareUrl } from '../../utils/affiliate.ts';
+import { copyRichLink } from '../../utils/richLinkMeta.ts';
 
 interface EventSocialShareModalProps {
   event: CommunityEvent | null;
@@ -60,21 +61,10 @@ ${event.description ? `_${event.description.slice(0, 180)}${event.description.le
 ${directLink}`;
 
   const handleCopyLink = async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(directLink);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = directLink;
-        document.body.appendChild(textarea);
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-      }
+    const ok = await copyRichLink(directLink, event.title);
+    if (ok) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
-    } catch (err) {
-      console.error('Failed to copy event link:', err);
     }
   };
 

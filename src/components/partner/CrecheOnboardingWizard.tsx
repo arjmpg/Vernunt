@@ -532,11 +532,22 @@ export default function CrecheOnboardingWizard({
                     type="button"
                     disabled={otpSending}
                     onClick={handleSendOtp}
-                    className="px-3.5 py-2.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 shrink-0 cursor-pointer"
+                    className="px-3.5 py-2.5 text-xs font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-70 shrink-0 cursor-pointer flex items-center gap-1.5"
                   >
-                    {otpSending ? 'Sending...' : form.mobileOtpVerified ? 'Re-send OTP' : 'Send OTP'}
+                    {otpSending && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                    <span>{otpSending ? 'Sending OTP...' : form.mobileOtpVerified ? 'Re-send OTP' : 'Send OTP'}</span>
                   </button>
                 </div>
+                {otpSending && (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    className="mt-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-xs text-blue-900 flex items-center gap-2 animate-pulse"
+                  >
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                    <span>Sending OTP to {form.signatoryMobile}... Please wait a few seconds.</span>
+                  </div>
+                )}
               </div>
             </div>
 

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Share2, Copy, Check, MessageCircle, Send, X } from 'lucide-react';
+import { copyRichLink } from '../../utils/richLinkMeta.ts';
 
 export interface ProductShareControlProps {
   title: string;
@@ -35,16 +36,12 @@ export const ProductShareControl: React.FC<ProductShareControlProps> = ({
   const telegramHref = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(summaryText)}`;
 
   const handleCopyLink = async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(shareUrl);
-        setCopied(true);
-        onFeedback?.('Product link copied!');
-        window.setTimeout(() => setCopied(false), 2500);
-        return;
-      }
-    } catch {
-      // fallback below
+    const ok = await copyRichLink(shareUrl, title);
+    if (ok) {
+      setCopied(true);
+      onFeedback?.('Product link copied!');
+      window.setTimeout(() => setCopied(false), 2500);
+      return;
     }
     onFeedback?.(`Share link: ${shareUrl}`);
   };

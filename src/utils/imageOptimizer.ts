@@ -140,51 +140,28 @@ export function compressImageToDataUrl(
 }
 
 /**
- * Automatically compresses a vendor/admin/seller product photo and uploads it to the server
- * as a lightweight WebP file (/uploads/products/*.webp), so it automatically benefits from
- * responsive thumbnail/hero resizing (?w=180 / ?w=480 / ?w=900) and long-term caching.
- * Gracefully falls back to compressed client-side WebP/JPEG data URL if offline.
+ * Compresses a vendor/admin/seller product photo into a crisp, compact WebP/JPEG data URL
+ * (<= 90 KB binary, ~120 KB base64) so it can be persisted directly inside Firestore and
+ * never disappears (404s) when the app container is republished or redeployed from GitHub.
  */
 export async function uploadAndCompressProductImage(
   file: File
 ): Promise<{ url: string; sizeKB: number; originalSizeKB: number }> {
   const originalSizeKB = Math.max(1, Math.round(file.size / 1024));
-  // Pre-compress client-side to cap upload dimensions at 1600px (fast upload even on slow 4G)
-  const preCompressed = await compressImageToDataUrl(file, {
-    maxDimension: 1600,
-    maxKB: 450,
+  const compressed = await compressImageToDataUrl(file, {
+    maxDimension: 900,
+    maxKB: 90,
     preferWebp: true,
   });
 
-  try {
-    const resp = await fetch('/api/uploads/product-image', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageDataUrl: preCompressed.dataUrl }),
-    });
-    if (resp.ok) {
-      const json = await resp.json();
-      if (json?.ok && typeof json.url === 'string' && json.url.startsWith('/uploads/products/')) {
-        return {
-          url: json.url,
-          sizeKB: Number(json.sizeKB) || preCompressed.sizeKB,
-          originalSizeKB,
-        };
-      }
-    }
-  } catch {
-    // Fall back to lightweight client-side compressed data URL when offline
-  }
-
-  // Fallback: tighten to <= 180 KB so Firestore/localStorage stays fast
-  if (preCompressed.sizeKB > 180) {
+  if (compressed.sizeKB > 120) {
     const tighter = await compressImageToDataUrl(file, {
-      maxDimension: 1100,
-      maxKB: 180,
+      maxDimension: 720,
+      maxKB: 80,
       preferWebp: true,
     });
     return { url: tighter.dataUrl, sizeKB: tighter.sizeKB, originalSizeKB };
   }
 
-  return { url: preCompressed.dataUrl, sizeKB: preCompressed.sizeKB, originalSizeKB };
+  return { url: compressed.dataUrl, sizeKB: compressed.sizeKB, originalSizeKB };
 }

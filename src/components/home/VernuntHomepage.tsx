@@ -18,7 +18,7 @@ import { scoreProductWithParentML } from '../../utils/parentMlEngine.ts';
 import { deduplicatePlaymates } from '../../utils/deduplicatePlaymates.ts';
 import { isBangaloreOrRuralLocation } from '../../utils/castingServiceUtils.ts';
 import { fetchSwapRentCatalog, type PublicSwapRentListing } from '../../utils/swapRentApi.ts';
-import { loadRealProductsFromFirestore } from '../../utils/firebaseMarketplaceSync.ts';
+import { loadRealProductsFromFirestore, mergeProductsWithFirestore } from '../../utils/firebaseMarketplaceSync.ts';
 import { groupListingsByProduct, type GroupedSwapRentProduct } from '../swap/SwapRentProductPage.tsx';
 
 export interface VernuntHomepageProps {
@@ -261,18 +261,7 @@ export default function VernuntHomepage({
         if (!mounted || (fsProds.length === 0 && apiProds.length === 0)) return;
 
         setAllProducts((prev) => {
-          const map = new Map<string, StoreProduct>();
-          prev.forEach((p) => {
-            if (p && p.id) map.set(p.id, p);
-          });
-          [...apiProds, ...fsProds].forEach((p) => {
-            if (p && p.id && p.name && p.approvalStatus !== 'draft') {
-              const existing = map.get(p.id);
-              // Keep richer seed metadata (e.g. Kids 3D Casting gallery/createdAt) while adopting newer onboarded fields
-              map.set(p.id, existing ? { ...existing, ...p, createdAt: p.createdAt || existing.createdAt } : p);
-            }
-          });
-          const merged = Array.from(map.values());
+          const merged = mergeProductsWithFirestore(prev, apiProds, fsProds, { includeDrafts: false });
           saveStoredProducts(merged);
           return merged;
         });

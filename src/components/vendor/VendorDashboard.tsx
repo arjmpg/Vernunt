@@ -52,9 +52,12 @@ import {
   deleteRealProductFromFirestore,
   loadRealProductsFromFirestore,
   loadRealVendorsFromFirestore,
+  markRealProductDeletedInFirestore,
+  mergeProductsWithFirestore,
   saveRealProductToFirestore,
   saveRealVendorToFirestore,
 } from '../../utils/firebaseMarketplaceSync.ts';
+import { authFetch } from '../../utils/adminAuthHeaders.ts';
 
 export type VendorTabKey = 
   | 'overview'
@@ -157,13 +160,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         setVendors(mergedVendors);
         saveStoredVendors(mergedVendors);
 
-        // Merge real products (Firestore + Backend + local)
-        const prodMap = new Map<string, StoreProduct>();
-        [...getStoredProducts(), ...apiProducts, ...fsProducts].forEach((p) => {
-          if (p && p.id) prodMap.set(p.id, p);
+        // Merge real products (Firestore authoritative over baked-in backend JSON & local cache; respects delete tombstones)
+        const mergedProds = mergeProductsWithFirestore(getStoredProducts(), apiProducts, fsProducts, {
+          includeDrafts: true,
         });
-        const mergedProds = Array.from(prodMap.values());
-        if (mergedProds.length > 0) {
+        if (mergedProds.length > 0 || fsProducts.length > 0) {
           setProducts(mergedProds);
           saveStoredProducts(mergedProds);
         }
@@ -822,13 +823,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         createdAt: new Date().toISOString()
       } as StoreProduct;
 
-      // Persist real product to Backend API + Google Firebase Firestore for Admin Approval
-      await Promise.all([
-        fetch('/api/marketplace/products', {
+      // Persist real product to Backend API (authenticated) + Google Firebase Firestore for Admin Approval
+      const [, fsRes] = await Promise.all([
+        authFetch('/api/marketplace/products', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ ...newProd, autoApprove: false })
-        }).catch(() => {}),
+        }).catch(() => null),
         saveRealProductToFirestore(newProd),
       ]);
 
@@ -841,7 +842,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       setPhotoAiError('');
       setProductCondition('Brand New (Boxed)');
       setProductGender('Unisex');
-      showToast(`Product "${newProd.name}" submitted for Admin approval!`);
+      showToast(
+        fsRes.synced
+          ? `Product "${newProd.name}" saved to cloud & submitted for Admin approval!`
+          : `Product "${newProd.name}" saved locally, but cloud sync failed (${fsRes.error || 'sign in again to persist'}).`
+      );
       setActiveTab('products');
     } finally {
       setIsSavingProduct(false);
@@ -865,21 +870,26 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       return;
     }
 
-    await Promise.all([
-      fetch(`/api/marketplace/products/${encodeURIComponent(editingProduct.id)}`, {
+    const stampedEdited = { ...editingProduct, updatedAt: new Date().toISOString() } as StoreProduct;
+    const [, fsEditRes] = await Promise.all([
+      authFetch(`/api/marketplace/products/${encodeURIComponent(stampedEdited.id)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editingProduct)
-      }).catch(() => {}),
-      saveRealProductToFirestore(editingProduct),
+        body: JSON.stringify(stampedEdited)
+      }).catch(() => null),
+      saveRealProductToFirestore(stampedEdited),
     ]);
 
-    const updated = products.map(p => p.id === editingProduct.id ? editingProduct : p);
+    const updated = products.map(p => p.id === stampedEdited.id ? stampedEdited : p);
     setProducts(updated);
     saveStoredProducts(updated);
     setIsEditProductModalOpen(false);
     setEditingProduct(null);
-    showToast(`Product "${editingProduct.name}" updated successfully.`);
+    showToast(
+      fsEditRes.synced
+        ? `Product "${stampedEdited.name}" updated & saved to cloud.`
+        : `Product "${stampedEdited.name}" updated locally (cloud sync pending: ${fsEditRes.error || 'sign in'}).`
+    );
   };
 
   // Handle Toggle Product Active/Draft (syncs to Backend + Firebase Firestore)
@@ -892,14 +902,19 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       return;
     }
     const nextStatus = target.approvalStatus === 'approved' ? 'draft' : 'approved';
-    const nextProduct = { ...target, approvalStatus: nextStatus as any, isActive: nextStatus === 'approved' };
+    const nextProduct = {
+      ...target,
+      approvalStatus: nextStatus as any,
+      isActive: nextStatus === 'approved',
+      updatedAt: new Date().toISOString(),
+    };
 
     await Promise.all([
-      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ approvalStatus: nextStatus, isActive: nextProduct.isActive })
-      }).catch(() => {}),
+        body: JSON.stringify({ approvalStatus: nextStatus, isActive: nextProduct.isActive, updatedAt: nextProduct.updatedAt })
+      }).catch(() => null),
       saveRealProductToFirestore(nextProduct),
     ]);
 
@@ -909,7 +924,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     showToast('Product status updated.');
   };
 
-  // Handle Delete Product (syncs deletion to Backend + Firebase Firestore)
+  // Handle Delete Product (writes soft-delete tombstone so it never reappears after republish)
   const handleDeleteProduct = async (productId: string, productName: string) => {
     if (!currentVendor) return;
     const target = products.find(p => p.id === productId);
@@ -921,16 +936,18 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     if (!confirm(`Are you sure you want to remove "${productName}" from your store catalog?`)) return;
 
     await Promise.all([
-      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
         method: 'DELETE',
-      }).catch(() => {}),
-      deleteRealProductFromFirestore(productId),
+      }).catch(() => null),
+      markRealProductDeletedInFirestore(productId, target).then((res) =>
+        res.synced ? res : deleteRealProductFromFirestore(productId, target)
+      ),
     ]);
 
     const updated = products.filter(p => p.id !== productId);
     setProducts(updated);
     saveStoredProducts(updated);
-    showToast(`Product "${productName}" removed.`);
+    showToast(`Product "${productName}" removed permanently.`);
   };
 
   // Handle Quick Stock Update
@@ -942,8 +959,9 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         updatedProd = {
           ...p,
           stockQuantity: nextQty,
-          stockStatus: (nextQty > 0 ? 'instock' : 'outofstock') as any
-        };
+          stockStatus: (nextQty > 0 ? 'instock' : 'outofstock') as any,
+          updatedAt: new Date().toISOString(),
+        } as StoreProduct;
         return updatedProd;
       }
       return p;
@@ -951,12 +969,13 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     setProducts(updated);
     saveStoredProducts(updated);
     if (updatedProd) {
-      fetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
+      authFetch(`/api/marketplace/products/${encodeURIComponent(productId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           stockQuantity: updatedProd.stockQuantity,
-          stockStatus: updatedProd.stockStatus
+          stockStatus: updatedProd.stockStatus,
+          updatedAt: (updatedProd as any).updatedAt,
         })
       }).catch(() => {});
       void saveRealProductToFirestore(updatedProd);
@@ -1012,6 +1031,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
     setProducts(updated);
     saveStoredProducts(updated);
+    updated.forEach((p) => {
+      if (targetProds.some((tp) => tp.id === p.id)) {
+        void saveRealProductToFirestore({ ...p, updatedAt: new Date().toISOString() } as StoreProduct);
+      }
+    });
 
     // Also update current vendor master serviceable pincodes & persist to backend/Firestore
     if (currentVendor) {

@@ -1,4 +1,10 @@
 import { authFetch } from './adminAuthHeaders';
+import { auth } from './firebase';
+import {
+  loadSwapRentListingsFromFirestore,
+  mergeSwapRentListingsWithFirestore,
+  saveSwapRentListingToFirestore,
+} from './firebaseMarketplaceSync';
 
 export type SwapRentCategory = 'Kids Gear' | 'Toys' | 'Books' | 'Consumables';
 export type VerificationCategory = 'Toys' | 'Books' | 'Consumables';
@@ -403,18 +409,47 @@ export async function fetchSwapRentCatalog(params: {
   if (params.brand && params.brand !== 'All') qs.set('brand', params.brand);
   if (params.q && params.q.trim()) qs.set('q', params.q.trim());
 
-  const res = await authFetch(`/api/swap-rent/listings?${qs.toString()}`);
-  const data = await parseJsonSafe<{
-    success: boolean;
-    listings: PublicSwapRentListing[];
-    myListings: PublicSwapRentListing[];
+  const [res, fsListings] = await Promise.all([
+    authFetch(`/api/swap-rent/listings?${qs.toString()}`).catch(() => null),
+    loadSwapRentListingsFromFirestore().catch(() => []),
+  ]);
+  let data: {
+    success?: boolean;
+    listings?: PublicSwapRentListing[];
+    myListings?: PublicSwapRentListing[];
     availableBrands?: string[];
     settings?: SwapRentShippingSettings;
-  }>(res);
+  } = {};
+  if (res) {
+    try {
+      data = await parseJsonSafe(res);
+    } catch {
+      data = {};
+    }
+  }
+  const currentUid = auth.currentUser?.uid || params.userId;
+  const mergedApproved = mergeSwapRentListingsWithFirestore<PublicSwapRentListing>(
+    data.listings || [],
+    fsListings,
+    { onlyApproved: true, currentUid }
+  );
+  const mergedAll = mergeSwapRentListingsWithFirestore<PublicSwapRentListing>(
+    data.myListings || [],
+    fsListings,
+    { onlyApproved: false, currentUid }
+  );
+  const myListings = mergedAll.filter((l) => l.isMine);
+  const availableBrands = Array.from(
+    new Set([
+      ...(data.availableBrands || []),
+      ...mergedApproved.map((l) => String(l.brand || l.brandOrAuthor || '').trim()).filter(Boolean),
+    ])
+  ).sort((a, b) => a.localeCompare(b));
+
   return {
-    listings: data.listings || [],
-    myListings: data.myListings || [],
-    availableBrands: data.availableBrands || [],
+    listings: mergedApproved,
+    myListings,
+    availableBrands,
     settings: data.settings,
   };
 }
@@ -452,7 +487,14 @@ export async function createSwapRentListing(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  return parseJsonSafe<{ message: string; listing: PublicSwapRentListing }>(res);
+  const result = await parseJsonSafe<{ message: string; listing: PublicSwapRentListing }>(res);
+  if (result?.listing?.id) {
+    void saveSwapRentListingToFirestore({
+      ...result.listing,
+      ownerUid: auth.currentUser?.uid || payload.ownerId,
+    });
+  }
+  return result;
 }
 
 export async function submitSwapRequest(payload: {
@@ -678,8 +720,11 @@ export async function fetchAdminSwapRentOverview(): Promise<{
   nonBangaloreVisits?: NonBangaloreVisitRecord[];
   nonBangaloreCityBreakdown?: NonBangaloreCitySummary[];
 }> {
-  const res = await authFetch('/api/swap-rent/admin/overview');
-  return parseJsonSafe<{
+  const [res, fsListings] = await Promise.all([
+    authFetch('/api/swap-rent/admin/overview'),
+    loadSwapRentListingsFromFirestore().catch(() => []),
+  ]);
+  const overview = await parseJsonSafe<{
     settings: SwapRentShippingSettings;
     listings: AdminSwapRentListing[];
     requests: AdminSwapRentRequest[];
@@ -687,6 +732,15 @@ export async function fetchAdminSwapRentOverview(): Promise<{
     nonBangaloreVisits?: NonBangaloreVisitRecord[];
     nonBangaloreCityBreakdown?: NonBangaloreCitySummary[];
   }>(res);
+  const mergedListings = mergeSwapRentListingsWithFirestore<AdminSwapRentListing>(
+    overview.listings || [],
+    fsListings,
+    { onlyApproved: false }
+  );
+  return {
+    ...overview,
+    listings: mergedListings,
+  };
 }
 
 export async function adminUpdateSwapRentShippingSettings(params: {
@@ -717,7 +771,11 @@ export async function adminUpdateListingShipping(params: {
       }),
     }
   );
-  return parseJsonSafe<{ message: string; listing: AdminSwapRentListing }>(res);
+  const result = await parseJsonSafe<{ message: string; listing: AdminSwapRentListing }>(res);
+  if (result?.listing?.id) {
+    void saveSwapRentListingToFirestore(result.listing);
+  }
+  return result;
 }
 
 export async function adminReviewSwapRentListing(params: {
@@ -740,7 +798,11 @@ export async function adminReviewSwapRentListing(params: {
       }),
     }
   );
-  return parseJsonSafe<{ message: string; listing: AdminSwapRentListing }>(res);
+  const result = await parseJsonSafe<{ message: string; listing: AdminSwapRentListing }>(res);
+  if (result?.listing?.id) {
+    void saveSwapRentListingToFirestore(result.listing);
+  }
+  return result;
 }
 
 export async function adminUpdateSwapRentLogistics(params: {

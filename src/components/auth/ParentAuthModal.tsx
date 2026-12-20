@@ -862,19 +862,45 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
             )}
 
             {/* Actions */}
-            <div className="pt-2">
+            <div className="pt-2 space-y-2.5">
+              {mode === 'otp' && !otpSent && (loading || checkingUser) && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex items-start gap-2.5 animate-pulse"
+                >
+                  <RefreshCw className="w-4 h-4 animate-spin text-rose-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-bold">
+                      {checkingUser
+                        ? 'Checking your account...'
+                        : method === 'phone'
+                        ? `Sending OTP to +91 ${cleanPhone}...`
+                        : `Sending OTP to ${cleanEmail}...`}
+                    </p>
+                    <p className="text-[11px] text-rose-700/90">
+                      Please wait a few seconds while we verify security and open the OTP field.
+                    </p>
+                  </div>
+                </div>
+              )}
               {mode === 'otp' ? (
                 !otpSent ? (
                   <button
                     type="button"
                     onClick={handleSendOtp}
                     disabled={loading || checkingUser || (method === 'phone' ? cleanPhone.length !== 10 : !cleanEmail)}
-                    className="w-full py-3 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white font-bold rounded-2xl text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer shadow-md hover:shadow-lg active:scale-98"
+                    className="w-full py-3 bg-rose-600 hover:bg-rose-700 disabled:opacity-70 text-white font-bold rounded-2xl text-xs sm:text-sm transition flex items-center justify-center gap-2 cursor-pointer shadow-md hover:shadow-lg active:scale-98"
                   >
                     {checkingUser ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
                         <span>Verifying account...</span>
+                      </>
+                    ) : loading ? (
+                      <>
+                        <RefreshCw className="w-4 h-4 animate-spin" />
+                        <span>Sending OTP...</span>
                       </>
                     ) : (
                       <>

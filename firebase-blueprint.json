@@ -482,9 +482,36 @@
         "galleryImages": { "type": "array" },
         "approvalStatus": { "type": "string", "enum": ["approved", "pending", "draft", "rejected"] },
         "isActive": { "type": "boolean" },
+        "isDeleted": { "type": "boolean" },
         "updatedAt": { "type": "string" }
       },
       "required": ["id", "ownerUid", "name", "price"]
+    },
+    "SwapRentListing": {
+      "title": "SwapRentListing",
+      "description": "PII-free pre-owned, swap, and rental product listings persisted across deployments",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "ownerDisplayName": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "ageGroup": { "type": "string" },
+        "gender": { "type": "string" },
+        "condition": { "type": "string" },
+        "brand": { "type": "string" },
+        "description": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "mrp": { "type": "number" },
+        "rentPrice": { "type": "number" },
+        "buyPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING_ADMIN_APPROVAL", "APPROVED", "INFO_REQUESTED", "REJECTED", "INACTIVE", "SWAPPED", "RENTED", "SOLD"] },
+        "isDeleted": { "type": "boolean" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["id", "ownerUid", "title", "mrp"]
     },
     "OtpVerification": {
       "title": "OtpVerification",
@@ -628,6 +655,10 @@
     "/marketplace_products/{productId}": {
       "schema": "MarketplaceProduct",
       "description": "Real vendor and admin marketplace catalog products"
+    },
+    "/swap_rent_listings/{listingId}": {
+      "schema": "SwapRentListing",
+      "description": "Pre-owned, swap, and rental product listings persisted in Firestore (PII excluded)"
     },
     "/otp_verifications/{phoneId}": {
       "schema": "OtpVerification",

@@ -36,20 +36,34 @@ export function getAdminSessionToken(): string | null {
   return null;
 }
 
+const ADMIN_EMAIL_ALLOWLIST = new Set([
+  'arjunmpgupta@gmail.com',
+  'ardha@vernunt.com'
+]);
+
 /**
  * Returns a fresh Firebase ID token for the currently signed-in user (if any),
- * falling back to an OTP/Magic-Link verified Admin session token when popups/Firebase Auth are unavailable.
+ * preferring a verified Admin OTP/Magic-Link session token when the Firebase user
+ * is missing, unverified, or not an authorized Admin account.
  */
 export async function getFirebaseBearerToken(): Promise<string | null> {
+  const adminToken = getAdminSessionToken();
   try {
     const user = auth.currentUser;
     if (user) {
+      const email = String(user.email || '').trim().toLowerCase();
+      const isVerifiedAdminFirebase = Boolean(user.emailVerified && ADMIN_EMAIL_ALLOWLIST.has(email));
+      // If a verified Admin OTP session token exists and the Firebase user is not a verified admin,
+      // prefer the Admin OTP token so Admin endpoints never fail with 401/403.
+      if (adminToken && !isVerifiedAdminFirebase) {
+        return adminToken;
+      }
       return await user.getIdToken();
     }
   } catch {
     // fall through to signed admin session token
   }
-  return getAdminSessionToken();
+  return adminToken;
 }
 
 /**

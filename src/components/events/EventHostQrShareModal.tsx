@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import QRCode from 'qrcode';
 import confetti from 'canvas-confetti';
+import { copyRichLink } from '../../utils/richLinkMeta.ts';
 
 interface EventHostQrShareModalProps {
   event: CommunityEvent;
@@ -72,26 +73,12 @@ export default function EventHostQrShareModal({
     };
   }, [directBookingUrl, isNewCreated]);
 
-  // Copy Link with Visual Confirmation
+  // Copy Link with Visual Confirmation (rich HTML + plain URL)
   const handleCopyLink = async () => {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(directBookingUrl);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = directBookingUrl;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
+    const ok = await copyRichLink(directBookingUrl, event.title);
+    if (ok) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2500);
-    } catch (err) {
-      console.error('Failed to copy booking link:', err);
     }
   };
 
