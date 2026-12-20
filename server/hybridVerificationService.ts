@@ -95,6 +95,7 @@ export interface Stage2PhysicalInspection {
 }
 
 let cachedAiClient: GoogleGenAI | null = null;
+let cachedAiKey = "";
 
 function getGeminiClient(): GoogleGenAI {
   const apiKey = (process.env.GEMINI_API_KEY || "").trim();
@@ -103,7 +104,8 @@ function getGeminiClient(): GoogleGenAI {
       "AI Pre-Screening service is not configured (GEMINI_API_KEY missing in Settings > Secrets)."
     );
   }
-  if (!cachedAiClient) {
+  if (!cachedAiClient || cachedAiKey !== apiKey) {
+    cachedAiKey = apiKey;
     cachedAiClient = new GoogleGenAI({
       apiKey,
       httpOptions: {
@@ -114,6 +116,79 @@ function getGeminiClient(): GoogleGenAI {
     });
   }
   return cachedAiClient;
+}
+
+export function formatStage1AiError(err: unknown): {
+  status: number;
+  message: string;
+  code: string;
+} {
+  const raw = err instanceof Error ? err.message : String(err || "");
+  const numericStatus =
+    typeof (err as { status?: unknown })?.status === "number"
+      ? ((err as { status: number }).status)
+      : 0;
+  const lower = raw.toLowerCase();
+
+  if (lower.includes("gemini_api_key")) {
+    return {
+      status: 503,
+      code: "MISSING_API_KEY",
+      message:
+        "AI photo scan is not configured right now. Please fill in the product details manually below.",
+    };
+  }
+
+  if (
+    numericStatus === 402 ||
+    lower.includes('"code":402') ||
+    lower.includes("prepayment credits are depleted") ||
+    lower.includes("credits are depleted")
+  ) {
+    return {
+      status: 402,
+      code: "CREDITS_DEPLETED",
+      message:
+        "AI photo scan is temporarily paused because the linked Gemini API billing credits are depleted. Add credits or select a billing-enabled key in Settings > Secrets, or fill in the product details manually below.",
+    };
+  }
+
+  if (
+    numericStatus === 429 ||
+    lower.includes('"code":429') ||
+    lower.includes("resource_exhausted") ||
+    lower.includes("rate limit")
+  ) {
+    return {
+      status: 429,
+      code: "RATE_LIMITED",
+      message:
+        "AI photo scan is temporarily rate-limited or out of quota. Please try again shortly, check your Gemini API billing in Settings > Secrets, or fill in the product details manually below.",
+    };
+  }
+
+  if (
+    numericStatus === 403 ||
+    lower.includes("permission_denied") ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("api key not valid")
+  ) {
+    return {
+      status: 503,
+      code: "INVALID_API_KEY",
+      message:
+        "AI photo scan could not authenticate with the linked Gemini API key. Please check your key in Settings > Secrets, or fill in the product details manually below.",
+    };
+  }
+
+  return {
+    status: 422,
+    code: "AI_SCAN_FAILED",
+    message:
+      raw && !raw.trim().startsWith("{")
+        ? raw
+        : "AI photo scan could not analyze this photo right now. Please retry or fill in the product details manually below.",
+  };
 }
 
 export function normalizeVerificationCategory(raw: unknown): VerificationCategory {

@@ -19,6 +19,7 @@ import {
   getDefaultStage2Checklist,
   normalizeEcdAgeBracket,
   normalizeVerificationCategory,
+  formatStage1AiError,
   runStage1AiPreScreen,
   type EcdAgeBracket,
   type Stage2AdminOverrideEntry,
@@ -1705,13 +1706,16 @@ export function registerSwapRentRoutes(app: Express): void {
         result,
       });
     } catch (err) {
-      console.error("[SwapRent] Stage 1 AI Pre-Screen error:", err);
-      const message =
-        err instanceof Error ? err.message : "AI Pre-Screening could not analyze the photos right now.";
-      const status = message.includes("GEMINI_API_KEY") ? 503 : 422;
-      return res.status(status).json({
+      const formatted = formatStage1AiError(err);
+      if (formatted.code === "CREDITS_DEPLETED" || formatted.code === "RATE_LIMITED" || formatted.code === "MISSING_API_KEY" || formatted.code === "INVALID_API_KEY") {
+        console.warn(`[SwapRent] Stage 1 AI Pre-Screen unavailable (${formatted.code}, HTTP ${formatted.status})`);
+      } else {
+        console.error("[SwapRent] Stage 1 AI Pre-Screen error:", formatted.message);
+      }
+      return res.status(formatted.status).json({
         success: false,
-        error: message,
+        code: formatted.code,
+        error: formatted.message,
       });
     }
   });
