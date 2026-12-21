@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <ellipse cx="400" cy="415" rx="185" ry="62" fill="#d97706"/>
+      <path d="M215 415 Q235 545 400 545 Q565 545 585 415 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="4"/>
+      <ellipse cx="400" cy="412" rx="160" ry="44" fill="#92400e"/>
+      <ellipse cx="400" cy="408" rx="140" ry="32" fill="#b45309"/>
+      <ellipse cx="360" cy="402" rx="16" ry="9" fill="#fde68a" transform="rotate(-18 360 402)"/>
+      <ellipse cx="445" cy="400" rx="15" ry="8" fill="#fef3c7" transform="rotate(15 445 400)"/>
+      <ellipse cx="402" cy="390" rx="14" ry="8" fill="#fcd34d"/>
+      <rect x="470" y="245" width="22" height="170" rx="11" fill="#a16207" transform="rotate(28 480 330)"/>
+      <ellipse cx="442" cy="382" rx="34" ry="20" fill="#ca8a04" transform="rotate(28 442 382)"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Organic Ragi & Almond Porridge</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#92400e" letter-spacing="1.2">STAGE 1 & 2 SPROUTED MILLET MIX</text>
+</svg>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#fff7ed"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <path d="M210 385 Q225 535 400 535 Q575 535 590 385 Z" fill="#ffffff" stroke="#fdba74" stroke-width="6"/>
+      <ellipse cx="400" cy="385" rx="190" ry="48" fill="#ffedd5" stroke="#fb923c" stroke-width="5"/>
+      <g fill="#e11d48">
+        <polygon points="325,315 337,345 370,345 343,365 353,395 325,377 297,395 307,365 280,345 313,345"/>
+        <polygon points="415,280 427,310 460,310 433,330 443,360 415,342 387,360 397,330 370,310 403,310" fill="#fb923c"/>
+        <polygon points="485,325 495,350 522,350 500,366 508,392 485,376 462,392 470,366 448,350 475,350" fill="#f43f5e"/>
+        <polygon points="370,345 380,368 405,368 385,382 392,406 370,392 348,406 355,382 335,368 360,368" fill="#f97316"/>
+      </g>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Millet & Beetroot Star Puffs</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#c2410c" letter-spacing="1.2">BAKED • ZERO FRIED • TOMATO HERB</text>
+</svg>

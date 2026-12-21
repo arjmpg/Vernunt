@@ -559,10 +559,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Teethers & Rattles',
     ageGroup: '0-12m',
     ageLabel: '3m - 18m',
-    featuredImage: 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/wooden-teether.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/wooden-teether.jpg'
     ],
     tags: ['Teether', 'Wooden Toy', 'Baby Essentials', 'BPA Free', 'Organic Beechwood'],
     attributes: [{ name: 'Color', options: ['Sage Mint & Wood', 'Pastel Peach', 'Sky Blue'] }],
@@ -599,9 +598,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Baby Wear Sets',
     ageGroup: '0-12m',
     ageLabel: '0 - 12m',
-    featuredImage: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-clothing-set.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-clothing-set.jpg'
     ],
     tags: ['Baby Clothes', 'Organic Cotton', 'Infant Wear', 'Breathable'],
     attributes: [{ name: 'Size', options: ['0-3 Months', '3-6 Months', '6-12 Months'] }],
@@ -635,9 +634,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Montessori Toys',
     ageGroup: '1-3y',
     ageLabel: 'Ages 6m - 3y',
-    featuredImage: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/learning-toys.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/learning-toys.jpg'
     ],
     tags: ['Stacking Toy', 'Montessori', 'Sensory Play', 'Motor Skills'],
     attributes: [{ name: 'Material', options: ['Smooth Solid Wood', 'Food-Grade Flexible Silicone'] }],
@@ -671,9 +670,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Soaps & Washes',
     ageGroup: '0-12m',
     ageLabel: 'From Day 1',
-    featuredImage: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/organic-baby-wash.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/organic-baby-wash.svg'
     ],
     tags: ['Baby Wash', 'Baby Lotion', 'Tear Free', 'Pediatrician Approved'],
     attributes: [{ name: 'Pack', options: ['Single 300ml Pump', 'Duo Pack (Wash + Lotion)'] }],
@@ -707,9 +706,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Nursery & Gear',
     ageGroup: '6m-3y',
     ageLabel: 'Ages 6m - 4y',
-    featuredImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-high-chair.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-high-chair.jpg'
     ],
     tags: ['High Chair', 'Baby Feeding', 'Nursery Gear', 'Convertible'],
     attributes: [{ name: 'Color', options: ['Minimalist Cream & Beech', 'Nordic Grey', 'Blush Pink'] }],
@@ -743,9 +742,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Nursery & Gear',
     ageGroup: '0-12m',
     ageLabel: 'Ages 0 - 4y',
-    featuredImage: 'https://images.unsplash.com/photo-1591088398332-8a7791972843?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-stroller.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1591088398332-8a7791972843?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-stroller.jpg'
     ],
     tags: ['Stroller', 'Travel Gear', 'Compact Fold', 'All-Terrain'],
     attributes: [{ name: 'Color', options: ['Midnight Carbon', 'Heather Grey', 'Sage Green'] }],
@@ -779,9 +778,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Teethers & Rattles',
     ageGroup: '0-12m',
     ageLabel: '0 - 18m',
-    featuredImage: 'https://images.unsplash.com/photo-1516627145497-ae6968895b74?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-rattle.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1516627145497-ae6968895b74?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-rattle.jpg'
     ],
     tags: ['Rattle', 'Neem Wood', 'Baby Toy', 'Auditory Skills'],
     attributes: [{ name: 'Set', options: ['Standard 3-Piece Set', 'Deluxe 5-Piece Gift Box'] }],
@@ -815,9 +814,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Swaddles & Blankets',
     ageGroup: '0-12m',
     ageLabel: 'Newborn to 1y',
-    featuredImage: 'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/muslin-swaddle.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/muslin-swaddle.svg'
     ],
     tags: ['Swaddle', 'Muslin', 'Newborn Essential', 'Bamboo Cotton'],
     attributes: [{ name: 'Print', options: ['Minimalist Woodland', 'Golden Stars', 'Botanical Flora'] }],
@@ -851,9 +850,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Nursery & Gear',
     ageGroup: '0-12m',
     ageLabel: '0 - 3y (3.5kg - 20kg)',
-    featuredImage: 'https://images.unsplash.com/photo-1544717305-2782549b5136?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-carrier.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1544717305-2782549b5136?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-carrier.svg'
     ],
     tags: ['Baby Carrier', 'Ergonomic', 'Hip Healthy', 'Lumbar Support'],
     attributes: [{ name: 'Color', options: ['Classic Slate', 'Oatmeal Beige', 'Denim Blue'] }],
@@ -887,9 +886,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Teethers & Rattles',
     ageGroup: '0-12m',
     ageLabel: '3m - 12m',
-    featuredImage: 'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-teething-mitts.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-teething-mitts.jpg'
     ],
     tags: ['Teething Mitt', 'BPA Free', 'Sensory Play', 'Baby Care'],
     attributes: [{ name: 'Color', options: ['Soft Mint', 'Pastel Pink', 'Sky Blue'] }],
@@ -923,9 +922,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Swaddles & Blankets',
     ageGroup: 'all-ages',
     ageLabel: 'All Ages',
-    featuredImage: 'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/baby-blanket.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/baby-blanket.svg'
     ],
     tags: ['Baby Blanket', 'Cotton Knit', 'Nursery Bedding'],
     attributes: [{ name: 'Color', options: ['Soft Cream', 'Powder Blue', 'Pastel Peach'] }],
@@ -959,9 +958,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Montessori Toys',
     ageGroup: '1-3y',
     ageLabel: 'Ages 18m - 6y',
-    featuredImage: 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/wooden-blocks.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/wooden-blocks.jpg'
     ],
     tags: ['Wooden Blocks', 'Building Toys', 'Montessori', 'STEM'],
     attributes: [{ name: 'Pack', options: ['50-Piece Hardwood Set', '100-Piece Grand Builder Set'] }],
@@ -995,9 +994,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Baby Wear Sets',
     ageGroup: '0-12m',
     ageLabel: '0 - 18m',
-    featuredImage: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/cotton-romper.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/cotton-romper.jpg'
     ],
     tags: ['Romper', 'Organic Cotton', 'Infant Clothes', 'Easy Zip'],
     attributes: [{ name: 'Size', options: ['0-6 Months', '6-12 Months', '12-18 Months'] }],
@@ -1038,11 +1037,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Sprouted Porridges & Purees',
     ageGroup: '0-12m',
     ageLabel: 'Ages 6m - 2 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/ragi-porridge.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1590080875515-8a3a8dc5735e?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/ragi-porridge.svg'
     ],
     tags: ['Organic Food', 'Baby Nutrition', 'Sprouted Ragi', 'Sugar Free', 'FSSAI Certified'],
     attributes: [
@@ -1115,10 +1112,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Freeze-Dried Fruit Melts',
     ageGroup: '1-3y',
     ageLabel: 'Ages 12m - 6 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/freeze-dried-berries.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1589733955941-5eeaf752f6dd?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/freeze-dried-berries.jpg'
     ],
     tags: ['Freeze Dried', 'Real Fruit', 'Toddler Snacks', 'No Added Sugar', 'Gluten Free'],
     attributes: [
@@ -1190,10 +1186,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Teething Biscuits & Rusks',
     ageGroup: '1-3y',
     ageLabel: 'Ages 7m - 3 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/teething-rusks.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/teething-rusks.jpg'
     ],
     tags: ['Teething Rusk', 'Millet Biscuit', 'Palm Jaggery', 'Baby Teething', 'Non GMO'],
     attributes: [
@@ -1243,10 +1238,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Brain-Growth Superfoods',
     ageGroup: '3-6y',
     ageLabel: 'Ages 2 - 12 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/cacao-superfood.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1505253716362-afaea1d3d1af?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/cacao-superfood.svg'
     ],
     tags: ['Brain Nutrition', 'Kids Protein', 'DHA Omega 3', 'Raw Cacao', 'Malt Free'],
     attributes: [
@@ -1296,9 +1290,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Millet Crunchies & Puffs',
     ageGroup: '3-6y',
     ageLabel: 'Ages 2 - 10 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/millet-star-puffs.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1563729784474-d77dbb933a9e?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/millet-star-puffs.svg'
     ],
     tags: ['Millet Puffs', 'Healthy Snacks', 'Zero Maida', 'Tiffin Safe', 'Roasted Snack'],
     attributes: [
@@ -1349,9 +1343,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Immune Booster Bites',
     ageGroup: '3-6y',
     ageLabel: 'Ages 3 - 12 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/fruit-jellies.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1582058091505-f87a2e55a40f?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/fruit-jellies.jpg'
     ],
     tags: ['Immunity Gummies', 'Vegan Jellies', 'Vitamin C', 'Zero Gelatin', 'Fruit Puree'],
     attributes: [
@@ -1398,11 +1392,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Robotics & Electronics',
     ageGroup: '6-10y',
     ageLabel: 'Ages 6 - 12 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/stem-robot-kit.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/stem-robot-kit.jpg'
     ],
     tags: ['Robotics', 'STEM', 'Solar Power', 'Science Kit', 'Best Seller'],
     attributes: [
@@ -1492,10 +1484,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Wooden Toys',
     ageGroup: '1-3y',
     ageLabel: 'Ages 18 Months - 6 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/wooden-play-set.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1596461404969-9ae70f2830c1?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/wooden-play-set.jpg'
     ],
     tags: ['Montessori', 'Neem Wood', 'Eco Friendly', 'Sensory Play', 'Toddler Gift'],
     attributes: [
@@ -1571,10 +1562,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Clay & Sculpting',
     ageGroup: '3-6y',
     ageLabel: 'Ages 3 - 10 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/modeling-clay.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1513364776144-60967b0f800f?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1560421683-680b9c814e52?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/modeling-clay.jpg'
     ],
     tags: ['Art', 'Clay', 'Sensory Play', 'Craft Kit', 'Air Dry'],
     rating: 4.85,
@@ -1630,10 +1620,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Picture & Story Books',
     ageGroup: '3-6y',
     ageLabel: 'Ages 2 - 8 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/story-books.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/story-books.jpg'
     ],
     tags: ['Books', 'Moral Stories', 'Bilingual', 'Hardcover', 'Bedtime Stories'],
     attributes: [
@@ -1695,10 +1684,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Home Safety & Locks',
     ageGroup: '0-12m',
     ageLabel: 'Ages 6 Months - 4 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/childproofing-suite.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1576091160550-2173dba999ef?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/childproofing-suite.svg'
     ],
     tags: ['Safety', 'Baby Proofing', 'Corner Guards', 'Socket Locks', 'Essential'],
     rating: 4.88,
@@ -1754,10 +1742,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Outdoor & Sports',
     ageGroup: '3-6y',
     ageLabel: 'Ages 3 - 9 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1516567727-459e4558f8cf?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/kids-sports-gear.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1516567727-459e4558f8cf?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1502086223501-7ea6ecd79368?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/kids-sports-gear.jpg'
     ],
     tags: ['Sports', 'Football', 'Outdoor Play', 'Playdate', 'Agility'],
     rating: 4.81,
@@ -1800,10 +1787,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Printables & Curriculum',
     ageGroup: 'all-ages',
     ageLabel: 'All Ages (0 - 12 Years)',
-    featuredImage: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/activity-crayons.jpg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/activity-crayons.jpg'
     ],
     tags: ['Digital Download', 'Printables', 'Montessori', 'Instant Access', 'Homeschool'],
     rating: 4.97,
@@ -1860,9 +1846,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Feeding & Weaning',
     ageGroup: '0-12m',
     ageLabel: 'Ages 6 Months - 3 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1596464716127-f2a82984de30?auto=format&fit=crop&q=80&w=800',
+    featuredImage: '/assets/products/weaning-suction-bowl.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1596464716127-f2a82984de30?auto=format&fit=crop&q=80&w=800'
+      '/assets/products/weaning-suction-bowl.svg'
     ],
     tags: ['Weaning', 'Bamboo', 'Silicone', 'Suction Bowl', 'Non-Toxic'],
     attributes: [
@@ -1916,10 +1902,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Boy',
     ageGroup: '3-6y',
     ageLabel: 'Ages 2 - 6 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/boys-dino-set.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1519238263530-99bdd11df2ea?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/boys-dino-set.svg'
     ],
     tags: ['Boys Clothing', 'Organic Cotton', 'T-Shirt Set', 'Breathable', 'GOTS Certified'],
     attributes: [
@@ -1988,10 +1973,9 @@ Complete Book Details & Inside Pages:
     subcategory: 'Boy',
     ageGroup: '1-3y',
     ageLabel: 'Ages 1 - 5 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80',
+    featuredImage: '/assets/products/boys-festive-kurta.svg',
     galleryImages: [
-      'https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80'
+      '/assets/products/boys-festive-kurta.svg'
     ],
     tags: ['Boys Ethnic', 'Kurta Dhoti', 'Festive Wear', 'Handwoven Linen', 'Malmal Lining'],
     attributes: [
@@ -2053,8 +2037,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Thermal double-brushed cotton-fleece tracksuit with chin-guard zip protector and deep pockets.',
     description: 'Warm and snug without feeling bulky. Features a safety zipper garage to protect delicate toddler neck skin, ribbed cuffs to lock in warmth, and reinforced knee pads.',
-    featuredImage: 'https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1503944583220-79d8926ad5e2?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/boys-winter-tracksuit.svg',
+    galleryImages: [
+      '/assets/products/boys-winter-tracksuit.svg'
+    ],
     tags: ['Boys Tracksuit', 'Fleece Hoodie', 'Winterwear', 'Playground Ready'],
     attributes: [
       { name: 'Size', options: ['3-4Y', '5-6Y', '7-8Y'] },
@@ -2090,8 +2076,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Smart collar polo with pure cotton multi-pocket cargo shorts for playgrounds and playdates.',
     description: 'Crafted from breathable pique knit cotton with flexible button placket. The cargo shorts include 4 spacious pockets for collecting playground treasures.',
-    featuredImage: 'https://images.unsplash.com/photo-1471286174890-9c112ffca564?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1471286174890-9c112ffca564?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/boys-polo-shorts.svg',
+    galleryImages: [
+      '/assets/products/boys-polo-shorts.svg'
+    ],
     tags: ['Boys Polo', 'Cargo Shorts', 'Smart Casual', 'Playdate Gear'],
     attributes: [
       { name: 'Size', options: ['4-5Y', '6-7Y', '8-9Y', '9-10Y'] },
@@ -2134,8 +2122,10 @@ Complete Book Details & Inside Pages:
     subcategory: 'Girl',
     ageGroup: '3-6y',
     ageLabel: 'Ages 2 - 7 Years',
-    featuredImage: 'https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1622290291468-a28f7a7dc6a8?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/girls-floral-dress.svg',
+    galleryImages: [
+      '/assets/products/girls-floral-dress.svg'
+    ],
     tags: ['Girls Dress', 'Twirl Frock', 'Floral Dress', 'Organic Cotton', 'Summer Wear'],
     attributes: [
       { name: 'Size', options: ['2-3Y', '3-4Y', '5-6Y', '7Y'] },
@@ -2186,8 +2176,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Royal festive attire featuring gold gota patti work with 100% cotton voile lining for complete itch-free comfort.',
     description: 'Stunning festive Anarkali with flared kalis, paired with straight pants and a feather-soft net dupatta. Full inner cotton lining guarantees your daughter will celebrate without any scratchiness.',
-    featuredImage: 'https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1518831959646-742c3a14ebf7?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/girls-festive-anarkali.svg',
+    galleryImages: [
+      '/assets/products/girls-festive-anarkali.svg'
+    ],
     tags: ['Girls Ethnic', 'Anarkali Set', 'Festive Attire', 'Wedding Ready'],
     attributes: [
       { name: 'Size', options: ['3-4Y', '5-6Y', '7-8Y', '9-10Y'] },
@@ -2223,8 +2215,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Cute pastel overalls with delicate butterfly embroidery and button strap adjustment.',
     description: 'Made from premium combed stretch cotton with snap crotch closure for hassle-free diaper changes. Complete with a matching striped tee.',
-    featuredImage: 'https://images.unsplash.com/photo-1596870230751-ebdfce98ec42?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1596870230751-ebdfce98ec42?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/girls-butterfly-dungaree.svg',
+    galleryImages: [
+      '/assets/products/girls-butterfly-dungaree.svg'
+    ],
     tags: ['Girls Dungarees', 'Romper Set', 'Butterfly Embroidery', 'Toddler Outfit'],
     attributes: [
       { name: 'Size', options: ['1-2Y', '2-3Y', '3-4Y'] },
@@ -2260,8 +2254,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Modern vacation and playdate co-ord set in breathable slub cotton with flutter ruffle sleeves.',
     description: 'A chic, breezy two-piece outfit featuring a peplum silhouette top with ruffle sleeves and matching relaxed culotte pants with comfortable elasticated waistband.',
-    featuredImage: 'https://images.unsplash.com/photo-1543332164-6e82f355badc?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1543332164-6e82f355badc?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/girls-peplum-coord.svg',
+    galleryImages: [
+      '/assets/products/girls-peplum-coord.svg'
+    ],
     tags: ['Girls Co-ord Set', 'Culottes', 'Peplum Top', 'Summer Chic'],
     attributes: [
       { name: 'Size', options: ['4-5Y', '6-7Y', '8-9Y'] },
@@ -2304,8 +2300,10 @@ Complete Book Details & Inside Pages:
     • Authentic handcrafted protective black beads
     • Completely lead-free, nickel-free & hypoallergenic
     • Extendable chain link to grow comfortably with your baby`,
-    featuredImage: 'https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1535632066927-ab7c9ab60908?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/silver-baby-nazariya.svg',
+    galleryImages: [
+      '/assets/products/silver-baby-nazariya.svg'
+    ],
     tags: ['Kids Jewellery', 'Silver Nazariya', 'Baby Bangle', 'Evil Eye Protection', '925 Silver'],
     attributes: [{ name: 'Piece Count', options: ['Set of 2 (Hands)', 'Set of 4 (Hands & Feet)'] }],
     rating: 5.0,
@@ -2362,8 +2360,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Flat-backed covered screw safety studs in 925 silver with non-toxic pastel enamel butterfly.',
     description: 'Engineered specifically for toddlers and young girls. The flat screw-back completely encloses the post so it never pokes the child during sleep or active playground play.',
-    featuredImage: 'https://images.unsplash.com/photo-1630019852942-f89202989a59?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1630019852942-f89202989a59?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/baby-earrings.jpg',
+    galleryImages: [
+      '/assets/products/baby-earrings.jpg'
+    ],
     tags: ['Kids Jewellery', 'Silver Studs', 'Baby Earrings', 'Screw Back', 'Hypoallergenic'],
     attributes: [{ name: 'Enamel Color', options: ['Pastel Pink & Mint', 'Sky Blue & Lilac'] }],
     rating: 4.9,
@@ -2396,8 +2396,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Traditional pair of handcrafted 925 silver payal with soothing chime bells and secure child-safe clasp.',
     description: 'Celebrate baby’s first steps with the gentle, soothing musical sound of authentic silver ghungroo payal. Polished to a mirror finish with rounded clasps.',
-    featuredImage: 'https://images.unsplash.com/photo-1611591475880-92815124b426?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1611591475880-92815124b426?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/silver-baby-payal.jpg',
+    galleryImages: [
+      '/assets/products/silver-baby-payal.jpg'
+    ],
     tags: ['Kids Jewellery', 'Silver Payal', 'Baby Anklet', 'Ghungroo', 'Traditional'],
     attributes: [{ name: 'Length', options: ['5.5 inches (Infant)', '6.5 inches (Toddler)'] }],
     rating: 4.9,
@@ -2430,8 +2432,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Anti-tarnish 18K micron gold-plated chain bracelet with smooth miniature star and crescent moon charms.',
     description: 'A delicate keepsake charm bracelet crafted over surgical-grade skin-safe core. Waterproof, anti-tarnish, and resistant to daily baby spills and sweat.',
-    featuredImage: 'https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1599643478518-a784e5dc4c8f?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/gold-charm-bracelet.jpg',
+    galleryImages: [
+      '/assets/products/gold-charm-bracelet.jpg'
+    ],
     tags: ['Kids Jewellery', 'Gold Charm Bracelet', 'Star Moon', 'Anti Tarnish'],
     attributes: [{ name: 'Finish', options: ['Warm 18K Gold', 'Rose Gold Tone'] }],
     rating: 4.8,
@@ -2472,8 +2476,10 @@ Complete Book Details & Inside Pages:
     • Zero chlorine bleaching, latex, fragrances, or lotions
     • Color-changing wetness indicator stripe
     • 360° elastic cloud-soft waistband`,
-    featuredImage: 'https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1515488042361-ee00e0ddd4e4?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/bamboo-diaper-pants.jpg',
+    galleryImages: [
+      '/assets/products/bamboo-diaper-pants.jpg'
+    ],
     tags: ['Baby Care', 'Diapers', 'Organic Bamboo', 'Zero Rash', 'Eco Friendly'],
     attributes: [
       { name: 'Size', options: ['Small (4-8 kg, 48 Pcs)', 'Medium (7-12 kg, 44 Pcs)', 'Large (9-14 kg, 40 Pcs)', 'XL (12-17 kg, 36 Pcs)'] }
@@ -2532,8 +2538,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Thick embossed plant fiber wipes soaked in 99% pure EDI water and organic aloe vera. 0% alcohol, fragrance, or parabens.',
     description: 'Gentle as pure cotton wool and water. Formulated with only 4 food-grade natural ingredients including organic aloe extract and grapefruit seed oil. Perfect for sensitive newborn bums, messy hands, and face cleaning.',
-    featuredImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/pure-water-baby-wipes.jpg',
+    galleryImages: [
+      '/assets/products/pure-water-baby-wipes.jpg'
+    ],
     tags: ['Baby Care', 'Water Wipes', 'Biodegradable', 'Fragrance Free', 'Newborn Safe'],
     attributes: [{ name: 'Pack Bundle', options: ['3-Pack Bundle (216 Wipes)', '6-Pack Family Box (432 Wipes)'] }],
     rating: 5.0,
@@ -2566,8 +2574,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: '24-Hour moisture lock formula with certified organic cold-pressed coconut oil, oat milk, and chamomile extract.',
     description: 'A velvet-smooth, non-sticky daily body lotion that absorbs in seconds while providing deep cellular hydration. Safe for eczema-prone skin. pH 5.5 balanced to safeguard the delicate infant acid mantle.',
-    featuredImage: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1556228720-195a672e8a03?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/coconut-baby-lotion.svg',
+    galleryImages: [
+      '/assets/products/coconut-baby-lotion.svg'
+    ],
     tags: ['Baby Care', 'Baby Lotion', 'Virgin Coconut', 'Shea Butter', 'Eczema Safe'],
     attributes: [{ name: 'Bottle Size', options: ['300ml Pump Dispenser', '500ml Family Value Pump'] }],
     rating: 4.9,
@@ -2600,8 +2610,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Handcrafted cold-processed moisturizing bath soap bar with fresh organic goat milk and finely ground colloidal oatmeal.',
     description: 'Traditional saponified oils of coconut, olive, and sweet almond enriched with fresh goat milk vitamins A, D, B6, and B12. Gently purifies infant skin without stripping natural barrier lipids. Completely free from SLS, parabens, synthetic perfumes, or petrochemicals.',
-    featuredImage: 'https://images.unsplash.com/photo-1607006411601-775c8cc632dc?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1607006411601-775c8cc632dc?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/oatmeal-bath-bar.jpg',
+    galleryImages: [
+      '/assets/products/oatmeal-bath-bar.jpg'
+    ],
     tags: ['Baby Care', 'Baby Soap', 'Goat Milk', 'Colloidal Oatmeal', 'SLS Free'],
     attributes: [{ name: 'Pack Size', options: ['Pack of 3 (300g Total)', 'Pack of 6 (600g Total)'] }],
     rating: 5.0,
@@ -2634,8 +2646,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Forms an immediate breathable protective moisture shield that calms redness, diaper chafing, and friction within 4-6 hours.',
     description: 'Pediatrician-formulated with pharmaceutical grade 15% non-nano zinc oxide, organic calendula flower extract, and beeswax. Creates an impenetrable physical barrier against wetness while allowing skin to breathe and regenerate naturally.',
-    featuredImage: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/diaper-rash-cream.jpg',
+    galleryImages: [
+      '/assets/products/diaper-rash-cream.jpg'
+    ],
     tags: ['Baby Care', 'Diaper Rash Cream', 'Zinc Oxide', 'Calendula', 'Fast Relief'],
     attributes: [{ name: 'Tube Size', options: ['100g Squeeze Tube', '150g Family Tub'] }],
     rating: 4.9,
@@ -2668,8 +2682,10 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Ultra-mild 2-in-1 foaming liquid wash designed for soft baby hair, sensitive scalp, and delicate body skin.',
     description: 'Infused with cold-pressed organic avocado oil and sweet almond protein to maintain silky softness and prevent cradle cap. Soap-free, sulfate-free, and guaranteed ophthalmologist-tested tear-free.',
-    featuredImage: 'https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=800&auto=format&fit=crop&q=80',
-    galleryImages: ['https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=800&auto=format&fit=crop&q=80'],
+    featuredImage: '/assets/products/avocado-baby-wash.svg',
+    galleryImages: [
+      '/assets/products/avocado-baby-wash.svg'
+    ],
     tags: ['Baby Care', 'Baby Shampoo', 'Body Wash', 'Tear Free', 'Avocado Oil'],
     attributes: [{ name: 'Volume', options: ['400ml Easy Pump Dispenser', '800ml Refill Pack'] }],
     rating: 4.9,

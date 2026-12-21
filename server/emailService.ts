@@ -353,12 +353,18 @@ function getMailHostConfig() {
   loadDotEnvIfPresent();
   const host = (process.env.SMTP_HOST || process.env.MAIL_HOST || DEFAULT_MAIL_HOST).trim();
   const user = (process.env.SMTP_USER || process.env.MAIL_USER || DEFAULT_BRAND_SENDER_EMAIL).trim();
-  const pass = (process.env.SMTP_PASS || process.env.MAIL_PASS || '').trim();
+  const rawPass =
+    process.env.SMTP_PASS ||
+    process.env.MAIL_PASS ||
+    process.env.SMTP_PASSWORD ||
+    process.env.MAIL_PASSWORD ||
+    '';
+  const pass = rawPass.trim().replace(/^["']|["']$/g, '').trim();
   const port = parseInt(process.env.SMTP_PORT || process.env.MAIL_PORT || String(DEFAULT_SMTP_PORT), 10) || DEFAULT_SMTP_PORT;
   const imapHost = (process.env.IMAP_HOST || process.env.MAIL_INCOMING_HOST || host || DEFAULT_MAIL_HOST).trim();
   const imapPort = parseInt(process.env.IMAP_PORT || String(DEFAULT_IMAP_PORT), 10) || DEFAULT_IMAP_PORT;
   const imapUser = (process.env.IMAP_USER || user || DEFAULT_BRAND_SENDER_EMAIL).trim();
-  const imapPass = (process.env.IMAP_PASS || pass).trim();
+  const imapPass = (process.env.IMAP_PASS || pass).trim().replace(/^["']|["']$/g, '').trim();
   const pop3Host = (process.env.POP3_HOST || imapHost || DEFAULT_MAIL_HOST).trim();
   const pop3Port = parseInt(process.env.POP3_PORT || String(DEFAULT_POP3_PORT), 10) || DEFAULT_POP3_PORT;
   const explicitFrom = (process.env.SMTP_FROM || process.env.MAIL_FROM || '').trim();
@@ -1860,9 +1866,140 @@ export async function sendAdminNewSignupEmail(options: {
 }
 
 // 30-second deduplication caches so submitting/approving from multiple sync hooks never double-emails
+const recentAdminVendorSignupMap = new Map<string, number>();
 const recentAdminKycAlertMap = new Map<string, number>();
 const recentUserKycApprovalMap = new Map<string, number>();
 const DEDUP_WINDOW_MS = 30 * 1000;
+
+/**
+ * Send Instant Admin Alert Email whenever a new Vendor Store signs up on Vernunt
+ * (Logs to Email Logs Desk & Firestore even if SMTP_PASS is not yet configured on the server.)
+ */
+export async function sendAdminNewVendorSignupEmail(options: {
+  vendor: Record<string, any>;
+  adminInstance?: any;
+  recipientsOverride?: string[];
+  isTest?: boolean;
+}): Promise<{ success: boolean; skipped?: boolean; deduplicated?: boolean; recipients: string[]; results: Array<{ to: string; success: boolean; logId?: string; error?: string }> }> {
+  const v = options.vendor || {};
+  const dedupKey = String(v.id || v.email || '').trim().toLowerCase();
+  const nowMs = Date.now();
+  if (!options.isTest && dedupKey) {
+    const lastSent = recentAdminVendorSignupMap.get(dedupKey);
+    if (lastSent && nowMs - lastSent < DEDUP_WINDOW_MS) {
+      return { success: true, deduplicated: true, recipients: [], results: [] };
+    }
+    recentAdminVendorSignupMap.set(dedupKey, nowMs);
+  }
+
+  const settings = getAdminEmailTriggerSettings();
+  if (!options.isTest && !settings.newUserSignupEnabled) {
+    return { success: true, skipped: true, recipients: [], results: [] };
+  }
+
+  const recipients = options.recipientsOverride && options.recipientsOverride.length > 0
+    ? parseAdminEmailsList(options.recipientsOverride)
+    : settings.recipients;
+
+  if (recipients.length === 0) {
+    return { success: false, recipients: [], results: [] };
+  }
+
+  const storeName = String(v.storeName || 'New Vendor Store').trim();
+  const ownerName = String(v.ownerName || v.contactPerson || 'Not provided').trim();
+  const vendorEmail = String(v.email || 'Not provided').trim();
+  const vendorPhone = String(v.phone || 'Not provided').trim();
+  const businessType = String(v.businessType || 'Sole Proprietorship').trim();
+  const vendorStatus = String(v.status || 'pending').trim().toUpperCase();
+  const gstNumber = String(v.gstNumber || 'Not provided').trim();
+  const panNumber = String(v.panNumber || 'Not provided').trim();
+  const vendorId = String(v.id || `vend-${Date.now()}`);
+  const addr = v.address && typeof v.address === 'object' ? v.address : {};
+  const locationLabel = [addr.street, addr.city, addr.state, addr.pincode].filter(Boolean).join(', ') || 'Not specified';
+  const registeredAtIst = new Date(v.createdAt || Date.now()).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+
+  const reviewUrl = `${observedPublicOrigin}/?tab=admin&menu=commerce&subtab=vendors`;
+  const subjectPrefix = options.isTest ? '[TEST] ' : '';
+  const subject = `${subjectPrefix}🏪 New Vendor Sign-Up on Vernunt: ${storeName} (${vendorStatus === 'ACTIVE' ? 'Active' : 'Pending Approval'})`;
+
+  const mainHtml = `
+    <p>Hello <strong>Vernunt Admin</strong>,</p>
+    <p>A new <strong>Vendor Store</strong> has just registered on the Vernunt Marketplace${options.isTest ? ' <em>(Sample Test Alert)</em>' : ''} and is awaiting your review.</p>
+    <div class="details-card">
+      <div class="details-row"><span class="details-label">Store Name</span><span class="details-value">${escapeHtml(storeName)}</span></div>
+      <div class="details-row"><span class="details-label">Owner / Contact</span><span class="details-value">${escapeHtml(ownerName)}</span></div>
+      <div class="details-row"><span class="details-label">Business Type</span><span class="details-value">${escapeHtml(businessType)}</span></div>
+      <div class="details-row"><span class="details-label">Email</span><span class="details-value">${escapeHtml(vendorEmail)}</span></div>
+      <div class="details-row"><span class="details-label">Mobile</span><span class="details-value">${escapeHtml(vendorPhone)}</span></div>
+      <div class="details-row"><span class="details-label">Address / City</span><span class="details-value">${escapeHtml(locationLabel)}</span></div>
+      <div class="details-row"><span class="details-label">GST / Reg. No.</span><span class="details-value">${escapeHtml(gstNumber)}</span></div>
+      <div class="details-row"><span class="details-label">PAN</span><span class="details-value">${escapeHtml(panNumber)}</span></div>
+      <div class="details-row"><span class="details-label">Status</span><span class="details-value">${escapeHtml(vendorStatus)}</span></div>
+      <div class="details-row"><span class="details-label">Signed Up (IST)</span><span class="details-value">${escapeHtml(registeredAtIst)}</span></div>
+      <div class="details-row"><span class="details-label">Vendor ID</span><span class="details-value" style="font-family:monospace;">${escapeHtml(vendorId)}</span></div>
+    </div>
+    <p style="font-size:13px;color:#475569;">
+      Open <strong>Admin Dashboard &rarr; Commerce &amp; Passes &rarr; Vernunt Vendors</strong> to verify KYC documents and approve or update the seller store.
+    </p>
+  `;
+
+  const htmlContent = buildVernuntEmailTemplate({
+    title: subject,
+    badgeText: options.isTest ? '🧪 Test Vendor Alert' : '🏪 New Vendor Sign-Up',
+    mainContentHtml: mainHtml,
+    callToAction: { label: 'Review & Approve Vendor', url: reviewUrl },
+    footerNote: 'Automated Vendor Sign-Up Alert • Configure recipients inside Admin Dashboard > Settings.'
+  });
+
+  const textContent = [
+    subject,
+    '',
+    `Store Name: ${storeName}`,
+    `Owner / Contact: ${ownerName}`,
+    `Business Type: ${businessType}`,
+    `Email: ${vendorEmail}`,
+    `Mobile: ${vendorPhone}`,
+    `Address / City: ${locationLabel}`,
+    `GST / Reg. No.: ${gstNumber}`,
+    `PAN: ${panNumber}`,
+    `Status: ${vendorStatus}`,
+    `Signed Up (IST): ${registeredAtIst}`,
+    `Vendor ID: ${vendorId}`,
+    '',
+    `Review in Admin Dashboard: ${reviewUrl}`,
+    '- Vernunt Notification Engine'
+  ].join('\n');
+
+  const results: Array<{ to: string; success: boolean; logId?: string; error?: string }> = [];
+  for (const recipient of recipients) {
+    const res = await sendEmailMessage({
+      to: recipient,
+      subject,
+      type: 'admin_new_signup',
+      triggerSource: 'Vendor Portal Sign-Up',
+      htmlContent,
+      textContent,
+      adminInstance: options.adminInstance
+    });
+    results.push({
+      to: recipient,
+      success: res.success,
+      logId: res.logId,
+      error: res.error
+    });
+  }
+
+  console.log(`[EmailService] 🏪 New vendor signup alert triggered for "${storeName}" (${vendorId}) -> ${recipients.join(', ')}`);
+  return {
+    success: results.some(r => r.success),
+    recipients,
+    results
+  };
+}
 
 /**
  * Send Instant Admin Alert Email whenever any user submits their profile for KYC verification
@@ -2301,13 +2438,14 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         (result.deliveryStatus === 'delivered' || result.deliveryStatus === 'sent');
 
       if (!runtimeInfo.smtpConfigured) {
+        console.warn('[EmailService] SMTP_PASS is not set in environment variables — cannot send Email OTP until configured and redeployed.');
         return res.status(503).json({
           success: false,
           emailDelivered: false,
           smtpConfigured: false,
           deliveryTransport: runtimeInfo.transportMode,
           email: cleanEmail,
-          error: 'SMTP email credentials (SMTP_PASS) are not configured on this server yet, so the 6-digit OTP email could not be sent.'
+          error: 'Email OTP is temporarily unavailable right now. Please use Continue with Google or SMS OTP to sign in.'
         });
       }
 

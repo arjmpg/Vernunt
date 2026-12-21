@@ -47,7 +47,7 @@ export async function generateVendorAgreementPdfDoc(data: VendorAgreementData): 
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(14);
     doc.setTextColor(primaryColor[0], primaryColor[1], primaryColor[2]);
-    doc.text('VERNUNT VENTURES', margin, 16);
+    doc.text('VERNUNT VENTURES LLP', margin, 16);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(8);
@@ -418,7 +418,7 @@ export async function generateVendorAgreementPdfDoc(data: VendorAgreementData): 
   doc.setFontSize(6.8);
   doc.setTextColor(textDark[0], textDark[1], textDark[2]);
   doc.text('Verified Corporate Escrow & Merchant Node', col2X + 5, sigY + 44);
-  doc.text('Vernunt Ventures, Ground Floor, 7th Main,', col2X + 5, sigY + 49);
+  doc.text('Vernunt Ventures LLP, Ground Floor, 7th Main,', col2X + 5, sigY + 49);
   doc.text('Narayana Nagar 2nd Block, BENGALURU, 560062', col2X + 5, sigY + 53);
   doc.text(`Ref ID: ${data.agreementId || 'VRN-AGR-2026-0001'}`, col2X + 5, sigY + 57);
 

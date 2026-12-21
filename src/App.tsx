@@ -5738,7 +5738,7 @@ export default function App() {
           <div className="border-t border-slate-800/80 pt-5 flex flex-col md:flex-row items-center justify-between gap-3 text-xs text-slate-400">
             <div className="text-center md:text-left space-y-1">
               <p>
-                &copy; {new Date().getFullYear()} <strong className="text-white font-semibold">Vernunt Ventures</strong>, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062
+                &copy; {new Date().getFullYear()} <strong className="text-white font-semibold">Vernunt Ventures LLP</strong>, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062
               </p>
               <p className="text-[11px] text-slate-400">
                 Support:{' '}

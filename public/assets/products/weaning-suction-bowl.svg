@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#ecfdf5"/>
+      <stop offset="100%" stop-color="#d1fae5"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <rect x="270" y="468" width="260" height="28" rx="14" fill="#6ee7b7"/>
+      <path d="M240 340 L560 340 Q555 478 400 478 Q245 478 240 340 Z" fill="#10b981"/>
+      <ellipse cx="400" cy="340" rx="160" ry="38" fill="#d1fae5" stroke="#059669" stroke-width="6"/>
+      <rect x="215" y="195" width="28" height="230" rx="14" fill="#d97706" transform="rotate(-14 230 310)"/>
+      <ellipse cx="204" cy="198" rx="34" ry="44" fill="#34d399" transform="rotate(-14 204 198)"/>
+      <rect x="556" y="205" width="26" height="225" rx="13" fill="#d97706" transform="rotate(14 570 315)"/>
+      <rect x="562" y="170" width="52" height="58" rx="14" fill="#34d399" transform="rotate(14 588 199)"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Bamboo & Silicone Bowl Set</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#047857" letter-spacing="1.2">SUCTION WEANING BOWL & CUTLERY</text>
+</svg>

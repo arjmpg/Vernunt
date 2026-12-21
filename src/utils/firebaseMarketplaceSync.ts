@@ -189,16 +189,37 @@ export function mergeProductsWithFirestore(
     if (source === 'firestore') {
       const existingTs = getIsoTimestampMs((existing as any).updatedAt);
       const fsTs = getIsoTimestampMs((item as any).updatedAt);
-      // Firestore always wins when timestamp is newer, equal, or missing (survives republish/redeploy).
+      // Firestore always wins when timestamp is newer, equal, or missing (survives republish/redeploy),
+      // EXCEPT when Firestore still holds a legacy mismatched Unsplash stock URL while the updated
+      // catalog now supplies a verified local /assets/products/ image.
       if (fsTs === 0 || fsTs >= existingTs) {
+        const fsImgIsLegacyUnsplash =
+          typeof item.featuredImage === 'string' &&
+          item.featuredImage.includes('images.unsplash.com');
+        const existingIsVerifiedLocalProduct =
+          typeof existing.featuredImage === 'string' &&
+          existing.featuredImage.startsWith('/assets/products/');
+        const resolvedFeaturedImage =
+          fsImgIsLegacyUnsplash && existingIsVerifiedLocalProduct
+            ? existing.featuredImage
+            : (item.featuredImage || existing.featuredImage);
+        const fsGalleryIsLegacyUnsplash =
+          Array.isArray(item.galleryImages) &&
+          item.galleryImages.length > 0 &&
+          item.galleryImages.every((u) => typeof u === 'string' && u.includes('images.unsplash.com'));
+        const resolvedGalleryImages =
+          fsGalleryIsLegacyUnsplash && existingIsVerifiedLocalProduct
+            ? (Array.isArray(existing.galleryImages) && existing.galleryImages.length > 0
+                ? existing.galleryImages
+                : [existing.featuredImage])
+            : (Array.isArray(item.galleryImages) && item.galleryImages.length > 0
+                ? item.galleryImages
+                : existing.galleryImages);
         map.set(item.id, {
           ...existing,
           ...item,
-          featuredImage: item.featuredImage || existing.featuredImage,
-          galleryImages:
-            Array.isArray(item.galleryImages) && item.galleryImages.length > 0
-              ? item.galleryImages
-              : existing.galleryImages,
+          featuredImage: resolvedFeaturedImage,
+          galleryImages: resolvedGalleryImages,
           createdAt: item.createdAt || existing.createdAt,
         });
       }

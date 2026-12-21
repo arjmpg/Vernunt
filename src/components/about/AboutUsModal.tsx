@@ -377,7 +377,7 @@ export const AboutUsModal: React.FC<AboutUsModalProps> = ({
                     </h5>
                   </div>
                   <p className="text-xs text-slate-600">
-                    Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 &bull; support@vernunt.com &bull; +91 88670 67531
+                    Vernunt Ventures LLP, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 &bull; support@vernunt.com &bull; +91 88670 67531
                   </p>
                   <p className="text-[11px] text-slate-500">
                     Compliant with DPDP Act 2023, MeitY Guidelines, and DigiLocker Govt of India ID Verification.

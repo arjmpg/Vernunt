@@ -2736,7 +2736,7 @@ export default function VernuntHomepage({
                 What Vernunt Does for Parents &amp; Families
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                <strong className="text-slate-900">Vernunt</strong> (<span className="font-semibold text-slate-800">app.vernunt.com</span>), operated by <strong className="text-slate-900">Vernunt Ventures</strong>, is a neighborhood parenting and early childhood community web application designed to help verified families in Bengaluru reduce children&apos;s screen time, connect safely for real-world peer play, and circulate pre-owned kids&apos; essentials within their local community.
+                <strong className="text-slate-900">Vernunt</strong> (<span className="font-semibold text-slate-800">app.vernunt.com</span>), operated by <strong className="text-slate-900">Vernunt Ventures LLP</strong>, is a neighborhood parenting and early childhood community web application designed to help verified families in Bengaluru reduce children&apos;s screen time, connect safely for real-world peer play, and circulate pre-owned kids&apos; essentials within their local community.
               </p>
             </div>
 

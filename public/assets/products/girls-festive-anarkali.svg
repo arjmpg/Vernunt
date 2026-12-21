@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#fdf2f8"/>
+      <stop offset="100%" stop-color="#fae8ff"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <path d="M325 180 Q400 212 475 180 L545 270 L495 295 L465 250 L465 325 L590 558 Q400 605 210 558 L335 325 L335 250 L305 295 L255 270 Z" fill="#e879f9" stroke="#a21caf" stroke-width="5"/>
+      <path d="M235 520 Q400 562 565 520" stroke="#fde047" stroke-width="14" fill="none"/>
+      <path d="M220 546 Q400 588 580 546" stroke="#f59e0b" stroke-width="8" fill="none"/>
+      <rect x="335" y="308" width="130" height="16" rx="8" fill="#facc15"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Girls Chanderi Anarkali Set</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#a21caf" letter-spacing="1.2">HANDLOOM FESTIVE ETHNIC DRESS</text>
+</svg>

@@ -60,13 +60,22 @@ const compressImageFile = async (file: File): Promise<{ dataUrl: string; sizeKB:
   return { dataUrl: result.url, sizeKB: result.sizeKB, originalSizeKB: result.originalSizeKB };
 };
 
+type CommerceDeskTab = 'orders' | 'products' | 'engine_locks' | 'search_analytics' | 'categories' | 'attributes' | 'vendors' | 'withdrawals' | 'moderation' | 'settings' | 'coupons' | 'taxes';
+
 interface AdminVernuntCommerceDeskProps {
   onRefresh?: () => void;
+  initialTab?: CommerceDeskTab;
 }
 
-export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> = () => {
+export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> = ({ initialTab }) => {
   // Active Sub-Tab
-  const [activeTab, setActiveTab] = useState<'orders' | 'products' | 'engine_locks' | 'search_analytics' | 'categories' | 'attributes' | 'vendors' | 'withdrawals' | 'moderation' | 'settings' | 'coupons' | 'taxes'>('orders');
+  const [activeTab, setActiveTab] = useState<CommerceDeskTab>(initialTab || 'orders');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Master State
   const [orders, setOrders] = useState<StoreOrder[]>(getStoredOrders);
@@ -825,6 +834,10 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     return withdrawals.filter(w => w.status === 'pending');
   }, [withdrawals]);
 
+  const pendingVendorsCount = useMemo(() => {
+    return vendors.filter(v => v.status === 'pending').length;
+  }, [vendors]);
+
   // High level financial metrics
   const totalGrossRevenue = useMemo(() => orders.reduce((acc, o) => acc + o.totalAmount, 0), [orders]);
   const totalTaxGst = useMemo(() => orders.reduce((acc, o) => acc + (o.taxAmountGst || 0), 0), [orders]);
@@ -940,24 +953,29 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
           { id: 'search_analytics', label: '🔍 Product Searches (45 Days)' },
           { id: 'categories', label: `📁 Categories & Kids Food (${categories.length})` },
           { id: 'attributes', label: `🏷️ Attributes & Terms (${attributes.length})` },
-          { id: 'vendors', label: `🏪 Vernunt Vendors (${vendors.length})` },
+          { id: 'vendors', label: `🏪 Vernunt Vendors (${vendors.length})`, badge: pendingVendorsCount },
           { id: 'withdrawals', label: `💳 Seller Payouts (${pendingWithdrawals.length})` },
           { id: 'moderation', label: `🛡️ Moderation (${pendingModerationProducts.length})` },
           { id: 'settings', label: `⚙️ Store Switches & COD` },
           { id: 'coupons', label: `🎟️ Coupons & GPay (${couponCampaignCount})` },
           { id: 'taxes', label: '📊 GST Reports' }
-        ].map(tab => (
+        ].map((tab: { id: string; label: string; badge?: number }) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveTab(tab.id as any)}
-            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition whitespace-nowrap cursor-pointer ${
+            className={`px-3.5 py-2 text-xs font-bold rounded-lg transition whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 ${
               activeTab === tab.id
                 ? 'bg-white text-slate-900 shadow-xs border border-slate-200'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
             }`}
           >
-            {tab.label}
+            <span>{tab.label}</span>
+            {Boolean(tab.badge && tab.badge > 0) && (
+              <span className="bg-red-600 text-white text-[10px] font-black px-1.5 py-0.5 rounded-full leading-none">
+                {tab.badge}
+              </span>
+            )}
           </button>
         ))}
       </div>
@@ -1414,7 +1432,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                 </thead>
                 <tbody className="divide-y divide-slate-100">
                   {vendors.map(v => (
-                    <tr key={v.id} className="hover:bg-slate-50/70 transition">
+                    <tr key={v.id} className={`transition ${v.status === 'pending' ? 'bg-amber-50/70 hover:bg-amber-50' : 'hover:bg-slate-50/70'}`}>
                       <td className="py-3.5 px-4 flex items-center gap-3">
                         <img
                           src={v.logo}
@@ -1422,8 +1440,15 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                           className="w-10 h-10 rounded-xl object-cover border border-slate-200"
                         />
                         <div>
-                          <strong className="text-slate-900 block font-bold">{v.storeName}</strong>
-                          <span className="text-[10px] text-slate-400">GST: {v.gstNumber || '29AAACV2026R1ZM'}</span>
+                          <div className="flex items-center gap-1.5">
+                            <strong className="text-slate-900 block font-bold">{v.storeName}</strong>
+                            {v.status === 'pending' && (
+                              <span className="bg-red-600 text-white text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full">
+                                New
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[10px] text-slate-400">GST: {v.gstNumber || 'Not provided'}</span>
                         </div>
                       </td>
                       <td className="py-3.5 px-4">

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#fffbeb"/>
+      <stop offset="100%" stop-color="#ffedd5"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <path d="M270 210 L345 180 Q400 210 455 180 L530 210 L570 355 L505 370 L490 285 L490 465 L310 465 L310 285 L295 370 L230 355 Z" fill="#fef3c7" stroke="#d97706" stroke-width="5"/>
+      <line x1="400" y1="205" x2="400" y2="335" stroke="#b45309" stroke-width="8" stroke-linecap="round"/>
+      <circle cx="400" cy="235" r="5" fill="#92400e"/><circle cx="400" cy="265" r="5" fill="#92400e"/><circle cx="400" cy="295" r="5" fill="#92400e"/>
+      <path d="M312 478 L488 478 Q505 565 415 572 L400 520 L385 572 Q295 565 312 478 Z" fill="#ffffff" stroke="#d97706" stroke-width="4"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Boys Linen Kurta & Dhoti Set</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#b45309" letter-spacing="1.2">HANDWOVEN FESTIVE ETHNIC WEAR</text>
+</svg>

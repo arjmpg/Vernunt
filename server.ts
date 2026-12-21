@@ -216,7 +216,7 @@ async function startServer() {
   registerPrivacyComplianceRoutes(app);
 
   // Multi-Vendor Marketplace Engine: Vendor Profiles, Products, Pincode Logistics & Orders
-  registerMarketplaceRoutes(app);
+  registerMarketplaceRoutes(app, getFirebaseAdmin);
 
   // Unified Email OTP & App-wide Notification Engine with Firebase Firestore & Nodemailer
   registerEmailRoutes(app, getFirebaseAdmin);
@@ -2425,6 +2425,7 @@ async function startServer() {
       }
 
       const nextStatus = String(verificationStatus || "VERIFIED").toUpperCase();
+      const rejectionReason = String(req.body?.kycRejectionReason || hostRejectionReason || adminNotes || "").trim();
       const applyDecisionToRecord = (record: any) => {
         record.verificationStatus = nextStatus;
         record.aadhaarVerified = aadhaarVerified !== undefined ? Boolean(aadhaarVerified) : (nextStatus === "VERIFIED");
@@ -2443,10 +2444,12 @@ async function startServer() {
           record.verificationMethod = verificationMethod || "admin_verified";
           record.facialAuditRequired = false;
           record.faceVerificationStatus = "verified";
+          delete record.kycRejectionReason;
         } else if (nextStatus === "REJECTED") {
           record.kycStatus = "rejected";
           record.facialAuditRequired = false;
           record.faceVerificationStatus = "rejected";
+          record.kycRejectionReason = rejectionReason || record.kycRejectionReason || "Verification rejected by Admin";
         } else if (nextStatus === "PENDING") {
           record.kycStatus = "pending";
         }
@@ -2486,7 +2489,9 @@ async function startServer() {
             ...req.body.location
           };
         }
-        if (adminNotes) record.adminNotes = adminNotes;
+        if (adminNotes || (nextStatus === "REJECTED" && rejectionReason)) {
+          record.adminNotes = adminNotes || rejectionReason;
+        }
         record.updatedAt = now;
       };
 
@@ -2530,11 +2535,12 @@ async function startServer() {
             .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
           notifications = { email: emailRes, sms: smsRes };
         } else {
+          const effectiveReason = rejectionReason || undefined;
           const emailRes = user.email && String(user.email).includes("@")
-            ? await sendUserKycRejectedEmail({ user, adminNotes: hostRejectionReason || adminNotes, adminInstance })
+            ? await sendUserKycRejectedEmail({ user, adminNotes: effectiveReason, adminInstance })
                 .catch(err => ({ success: false, error: err?.message || String(err) }))
             : { success: false, error: "User email is missing or invalid." };
-          const smsRes = await sendUserKycRejectedSms({ user, adminNotes: hostRejectionReason || adminNotes, adminInstance })
+          const smsRes = await sendUserKycRejectedSms({ user, adminNotes: effectiveReason, adminInstance })
             .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
           notifications = { email: emailRes, sms: smsRes };
         }
@@ -4598,7 +4604,7 @@ Sitemap: https://app.vernunt.com/sitemap-localities.xml
     const swapListings = getApprovedSwapRentListingsForPreview();
     const indexPayload = {
       site: "Vernunt",
-      legalEntity: "Vernunt Ventures",
+      legalEntity: "Vernunt Ventures LLP",
       url: baseUrl,
       updatedAt: new Date().toISOString(),
       business: {
@@ -4683,10 +4689,10 @@ Sitemap: https://app.vernunt.com/sitemap-localities.xml
     const lines: string[] = [
       "# Vernunt (app.vernunt.com)",
       "",
-      "> Vernunt is a Bengaluru-based neighborhood parenting platform, curated kids toys & essentials store, baby keepsake service hub, kids weekend events marketplace, and pre-owned kids gear Swap & Rent community operated by Vernunt Ventures.",
+      "> Vernunt is a Bengaluru-based neighborhood parenting platform, curated kids toys & essentials store, baby keepsake service hub, kids weekend events marketplace, and pre-owned kids gear Swap & Rent community operated by Vernunt Ventures LLP.",
       "",
       "## Verified Business Facts",
-      "- Legal Entity: Vernunt Ventures",
+      "- Legal Entity: Vernunt Ventures LLP",
       "- Headquarters: Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru, Karnataka 560062, India",
       "- Service Coverage: Same/Next-Day delivery & home-visit services across Bengaluru (Indiranagar, Koramangala, Whitefield, HSR Layout, JP Nagar, Jayanagar, Marathahalli, Hebbal); All-India shipping on physical store items.",
       "- Support Hours: Daily 09:00–21:00 IST | Phone: +91 88670 67531 | Email: support@vernunt.com",
@@ -4894,7 +4900,7 @@ Sitemap: https://app.vernunt.com/sitemap-localities.xml
           ? "# Vernunt — Kids Playdates, Curated Toys Store & Family Events (Bengaluru)"
           : "# Vernunt Store — Montessori Toys, Books & Kids Essentials",
         "",
-        "Vernunt Ventures | Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru 560062 | +91 88670 67531 | Daily 09:00–21:00 IST",
+        "Vernunt Ventures LLP | Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru 560062 | +91 88670 67531 | Daily 09:00–21:00 IST",
         "",
         "## Categories",
         ...STORE_CATEGORY_DEFS.map((c) => `- [${c.name}](${baseUrl}/store/category/${c.slug}): ${c.desc}`),
@@ -6319,7 +6325,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             </div>
 
             <p style="font-size:12.5px;color:#64748b;margin-bottom:0;">
-              Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br>
+              Vernunt Ventures LLP, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br>
               Support: <a href="mailto:support@vernunt.com" style="color:#be123c;">support@vernunt.com</a> &bull; Phone: <a href="tel:+918867067531" style="color:#334155;">+91 88670 67531</a>
             </p>
           </div>
@@ -6956,8 +6962,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       contentHtml: `
         <div class="alert-box">
           <h4>APPOINTED STATUTORY GRIEVANCE OFFICER</h4>
-          <p>Nodal Grievance Redressal Officer, Vernunt Ventures<br/>
-          Registered Address: Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br/>
+          <p>Nodal Grievance Redressal Officer, Vernunt Ventures LLP<br/>
+          Registered Address: Vernunt Ventures LLP, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062<br/>
           Official Support Email: <strong>support@vernunt.com</strong> &bull; Support Phone: <strong>+91 88670 67531</strong></p>
         </div>
         <h3>1. Statutory Turnaround</h3>
@@ -7014,7 +7020,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     },
     "b2b-sla": {
       title: "Partner Service Level Agreements (Vendor, Daycare &amp; Event Host)",
-      subtitle: "Vernunt Ventures B2B Covenants &bull; Verification Mandates &bull; Settlement Terms",
+      subtitle: "Vernunt Ventures LLP B2B Covenants &bull; Verification Mandates &bull; Settlement Terms",
       contentHtml: `
         <div class="alert-box">
           <h4>ENTERPRISE PARTNER COMPLIANCE MANDATE</h4>

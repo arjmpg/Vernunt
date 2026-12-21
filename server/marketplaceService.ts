@@ -9,7 +9,7 @@ import { checkProductDeliverability, validateCartForDelivery, cleanPincode } fro
 import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../src/utils/castingServiceUtils.ts';
 import { FREE_ENGLISH_ALPHABET_BOOK_ID, ALPHABET_BOOK_BANGALORE_SHIPPING } from '../src/utils/alphabetBookPricing.ts';
 import { authenticateRequest, requireAdmin } from './securityShield.ts';
-import { sendEmailMessage } from './emailService.ts';
+import { sendEmailMessage, sendAdminNewVendorSignupEmail } from './emailService.ts';
 
 const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
 const REAL_PRODUCTS_FILE = path.resolve(process.cwd(), 'data', 'real-products.json');
@@ -818,7 +818,7 @@ export function checkOnePerUserEligibility(params: {
   return { eligible: true };
 }
 
-export function registerMarketplaceRoutes(app: Express) {
+export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () => Promise<any>) {
   console.log('[Marketplace Server] Registering Multi-Vendor Marketplace Endpoints...');
 
   // Check if customer is eligible to purchase 1-per-user products
@@ -1033,6 +1033,18 @@ export function registerMarketplaceRoutes(app: Express) {
         }
       }
 
+      // Fire-and-forget admin vendor signup notification (logs to Admin Email Logs + Firestore even if SMTP_PASS is missing)
+      void (async () => {
+        try {
+          const adminInstance = getFirebaseAdmin ? await getFirebaseAdmin().catch(() => null) : null;
+          await sendAdminNewVendorSignupEmail({ vendor: newVendor, adminInstance });
+        } catch (notifyErr) {
+          console.warn('[MarketplaceStore] Vendor signup admin alert note:', notifyErr);
+        }
+      })();
+
+      console.log(`[MarketplaceStore] 🏪 Registered new vendor "${newVendor.storeName}" (${newVendor.id}, status: ${newVendor.status}) — admin notification triggered.`);
+
       res.status(201).json({
         success: true,
         message: newVendor.status === 'active'
@@ -1040,6 +1052,7 @@ export function registerMarketplaceRoutes(app: Express) {
           : 'Vendor registered successfully! Account is pending administrator approval.',
         vendor: newVendor,
         autoLinkedProducts,
+        adminNotified: true,
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Vendor registration failed.' });

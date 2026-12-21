@@ -421,7 +421,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
         metadata: {
           exportTimestamp: new Date().toISOString(),
           regulation: 'Digital Personal Data Protection (DPDP) Act, 2023 — Sections 11 & 12',
-          dataFiduciary: 'Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 (https://app.vernunt.com)',
+          dataFiduciary: 'Vernunt Ventures LLP, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062 (https://app.vernunt.com)',
           grievanceOfficer: 'support@vernunt.com',
           supportPhone: '+91 88670 67531',
           subjectId: cleanUserId || 'anonymous',
@@ -702,8 +702,8 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       ? 'https://app.vernunt.com/delete-data'
       : 'https://app.vernunt.com/delete-account';
     const pageTitle = isDataOnlyMode
-      ? 'Delete Your Vernunt Personal Data | Vernunt Ventures'
-      : 'Delete Your Vernunt Account &amp; Data | Vernunt Ventures';
+      ? 'Delete Your Vernunt Personal Data | Vernunt Ventures LLP'
+      : 'Delete Your Vernunt Account &amp; Data | Vernunt Ventures LLP';
     const headingText = isDataOnlyMode
       ? 'Delete Specific Data Without Deleting Your Account'
       : 'Delete Your Vernunt Profile &amp; Account';
@@ -772,7 +772,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       <span class="badge">${isDataOnlyMode ? 'Personal Data Erasure Portal' : 'Account &amp; Data Deletion Portal'}</span>
       <h1>${headingText}</h1>
       <p>
-        <strong>Vernunt</strong> (<code>app.vernunt.com</code>), operated by <strong>Vernunt Ventures</strong>, gives every parent, host, and vendor full control to permanently delete their account or erase specific personal data (such as child profiles, KYC documents, photos, or chat history) without deleting their account under Google Play Data Safety guidelines and Section 12 of India&rsquo;s Digital Personal Data Protection (DPDP) Act, 2023.
+        <strong>Vernunt</strong> (<code>app.vernunt.com</code>), operated by <strong>Vernunt Ventures LLP</strong>, gives every parent, host, and vendor full control to permanently delete their account or erase specific personal data (such as child profiles, KYC documents, photos, or chat history) without deleting their account under Google Play Data Safety guidelines and Section 12 of India&rsquo;s Digital Personal Data Protection (DPDP) Act, 2023.
       </p>
     </div>
 
@@ -856,7 +856,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
       <a href="mailto:support@vernunt.com">support@vernunt.com</a> or <a href="tel:+918867067531">+91 88670 67531</a>.<br/>
       <a href="https://app.vernunt.com/legal/privacy">Privacy Policy</a> &bull;
       <a href="https://app.vernunt.com/legal/terms">Terms of Service</a> &bull;
-      Vernunt Ventures, Bengaluru, India
+      Vernunt Ventures LLP, Bengaluru, India
     </div>
   </div>
   <script>

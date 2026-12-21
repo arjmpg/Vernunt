@@ -407,12 +407,12 @@ export const DPDP_DATA_PRINCIPAL_DUTIES: string[] = [
 
 export const DPDP_DPO_CONTACT = {
   designation: 'Nodal Grievance & Data Protection Officer (India)',
-  organization: 'Vernunt Ventures',
+  organization: 'Vernunt Ventures LLP',
   email: 'support@vernunt.com',
   privacyEmail: 'support@vernunt.com',
   safetyEmail: 'support@vernunt.com',
   phone: '+91 88670 67531',
-  address: 'Vernunt Ventures, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062',
+  address: 'Vernunt Ventures LLP, Ground Floor, 7th Main, Narayana Nagar 2nd Block, BENGALURU, 560062',
   acknowledgmentSla: 'Within 24 hours',
   redressalSla: 'Within 15 days (24 hours for child safety takedowns)',
   dpbiNote:

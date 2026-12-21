@@ -250,10 +250,10 @@ export const ContactUsModal: React.FC<ContactUsModalProps> = ({
                 </div>
                 <div>
                   <h4 className="font-serif font-black text-slate-900 text-sm">Registered Office</h4>
-                  <p className="text-xs text-slate-600">Vernunt Ventures Registered Address</p>
+                  <p className="text-xs text-slate-600">Vernunt Ventures LLP Registered Address</p>
                 </div>
                 <p className="text-xs text-slate-700 font-medium leading-relaxed bg-white p-2.5 rounded-xl border border-slate-200">
-                  Vernunt Ventures, Ground Floor<br />
+                  Vernunt Ventures LLP, Ground Floor<br />
                   7th Main, Narayana Nagar 2nd Block<br />
                   BENGALURU, 560062
                 </p>

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <circle cx="400" cy="375" r="145" fill="none" stroke="#cbd5e1" stroke-width="14"/>
+      <circle cx="545.0" cy="375.0" r="16" fill="#0f172a"/><circle cx="525.6" cy="447.5" r="12" fill="#94a3b8"/><circle cx="472.5" cy="500.6" r="16" fill="#0f172a"/><circle cx="400.0" cy="520.0" r="12" fill="#94a3b8"/><circle cx="327.5" cy="500.6" r="16" fill="#0f172a"/><circle cx="274.4" cy="447.5" r="12" fill="#94a3b8"/><circle cx="255.0" cy="375.0" r="16" fill="#0f172a"/><circle cx="274.4" cy="302.5" r="12" fill="#94a3b8"/><circle cx="327.5" cy="249.4" r="16" fill="#0f172a"/><circle cx="400.0" cy="230.0" r="12" fill="#94a3b8"/><circle cx="472.5" cy="249.4" r="16" fill="#0f172a"/><circle cx="525.6" cy="302.5" r="12" fill="#94a3b8"/>
+      <circle cx="400" cy="520" r="18" fill="#e2e8f0" stroke="#64748b" stroke-width="4"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">925 Silver Baby Nazariya</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#334155" letter-spacing="1.2">BLACK BEAD ANKLET & BRACELET SET</text>
+</svg>

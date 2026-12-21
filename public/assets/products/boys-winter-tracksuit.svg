@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </radialGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#0f172a" flood-opacity="0.12"/>
+    </filter>
+  </defs>
+  <rect width="800" height="800" fill="url(#bg)"/>
+  <circle cx="400" cy="360" r="245" fill="#ffffff" fill-opacity="0.55"/>
+  <g filter="url(#sh)">
+    
+      <path d="M250 225 Q400 130 550 225 L590 365 L520 385 L495 290 L495 435 L305 435 L305 290 L280 385 L210 365 Z" fill="#1e40af"/>
+      <path d="M335 200 Q400 140 465 200 L440 245 L360 245 Z" fill="#1e3a8a"/>
+      <line x1="400" y1="238" x2="400" y2="435" stroke="#93c5fd" stroke-width="7"/>
+      <path d="M312 448 L488 448 L508 575 L420 575 L400 495 L380 575 L292 575 Z" fill="#334155"/>
+    
+  </g>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Boys Fleece Hoodie Tracksuit</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#1e3a8a" letter-spacing="1.2">WINTER ZIP HOODIE & JOGGERS</text>
+</svg>

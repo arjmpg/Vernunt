@@ -13,13 +13,14 @@ import {
   ShoppingCart, ShoppingBag, HelpCircle, MoreHorizontal, ExternalLink, Settings,
   CreditCard, Key, Server, CheckSquare, Square, Filter, ChevronLeft,
   ChevronRight, ArrowUpRight, Copy, Share2, Plus, X, ArrowUp, ArrowDown,
-  Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail, ArrowLeftRight
+  Tag, Clock, Zap, Palette, Ticket, BookOpen, Menu, Coins, Scale, Mail, ArrowLeftRight, Store
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, auth, triggerGoogleSignIn } from '../utils/firebase.ts';
 import { recordFirebaseSmsNotification } from '../utils/firebaseMarketplaceSync.ts';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode, UserRole } from '../types.ts';
+import type { VendorProfile } from '../types/vendor.ts';
 import { 
   KnowledgeArticle, 
   FLAGSHIP_KNOWLEDGE_ARTICLES, 
@@ -278,7 +279,24 @@ export default function AdminDashboard({
   
   // Navigation Menu States
   // Main Sections: dashboard | users | child-safety | events | commerce | commerce-engine | product-searches | affiliates | subscriptions | coupons | knowledge-hub | broadcast | email-logs | contacts | security | backups | settings | seo | visual-cms | merchant-hub | b2b-partners | swap-rent
-  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'commerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners' | 'swap-rent'>(initialMenu);
+  const [activeMenu, setActiveMenu] = useState<'dashboard' | 'users' | 'child-safety' | 'events' | 'commerce' | 'commerce-engine' | 'product-searches' | 'affiliates' | 'subscriptions' | 'coupons' | 'knowledge-hub' | 'broadcast' | 'email-logs' | 'contacts' | 'security' | 'backups' | 'settings' | 'seo' | 'visual-cms' | 'merchant-hub' | 'b2b-partners' | 'swap-rent'>(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('menu') === 'commerce') return 'commerce';
+    } catch {
+      // ignore
+    }
+    return initialMenu;
+  });
+  const [commerceInitialTab, setCommerceInitialTab] = useState<'orders' | 'vendors'>(() => {
+    try {
+      const sp = new URLSearchParams(window.location.search);
+      if (sp.get('subtab') === 'vendors') return 'vendors';
+    } catch {
+      // ignore
+    }
+    return 'orders';
+  });
   const [activeSubTab, setActiveSubTab] = useState<string>('all');
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
@@ -477,6 +495,8 @@ export default function AdminDashboard({
   const [targetBusinessSubscriptionPlan, setTargetBusinessSubscriptionPlan] = useState<'monthly' | 'quarterly' | 'halfyearly' | 'yearly'>('monthly');
   const [targetBusinessSubscriptionExpiryDate, setTargetBusinessSubscriptionExpiryDate] = useState<string>('');
   const [targetBusinessCommissionRate, setTargetBusinessCommissionRate] = useState<number>(10);
+  const [targetRejectionReason, setTargetRejectionReason] = useState<string>('');
+  const [showRejectConfirmPanel, setShowRejectConfirmPanel] = useState<boolean>(false);
   
   const [updateLoading, setUpdateLoading] = useState<boolean>(false);
   const [resolvingTelemetryCoords, setResolvingTelemetryCoords] = useState<boolean>(false);
@@ -991,7 +1011,7 @@ export default function AdminDashboard({
     }
   };
 
-  const handleSelectUser = (user: ChildProfile) => {
+  const handleSelectUser = (user: ChildProfile, openRejectPanel: boolean = false) => {
     setSelectedUser(user);
     setTargetRole(user.userRole || 'Parent');
     setTargetVerification(user.verificationStatus || VerificationStatus.UNVERIFIED);
@@ -1005,6 +1025,8 @@ export default function AdminDashboard({
     setTargetBusinessSubscriptionPlan(user.businessSubscriptionPlan || 'monthly');
     setTargetBusinessSubscriptionExpiryDate(user.businessSubscriptionExpiryDate || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     setTargetBusinessCommissionRate(user.businessCommissionRate !== undefined ? user.businessCommissionRate : 10);
+    setTargetRejectionReason(user.kycRejectionReason || user.hostRejectionReason || '');
+    setShowRejectConfirmPanel(openRejectPanel);
     setShowKycDrawer(true);
   };
 
@@ -1138,7 +1160,15 @@ export default function AdminDashboard({
           ? {
               kycVerifiedAt: now,
               adminVerifiedAt: now,
+              kycRejectionReason: '',
               verificationMethod: (extraPatch as any).verificationMethod || 'admin_verified'
+            }
+          : isRejected
+          ? {
+              kycRejectionReason:
+                extraPatch.kycRejectionReason !== undefined
+                  ? extraPatch.kycRejectionReason
+                  : targetUser.kycRejectionReason || 'Verification rejected by Admin'
             }
           : {}),
         location: safeLocation,
@@ -1170,6 +1200,7 @@ export default function AdminDashboard({
       // 2. Persist to backend server store (must await and check HTTP status)
       let backendSaved = false;
       let backendErrorMsg = '';
+      let backendNotifications: { email?: any; sms?: any } | undefined;
       try {
         const res = await authFetch('/api/users/kyc-review', {
           method: 'POST',
@@ -1190,17 +1221,20 @@ export default function AdminDashboard({
               hostApprovalStatus: extraPatch.hostApprovalStatus,
               isApprovedEventHost: extraPatch.isApprovedEventHost,
               hostRejectionReason: extraPatch.hostRejectionReason,
+              kycRejectionReason: isRejected ? statusPatch.kycRejectionReason : undefined,
+              adminNotes: isRejected ? statusPatch.kycRejectionReason : undefined,
               facialAuditRequired: statusPatch.facialAuditRequired,
               faceVerificationStatus: statusPatch.faceVerificationStatus,
               verificationMethod: (statusPatch as any).verificationMethod,
               loginUrl: window.location.origin,
-              skipNotification: isVerified && options?.sendNotification !== false
+              skipNotification: options?.sendNotification === false ? true : (isVerified && options?.sendNotification !== false)
             })
           )
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data?.success) {
           backendSaved = true;
+          backendNotifications = data?.notifications;
         } else {
           backendErrorMsg = data?.error || `Server rejected update (HTTP ${res.status})`;
           if (res.status === 401 || res.status === 403) {
@@ -1226,6 +1260,11 @@ export default function AdminDashboard({
         if (statusPatch.aadhaarVerified !== undefined) {
           setTargetAadhaarVerified(Boolean(statusPatch.aadhaarVerified));
         }
+        if (isRejected) {
+          setTargetRejectionReason(statusPatch.kycRejectionReason || '');
+        } else if (isVerified) {
+          setTargetRejectionReason('');
+        }
       }
 
       let notifySummary: { emailOk: boolean; smsOk: boolean; message: string } | null = null;
@@ -1240,7 +1279,19 @@ export default function AdminDashboard({
         } else if (isVerified) {
           showNotification('success', `✓ Approved KYC & permanently verified ${displayName}!`);
         } else if (isRejected) {
-          showNotification('warning', `Rejected verification for ${displayName}.`);
+          const emailSent = Boolean(backendNotifications?.email?.success);
+          const smsSent = Boolean(backendNotifications?.sms?.success);
+          const noticeTag =
+            options?.sendNotification === false
+              ? ''
+              : emailSent && smsSent
+              ? ' (Rejection email & SMS sent.)'
+              : emailSent
+              ? ' (Rejection email sent.)'
+              : smsSent
+              ? ' (Rejection SMS sent.)'
+              : '';
+          showNotification('warning', `Rejected verification for ${displayName}.${noticeTag}`);
         } else {
           showNotification('success', `Updated verification status for ${displayName}.`);
         }
@@ -1271,8 +1322,12 @@ export default function AdminDashboard({
       const isNewlyVerified =
         targetVerification === VerificationStatus.VERIFIED &&
         selectedUser.verificationStatus !== VerificationStatus.VERIFIED;
+      const isNewlyRejected =
+        targetVerification === VerificationStatus.REJECTED &&
+        selectedUser.verificationStatus !== VerificationStatus.REJECTED;
       const isVerified = targetVerification === VerificationStatus.VERIFIED;
       const isRejected = targetVerification === VerificationStatus.REJECTED;
+      const cleanedRejectionReason = targetRejectionReason.trim();
 
       const updatePayload: ChildProfile = stripUndefinedDeep({
         ...selectedUser,
@@ -1286,8 +1341,12 @@ export default function AdminDashboard({
           : isRejected
           ? 'rejected'
           : selectedUser.faceVerificationStatus,
-        ...(isVerified ? { kycVerifiedAt: now, adminVerifiedAt: now } : {}),
-        aadhaarVerified: targetAadhaarVerified,
+        ...(isVerified
+          ? { kycVerifiedAt: now, adminVerifiedAt: now, kycRejectionReason: '' }
+          : isRejected
+          ? { kycRejectionReason: cleanedRejectionReason || selectedUser.kycRejectionReason || 'Verification rejected by Admin' }
+          : {}),
+        aadhaarVerified: isRejected ? false : targetAadhaarVerified,
         aadhaarNumber: targetAadhaarNum,
         phoneNumber: targetPhone,
         isLocked: targetIsLocked,
@@ -1321,7 +1380,7 @@ export default function AdminDashboard({
             stripUndefinedDeep({
               userId: selectedUser.id,
               verificationStatus: targetVerification,
-              aadhaarVerified: targetAadhaarVerified,
+              aadhaarVerified: isRejected ? false : targetAadhaarVerified,
               aadhaarNumber: targetAadhaarNum,
               phoneNumber: targetPhone,
               isLocked: targetIsLocked,
@@ -1332,8 +1391,10 @@ export default function AdminDashboard({
               userRole: updatePayload.userRole,
               facialAuditRequired: updatePayload.facialAuditRequired,
               faceVerificationStatus: updatePayload.faceVerificationStatus,
+              kycRejectionReason: isRejected ? updatePayload.kycRejectionReason : undefined,
+              adminNotes: isRejected ? updatePayload.kycRejectionReason : undefined,
               loginUrl: window.location.origin,
-              skipNotification: isNewlyVerified
+              skipNotification: isNewlyVerified || !isNewlyRejected
             })
           )
         });
@@ -1357,9 +1418,12 @@ export default function AdminDashboard({
 
       if (isNewlyVerified) {
         await sendApprovalNotification(updatePayload);
+      } else if (isNewlyRejected) {
+        showNotification('warning', `Verification rejected for "${selectedUser.parentName}".`);
       } else {
         showNotification('success', `User "${selectedUser.parentName}" was updated successfully.`);
       }
+      setShowRejectConfirmPanel(false);
       setShowKycDrawer(false);
     } catch (err: any) {
       showNotification('error', `Failed updating user: ${err?.message || err}`);
@@ -2146,6 +2210,93 @@ export default function AdminDashboard({
     return () => clearInterval(interval);
   }, [fetchServerUsers]);
 
+  // 2. Real-time Vendor Sign-Up Notifications (Firestore + Backend Server Poll)
+  const [serverVendors, setServerVendors] = useState<VendorProfile[]>([]);
+  const [firestoreVendors, setFirestoreVendors] = useState<VendorProfile[]>([]);
+  const seenPendingVendorIdsRef = useRef<Set<string>>(new Set());
+  const vendorsAlertInitializedRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    try {
+      const unsub = onSnapshot(collection(db, 'vendors'), (snapshot) => {
+        const list: VendorProfile[] = [];
+        snapshot.forEach((snapDoc) => {
+          list.push({ ...(snapDoc.data() as VendorProfile), id: snapDoc.id });
+        });
+        setFirestoreVendors(list);
+      }, (err) => {
+        console.debug('[Admin] Firestore vendors onSnapshot note:', err);
+      });
+      return () => unsub();
+    } catch (e) {
+      console.debug('[Admin] Firestore vendors listener init note:', e);
+    }
+  }, []);
+
+  const fetchServerVendors = React.useCallback(async () => {
+    try {
+      const res = await fetch('/api/marketplace/vendors');
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.vendors)) {
+        setServerVendors(data.vendors);
+        if (!vendorsAlertInitializedRef.current) {
+          data.vendors.forEach((v: VendorProfile) => {
+            if (String(v?.status || '').toLowerCase() === 'pending' && v.id) {
+              seenPendingVendorIdsRef.current.add(v.id);
+            }
+          });
+          vendorsAlertInitializedRef.current = true;
+        }
+      }
+    } catch (err) {
+      console.debug('[Admin] Error fetching server vendors:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchServerVendors();
+    const interval = setInterval(() => {
+      fetchServerVendors();
+    }, 8000);
+    return () => clearInterval(interval);
+  }, [fetchServerVendors]);
+
+  const allVendors = React.useMemo(() => {
+    const map = new Map<string, VendorProfile>();
+    for (const v of serverVendors) {
+      if (v?.id) map.set(v.id, v);
+    }
+    for (const fv of firestoreVendors) {
+      if (fv?.id) {
+        const existing = map.get(fv.id);
+        map.set(fv.id, existing ? { ...existing, ...fv } : fv);
+      }
+    }
+    return Array.from(map.values());
+  }, [serverVendors, firestoreVendors]);
+
+  const pendingVendors = React.useMemo(
+    () => allVendors.filter((v) => String(v.status || '').toLowerCase() === 'pending'),
+    [allVendors]
+  );
+  const pendingVendorCount = pendingVendors.length;
+
+  useEffect(() => {
+    if (!vendorsAlertInitializedRef.current) return;
+    for (const v of pendingVendors) {
+      if (!seenPendingVendorIdsRef.current.has(v.id)) {
+        seenPendingVendorIdsRef.current.add(v.id);
+        showNotification('info', `🏪 New vendor signup pending approval: ${v.storeName || v.ownerName || v.email}`);
+      }
+    }
+  }, [pendingVendors]);
+
+  const openVendorApprovals = React.useCallback(() => {
+    setCommerceInitialTab('vendors');
+    setActiveMenu('commerce');
+    setIsMobileMenuOpen(false);
+  }, []);
+
   // Helper to accurately classify any pending KYC applicant (documents submitted, awaiting review)
   const isPendingKycUser = React.useCallback((u: ChildProfile) => {
     if (!u || isDemoOrGuest(u.id)) return false;
@@ -2414,6 +2565,21 @@ export default function AdminDashboard({
             </span>
           </button>
 
+          {/* Pending Vendor Sign-Ups Badge in top bar */}
+          {pendingVendorCount > 0 && (
+            <button
+              type="button"
+              onClick={openVendorApprovals}
+              className="flex items-center gap-1 px-2 py-1 hover:bg-[#2c3338] rounded-xs text-xs text-amber-200 hover:text-white transition cursor-pointer"
+              title={`${pendingVendorCount} new vendor signup(s) awaiting approval`}
+            >
+              <Store className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="bg-[#d63638] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full animate-pulse">
+                {pendingVendorCount}
+              </span>
+            </button>
+          )}
+
           {/* "+ New" quick action dropdown */}
           <div className="group relative hidden sm:block">
             <button 
@@ -2635,16 +2801,27 @@ export default function AdminDashboard({
             {/* MENU ITEM: Commerce & Passes */}
             <button
               type="button"
-              onClick={() => { setActiveMenu('commerce'); setIsMobileMenuOpen(false); }}
-              className={`w-full flex items-center gap-2.5 px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
+              onClick={() => {
+                setCommerceInitialTab(pendingVendorCount > 0 ? 'vendors' : 'orders');
+                setActiveMenu('commerce');
+                setIsMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2.5 md:py-2 text-left transition cursor-pointer ${
                 activeMenu === 'commerce'
                   ? 'bg-[#2271b1] text-white font-bold border-l-4 border-white'
                   : 'hover:bg-[#135e96] hover:text-white'
               }`}
               title="Commerce & Passes"
             >
-              <ShoppingCart className="w-4 h-4 shrink-0 text-[#96588a]" />
-              {(isMobileMenuOpen || !isSidebarCollapsed) && <span>Commerce & Passes</span>}
+              <div className="flex items-center gap-2.5">
+                <ShoppingCart className="w-4 h-4 shrink-0 text-[#96588a]" />
+                {(isMobileMenuOpen || !isSidebarCollapsed) && <span>Commerce & Passes</span>}
+              </div>
+              {(isMobileMenuOpen || !isSidebarCollapsed) && pendingVendorCount > 0 && (
+                <span className="bg-[#d63638] text-white text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
+                  {pendingVendorCount}
+                </span>
+              )}
             </button>
 
             {/* MENU ITEM: Core Engine & Inventory Locks */}
@@ -3409,6 +3586,59 @@ export default function AdminDashboard({
                 </div>
               )}
 
+              {/* Real-Time New Vendor Sign-Up Alerts Panel */}
+              {pendingVendorCount > 0 && (
+                <div id="admin-pending-vendors-panel" className="bg-white border-2 border-emerald-400 rounded-xs shadow-xs overflow-hidden">
+                  <div className="bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent px-4 py-3 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="w-7 h-7 rounded-xs bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                        <Store className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-sm text-[#1d2327]">
+                            New Vendor Sign-Ups Awaiting Approval
+                          </h3>
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-red-600 text-white animate-pulse">
+                            {pendingVendorCount} Pending
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#646970]">
+                          Review newly registered seller stores, verify GST/KYC details, and approve them to sell on Vernunt
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={openVendorApprovals}
+                      className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xs text-xs font-bold cursor-pointer shadow-2xs"
+                    >
+                      Review &amp; Approve Vendors →
+                    </button>
+                  </div>
+                  <div className="divide-y divide-[#f0f0f1]">
+                    {pendingVendors.slice(0, 5).map((v) => (
+                      <div key={v.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs hover:bg-emerald-50/40">
+                        <div>
+                          <span className="font-bold text-[#1d2327]">{v.storeName || 'Unnamed Store'}</span>
+                          <span className="text-[#646970]"> • {v.ownerName || 'Owner'}</span>
+                          <span className="text-[#646970] block sm:inline sm:ml-2">
+                            {v.email}{v.phone ? ` • ${v.phone}` : ''}{v.address?.city ? ` • ${v.address.city}` : ''}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={openVendorApprovals}
+                          className="text-emerald-700 font-bold hover:underline cursor-pointer"
+                        >
+                          Open Store →
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Real-Time KYC & Aadhaar Verification Queue Widget */}
               <div id="admin-kyc-queue-panel" className="bg-white border-2 border-amber-300 rounded-xs shadow-xs overflow-hidden">
                 <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-transparent px-4 py-3 border-b border-amber-200 flex flex-wrap items-center justify-between gap-2">
@@ -3623,6 +3853,16 @@ export default function AdminDashboard({
                                   >
                                     <Check className="w-3.5 h-3.5" />
                                     <span>{verifyingUserIds[u.id] ? 'Approving...' : 'Approve & Verify'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    disabled={!!verifyingUserIds[u.id]}
+                                    onClick={() => handleSelectUser(u, true)}
+                                    className="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 border border-rose-300 text-rose-700 font-bold rounded-xs text-xs flex items-center gap-1 transition shadow-2xs cursor-pointer"
+                                  >
+                                    <X className="w-3.5 h-3.5" />
+                                    <span>Reject</span>
                                   </button>
 
                                   <button
@@ -4214,6 +4454,19 @@ export default function AdminDashboard({
                                         </button>
                                       </>
                                     )}
+                                    {u.verificationStatus !== VerificationStatus.REJECTED && (
+                                      <>
+                                        <span className="text-[#dcdcde]">|</span>
+                                        <button
+                                          type="button"
+                                          disabled={!!verifyingUserIds[u.id]}
+                                          onClick={() => handleSelectUser(u, true)}
+                                          className="hover:underline text-rose-700 font-bold disabled:opacity-50"
+                                        >
+                                          Reject KYC
+                                        </button>
+                                      </>
+                                    )}
                                     <span className="text-[#dcdcde]">|</span>
                                     <button 
                                       type="button" 
@@ -4458,6 +4711,15 @@ export default function AdminDashboard({
                                   >
                                     <Check className="w-3 h-3" />
                                     <span>{verifyingUserIds[u.id] ? 'Approving...' : 'Approve & Verify'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={!!verifyingUserIds[u.id]}
+                                    onClick={() => handleSelectUser(u, true)}
+                                    className="px-2 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold text-[10px] rounded-xs cursor-pointer inline-flex items-center gap-1"
+                                  >
+                                    <X className="w-3 h-3" />
+                                    <span>Reject</span>
                                   </button>
                                 </div>
                               )}
@@ -4819,7 +5081,7 @@ export default function AdminDashboard({
           {/* VIEW D: VERNUNT COMMERCE & STORE INVENTORY DESK                           */}
           {/* ========================================================================= */}
           {activeMenu === 'commerce' && (
-            <AdminVernuntCommerceDesk />
+            <AdminVernuntCommerceDesk initialTab={commerceInitialTab} />
           )}
 
           {/* ========================================================================= */}
@@ -7659,6 +7921,17 @@ export default function AdminDashboard({
                         <span>{verifyingUserIds[selectedUser.id] ? 'Approving...' : 'Verify & Approve'}</span>
                       </button>
                     )}
+                    {selectedUser.verificationStatus !== VerificationStatus.REJECTED && (
+                      <button
+                        type="button"
+                        disabled={!!verifyingUserIds[selectedUser.id]}
+                        onClick={() => setShowRejectConfirmPanel(true)}
+                        className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 disabled:opacity-60 border border-rose-300 text-rose-700 rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition shadow-xs cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                        <span>Reject</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (
@@ -8092,14 +8365,132 @@ export default function AdminDashboard({
               </label>
             </div>
 
+            {/* Inline Rejection Reason Panel (shown when rejecting or when status is Rejected) */}
+            {(showRejectConfirmPanel || targetVerification === VerificationStatus.REJECTED) && (
+              <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 font-bold text-rose-900 text-xs">
+                    <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0" />
+                    <span>Rejection Reason (sent to user via Email &amp; SMS)</span>
+                  </div>
+                  {showRejectConfirmPanel && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectConfirmPanel(false)}
+                      className="text-rose-600 hover:text-rose-800 text-[11px] font-bold cursor-pointer"
+                    >
+                      Close
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    'Blurry / unreadable ID document',
+                    'Name or details mismatch',
+                    'Missing address proof',
+                    'Selfie / face mismatch',
+                    'Expired or invalid ID'
+                  ].map(preset => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setTargetRejectionReason(preset)}
+                      className={`px-2 py-1 text-[10.5px] font-semibold rounded-xs border transition cursor-pointer ${
+                        targetRejectionReason === preset
+                          ? 'bg-rose-600 text-white border-rose-600'
+                          : 'bg-white text-rose-800 border-rose-200 hover:bg-rose-100'
+                      }`}
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={targetRejectionReason}
+                  onChange={e => setTargetRejectionReason(e.target.value)}
+                  placeholder="Optional: explain why verification was rejected so the user knows what to fix and re-upload..."
+                  className="w-full p-2 bg-white border border-rose-300 rounded-xs text-xs text-[#1d2327] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                />
+
+                {showRejectConfirmPanel && (
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowRejectConfirmPanel(false)}
+                      className="px-3 py-1.5 bg-white hover:bg-slate-50 border border-[#8c8f94] rounded-xs font-bold text-[#2c3338] text-[11px] cursor-pointer"
+                    >
+                      Dismiss
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!!verifyingUserIds[selectedUser.id] || updateLoading}
+                      onClick={async () => {
+                        const reason =
+                          targetRejectionReason.trim() ||
+                          'Verification rejected by Admin. Please re-upload clear, valid documents.';
+                        const ok = await performKycDecision(selectedUser, VerificationStatus.REJECTED, {
+                          userRole: targetRole,
+                          aadhaarVerified: false,
+                          aadhaarNumber: targetAadhaarNum,
+                          phoneNumber: targetPhone,
+                          isLocked: targetIsLocked,
+                          isBlocked: targetIsBlocked,
+                          kycRejectionReason: reason
+                        });
+                        if (ok) {
+                          setShowRejectConfirmPanel(false);
+                          setShowKycDrawer(false);
+                        }
+                      }}
+                      className="px-4 py-1.5 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold rounded-xs text-[11px] transition cursor-pointer inline-flex items-center gap-1.5"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>
+                        {verifyingUserIds[selectedUser.id]
+                          ? 'Rejecting...'
+                          : selectedUser.verificationStatus === VerificationStatus.REJECTED
+                          ? 'Save & Resend Rejection Notice'
+                          : 'Confirm Reject & Notify User'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Action Buttons */}
             <div className="flex flex-wrap justify-end gap-2 pt-3 border-t border-[#c3c4c7]">
               <button
                 type="button"
-                onClick={() => setShowKycDrawer(false)}
+                onClick={() => {
+                  setShowRejectConfirmPanel(false);
+                  setShowKycDrawer(false);
+                }}
                 className="px-4 py-2 bg-[#f6f7f7] hover:bg-[#f0f0f1] border border-[#8c8f94] rounded-xs font-bold text-[#2c3338] cursor-pointer"
               >
                 Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!!verifyingUserIds[selectedUser.id] || updateLoading}
+                onClick={() => {
+                  setTargetVerification(VerificationStatus.REJECTED);
+                  setTargetAadhaarVerified(false);
+                  setShowRejectConfirmPanel(true);
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-60 text-white font-bold rounded-xs transition cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                <span>
+                  {verifyingUserIds[selectedUser.id]
+                    ? 'Rejecting...'
+                    : selectedUser.verificationStatus === VerificationStatus.REJECTED
+                    ? 'Resend Rejection'
+                    : 'Reject Verification'}
+                </span>
               </button>
               {selectedUser.verificationStatus === VerificationStatus.VERIFIED ? (
                 <button
@@ -8134,6 +8525,7 @@ export default function AdminDashboard({
                       verificationMethod: 'admin_verified'
                     });
                     if (ok) {
+                      setShowRejectConfirmPanel(false);
                       setShowKycDrawer(false);
                     }
                   }}
