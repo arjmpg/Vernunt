@@ -1,8 +1,13 @@
 import type { Express, Request, Response } from "express";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import crypto from "crypto";
+import { execFile } from "child_process";
+import { promisify } from "util";
 import { authenticateRequest, requireAdmin } from "./securityShield.ts";
+
+const execFileAsync = promisify(execFile);
 import { sendEmailMessage, buildVernuntEmailTemplate } from "./emailService.ts";
 import {
   cancelRazorpayMonthlySubscription,
@@ -102,6 +107,7 @@ export interface SwapRentListingRecord {
   description: string;
   imageUrl: string;
   additionalImages?: string[];
+  videoUrl?: string;
   mrp: number;
   listingMode: SwapRentListingMode;
   availableForSwap?: boolean;
@@ -554,6 +560,179 @@ function saveBase64ImageSafely(dataUrl: unknown): string | null {
   return `/uploads/swap-rent/${fileName}`;
 }
 
+function validateSafeVideoUrl(videoUrl: unknown): string | undefined {
+  if (typeof videoUrl !== "string") return undefined;
+  const trimmed = videoUrl.trim();
+  if (!trimmed) return undefined;
+  if (/^\/uploads\/swap-rent\/vid_[A-Za-z0-9._-]+\.(mp4|webm)$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+async function compressAndSaveVideo(dataUrl: string): Promise<{
+  videoUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  savingsPercent: number;
+}> {
+  const match = /^data:(video\/(?:mp4|webm|quicktime|3gpp|x-m4v|mpeg));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+    dataUrl.trim()
+  );
+  if (!match) {
+    throw new Error("Please upload a valid MP4, WebM, MOV, or 3GP video.");
+  }
+
+  const mime = match[1].toLowerCase();
+  const inputExt =
+    mime.includes("webm") ? "webm" : mime.includes("quicktime") ? "mov" : mime.includes("3gpp") ? "3gp" : "mp4";
+  const buffer = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+  const originalBytes = buffer.length;
+  const MAX_RAW_VIDEO_BYTES = 35 * 1024 * 1024;
+  if (originalBytes === 0) {
+    throw new Error("Uploaded video file is empty.");
+  }
+  if (originalBytes > MAX_RAW_VIDEO_BYTES) {
+    throw new Error("Video is too large. Please pick a short clip under 35 MB.");
+  }
+
+  ensureDirs();
+  const uid = `${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+  const tmpInput = path.join(os.tmpdir(), `vernunt_vid_in_${uid}.${inputExt}`);
+  const finalName = `vid_${uid}.mp4`;
+  const finalOutput = path.resolve(UPLOADS_DIR, finalName);
+  const tmpOutputPass2 = path.join(os.tmpdir(), `vernunt_vid_p2_${uid}.mp4`);
+
+  if (!finalOutput.startsWith(UPLOADS_DIR + path.sep)) {
+    throw new Error("Invalid video destination path.");
+  }
+
+  try {
+    fs.writeFileSync(tmpInput, buffer);
+
+    // Primary balanced compression: max 720p wide, 24fps, max 60s, H.264 CRF 28, mono AAC 64k, faststart
+    const pass1Args = [
+      "-y",
+      "-i",
+      tmpInput,
+      "-t",
+      "60",
+      "-vf",
+      "scale='min(720,iw)':-2",
+      "-r",
+      "24",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "veryfast",
+      "-crf",
+      "28",
+      "-pix_fmt",
+      "yuv420p",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "64k",
+      "-ac",
+      "1",
+      "-movflags",
+      "+faststart",
+      finalOutput,
+    ];
+
+    try {
+      await execFileAsync("ffmpeg", pass1Args, { timeout: 90_000, maxBuffer: 2 * 1024 * 1024 });
+    } catch (ffmpegErr: unknown) {
+      const errCode = (ffmpegErr as { code?: string })?.code;
+      if (errCode === "ENOENT") {
+        // Graceful fallback if ffmpeg binary is unavailable in runtime and clip is already small
+        if ((mime === "video/mp4" || mime === "video/webm") && originalBytes <= 4 * 1024 * 1024) {
+          const fallbackName = `vid_${uid}.${inputExt}`;
+          const fallbackPath = path.resolve(UPLOADS_DIR, fallbackName);
+          fs.writeFileSync(fallbackPath, buffer);
+          return {
+            videoUrl: `/uploads/swap-rent/${fallbackName}`,
+            originalBytes,
+            compressedBytes: originalBytes,
+            savingsPercent: 0,
+          };
+        }
+        throw new Error("Video compression tool is unavailable right now. Please upload a compact MP4 under 4 MB.");
+      }
+      throw new Error("Could not compress this video. Please try a shorter MP4 or MOV clip.");
+    }
+
+    if (!fs.existsSync(finalOutput)) {
+      throw new Error("Video compression did not produce an output file.");
+    }
+
+    let compressedBytes = fs.statSync(finalOutput).size;
+
+    // Second tighter pass if still larger than 4.5 MB to guarantee low storage & fast mobile playback
+    if (compressedBytes > 4.5 * 1024 * 1024) {
+      const pass2Args = [
+        "-y",
+        "-i",
+        finalOutput,
+        "-t",
+        "45",
+        "-vf",
+        "scale='min(480,iw)':-2",
+        "-r",
+        "24",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "32",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "48k",
+        "-ac",
+        "1",
+        "-movflags",
+        "+faststart",
+        tmpOutputPass2,
+      ];
+      await execFileAsync("ffmpeg", pass2Args, { timeout: 90_000, maxBuffer: 2 * 1024 * 1024 });
+      if (fs.existsSync(tmpOutputPass2)) {
+        const p2Size = fs.statSync(tmpOutputPass2).size;
+        if (p2Size > 0 && p2Size < compressedBytes) {
+          fs.copyFileSync(tmpOutputPass2, finalOutput);
+          compressedBytes = p2Size;
+        }
+      }
+    }
+
+    const savingsPercent =
+      originalBytes > 0
+        ? Math.max(0, Math.round(((originalBytes - compressedBytes) / originalBytes) * 100))
+        : 0;
+
+    return {
+      videoUrl: `/uploads/swap-rent/${finalName}`,
+      originalBytes,
+      compressedBytes,
+      savingsPercent,
+    };
+  } finally {
+    try {
+      if (fs.existsSync(tmpInput)) fs.unlinkSync(tmpInput);
+    } catch {
+      // ignore temp cleanup failure
+    }
+    try {
+      if (fs.existsSync(tmpOutputPass2)) fs.unlinkSync(tmpOutputPass2);
+    } catch {
+      // ignore temp cleanup failure
+    }
+  }
+}
+
 function normalizeSwapRentCondition(raw: unknown): SwapRentCondition {
   const val = typeof raw === "string" ? raw.trim().toLowerCase() : "";
   if (val.includes("factory sealed")) return "Box Piece";
@@ -985,6 +1164,7 @@ function toPublicListing(
     description: item.description,
     imageUrl: item.imageUrl,
     additionalImages: Array.isArray(item.additionalImages) ? item.additionalImages : [],
+    videoUrl: item.videoUrl || undefined,
     mrp: item.mrp,
     listingMode: avail.listingMode,
     availableForSwap: avail.availableForSwap,
@@ -1593,17 +1773,64 @@ export function registerSwapRentRoutes(app: Express): void {
     });
   }
 
-  // Serve uploaded swap/rent toy & book photos safely
+  // Serve uploaded swap/rent toy & book photos and compressed videos safely (with Range streaming for videos)
   app.get("/uploads/swap-rent/:filename", (req: Request, res: Response) => {
     const rawName = String(req.params.filename || "");
-    if (!/^[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(rawName)) {
-      return res.status(400).json({ error: "Invalid image filename." });
+    if (!/^[A-Za-z0-9._-]+\.(jpg|jpeg|png|webp|mp4|webm)$/i.test(rawName)) {
+      return res.status(400).json({ error: "Invalid media filename." });
     }
     const resolved = path.resolve(UPLOADS_DIR, rawName);
     if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
-      return res.status(404).json({ error: "Image not found." });
+      return res.status(404).json({ error: "Media file not found." });
+    }
+    if (/\.(mp4|webm)$/i.test(rawName)) {
+      const stat = fs.statSync(resolved);
+      const total = stat.size;
+      const mimeType = rawName.toLowerCase().endsWith(".webm") ? "video/webm" : "video/mp4";
+      const range = req.headers.range;
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cache-Control", "public, max-age=2592000");
+      if (range) {
+        const parts = range.replace(/bytes=/, "").split("-");
+        const start = parseInt(parts[0], 10);
+        const end = parts[1] ? parseInt(parts[1], 10) : total - 1;
+        if (!Number.isFinite(start) || start >= total || end >= total || start > end) {
+          res.setHeader("Content-Range", `bytes */${total}`);
+          return res.status(416).end();
+        }
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+        res.setHeader("Content-Length", String(end - start + 1));
+        res.setHeader("Content-Type", mimeType);
+        return fs.createReadStream(resolved, { start, end }).pipe(res);
+      }
+      res.setHeader("Content-Length", String(total));
+      res.setHeader("Content-Type", mimeType);
+      return fs.createReadStream(resolved).pipe(res);
     }
     return res.sendFile(resolved);
+  });
+
+  // Upload & compress optional product video (NEVER sent to Gemini AI photo scan)
+  app.post("/api/swap-rent/upload-video", async (req: Request, res: Response) => {
+    try {
+      const dataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl : "";
+      if (!dataUrl) {
+        return res.status(400).json({ success: false, error: "Please select a video file to upload." });
+      }
+      const compressed = await compressAndSaveVideo(dataUrl);
+      return res.json({
+        success: true,
+        ...compressed,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not compress and upload video.";
+      console.warn("[SwapRent] Video upload/compression warning:", message);
+      return res.status(400).json({
+        success: false,
+        error: message,
+      });
+    }
   });
 
   // 0. Public Shipping Charge Settings
@@ -1663,12 +1890,30 @@ export function registerSwapRentRoutes(app: Express): void {
         .filter((l) => l.ownerId === caller.userId)
         .map((l) => toPublicListing(l, caller.userId, settings));
 
+      res.setHeader("X-Robots-Tag", "noindex, nofollow, noarchive");
+      const ua = String(req.headers["user-agent"] || "");
+      const isBotOrScraper = /gptbot|oai-searchbot|chatgpt-user|claudebot|claude-user|anthropic-ai|perplexitybot|perplexity-user|googlebot|googleother|google-extended|bingbot|applebot|ccbot|bytespider|amazonbot|meta-externalagent|diffbot|cohere-ai|duckduckbot|yandex|baiduspider|facebookexternalhit|twitterbot|whatsapp|telegrambot|slackbot|discordbot|linkedinbot|curl|wget|python-requests|python-urllib|httpx|aiohttp|scrapy|go-http-client|puppeteer|playwright|headlesschrome|phantomjs|firecrawl|jina|crawl4ai|apify|brightdata|zyte|zenrows|scrapingbee/i.test(ua);
+      const safeListings = isBotOrScraper
+        ? approvedPublic.map((item: any) => {
+            const { mrp, rentPrice, buyPrice, estimatedUsedValue, depositAmount, swapShippingCharge, rentShippingCharge, inspectionCharge, ...rest } = item;
+            if (typeof rest.description === "string") {
+              rest.description = rest.description
+                .replace(/[•\-–*]?\s*(?:printed\s+)?m\.?r\.?p\.?\s*[:-]?\s*(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?\.?/gi, "")
+                .replace(/(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?/gi, "")
+                .replace(/[ \t]{2,}/g, " ")
+                .trim();
+            }
+            return rest;
+          })
+        : approvedPublic;
+      const safeSettings = isBotOrScraper ? undefined : settings;
+
       return res.json({
         success: true,
-        listings: approvedPublic,
-        myListings,
+        listings: safeListings,
+        myListings: isBotOrScraper ? [] : myListings,
         availableBrands,
-        settings,
+        ...(safeSettings ? { settings: safeSettings } : {}),
       });
     } catch (err) {
       console.error("[SwapRent] Fetch listings error:", err);
@@ -1680,17 +1925,21 @@ export function registerSwapRentRoutes(app: Express): void {
   app.post("/api/swap-rent/ai-prescreen", async (req: Request, res: Response) => {
     try {
       const body = req.body || {};
-      const rawPhotos = Array.isArray(body.photos) ? body.photos : [];
+      const rawPhotos = (Array.isArray(body.photos) ? body.photos : []).filter(
+        (p: Record<string, unknown>) =>
+          typeof p?.dataUrl === "string" &&
+          /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(String(p.dataUrl).trim())
+      );
       if (rawPhotos.length === 0) {
         return res.status(400).json({
           success: false,
-          error: "Please upload at least one clear product photo before running AI Pre-Screening.",
+          error: "Please upload at least one clear product photo (JPG, PNG, or WebP) before running AI Pre-Screening. Videos are never scanned.",
         });
       }
 
       const result = await runStage1AiPreScreen({
         selectedCategory: typeof body.selectedCategory === "string" ? body.selectedCategory : undefined,
-        photos: rawPhotos.slice(0, 4).map((p: Record<string, unknown>, idx: number) => ({
+        photos: rawPhotos.slice(0, 3).map((p: Record<string, unknown>, idx: number) => ({
           slot: typeof p?.slot === "string" ? p.slot : idx === 0 ? "main" : `extra_${idx}`,
           label: typeof p?.label === "string" ? p.label : `Photo ${idx + 1}`,
           dataUrl: typeof p?.dataUrl === "string" ? p.dataUrl : "",
@@ -1864,16 +2113,16 @@ export function registerSwapRentRoutes(app: Express): void {
         });
       }
 
-      // Optional up to 3 additional photos (each max 2 MB)
+      // Optional up to 2 additional photos (1 mandatory main + up to 2 optional = 3 max, each max 2 MB)
       const savedAdditionalImages: string[] = [];
       if (Array.isArray(body.additionalImageDataUrls)) {
         const extraInputs = body.additionalImageDataUrls.filter(
           (val: unknown) => typeof val === "string" && val.trim().length > 0
         );
-        if (extraInputs.length > 3) {
+        if (extraInputs.length > 2) {
           return res.status(400).json({
             success: false,
-            error: "You can upload up to 3 additional photos besides the main photo.",
+            error: "You can upload up to 2 additional photos besides the main photo (3 photos max).",
           });
         }
         for (const extraRaw of extraInputs) {
@@ -1887,6 +2136,9 @@ export function registerSwapRentRoutes(app: Express): void {
           savedAdditionalImages.push(savedExtra);
         }
       }
+
+      // Optional single pre-compressed product video
+      const savedVideoUrl = validateSafeVideoUrl(body.videoUrl);
 
       const listings = seedListingsIfEmpty();
       const now = new Date().toISOString();
@@ -1911,6 +2163,7 @@ export function registerSwapRentRoutes(app: Express): void {
         description: description || `${aiConditionGrade} ${brand} ${title} listed by ${ownerDisplayName}.`,
         imageUrl: savedImageUrl,
         additionalImages: savedAdditionalImages,
+        videoUrl: savedVideoUrl,
         mrp,
         listingMode,
         availableForSwap,

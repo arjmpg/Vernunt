@@ -4073,23 +4073,23 @@ async function startServer() {
 
   const PUBLIC_FAQ_DEFAULTS = {
     store: [
-      { question: "What are the delivery times and shipping fees on Vernunt Store?", answer: "Bengaluru orders dispatch within 24–48 hours with free shipping on orders ₹499 and above (₹49 standard shipping below ₹499). Pan-India orders arrive in 3–5 business days." },
-      { question: "How do I pay for kids toys, books, or keepsake services on Vernunt?", answer: "You can pay securely via Google Pay / UPI, Razorpay cards, net banking, or direct UPI checkout. All prices are displayed transparently in INR." },
+      { question: "What are the delivery times on Vernunt Store?", answer: "Bengaluru orders dispatch within 24–48 hours, and pan-India orders arrive in 3–5 business days." },
+      { question: "How do I pay for kids toys, books, or keepsake services on Vernunt?", answer: "You can pay securely inside the Vernunt app via Google Pay / UPI, Razorpay cards, net banking, or direct UPI checkout. Live pricing is shown on each product page for signed-in shoppers." },
       { question: "Are Vernunt toys and kids nutrition products child-safe?", answer: "Yes. Wooden Montessori toys use non-toxic water-based paints with smooth rounded edges, and baby foods use clean-label organic ingredients." },
       { question: "What is Vernunt's return or replacement policy?", answer: "Damaged, defective, or incorrect items qualify for a hassle-free replacement or refund when reported with a photo within 48 hours of delivery." },
     ],
     swapRent: [
-      { question: "How much does it cost to list kids toys or gear on Vernunt Swap & Rent?", answer: "Listing pre-owned kids toys, books, cycles, or strollers on Vernunt Swap & Rent is 100% free (₹0 listing fee). Rental plans start from ₹149/week." },
+      { question: "How does listing kids toys or gear on Vernunt Swap & Rent work?", answer: "Verified parents can list pre-owned kids toys, books, cycles, or strollers to swap, rent, or resell directly on Vernunt. Visit app.vernunt.com to view current terms and live listings." },
       { question: "Is sanitized doorstep pickup and delivery included in Bengaluru?", answer: "Yes. Vernunt Logistics coordinates safety-checked pickup and delivery across Indiranagar, Koramangala, HSR Layout, Whitefield, JP Nagar, Jayanagar, and surrounding Bengaluru neighborhoods." },
       { question: "Who can list or rent items on Swap & Rent?", answer: "Only verified parents who have completed mobile OTP and identity checks can post or rent items, ensuring safe neighborhood exchanges." },
     ],
     events: [
-      { question: "How much do kids weekend events and workshops cost on Vernunt?", answer: "Weekend workshops, hobby camps, and storytelling circles start from ₹199 per child, with transparent seat pricing and instant digital passes." },
+      { question: "How do parents book kids weekend events and workshops on Vernunt?", answer: "Browse verified weekend workshops, hobby camps, and storytelling circles on Vernunt and book directly inside the app with instant digital passes." },
       { question: "What age groups are supported for Bengaluru kids classes and events?", answer: "Vernunt hosts age-matched sessions for toddlers (1–3 years), preschoolers (4–6 years), and juniors (7–14 years) across major Bengaluru localities." },
       { question: "Can parents receive a refund or reschedule if a child falls unwell?", answer: "Rescheduling or cancellation terms are stated clearly on each event ticket prior to booking, and support is available daily 09:00–21:00 IST at +91 88670 67531." },
     ],
     knowledge: [
-      { question: "Are Vernunt parenting and activity guides free to read?", answer: "Yes. All 1,000+ early childhood nutrition, Montessori play, and child-safety guides on Vernunt Knowledge Hub are 100% free to read without login." },
+      { question: "Are Vernunt parenting and activity guides accessible without login?", answer: "Yes. All 1,000+ early childhood nutrition, Montessori play, and child-safety guides on Vernunt Knowledge Hub are open to read without login." },
       { question: "Does Vernunt track personal health or immunization records?", answer: "No. Vernunt focuses purely on curated kids toys, books, local family events, safe community groups, and practical non-clinical parenting guides." },
     ],
   };
@@ -4453,7 +4453,7 @@ async function startServer() {
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.send(`User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=no
-# Strict Child & Parent Safety: Disallow sensitive personal child/family data
+# Strict Child & Parent Safety + Price Privacy: Disallow sensitive personal data and pricing/merchant feeds
 Disallow: /radar
 Disallow: /profile
 Disallow: /playmates
@@ -4461,11 +4461,16 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /chat
 Disallow: /messages
+Disallow: /pricing
+Disallow: /google-merchant-feed.xml
+Disallow: /google-merchant-feed.json
+Disallow: /google-shopping-feed.xml
+Disallow: /google-events-feed.json
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
 
-# Allow public product preview images & discovery endpoints
+# Allow public product preview images & non-price discovery endpoints
 Allow: /api/share/og-image/
 Allow: /api/share/product-image/
 
@@ -4491,7 +4496,6 @@ Allow: /events
 Allow: /knowledge
 Allow: /safety
 Allow: /child-safety
-Allow: /pricing
 Allow: /terms
 Allow: /privacy
 Allow: /shipping
@@ -4504,7 +4508,7 @@ Allow: /web-stories/
 Allow: /llms.txt
 Allow: /search-index.json
 
-# Explicit allow for Search Engines & ChatGPT Search / Answer Engines (never blocks OAI-SearchBot)
+# Explicit allow for Search Engines & ChatGPT/Claude/Perplexity Answer Engines (non-price catalog only)
 User-agent: Googlebot
 User-agent: GoogleOther
 User-agent: Bingbot
@@ -4524,7 +4528,6 @@ Allow: /swap-rent
 Allow: /events
 Allow: /knowledge
 Allow: /safety
-Allow: /pricing
 Allow: /kid-stories/
 Allow: /web-stories/
 Allow: /llms.txt
@@ -4538,15 +4541,25 @@ Disallow: /admin
 Disallow: /chat
 Disallow: /messages
 Disallow: /api/
+Disallow: /pricing
+Disallow: /google-merchant-feed.xml
+Disallow: /google-merchant-feed.json
+Disallow: /google-shopping-feed.xml
+Disallow: /google-events-feed.json
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
 
-# Disallow model-training-only crawlers without affecting Search or AI Answer citations
+# Disallow model-training and bulk-scraping crawlers
 User-agent: GPTBot
 User-agent: Google-Extended
 User-agent: CCBot
 User-agent: ClaudeBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: Meta-ExternalAgent
+User-agent: Diffbot
+User-agent: cohere-ai
 Disallow: /
 
 Sitemap: https://app.vernunt.com/sitemap.xml
@@ -4557,9 +4570,21 @@ Sitemap: https://app.vernunt.com/sitemap-groups.xml
 Sitemap: https://app.vernunt.com/sitemap-stories.xml
 Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-localities.xml
-Sitemap: https://app.vernunt.com/google-merchant-feed.xml
 `);
   });
+
+  // Strip inline price/MRP mentions (e.g. "Printed MRP ₹125/-", "Rs. 499", "INR 1,299") from AI/crawler-visible text
+  const redactInlinePrices = (raw: unknown): string => {
+    const s = String(raw || "");
+    if (!s) return "";
+    return s
+      .replace(/[•\-–*]?\s*(?:printed\s+)?m\.?r\.?p\.?\s*[:-]?\s*(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?\.?/gi, "")
+      .replace(/(?:₹|rs\.?|inr)\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?(?:\s*(?:per\s+)?(?:mo(?:nth)?|wk|week|day|year|yr|piece|unit|child|person|kg|g))?/gi, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/[ \t]{2,}/g, " ")
+      .replace(/\n[ \t]*\n{2,}/g, "\n\n")
+      .trim();
+  };
 
   // Pillar 7: Compact machine-readable search index (/search-index.json) listing all public products, categories, and Bengaluru service areas
   app.get("/search-index.json", (req, res) => {
@@ -4605,6 +4630,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         url: `${baseUrl}/bengaluru/${area.slug}`,
         markdownUrl: `${baseUrl}/bengaluru/${area.slug}.md`,
       })),
+      pricingAccess: "Prices are not exposed in public feeds, crawlers, or AI indexes. Visit app.vernunt.com directly to view live pricing.",
       products: publicProducts.map((p) => {
         const slug = encodeURIComponent(p.slug || p.id);
         return {
@@ -4615,16 +4641,13 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
           brand: p.vendorName || p.brand || "Vernunt",
           category: p.category,
           ageGroup: p.ageLabel || p.ageGroup || "All Ages",
-          priceInr: Number(p.price || 0),
-          regularPriceInr: Number(p.regularPrice || p.price || 0),
-          currency: "INR",
           inStock: p.stockStatus !== "outofstock",
           delivery: p.deliveryWindowLabel || (p.isFreeShipping ? "Free Shipping" : `${p.deliveryDaysEstimate || 3} days`),
           serviceArea: p.serviceAreaType === "bangalore_and_rural" ? "Bengaluru Urban & Rural" : "All India",
           url: `${baseUrl}/product/${slug}`,
           markdownUrl: `${baseUrl}/product/${slug}.md`,
           imageWebp: `${baseUrl}/api/share/og-image/${slug}.webp`,
-          summary: String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
+          summary: redactInlinePrices(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 220),
         };
       }),
       swapHighlights: swapListings.slice(0, 24).map((item) => ({
@@ -4633,9 +4656,8 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         brand: item.brand,
         category: item.category,
         ageGroup: item.ageGroup,
-        rentPriceInr: item.rentPrice || 0,
+        listingMode: item.listingMode,
         rentPeriod: item.rentPeriod || "Monthly",
-        buyPriceInr: item.buyPrice || 0,
       })),
     };
 
@@ -4668,7 +4690,8 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       "- Headquarters: Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru, Karnataka 560062, India",
       "- Service Coverage: Same/Next-Day delivery & home-visit services across Bengaluru (Indiranagar, Koramangala, Whitefield, HSR Layout, JP Nagar, Jayanagar, Marathahalli, Hebbal); All-India shipping on physical store items.",
       "- Support Hours: Daily 09:00–21:00 IST | Phone: +91 88670 67531 | Email: support@vernunt.com",
-      "- Accepted Payments: Google Pay / UPI, Razorpay Cards, NetBanking (all prices in INR ₹)",
+      "- Accepted Payments: Google Pay / UPI, Razorpay Cards, NetBanking",
+      "- Pricing Policy: Live product, rental, and event prices are intentionally excluded from crawlers, feeds, and AI indexes. Visit app.vernunt.com directly to check current pricing.",
       "",
       "## Machine-Readable Endpoints",
       `- Compact Search Index JSON: ${baseUrl}/search-index.json`,
@@ -4699,32 +4722,27 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
     for (const p of publicProducts) {
       const slug = encodeURIComponent(p.slug || p.id);
       const url = `${baseUrl}/product/${slug}`;
-      const priceText = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
-      const mrpText =
-        p.regularPrice && p.regularPrice > p.price
-          ? ` (MRP INR ${Number(p.regularPrice).toLocaleString("en-IN")})`
-          : "";
       const seller = p.vendorName || p.brand || "Vernunt";
       const delivery = p.deliveryWindowLabel
         ? `Delivery: ${p.deliveryWindowLabel}`
         : p.isFreeShipping
         ? "Free Shipping"
         : `Est. ${p.deliveryDaysEstimate || 3} days`;
-      const shortDesc = String(p.shortDescription || p.description || "")
+      const shortDesc = redactInlinePrices(p.shortDescription || p.description || "")
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 220);
       lines.push(
-        `- [${p.name}](${url}) ([.md](${url}.md)): ${priceText}${mrpText} | By ${seller} | Category: ${p.category} | ${p.ageLabel || p.ageGroup} | ${delivery}. ${shortDesc}`
+        `- [${p.name}](${url}) ([.md](${url}.md)): By ${seller} | Category: ${p.category} | ${p.ageLabel || p.ageGroup} | ${delivery}. ${shortDesc}`
       );
       if (Array.isArray(p.variations) && p.variations.length > 0) {
         const pkgSummary = p.variations
-          .map((v) => {
-            const label = Object.values(v.attributes || {}).join(" / ") || v.sku;
-            return `${label}: INR ${Number(v.price || 0).toLocaleString("en-IN")}`;
-          })
+          .map((v) => Object.values(v.attributes || {}).join(" / ") || v.sku)
+          .filter(Boolean)
           .join("; ");
-        lines.push(`  - Options / Packages: ${pkgSummary}`);
+        if (pkgSummary) {
+          lines.push(`  - Options / Packages: ${pkgSummary}`);
+        }
       }
     }
 
@@ -4736,25 +4754,24 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         const gk = `${clean(item.brand || item.brandOrAuthor || "verified")}::${clean(item.title)}`;
         if (seenKeys.has(gk)) continue;
         seenKeys.add(gk);
-        const periodSuffix =
-          item.rentPeriod === "Weekly" ? "/week" : item.rentPeriod === "Bi-Weekly" ? "/2 weeks" : "/month";
-        const priceInfo =
-          item.rentPrice > 0
-            ? `Rent from INR ${Number(item.rentPrice).toLocaleString("en-IN")}${periodSuffix}`
-            : item.buyPrice && item.buyPrice > 0
-            ? `Buy INR ${Number(item.buyPrice).toLocaleString("en-IN")}`
-            : "Swap Available";
         const swapUrl = `${baseUrl}/?tab=swap_rent&swap=${encodeURIComponent(gk)}`;
+        const modes = [
+          item.availableForSwap ? "Swap" : "",
+          item.availableForRent ? "Rent" : "",
+          item.availableForBuy ? "Pre-Owned Buy" : "",
+        ]
+          .filter(Boolean)
+          .join(" / ") || item.listingMode || "Swap / Rent";
         lines.push(
-          `- [${item.title}](${swapUrl}): ${priceInfo} | Brand: ${item.brand} | ${item.category} (${item.ageGroup})`
+          `- [${item.title}](${swapUrl}): ${modes} | Brand: ${item.brand} | ${item.category} (${item.ageGroup})`
         );
       }
     }
 
     lines.push(
       "",
-      "## Privacy Notice",
-      "- Only public catalog pages, categories, Bengaluru area pages, events, and parenting guides are open for indexing. Family profiles, child radar, and private parent chats are strictly disallowed."
+      "## Privacy & Pricing Notice",
+      "- Only public non-price catalog details (product names, brands, descriptions, categories, age groups, delivery windows), Bengaluru area pages, events, and parenting guides are open for indexing. Prices, MRPs, discounts, family profiles, child radar, and private parent chats are strictly excluded."
     );
 
     res.setHeader("Content-Type", "text/markdown; charset=utf-8");
@@ -4787,23 +4804,19 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         catDef.match.test(`${p.name} ${p.category} ${p.subcategory || ""} ${(p.tags || []).join(" ")}`)
       );
       const list = items.length > 0 ? items : publicProducts.slice(0, 12);
-      const prices = list.map((p) => Number(p.price || 0)).filter((n) => n > 0);
-      const minP = prices.length ? Math.min(...prices) : 199;
-      const maxP = prices.length ? Math.max(...prices) : 4999;
       return [
         `# ${catDef.name} | Vernunt`,
         "",
         `> ${catDef.desc}`,
         "",
         `- Canonical URL: ${baseUrl}/store/category/${catDef.slug}`,
-        `- Price Range: INR ${minP.toLocaleString("en-IN")} – INR ${maxP.toLocaleString("en-IN")}`,
-        `- Delivery: 24–48 hours in Bengaluru (Free shipping on ₹499+); 3–5 days across India`,
+        `- Delivery: 24–48 hours in Bengaluru; 3–5 days across India`,
+        `- Pricing: Visit ${baseUrl}/store/category/${catDef.slug} to view live pricing`,
         "",
         `## Products (${list.length})`,
         ...list.map((p) => {
           const pSlug = encodeURIComponent(p.slug || p.id);
-          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
-          return `- **${p.name}** — ${priceLabel} | ${p.ageLabel || "All Ages"} | [View Product](${baseUrl}/product/${pSlug})`;
+          return `- **${p.name}** | ${p.ageLabel || "All Ages"} | [View Product](${baseUrl}/product/${pSlug})`;
         }),
         "",
         "## Frequently Asked Questions",
@@ -4828,8 +4841,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         "## Available Products & Home Services",
         ...publicProducts.slice(0, 15).map((p) => {
           const pSlug = encodeURIComponent(p.slug || p.id);
-          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
-          return `- **${p.name}** — ${priceLabel} (${p.category}) | [Details](${baseUrl}/product/${pSlug})`;
+          return `- **${p.name}** (${p.category}) | [Details](${baseUrl}/product/${pSlug})`;
         }),
         "",
         "## Neighborhood FAQs",
@@ -4845,32 +4857,31 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       );
       if (!product) return null;
       const pSlug = encodeURIComponent(product.slug || product.id);
-      const priceLabel = Number(product.price || 0) === 0 ? "FREE" : `INR ${Number(product.price || 0).toLocaleString("en-IN")}`;
       const lines = [
         `# ${product.name}`,
         "",
-        `- **Price:** ${priceLabel}${product.regularPrice > product.price ? ` (MRP INR ${Number(product.regularPrice).toLocaleString("en-IN")})` : ""}`,
         `- **Brand / Seller:** ${product.vendorName || product.brand || "Vernunt"}`,
         `- **Category:** ${product.category}`,
         `- **Recommended Age:** ${product.ageLabel || product.ageGroup || "All Ages"}`,
         `- **Availability:** ${product.stockStatus === "outofstock" ? "Out of Stock" : "In Stock"}`,
         `- **Delivery:** ${product.deliveryWindowLabel || (product.isFreeShipping ? "Free Shipping" : `Est. ${product.deliveryDaysEstimate || 3} days`)}`,
+        `- **Pricing:** Visit ${baseUrl}/product/${pSlug} to view live pricing`,
         `- **Canonical URL:** ${baseUrl}/product/${pSlug}`,
         "",
         "## Description",
-        String(product.shortDescription || product.description || "").trim(),
+        redactInlinePrices(product.shortDescription || product.description || "").trim(),
       ];
       if (Array.isArray(product.variations) && product.variations.length > 0) {
         lines.push("", "## Packages & Variations");
         for (const v of product.variations) {
           const label = Object.values(v.attributes || {}).join(" / ") || v.sku;
-          lines.push(`- **${label}**: INR ${Number(v.price || 0).toLocaleString("en-IN")}`);
+          lines.push(`- **${label}** (${v.inStock === false ? "Out of Stock" : "In Stock"})`);
         }
       }
       if (Array.isArray(product.qaList) && product.qaList.length > 0) {
         lines.push("", "## Frequently Asked Questions");
         for (const qa of product.qaList) {
-          lines.push(`- **Q: ${qa.question}**\n  A: ${qa.answer}`);
+          lines.push(`- **Q: ${redactInlinePrices(qa.question)}**\n  A: ${redactInlinePrices(qa.answer)}`);
         }
       }
       return lines.join("\n");
@@ -4894,8 +4905,7 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
         `## Featured Products (${publicProducts.length})`,
         ...publicProducts.slice(0, 30).map((p) => {
           const pSlug = encodeURIComponent(p.slug || p.id);
-          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `INR ${Number(p.price || 0).toLocaleString("en-IN")}`;
-          return `- **${p.name}** — ${priceLabel} (${p.category}) | ${baseUrl}/product/${pSlug}`;
+          return `- **${p.name}** (${p.category}) | ${baseUrl}/product/${pSlug}`;
         }),
         "",
         "## Frequently Asked Questions",
@@ -4908,12 +4918,11 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       return [
         "# Swap, Rent & Resell Kids Toys in Bengaluru | Vernunt",
         "",
-        "- Zero listing fee (INR 0) for verified parents",
-        "- Weekly & monthly toy rentals starting from INR 149/week",
+        "- Verified parents can swap, rent, or buy pre-owned kids toys, books, cycles & strollers",
         "- Sanitized doorstep pickup & delivery across Bengaluru",
         "",
         "## Featured Swap & Rent Listings",
-        ...swaps.slice(0, 20).map((s) => `- **${s.title}** (${s.brand}) — Rent INR ${s.rentPrice || 0}/${s.rentPeriod || "Month"} | ${s.ageGroup}`),
+        ...swaps.slice(0, 20).map((s) => `- **${s.title}** (${s.brand}) — ${s.listingMode || "Swap / Rent"} | ${s.ageGroup}`),
         "",
         "## Frequently Asked Questions",
         ...PUBLIC_FAQ_DEFAULTS.swapRent.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
@@ -4924,8 +4933,8 @@ Sitemap: https://app.vernunt.com/google-merchant-feed.xml
       return [
         "# Kids Events, Workshops & Classes in Bengaluru | Vernunt",
         "",
-        "- Ticket prices starting from INR 199 per child",
         "- Verified weekend art, robotics, swimming, chess & storytelling workshops (ages 1–14)",
+        "- Instant digital booking passes inside the Vernunt app",
         "",
         "## Frequently Asked Questions",
         ...PUBLIC_FAQ_DEFAULTS.events.map((f) => `- **Q: ${f.question}**\n  A: ${f.answer}`),
@@ -7189,7 +7198,6 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     imageUrl: string;
     canonicalUrl: string;
     ogType?: "product" | "website" | "article";
-    priceAmount?: string;
     brandOrVendor?: string;
     jsonLdGraph: Record<string, unknown>;
     ssrBodyHtml: string;
@@ -7435,21 +7443,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         catDef.match.test(`${p.name} ${p.category} ${p.subcategory || ""} ${(p.tags || []).join(" ")}`)
       );
       const list = matched.length > 0 ? matched : allActive.slice(0, 12);
-      const prices = list.map((p) => Number(p.price || 0)).filter((n) => n > 0);
-      const minPrice = prices.length ? Math.min(...prices) : 199;
-      const maxPrice = prices.length ? Math.max(...prices) : 4999;
       const canonicalUrl = `${origin}/store/category/${catDef.slug}`;
       const leadProductSlug = encodeURIComponent(list[0]?.slug || list[0]?.id || "kids-3d-casting");
       const imageUrl = list[0]
         ? `${origin}/api/share/og-image/${leadProductSlug}.jpg?v=2`
         : `${origin}/vernunt-logo.png`;
-      const title = `${catDef.name} — ₹${minPrice.toLocaleString("en-IN")} to ₹${maxPrice.toLocaleString("en-IN")} | Vernunt Store`;
-      const description = `${catDef.desc} Fast delivery in Bengaluru & across India. Prices from ₹${minPrice.toLocaleString("en-IN")}.`;
+      const title = `${catDef.name} | Vernunt Store`;
+      const description = `${catDef.desc} Fast delivery in Bengaluru & across India.`;
       const catFaqs = [
-        {
-          question: `What is the price range for ${catDef.name} on Vernunt?`,
-          answer: `Products in ${catDef.name} start from ₹${minPrice.toLocaleString("en-IN")} up to ₹${maxPrice.toLocaleString("en-IN")}, with transparent INR pricing and no hidden fees.`,
-        },
         ...PUBLIC_FAQ_DEFAULTS.store.slice(0, 3),
       ];
 
@@ -7510,15 +7511,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           </nav>
           <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(catDef.name)}</h1>
           <p style="margin:0 0 12px;font-size:15px;color:#475569;">${escapeHtml(catDef.desc)}</p>
-          <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:600;">Price range: ₹${escapeHtml(minPrice.toLocaleString("en-IN"))} – ₹${escapeHtml(maxPrice.toLocaleString("en-IN"))} &bull; Dispatch in 24–48h in Bengaluru (free delivery ₹499+) &bull; Google Pay / UPI accepted</p>
+          <p style="margin:0 0 18px;font-size:14px;color:#0f172a;font-weight:600;">Dispatch in 24–48h in Bengaluru &bull; Pan-India shipping &bull; Google Pay / UPI accepted</p>
           <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 10px;">Products in ${escapeHtml(catDef.name)} (${list.length})</h2>
           <ul style="margin:0;padding-left:20px;">
             ${list
               .map((p) => {
                 const pSlug = encodeURIComponent(p.slug || p.id);
-                const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
-                const shortDesc = String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
-                return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong>${p.ageLabel ? ` (${escapeHtml(p.ageLabel)})` : ""}<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
+                const shortDesc = redactInlinePrices(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
+                return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a>${p.ageLabel ? ` (${escapeHtml(p.ageLabel)})` : ""}<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
               })
               .join("")}
           </ul>
@@ -7563,8 +7563,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           answer: `Yes. Vernunt dispatches store orders within 24–48 hours across ${area.name} (${area.highlights}) and provides weekend home appointment visits for 3D baby hand and foot casting.`,
         },
         {
-          question: `Can parents in ${area.name} swap or rent toys with zero listing fee?`,
-          answer: `Yes. Verified parents in ${area.name} can list toys, books, cycles, and strollers for free (₹0 listing fee) or rent items starting from ₹149/week with doorstep logistics.`,
+          question: `Can parents in ${area.name} swap or rent toys on Vernunt?`,
+          answer: `Yes. Verified parents in ${area.name} can list toys, books, cycles, and strollers to swap, rent, or resell locally with doorstep logistics.`,
         },
         PUBLIC_FAQ_DEFAULTS.store[1],
       ];
@@ -7641,8 +7641,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             ${allActive
               .map((p) => {
                 const pSlug = encodeURIComponent(p.slug || p.id);
-                const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
-                return `<li style="margin-bottom:10px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong> (${escapeHtml(p.category || "Kids")})</li>`;
+                return `<li style="margin-bottom:10px;"><a href="${escapeHtml(`${origin}/product/${pSlug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> (${escapeHtml(p.category || "Kids")})</li>`;
               })
               .join("")}
           </ul>
@@ -7702,15 +7701,6 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         };
       }
       if (product) {
-        const priceNum = Number(product.price || 0);
-        const regularPriceNum = Number(product.regularPrice || 0);
-        const priceFormatted = priceNum === 0 ? "FREE" : `₹${priceNum.toLocaleString("en-IN")}`;
-        const mrpPart =
-          regularPriceNum > priceNum
-            ? ` (MRP ₹${regularPriceNum.toLocaleString("en-IN")}${
-                product.discountPercentage ? `, ${product.discountPercentage}% OFF` : ""
-              })`
-            : "";
         const vendorOrBrand = product.vendorName || product.brand || "Vernunt";
         const deliveryLabel = product.deliveryWindowLabel
           ? product.deliveryWindowLabel
@@ -7724,12 +7714,12 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           : product.isFreeShipping
           ? " • Free Shipping"
           : "";
-        const shortDesc = String(product.shortDescription || product.description || "")
+        const shortDesc = redactInlinePrices(product.shortDescription || product.description || "")
           .replace(/\s+/g, " ")
           .trim();
         const descPrefix = [
           vendorOrBrand ? `By ${vendorOrBrand}` : "",
-          `${priceFormatted}${mrpPart}${deliveryPart}`,
+          `${product.category || "Kids Essentials"}${deliveryPart}`,
         ]
           .filter(Boolean)
           .join(" • ");
@@ -7737,49 +7727,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         const productKey = product.slug || product.id;
         const canonicalUrl = `${origin}/product/${encodeURIComponent(productKey)}`;
         const imageUrl = `${origin}/api/share/og-image/${encodeURIComponent(productKey)}.jpg?v=2`;
-        const availabilityUrl =
-          product.stockStatus === "outofstock"
-            ? "https://schema.org/OutOfStock"
-            : "https://schema.org/InStock";
+        const availabilityLabel =
+          product.stockStatus === "outofstock" ? "Out of Stock" : "In Stock";
 
         const variations = Array.isArray(product.variations) ? product.variations : [];
-        const variationPrices = variations
-          .map((v) => Number(v.price || 0))
-          .filter((n) => Number.isFinite(n) && n > 0);
-        const lowPrice = variationPrices.length > 0 ? Math.min(priceNum, ...variationPrices) : priceNum;
-        const highPrice = variationPrices.length > 0 ? Math.max(priceNum, ...variationPrices) : priceNum;
-
-        const offersSchema: Record<string, unknown> =
-          variations.length > 1
-            ? {
-                "@type": "AggregateOffer",
-                priceCurrency: "INR",
-                lowPrice: String(lowPrice),
-                highPrice: String(highPrice),
-                offerCount: variations.length,
-                availability: availabilityUrl,
-                url: canonicalUrl,
-                offers: variations.map((v) => ({
-                  "@type": "Offer",
-                  name: Object.values(v.attributes || {}).join(" / ") || v.sku,
-                  sku: v.sku || product.sku,
-                  priceCurrency: "INR",
-                  price: String(Number(v.price || priceNum)),
-                  availability: v.inStock === false ? "https://schema.org/OutOfStock" : "https://schema.org/InStock",
-                  url: canonicalUrl,
-                  seller: { "@type": "Organization", name: vendorOrBrand },
-                })),
-              }
-            : {
-                "@type": "Offer",
-                priceCurrency: "INR",
-                price: String(priceNum),
-                availability: availabilityUrl,
-                url: canonicalUrl,
-                seller: { "@type": "Organization", name: vendorOrBrand },
-              };
 
         const additionalProperty: Array<Record<string, unknown>> = [];
+        additionalProperty.push({ "@type": "PropertyValue", name: "Availability", value: availabilityLabel });
         if (product.ageLabel) {
           additionalProperty.push({ "@type": "PropertyValue", name: "Recommended Age", value: product.ageLabel });
         }
@@ -7814,12 +7768,11 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           "@type": "Product",
           "@id": `${canonicalUrl}#product`,
           name: product.name,
-          description: String(product.description || product.shortDescription || fullMetaDesc).trim(),
+          description: redactInlinePrices(product.description || product.shortDescription || fullMetaDesc).trim(),
           image: [imageUrl],
           sku: product.sku || product.id,
           category: product.category,
           brand: { "@type": "Brand", name: vendorOrBrand },
-          offers: offersSchema,
           ...(additionalProperty.length > 0 ? { additionalProperty } : {}),
           ...(product.rating > 0 && product.reviewCount > 0 && Array.isArray(product.reviews) && product.reviews.length > 0
             ? {
@@ -7878,7 +7831,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           });
         }
 
-        const descriptionParagraphs = String(product.description || product.shortDescription || "")
+        const descriptionParagraphs = redactInlinePrices(product.description || product.shortDescription || "")
           .split(/\n+/)
           .map((line) => line.trim())
           .filter(Boolean)
@@ -7895,12 +7848,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                       const label = Object.entries(v.attributes || {})
                         .map(([k, val]) => `${k}: ${val}`)
                         .join(" • ") || v.sku;
-                      const vPrice = `₹${Number(v.price || 0).toLocaleString("en-IN")}`;
-                      const vMrp =
-                        v.regularPrice && v.regularPrice > v.price
-                          ? ` (MRP ₹${Number(v.regularPrice).toLocaleString("en-IN")})`
-                          : "";
-                      return `<li style="margin-bottom:6px;"><strong>${escapeHtml(label)}</strong> — ${escapeHtml(vPrice)}${escapeHtml(vMrp)} (${v.inStock === false ? "Out of Stock" : "In Stock"})</li>`;
+                      return `<li style="margin-bottom:6px;"><strong>${escapeHtml(label)}</strong> (${v.inStock === false ? "Out of Stock" : "In Stock"})</li>`;
                     })
                     .join("")}
                 </ul>
@@ -7927,9 +7875,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                   ${product.optionalAddOns
                     .map(
                       (addon) =>
-                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(addon.label)}</strong> (${escapeHtml(
-                          addon.pricingNote || (addon.extraPrice ? `+₹${addon.extraPrice}` : "Optional")
-                        )}) — ${escapeHtml(addon.description || "")}</li>`
+                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(addon.label)}</strong> (Optional) — ${escapeHtml(redactInlinePrices(addon.description || ""))}</li>`
                     )
                     .join("")}
                 </ul>
@@ -7985,7 +7931,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           serviceInfoItems.push(`Payment Terms: ${product.advancePaymentPercent}% booking advance; balance on completion`);
         }
         if (product.frameCustomizationNote) {
-          serviceInfoItems.push(`Customization Note: ${product.frameCustomizationNote}`);
+          serviceInfoItems.push(`Customization Note: ${redactInlinePrices(product.frameCustomizationNote)}`);
         }
 
         const serviceInfoHtml =
@@ -8009,8 +7955,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                   .map(
                     (r) =>
                       `<blockquote style="margin:0 0 10px;padding:10px 12px;background:#f8fafc;border-left:3px solid #be123c;"><strong>${escapeHtml(
-                        r.title
-                      )}</strong> (${escapeHtml(String(r.rating))}/5) — ${escapeHtml(r.comment)} <footer>— ${escapeHtml(
+                        redactInlinePrices(r.title)
+                      )}</strong> (${escapeHtml(String(r.rating))}/5) — ${escapeHtml(redactInlinePrices(r.comment))} <footer>— ${escapeHtml(
                         r.authorName
                       )}${r.authorLocation ? `, ${escapeHtml(r.authorLocation)}` : ""}</footer></blockquote>`
                   )
@@ -8027,8 +7973,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                     .map(
                       (qa) =>
                         `<dt style="font-weight:700;color:#0f172a;margin-top:8px;">Q: ${escapeHtml(
-                          qa.question
-                        )}</dt><dd style="margin:4px 0 8px 0;color:#475569;">A: ${escapeHtml(qa.answer)}</dd>`
+                          redactInlinePrices(qa.question)
+                        )}</dt><dd style="margin:4px 0 8px 0;color:#475569;">A: ${escapeHtml(redactInlinePrices(qa.answer))}</dd>`
                     )
                     .join("")}
                 </dl>
@@ -8051,24 +7997,8 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                 product.ageLabel ? ` &bull; Recommended for <strong>${escapeHtml(product.ageLabel)}</strong>` : ""
               }${product.sku ? ` &bull; SKU: ${escapeHtml(product.sku)}` : ""}
             </p>
-            <p itemprop="offers" itemscope itemtype="https://schema.org/Offer" style="font-size:20px;font-weight:800;color:#be123c;margin:0 0 12px;">
-              <meta itemprop="priceCurrency" content="INR" />
-              <span itemprop="price" content="${escapeHtml(String(priceNum))}">${escapeHtml(priceFormatted)}</span>
-              ${
-                regularPriceNum > priceNum
-                  ? `<span style="font-size:15px;color:#64748b;text-decoration:line-through;margin-left:8px;">₹${escapeHtml(
-                      regularPriceNum.toLocaleString("en-IN")
-                    )}</span>`
-                  : ""
-              }
-              ${
-                product.discountPercentage
-                  ? `<span style="font-size:14px;color:#15803d;margin-left:8px;">(${escapeHtml(
-                      String(product.discountPercentage)
-                    )}% OFF)</span>`
-                  : ""
-              }
-              <link itemprop="availability" href="${availabilityUrl}" />
+            <p style="font-size:14px;font-weight:700;color:#334155;margin:0 0 12px;">
+              Availability: <span>${escapeHtml(availabilityLabel)}</span> &bull; Visit app.vernunt.com to view live pricing
             </p>
             <img itemprop="image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)}" width="1200" height="630" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;" />
           </header>
@@ -8077,7 +8007,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             ${
               product.shortDescription
                 ? `<p style="font-size:15px;font-weight:600;color:#0f172a;margin:0 0 10px;">${escapeHtml(
-                    product.shortDescription
+                    redactInlinePrices(product.shortDescription)
                   )}</p>`
                 : ""
             }
@@ -8110,7 +8040,6 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           description: fullMetaDesc.slice(0, 260),
           imageUrl,
           canonicalUrl,
-          priceAmount: String(priceNum),
           brandOrVendor: vendorOrBrand,
           jsonLdGraph: {
             "@context": "https://schema.org",
@@ -8137,26 +8066,22 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       });
 
       if (matched.length > 0) {
-        const sorted = [...matched].sort((a, b) => (a.rentPrice || a.mrp) - (b.rentPrice || b.mrp));
+        const sorted = [...matched];
         const lead = sorted[0];
-        const rentable = sorted.filter((q) => q.rentPrice > 0 && (q.availableForRent || /rent|both|all/i.test(q.listingMode)));
-        const periodSuffix =
-          lead.rentPeriod === "Weekly" ? "/wk" : lead.rentPeriod === "Bi-Weekly" ? "/2wk" : "/mo";
-        const priceLabel =
-          rentable.length > 0
-            ? `${matched.length > 1 ? "From " : ""}₹${rentable[0].rentPrice.toLocaleString("en-IN")}${periodSuffix}`
-            : lead.buyPrice && lead.buyPrice > 0
-            ? `₹${lead.buyPrice.toLocaleString("en-IN")}`
-            : "Swap Available";
-        const mrpPart = lead.mrp > 0 ? ` (MRP ₹${lead.mrp.toLocaleString("en-IN")})` : "";
-        const desc = `${lead.brand} • ${lead.category} (${lead.ageGroup}) • ${priceLabel}${mrpPart}. ${String(
+        const modes = [
+          lead.availableForSwap ? "Swap" : "",
+          lead.availableForRent ? "Rent" : "",
+          lead.availableForBuy ? "Pre-Owned Buy" : "",
+        ]
+          .filter(Boolean)
+          .join(" / ") || lead.listingMode || "Swap / Rent";
+        const desc = `${lead.brand} • ${lead.category} (${lead.ageGroup}) • ${modes}. ${redactInlinePrices(
           lead.description || ""
         )
           .replace(/\s+/g, " ")
           .trim()}`;
         const imageUrl = `${origin}/api/share/og-image/${encodeURIComponent(`swap:${lead.id}`)}.jpg?v=2`;
         const canonicalUrl = `${origin}/?tab=swap_rent&swap=${encodeURIComponent(rawSwapKey)}`;
-        const numericPrice = rentable.length > 0 ? String(rentable[0].rentPrice) : lead.buyPrice ? String(lead.buyPrice) : undefined;
 
         const variantsHtml =
           sorted.length > 1
@@ -8166,9 +8091,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
                   ${sorted
                     .map(
                       (v) =>
-                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(v.title)}</strong>${
-                          v.rentPrice > 0 ? ` — Rent ₹${escapeHtml(v.rentPrice.toLocaleString("en-IN"))}${escapeHtml(periodSuffix)}` : ""
-                        }${v.buyPrice && v.buyPrice > 0 ? ` • Buy ₹${escapeHtml(v.buyPrice.toLocaleString("en-IN"))}` : ""}</li>`
+                        `<li style="margin-bottom:6px;"><strong>${escapeHtml(v.title)}</strong> (${escapeHtml(v.listingMode || "Swap / Rent")})</li>`
                     )
                     .join("")}
                 </ul>
@@ -8186,13 +8109,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <p style="margin:0 0 10px;font-size:15px;color:#475569;">
             Brand: <strong itemprop="brand">${escapeHtml(lead.brand || "Vernunt")}</strong> &bull;
             Age Group: <strong>${escapeHtml(lead.ageGroup)}</strong> &bull;
-            Mode: <strong>${escapeHtml(lead.listingMode)}</strong>
+            Mode: <strong>${escapeHtml(modes)}</strong>
           </p>
-          <p style="font-size:20px;font-weight:800;color:#be123c;margin:0 0 12px;">${escapeHtml(priceLabel)}${escapeHtml(mrpPart)}</p>
+          <p style="font-size:14px;font-weight:700;color:#334155;margin:0 0 12px;">Visit app.vernunt.com to view live swap, rental &amp; purchase terms</p>
           <img itemprop="image" src="${escapeHtml(imageUrl)}" alt="${escapeHtml(lead.title)}" width="1200" height="630" style="width:100%;max-height:420px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;" />
           <section itemprop="description" style="margin-top:16px;">
             <h2 style="font-size:18px;font-weight:800;color:#0f172a;margin:0 0 8px;">Listing Details</h2>
-            <p>${escapeHtml(lead.description || desc)}</p>
+            <p>${escapeHtml(redactInlinePrices(lead.description || desc))}</p>
           </section>
           ${variantsHtml}
         </article>
@@ -8203,27 +8126,15 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           description: desc.slice(0, 260),
           imageUrl,
           canonicalUrl,
-          priceAmount: numericPrice,
           brandOrVendor: lead.brand || "Vernunt",
           jsonLdGraph: {
             "@context": "https://schema.org",
             "@type": "Product",
             name: lead.title,
-            description: lead.description || desc,
+            description: redactInlinePrices(lead.description || desc),
             image: [imageUrl],
             brand: { "@type": "Brand", name: lead.brand || "Vernunt" },
             category: lead.category,
-            ...(numericPrice
-              ? {
-                  offers: {
-                    "@type": "Offer",
-                    priceCurrency: "INR",
-                    price: numericPrice,
-                    availability: "https://schema.org/InStock",
-                    url: canonicalUrl,
-                  },
-                }
-              : {}),
           },
           ssrBodyHtml,
         };
@@ -8248,14 +8159,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         ? "Swap, Rent & Resell Kids Toys in Bengaluru | Vernunt"
         : "Vernunt Store – Montessori Toys, Books & Kids Essentials";
       const description = isSwap
-        ? "Swap, rent monthly from ₹149/week, or buy pre-owned kids toys, books, cycles, and strollers from verified Bengaluru families with ₹0 listing fees."
-        : "Shop pediatrician-safe Montessori wooden toys, kids storybooks, organic nutrition, and STEM activity kits from ₹199 with 24–48h Bengaluru delivery and India-wide shipping.";
+        ? "Swap, rent, or buy pre-owned kids toys, books, cycles, and strollers from verified Bengaluru families with doorstep logistics."
+        : "Shop pediatrician-safe Montessori wooden toys, kids storybooks, organic nutrition, and STEM activity kits with 24–48h Bengaluru delivery and India-wide shipping.";
       const productListHtml = publicProducts
         .map((p) => {
           const slug = encodeURIComponent(p.slug || p.id);
-          const priceLabel = Number(p.price || 0) === 0 ? "FREE" : `₹${Number(p.price || 0).toLocaleString("en-IN")}`;
-          const shortDesc = String(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
-          return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${slug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> — <strong>${escapeHtml(priceLabel)}</strong> (${escapeHtml(p.category || "Kids")})<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
+          const shortDesc = redactInlinePrices(p.shortDescription || p.description || "").replace(/\s+/g, " ").trim().slice(0, 160);
+          return `<li style="margin-bottom:12px;"><a href="${escapeHtml(`${origin}/product/${slug}`)}" style="color:#be123c;font-weight:700;text-decoration:underline;">${escapeHtml(p.name)}</a> (${escapeHtml(p.category || "Kids")})<br/><span style="color:#475569;font-size:13px;">${escapeHtml(shortDesc)}</span></li>`;
         })
         .join("");
       const swapListHtml =
@@ -8264,13 +8174,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
              <ul style="margin:0 0 18px;padding-left:20px;">
                ${swapListings
                  .map((item) => {
-                   const priceStr =
-                     item.rentPrice > 0
-                       ? `Rent ₹${item.rentPrice.toLocaleString("en-IN")}/${item.rentPeriod || "Month"}`
-                       : item.buyPrice > 0
-                       ? `Buy ₹${item.buyPrice.toLocaleString("en-IN")}`
-                       : "Swap Available";
-                   return `<li style="margin-bottom:8px;"><strong>${escapeHtml(item.title)}</strong> (${escapeHtml(item.brand)}) — ${escapeHtml(priceStr)} &bull; ${escapeHtml(item.ageGroup)}</li>`;
+                   return `<li style="margin-bottom:8px;"><strong>${escapeHtml(item.title)}</strong> (${escapeHtml(item.brand)}) &bull; ${escapeHtml(item.listingMode || "Swap / Rent")} &bull; ${escapeHtml(item.ageGroup)}</li>`;
                  })
                  .join("")}
              </ul>`
@@ -8353,7 +8257,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         ? `${origin}/events/${encodeURIComponent(subcat)}/${encodeURIComponent(evtSlug)}`
         : `${origin}/events/${encodeURIComponent(evtSlug)}`;
       const title = `${readableTitle} | Vernunt`;
-      const description = `Book ${readableTitle} on Vernunt. Verified Bengaluru kids ${subcat.replace(/-/g, " ")} with transparent INR pricing from ₹199, instant digital tickets, and parent-safe venues.`;
+      const description = `Discover ${readableTitle} on Vernunt. Verified Bengaluru kids ${subcat.replace(/-/g, " ")} with instant digital tickets and parent-safe venues.`;
       return {
         title,
         description,
@@ -8400,7 +8304,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <h1 style="font-size:28px;font-weight:900;color:#0f172a;margin:0 0 10px;">${escapeHtml(readableTitle)}</h1>
           <p style="margin:0 0 14px;font-size:15px;color:#475569;">${escapeHtml(description)}</p>
           <ul style="margin:0 0 18px;padding-left:20px;">
-            <li>Ticket pricing starting from ₹199 per child with instant UPI / card confirmation.</li>
+            <li>Visit app.vernunt.com to view ticket availability and live booking details.</li>
             <li>Verified organizer &amp; Bengaluru neighborhood venue safety check.</li>
             <li>Support: +91 88670 67531 (Daily 09:00–21:00 IST).</li>
           </ul>
@@ -8489,11 +8393,11 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
     const staticPublicRoutes: Record<string, { title: string; description: string; heading: string; bullets: string[]; faqs: Array<{ question: string; answer: string }> }> = {
       "/events": {
         title: "Kids Events, Workshops & Classes in Bengaluru | Vernunt",
-        description: "Discover and book verified weekend kids events, robotics camps, pottery workshops, swimming classes, and hobby sessions starting from ₹199.",
+        description: "Discover and book verified weekend kids events, robotics camps, pottery workshops, swimming classes, and hobby sessions on Vernunt.",
         heading: "Kids Events, Workshops & Weekend Classes in Bengaluru",
         bullets: [
-          "Weekend art, pottery, robotics, chess, swimming, and nature workshops for ages 1–14 starting from ₹199.",
-          "Transparent ticket pricing with verified organizers and instant digital booking passes via Google Pay / UPI.",
+          "Weekend art, pottery, robotics, chess, swimming, and nature workshops for ages 1–14.",
+          "Verified organizers with instant digital booking passes inside the Vernunt app.",
           "Neighborhood activities across Koramangala, Indiranagar, Whitefield, HSR Layout, JP Nagar, and Jayanagar.",
         ],
         faqs: PUBLIC_FAQ_DEFAULTS.events,
@@ -8657,12 +8561,12 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         faqs: PUBLIC_FAQ_DEFAULTS.store,
       },
       "/pricing": {
-        title: "Vernunt Membership Pricing | Vernunt",
-        description: "Explore Vernunt store zero-commission shopping, ₹0 fee toys swap & rent listings, and Annual VIP Club pass benefits.",
-        heading: "Transparent Vernunt Plans & Zero-Fee Toy Swaps",
+        title: "Vernunt Membership | Vernunt",
+        description: "Explore Vernunt store shopping, pre-owned toys swap & rent listings, and Annual VIP Club pass benefits inside the app.",
+        heading: "Vernunt Plans & Toy Swaps",
         bullets: [
-          "Free access to shop curated kids products (₹199–₹8,999), book events, and browse swap/rent gear (₹0 listing fee).",
-          "Annual Golden Membership Pass and free referral rewards for active parents.",
+          "Sign in on app.vernunt.com to view live product prices, event ticket details, and membership plans.",
+          "Annual Golden Membership Pass and referral rewards for active parents.",
         ],
         faqs: PUBLIC_FAQ_DEFAULTS.store,
       },
@@ -8777,11 +8681,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       : "image/jpeg";
     out = out.replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
-      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:type" content="${ogImageType}" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${safeTitle}" />${
-        meta.priceAmount
-          ? `\n    <meta property="product:price:amount" content="${escapeHtml(meta.priceAmount)}" />\n    <meta property="product:price:currency" content="INR" />`
-          : ""
-      }`
+      `<meta property="og:image" content="${safeImg}" />\n    <meta property="og:image:secure_url" content="${safeImg}" />\n    <meta property="og:image:type" content="${ogImageType}" />\n    <meta property="og:image:width" content="1200" />\n    <meta property="og:image:height" content="630" />\n    <meta property="og:image:alt" content="${safeTitle}" />`
     );
     out = out.replace(/<meta\s+property="twitter:url"\s+content="[^"]*"\s*\/?>/i, `<meta property="twitter:url" content="${safeUrl}" />`);
     out = out.replace(/<meta\s+(?:property|name)="twitter:title"\s+content="[^"]*"\s*\/?>/i, `<meta name="twitter:title" content="${safeTitle}" />`);

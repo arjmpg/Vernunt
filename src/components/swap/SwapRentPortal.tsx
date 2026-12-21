@@ -77,9 +77,11 @@ import {
   normalizeConditionLabel,
 } from './SwapRentProductPage';
 import { SellerVerificationWizard } from './SellerVerificationWizard';
+import { isAdminUser } from '../../utils/authRoleHelpers';
 
 interface SwapRentPortalProps {
   userProfile: ChildProfile | null;
+  isAdmin?: boolean;
   onRequireAuth: () => void;
   selectedLocality?: LocalityItem | null;
   initialProductGroupKey?: string | null;
@@ -185,6 +187,7 @@ function getListingStatusMeta(status: PublicSwapRentListing['status']): {
 
 export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   userProfile,
+  isAdmin = false,
   onRequireAuth,
   selectedLocality,
   initialProductGroupKey,
@@ -192,6 +195,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   onExploreShop,
   onOpenLocationPicker,
 }) => {
+  const resolvedIsAdmin = Boolean(isAdmin || isAdminUser(userProfile));
   const [activeSubTab, setActiveSubTab] = useState<'browse' | 'my-listings' | 'requests'>('browse');
   const [categoryFilter, setCategoryFilter] = useState<'All' | SwapRentCategory>('All');
   const [modeFilter, setModeFilter] = useState<'all' | 'swap' | 'rent' | 'buy'>('all');
@@ -1695,7 +1699,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 <BookOpen className="w-10 h-10 text-stone-300 mx-auto mb-3" />
                 <h3 className="text-base font-bold text-stone-900">You haven’t listed any products yet</h3>
                 <p className="text-sm text-stone-500 mt-1 max-w-md mx-auto">
-                  Upload photos (1 main + up to 3 additional), enter the Retail MRP, and choose Swap, Rent, or Both. Vernunt verifies and approves it before going live.
+                  Upload 1 main photo (plus up to 2 optional photos &amp; 1 optional video), enter the Retail MRP, and choose Swap, Rent, or Both. Vernunt verifies and approves it before going live.
                 </p>
                 <button
                   type="button"
@@ -2471,6 +2475,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
           ownerName={currentUserName}
           ownerEmail={currentUserEmail}
           ownerPhone={currentUserPhone}
+          isAdmin={resolvedIsAdmin}
           onClose={() => setShowListModal(false)}
           onCreated={async (message) => {
             setShowListModal(false);

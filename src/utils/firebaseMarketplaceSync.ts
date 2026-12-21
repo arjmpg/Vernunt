@@ -545,6 +545,9 @@ function compactSwapRentListingForFirestore(
 
   if (safeImage) payload.imageUrl = safeImage;
   if (safeAdditional && safeAdditional.length > 0) payload.additionalImages = safeAdditional;
+  if (typeof listing.videoUrl === 'string' && listing.videoUrl.trim().length > 0 && listing.videoUrl.trim().length <= 500) {
+    payload.videoUrl = listing.videoUrl.trim();
+  }
 
   return stripUndefinedDeep(payload);
 }

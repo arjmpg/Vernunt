@@ -11,6 +11,7 @@ import {
   HandCoins,
   Maximize2,
   PackageCheck,
+  Play,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
@@ -294,6 +295,10 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
     return Array.from(new Set(urls));
   }, [selectedQuote]);
 
+  const selectedVideoUrl = selectedQuote?.videoUrl || '';
+  const totalMediaCount = selectedPhotos.length + (selectedVideoUrl ? 1 : 0);
+  const isVideoActive = Boolean(selectedVideoUrl) && activePhotoIndex === selectedPhotos.length;
+
   useEffect(() => {
     setActivePhotoIndex(0);
   }, [selectedQuote?.id]);
@@ -385,56 +390,69 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
         <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
             <div className="relative aspect-[4/3] min-h-[240px] bg-stone-100 overflow-hidden group">
-              <img
-                src={getOptimizedImageUrl(currentPhoto, 900, 82)}
-                alt={`${group.brand} ${group.title} - Quote photo ${activePhotoIndex + 1}`}
-                referrerPolicy="no-referrer"
-                {...({ fetchpriority: 'high' } as React.ImgHTMLAttributes<HTMLImageElement>)}
-                decoding="async"
-                onError={(e) => {
-                  const target = e.currentTarget;
-                  if (target.dataset.fallbackApplied !== '1' && currentPhoto) {
-                    target.dataset.fallbackApplied = '1';
-                    target.src = currentPhoto;
-                  }
-                }}
-                className="w-full h-full object-cover object-center transition-opacity duration-200"
-              />
+              {isVideoActive && selectedVideoUrl ? (
+                <video
+                  key={selectedVideoUrl}
+                  src={selectedVideoUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="w-full h-full object-contain bg-stone-950"
+                />
+              ) : (
+                <img
+                  src={getOptimizedImageUrl(currentPhoto, 900, 82)}
+                  alt={`${group.brand} ${group.title} - Quote photo ${activePhotoIndex + 1}`}
+                  referrerPolicy="no-referrer"
+                  {...({ fetchpriority: 'high' } as React.ImgHTMLAttributes<HTMLImageElement>)}
+                  decoding="async"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    if (target.dataset.fallbackApplied !== '1' && currentPhoto) {
+                      target.dataset.fallbackApplied = '1';
+                      target.src = currentPhoto;
+                    }
+                  }}
+                  className="w-full h-full object-cover object-center transition-opacity duration-200"
+                />
+              )}
 
               {/* Vernunt Verified Marker */}
-              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-emerald-200 text-[11px] font-bold text-emerald-800 inline-flex items-center gap-1.5">
+              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-emerald-200 text-[11px] font-bold text-emerald-800 inline-flex items-center gap-1.5 pointer-events-none">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                 Vernunt Verified
               </div>
 
-              {/* Photo Counter + Fullscreen Zoom */}
+              {/* Media Counter + Fullscreen Zoom */}
               <div className="absolute top-3 right-3 flex items-center gap-1.5">
                 <span className="px-2.5 py-1 rounded-md bg-stone-900/75 text-white text-[11px] font-semibold tabular-nums">
-                  {activePhotoIndex + 1} / {Math.max(selectedPhotos.length, 1)}
+                  {activePhotoIndex + 1} / {Math.max(totalMediaCount, 1)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(true)}
-                  className="p-1.5 rounded-md bg-white/95 hover:bg-white text-stone-800 border border-stone-200 shadow-xs cursor-pointer"
-                  aria-label="Expand photos fullscreen"
-                  title="Inspect photos larger"
-                >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                </button>
+                {!isVideoActive && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(true)}
+                    className="p-1.5 rounded-md bg-white/95 hover:bg-white text-stone-800 border border-stone-200 shadow-xs cursor-pointer"
+                    aria-label="Expand photos fullscreen"
+                    title="Inspect photos larger"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
 
-              {/* Prev / Next Arrows if multiple photos */}
-              {selectedPhotos.length > 1 && (
+              {/* Prev / Next Arrows if multiple photos or video */}
+              {totalMediaCount > 1 && (
                 <>
                   <button
                     type="button"
                     onClick={() =>
                       setActivePhotoIndex((prev) =>
-                        prev === 0 ? selectedPhotos.length - 1 : prev - 1
+                        prev === 0 ? totalMediaCount - 1 : prev - 1
                       )
                     }
                     className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
-                    aria-label="Previous photo"
+                    aria-label="Previous media"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
@@ -442,11 +460,11 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                     type="button"
                     onClick={() =>
                       setActivePhotoIndex((prev) =>
-                        prev === selectedPhotos.length - 1 ? 0 : prev + 1
+                        prev === totalMediaCount - 1 ? 0 : prev + 1
                       )
                     }
                     className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
-                    aria-label="Next photo"
+                    aria-label="Next media"
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -475,7 +493,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 </span>
               </div>
 
-              {selectedPhotos.length > 1 && (
+              {totalMediaCount > 1 && (
                 <div className="grid grid-cols-4 gap-2">
                   {selectedPhotos.map((photoUrl, idx) => (
                     <button
@@ -506,6 +524,22 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                       />
                     </button>
                   ))}
+                  {selectedVideoUrl && (
+                    <button
+                      key={`${selectedQuote.id}-gallery-video`}
+                      type="button"
+                      onClick={() => setActivePhotoIndex(selectedPhotos.length)}
+                      className={`aspect-[4/3] rounded-lg overflow-hidden border-2 transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 bg-stone-900 text-white ${
+                        isVideoActive
+                          ? 'border-indigo-500 ring-1 ring-indigo-400/40'
+                          : 'border-stone-700 opacity-85 hover:opacity-100'
+                      }`}
+                      aria-label="Play product video"
+                    >
+                      <Play className="w-4 h-4 fill-white" />
+                      <span className="text-[10px] font-bold">Video</span>
+                    </button>
+                  )}
                 </div>
               )}
 

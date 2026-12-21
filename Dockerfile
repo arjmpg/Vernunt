@@ -22,6 +22,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 
+# Install ffmpeg for low-size H.264 MP4 compression of optional product videos
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # Copy package files and install production dependencies only
 COPY package.json ./
 RUN npm install --omit=dev --no-audit --no-fund

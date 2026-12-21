@@ -260,22 +260,6 @@ export function generateEventJsonLd(event: CommunityEvent, baseUrl: string = 'ht
     images.push(`${cleanBase}/vernunt-logo.png`);
   }
 
-  const validFromIso = (event as any).createdAt || new Date().toISOString();
-
-  const offers = ticketing.ticketTiers.map(tier => ({
-    '@type': 'Offer',
-    name: tier.name,
-    url: tier.checkoutUrl,
-    price: tier.price,
-    priceCurrency: 'INR',
-    availability: tier.schemaAvailability,
-    validFrom: validFromIso,
-    inventoryLevel: {
-      '@type': 'QuantitativeValue',
-      value: tier.remainingStock
-    }
-  }));
-
   const eventStatus =
     event.status === 'Cancelled'
       ? 'https://schema.org/EventCancelled'
@@ -294,11 +278,9 @@ export function generateEventJsonLd(event: CommunityEvent, baseUrl: string = 'ht
     endDate,
     eventStatus,
     eventAttendanceMode,
-    isAccessibleForFree: ticketing.isFree,
     location,
     image: images,
     url: canonicalUrl,
-    offers: offers.length === 1 ? offers[0] : offers,
     performer: {
       '@type': 'PerformingGroup',
       name: event.hostName || 'Vernunt Certified Kids Educator & Host'

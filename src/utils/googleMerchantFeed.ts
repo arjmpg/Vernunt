@@ -85,8 +85,6 @@ export function generateProductJsonLd(
   baseUrl: string = 'https://app.vernunt.com'
 ): Record<string, any> {
   const prodUrl = `${baseUrl}/store/${product.slug || product.id}`;
-  const price = product.salePrice || product.price || 0;
-  const regularPrice = product.regularPrice || product.price || 0;
   const inStock = product.stockStatus === 'instock' && product.stockQuantity > 0;
 
   const images: string[] = [];
@@ -101,6 +99,7 @@ export function generateProductJsonLd(
     "@context": "https://schema.org/",
     "@type": "Product",
     "name": product.name,
+    "url": prodUrl,
     "image": images,
     "description": product.shortDescription || product.description || product.name,
     "sku": product.sku || product.id,
@@ -111,54 +110,13 @@ export function generateProductJsonLd(
       "name": product.brand || "Vernunt"
     },
     "category": product.category,
-    "offers": {
-      "@type": "Offer",
-      "url": prodUrl,
-      "priceCurrency": "INR",
-      "price": price,
-      "priceValidUntil": "2027-12-31",
-      "itemCondition": "https://schema.org/NewCondition",
-      "availability": inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-      "seller": {
-        "@type": "Organization",
-        "name": "Vernunt Store"
-      },
-      "shippingDetails": {
-        "@type": "OfferShippingDetails",
-        "shippingRate": {
-          "@type": "MonetaryAmount",
-          "value": "0",
-          "currency": "INR"
-        },
-        "shippingDestination": {
-          "@type": "DefinedRegion",
-          "addressCountry": "IN"
-        },
-        "deliveryTime": {
-          "@type": "ShippingDeliveryTime",
-          "handlingTime": {
-            "@type": "QuantitativeValue",
-            "minValue": 0,
-            "maxValue": 1,
-            "unitCode": "DAY"
-          },
-          "transitTime": {
-            "@type": "QuantitativeValue",
-            "minValue": 1,
-            "maxValue": 3,
-            "unitCode": "DAY"
-          }
-        }
-      },
-      "hasMerchantReturnPolicy": {
-        "@type": "MerchantReturnPolicy",
-        "applicableCountry": "IN",
-        "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
-        "merchantReturnDays": 7,
-        "returnMethod": "https://schema.org/ReturnByMail",
-        "returnFees": "https://schema.org/FreeReturn"
+    "additionalProperty": [
+      {
+        "@type": "PropertyValue",
+        "name": "Availability",
+        "value": inStock ? "In Stock" : "Out of Stock"
       }
-    },
+    ],
     "aggregateRating": {
       "@type": "AggregateRating",
       "ratingValue": product.rating || 4.8,
@@ -211,10 +169,6 @@ export function generateGoogleMerchantXml(
       }
     }
     xml += `      <g:availability>${availability}</g:availability>\n`;
-    xml += `      <g:price>${regularAmount} INR</g:price>\n`;
-    if (prod.onSale && prod.salePrice && prod.salePrice < prod.regularPrice) {
-      xml += `      <g:sale_price>${priceAmount} INR</g:sale_price>\n`;
-    }
     xml += `      <g:google_product_category>${escapeXml(gCategory)}</g:google_product_category>\n`;
     xml += `      <g:product_type>${escapeXml(prod.category || 'Kids Gear')}</g:product_type>\n`;
     xml += `      <g:brand>Vernunt</g:brand>\n`;
@@ -224,11 +178,6 @@ export function generateGoogleMerchantXml(
     xml += `      <g:age_group>${prod.ageGroup === '0-12m' ? 'infant' : prod.ageGroup === '1-3y' ? 'toddler' : 'kids'}</g:age_group>\n`;
     xml += `      <g:custom_label_0>Verified Merchant</g:custom_label_0>\n`;
     xml += `      <g:custom_label_1>${escapeXml(prod.category || 'Gear')}</g:custom_label_1>\n`;
-    xml += `      <g:shipping>\n`;
-    xml += `        <g:country>IN</g:country>\n`;
-    xml += `        <g:service>Standard Courier Delivery</g:service>\n`;
-    xml += `        <g:price>0.00 INR</g:price>\n`;
-    xml += `      </g:shipping>\n`;
     xml += `    </item>\n`;
   }
 

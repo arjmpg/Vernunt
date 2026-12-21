@@ -20,6 +20,7 @@ import { getStoredProducts, saveStoredProducts, getStoredOrders, saveStoredOrder
 import { REGIONAL_PINCODE_PRESETS, cleanPincode, checkProductDeliverability, getEstimatedDeliveryDate } from '../../utils/pincodeChecker.ts';
 import { compressImageToDataUrl, uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
 import { runAiPreScreen, type Stage1PreScreenResult, type SwapRentGender } from '../../utils/swapRentApi.ts';
+import { isAdminUser } from '../../utils/authRoleHelpers.ts';
 import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
 import { ShiprocketShippingDesk } from './ShiprocketShippingDesk.tsx';
 import ServiceLevelAgreementModal from '../legal/ServiceLevelAgreementModal.tsx';
@@ -82,20 +83,25 @@ export type VendorTabKey =
 interface VendorDashboardProps {
   userProfile?: any;
   currentUserProfile?: any;
+  isAdmin?: boolean;
   onBackToStore?: () => void;
   onOpenStorefront?: (vendor: VendorProfile) => void;
   onNavigateHome?: () => void;
   onOpenHelpSop?: () => void;
 }
 
+const ADMIN_SHOP_SCAN_KEY = 'vernunt_admin_photo_scan_shop';
+
 export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   userProfile,
   currentUserProfile,
+  isAdmin = false,
   onBackToStore,
   onOpenStorefront,
   onNavigateHome,
   onOpenHelpSop
 }) => {
+  const resolvedIsAdmin = Boolean(isAdmin || isAdminUser(userProfile || currentUserProfile));
   // Master Vendors State
   const [vendors, setVendors] = useState<VendorProfile[]>(getStoredVendors);
 
@@ -346,6 +352,31 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   const [photoAiLoading, setPhotoAiLoading] = useState<boolean>(false);
   const [photoAiError, setPhotoAiError] = useState<string>('');
   const [photoAiResult, setPhotoAiResult] = useState<Stage1PreScreenResult | null>(null);
+  const [adminShopScanEnabled, setAdminShopScanEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem(ADMIN_SHOP_SCAN_KEY);
+      if (saved === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+  const shopPhotoScanActive = resolvedIsAdmin ? adminShopScanEnabled : true;
+  const handleToggleAdminShopScan = () => {
+    setAdminShopScanEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(ADMIN_SHOP_SCAN_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      if (!next) {
+        setPhotoAiError('');
+      }
+      return next;
+    });
+  };
   const vendorCameraInputRef = React.useRef<HTMLInputElement | null>(null);
   const vendorGalleryInputRef = React.useRef<HTMLInputElement | null>(null);
 
@@ -457,7 +488,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
           // Keep compressed dataUrl as featuredImage if upload endpoint unavailable
         });
 
-      await Promise.all([runVendorPhotoAutoFill(dataUrl), uploadPromise]);
+      const tasks: Promise<unknown>[] = [uploadPromise];
+      if (shopPhotoScanActive) {
+        tasks.push(runVendorPhotoAutoFill(dataUrl));
+      }
+      await Promise.all(tasks);
     } catch (err: any) {
       setPhotoAiError(err?.message || 'Could not read that photo. Please try another image.');
     }
@@ -2571,13 +2606,44 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 }}
               />
 
+              {/* ADMIN-ONLY: AI PHOTO SCAN TOGGLE */}
+              {resolvedIsAdmin && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-900 text-white">
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                      Admin Only · AI Photo Scan
+                    </p>
+                    <p className="text-[11px] text-slate-300">
+                      {adminShopScanEnabled
+                        ? 'ON — Uploaded photo auto-fills details using Gemini AI'
+                        : 'OFF — Skip AI scan and enter product details manually'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={adminShopScanEnabled}
+                    onClick={handleToggleAdminShopScan}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition cursor-pointer ${
+                      adminShopScanEnabled ? 'bg-emerald-500' : 'bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                        adminShopScanEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              )}
+
               <div className="p-4 sm:p-5 bg-indigo-50/40 border-2 border-dashed border-indigo-300 rounded-2xl space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-extrabold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
                     <ImageIcon className="w-4 h-4 text-indigo-600" />
                     <span>1. Snap or Upload Product Photo *</span>
                   </label>
-                  {(photoPreviewDataUrl || newProductForm.featuredImage) && photoPreviewDataUrl && (
+                  {shopPhotoScanActive && (photoPreviewDataUrl || newProductForm.featuredImage) && photoPreviewDataUrl && (
                     <button
                       type="button"
                       disabled={photoAiLoading}

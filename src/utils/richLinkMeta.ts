@@ -37,7 +37,7 @@ const TAB_RICH_META: Record<string, RichLinkMeta> = {
   swap_rent: {
     title: 'Swap & Rent Kids Gear | Vernunt',
     description:
-      'Swap, rent monthly, or buy pre-owned kids toys, books, cycles, and strollers from verified Bengaluru families with ₹0 listing fees.',
+      'Swap, rent monthly, or buy pre-owned kids toys, books, cycles, and strollers from verified Bengaluru families.',
     url: `${DEFAULT_ORIGIN}/swap-rent`,
     type: 'website',
   },
@@ -107,7 +107,7 @@ const TAB_RICH_META: Record<string, RichLinkMeta> = {
   pricing: {
     title: 'Membership Pricing | Vernunt',
     description:
-      'Explore Vernunt Store, ₹0 fee Swap & Rent listings, and Annual VIP Club pass benefits.',
+      'Explore Vernunt Store, Swap & Rent listings, and Annual VIP Club pass benefits inside the app.',
     url: `${DEFAULT_ORIGIN}/pricing`,
     type: 'website',
   },

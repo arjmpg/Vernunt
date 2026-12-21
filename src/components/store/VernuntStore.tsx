@@ -759,10 +759,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     try {
       const origin = typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com';
       const productSlug = encodeURIComponent(selectedProduct.slug || selectedProduct.id);
-      const priceLabel = Number(selectedProduct.price || 0) === 0 ? 'FREE' : `₹${Number(selectedProduct.price || 0).toLocaleString('en-IN')}`;
       updatePageMetadata({
         title: `${selectedProduct.name} | Vernunt`,
-        description: `${priceLabel} • ${selectedProduct.shortDescription || selectedProduct.description || selectedProduct.category || 'Curated kids essentials on Vernunt.'}`,
+        description: selectedProduct.shortDescription || selectedProduct.description || selectedProduct.category || 'Curated kids essentials on Vernunt.',
         image: selectedProduct.featuredImage,
         url: `${origin}/product/${productSlug}`,
         type: 'product',

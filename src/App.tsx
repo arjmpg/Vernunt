@@ -5188,6 +5188,7 @@ export default function App() {
             {activeTab === 'swap_rent' && (
               <SwapRentPortal
                 userProfile={userProfile}
+                isAdmin={isSuperAdmin}
                 onRequireAuth={() => setShowParentAuthModal(true)}
                 selectedLocality={selectedLocality}
                 initialProductGroupKey={swapRentInitialProductKey}
@@ -5208,6 +5209,7 @@ export default function App() {
               <VendorDashboard
                 userProfile={userProfile}
                 currentUserProfile={userProfile}
+                isAdmin={isSuperAdmin}
                 onNavigateHome={() => {
                   window.history.pushState({}, '', '/');
                   setActiveTab('home');

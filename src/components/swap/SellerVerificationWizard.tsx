@@ -13,12 +13,14 @@ import {
   ShieldCheck,
   Sparkles,
   Upload,
+  Video,
   X,
   XCircle,
 } from 'lucide-react';
 import {
   createSwapRentListing,
   runAiPreScreen,
+  uploadAndCompressSwapRentVideo,
   type EcdAgeBracket,
   type PublicSwapRentListing,
   type Stage1PreScreenResult,
@@ -35,6 +37,7 @@ interface SellerVerificationWizardProps {
   ownerName: string;
   ownerEmail?: string;
   ownerPhone?: string;
+  isAdmin?: boolean;
   onClose: () => void;
   onCreated: (message: string, listing: PublicSwapRentListing) => void;
 }
@@ -65,7 +68,14 @@ const POPULAR_BRANDS = [
 ];
 
 const ECD_BRACKETS: EcdAgeBracket[] = ['0–12m', '1–3y', '3–5y', '5+y'];
-const MAX_TOTAL_PHOTOS = 4;
+const MAX_TOTAL_PHOTOS = 3; // 1 mandatory main + up to 2 optional extra photos
+const ADMIN_SWAP_SCAN_KEY = 'vernunt_admin_photo_scan_swap';
+
+function formatFileSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 async function readFileAsDataUrl(file: File): Promise<string> {
   if (!file.type.startsWith('image/')) {
@@ -103,15 +113,54 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
   ownerName,
   ownerEmail,
   ownerPhone,
+  isAdmin = false,
   onClose,
   onCreated,
 }) => {
-  // Photos (photo-first: first item is main photo, up to 3 extra optional photos)
+  // Photos (1 mandatory main + up to 2 optional extra photos) + 1 optional compressed video (never scanned)
   const [photos, setPhotos] = useState<UploadedPhotoItem[]>([]);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const extraInputRef = useRef<HTMLInputElement | null>(null);
   const expiryInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [videoUrl, setVideoUrl] = useState<string>('');
+  const [videoMeta, setVideoMeta] = useState<{
+    originalBytes: number;
+    compressedBytes: number;
+    savingsPercent: number;
+  } | null>(null);
+  const [videoUploading, setVideoUploading] = useState(false);
+  const [videoError, setVideoError] = useState('');
+
+  // Admin-only AI Photo Scan Toggle (regular sellers always keep Photo Auto-Fill enabled)
+  const [adminScanEnabled, setAdminScanEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    try {
+      const saved = window.localStorage.getItem(ADMIN_SWAP_SCAN_KEY);
+      if (saved === 'false') return false;
+    } catch {
+      // ignore storage errors
+    }
+    return true;
+  });
+  const photoScanActive = isAdmin ? adminScanEnabled : true;
+
+  const handleToggleAdminScan = () => {
+    setAdminScanEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(ADMIN_SWAP_SCAN_KEY, String(next));
+      } catch {
+        // ignore storage errors
+      }
+      if (!next) {
+        setAiError('');
+      }
+      return next;
+    });
+  };
 
   // Auto-Detection AI state
   const [aiLoading, setAiLoading] = useState(false);
@@ -268,12 +317,35 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
       }
 
       setPhotos(updated);
-      // Immediately auto-detect whenever first/main photo is added or expiry label is uploaded
-      if (options.replaceMain || photos.length === 0 || options.slot === 'expiry_label') {
+      // Only scan photos (never videos), and respect Admin-only Photo Scan toggle
+      if (photoScanActive && (options.replaceMain || photos.length === 0 || options.slot === 'expiry_label')) {
         void runAutoDetect(updated, options.slot === 'expiry_label' ? 'Consumables' : undefined);
       }
     } catch (err) {
       setAiError(err instanceof Error ? err.message : 'Invalid photo selected.');
+    }
+  };
+
+  const handlePickVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setVideoError('');
+    setVideoUploading(true);
+    try {
+      const res = await uploadAndCompressSwapRentVideo(file);
+      setVideoUrl(res.videoUrl);
+      setVideoMeta({
+        originalBytes: res.originalBytes,
+        compressedBytes: res.compressedBytes,
+        savingsPercent: res.savingsPercent,
+      });
+    } catch (err) {
+      setVideoError(
+        err instanceof Error ? err.message : 'Could not compress or upload this video. Please try another clip.'
+      );
+    } finally {
+      setVideoUploading(false);
     }
   };
 
@@ -385,6 +457,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
           `${cleanBrand} ${cleanTitle} (${condition}).`,
         imageDataUrl: mainPhoto.dataUrl,
         additionalImageDataUrls: restPhotos.map((p) => p.dataUrl),
+        videoUrl: videoUrl || undefined,
         mrp: parsedMrp,
         availableForSwap: effectiveSwap,
         availableForRent,
@@ -483,15 +556,53 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
           }
           className="hidden"
         />
+        <input
+          ref={videoInputRef}
+          type="file"
+          accept="video/mp4,video/webm,video/quicktime,video/3gpp,video/x-m4v"
+          onChange={(e) => void handlePickVideo(e)}
+          className="hidden"
+        />
 
         <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-5">
+          {/* ADMIN-ONLY: AI PHOTO SCAN TOGGLE */}
+          {isAdmin && (
+            <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-stone-900 text-white">
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                  Admin Only · AI Photo Scan
+                </p>
+                <p className="text-[11px] text-stone-300">
+                  {adminScanEnabled
+                    ? 'ON — Photos will auto-fill details using Gemini AI'
+                    : 'OFF — Skip AI scan and enter product details manually'}
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={adminScanEnabled}
+                onClick={handleToggleAdminScan}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition cursor-pointer ${
+                  adminScanEnabled ? 'bg-emerald-500' : 'bg-stone-600'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition ${
+                    adminScanEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          )}
+
           {/* STEP 1: PHOTO-FIRST CAPTURE / UPLOAD */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-                1. Click or Upload Product Photo *
+                1. Product Photos (1 Mandatory, up to 2 Optional) *
               </span>
-              {hasPhoto && (
+              {hasPhoto && photoScanActive && (
                 <button
                   type="button"
                   disabled={aiLoading}
@@ -536,11 +647,11 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   </button>
                 </div>
                 <p className="text-[11px] text-stone-500">
-                  JPG, PNG or WebP · 1 clear photo is enough to start (you can add up to 3 extra angles)
+                  JPG, PNG or WebP · 1 mandatory photo + up to 2 optional photos + 1 optional video
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="grid grid-cols-3 gap-2.5">
                 {photos.map((item, idx) => (
                   <div
                     key={item.id}
@@ -554,7 +665,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                       className="w-full h-full object-cover"
                     />
                     <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-stone-950/75 text-white text-[10px] font-bold">
-                      {idx === 0 ? 'Main Photo' : item.slot === 'expiry_label' ? 'Expiry OCR' : `Angle ${idx + 1}`}
+                      {idx === 0 ? 'Main Photo' : item.slot === 'expiry_label' ? 'Expiry OCR' : `Photo ${idx + 1}`}
                     </span>
                     <button
                       type="button"
@@ -584,11 +695,96 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   >
                     <Plus className="w-5 h-5" />
                     <span className="text-[11px] font-bold">Add Photo</span>
-                    <span className="text-[10px] text-stone-400">Optional</span>
+                    <span className="text-[10px] text-stone-400">
+                      Optional ({MAX_TOTAL_PHOTOS - photos.length} left)
+                    </span>
                   </button>
                 )}
               </div>
             )}
+
+            {/* Optional 1 Product Video Slot (Auto-compressed, NEVER sent to AI photo scan) */}
+            <div className="p-3 rounded-xl border border-stone-200 bg-stone-50/80 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <Video className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span className="text-xs font-bold text-stone-800">
+                    Optional Product Video (max 1)
+                  </span>
+                  <span className="text-[10px] font-medium text-stone-500">
+                    · Auto-compressed · Not scanned by AI
+                  </span>
+                </div>
+                {!videoUrl && !videoUploading && (
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-[11px] font-bold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5 text-indigo-600" />
+                    Upload Video
+                  </button>
+                )}
+              </div>
+
+              {videoUploading && (
+                <div className="flex items-center gap-2 text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+                  <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
+                  <span>Compressing video to low size &amp; good quality...</span>
+                </div>
+              )}
+
+              {videoError && !videoUploading && (
+                <div className="flex items-start gap-2 text-xs text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                  <span>{videoError}</span>
+                </div>
+              )}
+
+              {videoUrl && !videoUploading && (
+                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white border border-stone-200 rounded-xl p-2.5">
+                  <video
+                    src={videoUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full sm:w-44 aspect-video rounded-lg bg-stone-950 object-contain shrink-0"
+                  />
+                  <div className="flex-1 min-w-0 space-y-1 text-xs">
+                    <p className="font-bold text-stone-900">Compressed Video Ready</p>
+                    {videoMeta && (
+                      <p className="text-[11px] text-emerald-700 font-semibold">
+                        {formatFileSize(videoMeta.originalBytes)} → {formatFileSize(videoMeta.compressedBytes)}
+                        {videoMeta.savingsPercent > 0 ? ` (saved ${videoMeta.savingsPercent}%)` : ''}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-stone-500">
+                      Only photos are scanned by AI. This video will play on your listing page.
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => videoInputRef.current?.click()}
+                        className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-[11px] font-bold text-stone-800 cursor-pointer"
+                      >
+                        Replace Video
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setVideoUrl('');
+                          setVideoMeta(null);
+                          setVideoError('');
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700 cursor-pointer"
+                      >
+                        Remove Video
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
 
             {/* Auto-Detect Progress Banner */}
             {aiLoading && (

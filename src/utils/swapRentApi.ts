@@ -173,6 +173,7 @@ export interface PublicSwapRentListing {
   description: string;
   imageUrl: string;
   additionalImages?: string[];
+  videoUrl?: string;
   mrp: number;
   listingMode: SwapRentListingMode;
   availableForSwap?: boolean;
@@ -383,12 +384,58 @@ export async function runAiPreScreen(payload: {
   brand?: string;
   mrp?: number;
 }): Promise<{ result: Stage1PreScreenResult }> {
+  const imageOnlyPhotos = (payload.photos || []).filter((p) =>
+    /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(String(p?.dataUrl || '').trim())
+  );
+  if (imageOnlyPhotos.length === 0) {
+    throw new Error('Please upload a clear photo (JPG, PNG, or WebP) to scan.');
+  }
   const res = await authFetch('/api/swap-rent/ai-prescreen', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      ...payload,
+      photos: imageOnlyPhotos.slice(0, 3),
+    }),
   });
   return parseJsonSafe<{ result: Stage1PreScreenResult }>(res);
+}
+
+export async function uploadAndCompressSwapRentVideo(file: File): Promise<{
+  videoUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  savingsPercent: number;
+}> {
+  if (!file.type.startsWith('video/')) {
+    throw new Error('Please select a valid video file (MP4, WebM, MOV, or 3GP).');
+  }
+  const MAX_RAW_BYTES = 35 * 1024 * 1024;
+  if (file.size > MAX_RAW_BYTES) {
+    throw new Error('Please choose a short video under 35 MB.');
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') resolve(reader.result);
+      else reject(new Error('Could not read video file.'));
+    };
+    reader.onerror = () => reject(new Error('Could not read video file.'));
+    reader.readAsDataURL(file);
+  });
+
+  const res = await authFetch('/api/swap-rent/upload-video', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ dataUrl, fileName: file.name }),
+  });
+  return parseJsonSafe<{
+    videoUrl: string;
+    originalBytes: number;
+    compressedBytes: number;
+    savingsPercent: number;
+  }>(res);
 }
 
 export async function fetchSwapRentCatalog(params: {
@@ -466,6 +513,7 @@ export async function createSwapRentListing(payload: {
   description: string;
   imageDataUrl: string;
   additionalImageDataUrls?: string[];
+  videoUrl?: string;
   mrp: number;
   listingMode?: SwapRentListingMode;
   availableForSwap?: boolean;

@@ -1229,6 +1229,34 @@ export function registerMarketplaceRoutes(app: Express) {
         );
       }
 
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      const ua = String(req.headers['user-agent'] || '');
+      const isBotOrScraper = /gptbot|oai-searchbot|chatgpt-user|claudebot|claude-user|anthropic-ai|perplexitybot|perplexity-user|googlebot|googleother|google-extended|bingbot|applebot|ccbot|bytespider|amazonbot|meta-externalagent|diffbot|cohere-ai|duckduckbot|yandex|baiduspider|facebookexternalhit|twitterbot|whatsapp|telegrambot|slackbot|discordbot|linkedinbot|curl|wget|python-requests|python-urllib|httpx|aiohttp|scrapy|go-http-client|puppeteer|playwright|headlesschrome|phantomjs|firecrawl|jina|crawl4ai|apify|brightdata|zyte|zenrows|scrapingbee/i.test(ua);
+      if (isBotOrScraper) {
+        const redactPriceText = (val: string) =>
+          val
+            .replace(/[•·\-–*]?\s*(?:printed\s+)?m\.?r\.?p\.?\s*[:-]?\s*(?:₹|rs\.?|inr)?\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?\.?/gi, '')
+            .replace(/(?:₹|\b(?:rs\.?|inr))\s*[\d,]+(?:\.\d{1,2})?\s*(?:\/-)?/gi, '')
+            .replace(/\(\s*\)/g, '')
+            .replace(/[ \t]{2,}/g, ' ')
+            .trim();
+        const priceKeyRe = /^(price|regularPrice|salePrice|mrp|discountPercentage|wholesalePrice|vendorPayout|extraPrice|pricingNote|priceInr|regularPriceInr|rentPrice|buyPrice|advancePaymentPercent)$/i;
+        const deepSanitize = (node: any): any => {
+          if (typeof node === 'string') return redactPriceText(node);
+          if (Array.isArray(node)) return node.map(deepSanitize);
+          if (node && typeof node === 'object') {
+            const out: Record<string, any> = {};
+            for (const [k, v] of Object.entries(node)) {
+              if (priceKeyRe.test(k)) continue;
+              out[k] = deepSanitize(v);
+            }
+            return out;
+          }
+          return node;
+        };
+        const sanitized = result.map((p: any) => deepSanitize(p));
+        return res.json({ success: true, count: sanitized.length, products: sanitized });
+      }
       res.json({ success: true, count: result.length, products: result });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message });

@@ -1,6 +1,6 @@
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=no
-# Strict Child & Parent Safety: Un-index and hide all sensitive child/family data from SEO
+# Strict Child & Parent Safety + Price Privacy: Disallow sensitive personal data and pricing/merchant feeds
 Disallow: /radar
 Disallow: /profile
 Disallow: /playmates
@@ -8,11 +8,16 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /chat
 Disallow: /messages
+Disallow: /pricing
+Disallow: /google-merchant-feed.xml
+Disallow: /google-merchant-feed.json
+Disallow: /google-shopping-feed.xml
+Disallow: /google-events-feed.json
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
 
-# Allow public product preview images and AI/search discovery routes
+# Allow public product preview images and non-price AI/search discovery routes
 Allow: /api/share/og-image/
 Allow: /api/share/product-image/
 Allow: /product/
@@ -42,7 +47,6 @@ Allow: /knowledge
 Allow: /events
 Allow: /safety
 Allow: /child-safety
-Allow: /pricing
 Allow: /terms
 Allow: /privacy
 Allow: /shipping
@@ -54,7 +58,7 @@ Allow: /kid-stories/
 Allow: /web-stories/
 Allow: /stories/
 
-# Explicitly allow Google, Bing, ChatGPT Search (OAI-SearchBot), and AI answer search bots
+# Explicitly allow Google, Bing, ChatGPT Search (OAI-SearchBot), and AI answer search bots (non-price catalog only)
 User-agent: Googlebot
 User-agent: GoogleOther
 User-agent: Bingbot
@@ -74,7 +78,6 @@ Allow: /swap-rent
 Allow: /events
 Allow: /knowledge
 Allow: /safety
-Allow: /pricing
 Allow: /kid-stories/
 Allow: /web-stories/
 Allow: /llms.txt
@@ -88,15 +91,25 @@ Disallow: /admin
 Disallow: /chat
 Disallow: /messages
 Disallow: /api/
+Disallow: /pricing
+Disallow: /google-merchant-feed.xml
+Disallow: /google-merchant-feed.json
+Disallow: /google-shopping-feed.xml
+Disallow: /google-events-feed.json
 Disallow: /*?token=*
 Disallow: /*?user=*
 Disallow: /*?child=*
 
-# Disallow model-training-only crawlers without affecting Search or ChatGPT Search Answers
+# Disallow model-training and bulk-scraping crawlers
 User-agent: GPTBot
 User-agent: Google-Extended
 User-agent: CCBot
 User-agent: ClaudeBot
+User-agent: Bytespider
+User-agent: Amazonbot
+User-agent: Meta-ExternalAgent
+User-agent: Diffbot
+User-agent: cohere-ai
 Disallow: /
 
 Sitemap: https://app.vernunt.com/sitemap.xml
@@ -107,4 +120,3 @@ Sitemap: https://app.vernunt.com/sitemap-groups.xml
 Sitemap: https://app.vernunt.com/sitemap-stories.xml
 Sitemap: https://app.vernunt.com/sitemap-guides.xml
 Sitemap: https://app.vernunt.com/sitemap-localities.xml
-Sitemap: https://app.vernunt.com/google-merchant-feed.xml

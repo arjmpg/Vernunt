@@ -404,22 +404,29 @@ export function writeMerchantCenterFeedsToDisk(
     '<title>Vernunt Store Official Product Feed</title>',
     `<title>Vernunt Store Official Product Feed (Merchant Center ID: ${merchantCenterId})</title>\n    <g:merchant_id>${merchantCenterId}</g:merchant_id>`
   );
-  fs.writeFileSync(PUBLIC_MERCHANT_XML_FILE, annotatedXml, 'utf8');
+
+  // Security & Price-Privacy Shield: Remove any legacy price-bearing static feeds from /public
+  for (const legacyFile of [PUBLIC_MERCHANT_XML_FILE, PUBLIC_MERCHANT_JSON_FILE]) {
+    try {
+      if (fs.existsSync(legacyFile)) fs.unlinkSync(legacyFile);
+    } catch {
+      // ignore cleanup error
+    }
+  }
 
   const jsonFeed = {
     merchantCenterId,
     feedName: 'Vernunt Store Official Product Catalog',
     generatedAt: new Date().toISOString(),
     cronSchedule: '0 2 * * * (Asia/Kolkata)',
-    currency: 'INR',
     targetCountry: 'IN',
     contentLanguage: 'en',
     totalProducts: products.length,
-    xmlFeedUrl: `${baseUrl}/google-merchant-feed.xml`,
+    pricingNotice: 'Public price feeds are disabled. Visit app.vernunt.com to view live pricing.',
     products: products.map(p => buildMerchantApiProductPayload(p, merchantCenterId, baseUrl))
   };
-  fs.writeFileSync(PUBLIC_MERCHANT_JSON_FILE, JSON.stringify(jsonFeed, null, 2), 'utf8');
 
+  // Only publish the price-free Store URL sitemap in /public
   const sitemapXml = generateStoreSitemapXml(products, baseUrl);
   fs.writeFileSync(PUBLIC_STORE_SITEMAP_FILE, sitemapXml, 'utf8');
 
@@ -494,7 +501,12 @@ export function buildGoogleEventsTicketingFeed(events: CommunityEvent[], baseUrl
 export function writeGoogleEventsFeedToDisk(events: CommunityEvent[], baseUrl: string) {
   ensureDir(PUBLIC_DIR);
   const feed = buildGoogleEventsTicketingFeed(events, baseUrl);
-  fs.writeFileSync(PUBLIC_EVENTS_FEED_JSON_FILE, JSON.stringify(feed, null, 2), 'utf8');
+  // Security & Price-Privacy Shield: Remove any legacy price-bearing static events feed from /public
+  try {
+    if (fs.existsSync(PUBLIC_EVENTS_FEED_JSON_FILE)) fs.unlinkSync(PUBLIC_EVENTS_FEED_JSON_FILE);
+  } catch {
+    // ignore cleanup error
+  }
   return feed;
 }
 
@@ -605,25 +617,16 @@ export function registerGoogleSyncRoutes(app: Express) {
   // 1. LIVE GOOGLE MERCHANT CENTER FEEDS (LINKED TO ID 5909118279)
   // =========================================================================
   app.get(['/google-merchant-feed.xml', '/google-shopping-feed.xml', '/api/google-merchant-feed'], (_req: Request, res: Response) => {
-    try {
-      const { annotatedXml } = writeMerchantCenterFeedsToDisk(syncedProducts, state.merchantCenterId, state.baseUrl);
-      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-      res.setHeader('X-Google-Merchant-Center-Id', state.merchantCenterId);
-      res.setHeader('Cache-Control', 'public, max-age=300');
-      return res.status(200).send(annotatedXml);
-    } catch (err: any) {
-      return res.status(500).send(`<error>${err?.message || 'Merchant feed error'}</error>`);
-    }
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return res.status(403).type('text/plain').send('Public merchant price feeds are disabled. Browse product names and descriptions via /llms.txt or /search-index.json.');
   });
 
   app.get(['/google-merchant-feed.json', '/api/google/merchant/feed.json'], (_req: Request, res: Response) => {
-    try {
-      const { jsonFeed } = writeMerchantCenterFeedsToDisk(syncedProducts, state.merchantCenterId, state.baseUrl);
-      res.setHeader('X-Google-Merchant-Center-Id', state.merchantCenterId);
-      return res.json(jsonFeed);
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || String(err) });
-    }
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return res.status(403).json({
+      success: false,
+      error: 'Public merchant price feeds are disabled. Browse non-price product details via /search-index.json or /llms.txt.'
+    });
   });
 
   // =========================================================================
@@ -731,14 +734,11 @@ export function registerGoogleSyncRoutes(app: Express) {
   // 4. GOOGLE EVENTS TICKETING PARTNER PROGRAM JSON FEED & DAILY CRON
   // =========================================================================
   app.get(['/google-events-feed.json', '/api/google/events-ticketing-feed.json'], (_req: Request, res: Response) => {
-    try {
-      const feed = writeGoogleEventsFeedToDisk(syncedEvents, state.baseUrl);
-      res.setHeader('Content-Type', 'application/json; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=300');
-      return res.status(200).json(feed);
-    } catch (err: any) {
-      return res.status(500).json({ success: false, error: err?.message || String(err) });
-    }
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return res.status(403).json({
+      success: false,
+      error: 'Public events ticketing price feeds are disabled. Visit app.vernunt.com/events for event details.'
+    });
   });
 
   app.get('/api/google/events/:eventId/jsonld', (req: Request, res: Response) => {
@@ -746,12 +746,15 @@ export function registerGoogleSyncRoutes(app: Express) {
     if (!evt) {
       return res.status(404).json({ success: false, error: 'Event not found in feed.' });
     }
+    const ticketing = computeEventRealTimeTicketing(evt, state.baseUrl);
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
     return res.json({
       success: true,
       eventId: evt.id,
       eventUrl: getEventDirectUrl(evt, state.baseUrl),
       directCheckoutUrl: getEventDirectCheckoutUrl(evt, state.baseUrl),
-      realTimeTicketing: computeEventRealTimeTicketing(evt, state.baseUrl),
+      availabilityStatus: ticketing.availabilityStatus,
+      availableTickets: ticketing.availableTickets,
       jsonLd: generateEventJsonLd(evt, state.baseUrl)
     });
   });
