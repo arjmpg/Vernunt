@@ -267,7 +267,8 @@ function classifyEmailType(type: EmailLogType | string): { category: string; tri
 
 const DEFAULT_ADMIN_SIGNUP_RECIPIENTS = ['arjunmpgupta@gmail.com', 'ardha@vernunt.com'];
 const DEFAULT_BRAND_SENDER_EMAIL = 'support@vernunt.com';
-const DEFAULT_MAIL_HOST = 'mail.vernunt.com';
+const DEFAULT_SMTP_SENDER_EMAIL = 'vernunt@gmail.com';
+const DEFAULT_MAIL_HOST = 'smtp.gmail.com';
 const DEFAULT_SMTP_PORT = 465;
 const DEFAULT_IMAP_PORT = 993;
 const DEFAULT_POP3_PORT = 995;
@@ -352,7 +353,8 @@ export function getEmailLogStats() {
 function getMailHostConfig() {
   loadDotEnvIfPresent();
   const host = (process.env.SMTP_HOST || process.env.MAIL_HOST || DEFAULT_MAIL_HOST).trim();
-  const user = (process.env.SMTP_USER || process.env.MAIL_USER || DEFAULT_BRAND_SENDER_EMAIL).trim();
+  const isGmailHost = host.toLowerCase().includes('gmail.com');
+  const user = (process.env.SMTP_USER || process.env.MAIL_USER || DEFAULT_SMTP_SENDER_EMAIL).trim();
   const rawPass =
     process.env.SMTP_PASS ||
     process.env.MAIL_PASS ||
@@ -361,22 +363,31 @@ function getMailHostConfig() {
     '';
   const pass = rawPass.trim().replace(/^["']|["']$/g, '').trim();
   const port = parseInt(process.env.SMTP_PORT || process.env.MAIL_PORT || String(DEFAULT_SMTP_PORT), 10) || DEFAULT_SMTP_PORT;
-  const imapHost = (process.env.IMAP_HOST || process.env.MAIL_INCOMING_HOST || host || DEFAULT_MAIL_HOST).trim();
+  const imapHost = (
+    process.env.IMAP_HOST ||
+    process.env.MAIL_INCOMING_HOST ||
+    (isGmailHost ? 'imap.gmail.com' : host || DEFAULT_MAIL_HOST)
+  ).trim();
   const imapPort = parseInt(process.env.IMAP_PORT || String(DEFAULT_IMAP_PORT), 10) || DEFAULT_IMAP_PORT;
-  const imapUser = (process.env.IMAP_USER || user || DEFAULT_BRAND_SENDER_EMAIL).trim();
+  const imapUser = (process.env.IMAP_USER || user || DEFAULT_SMTP_SENDER_EMAIL).trim();
   const imapPass = (process.env.IMAP_PASS || pass).trim().replace(/^["']|["']$/g, '').trim();
-  const pop3Host = (process.env.POP3_HOST || imapHost || DEFAULT_MAIL_HOST).trim();
+  const pop3Host = (
+    process.env.POP3_HOST ||
+    (isGmailHost ? 'pop.gmail.com' : imapHost || DEFAULT_MAIL_HOST)
+  ).trim();
   const pop3Port = parseInt(process.env.POP3_PORT || String(DEFAULT_POP3_PORT), 10) || DEFAULT_POP3_PORT;
   const explicitFrom = (process.env.SMTP_FROM || process.env.MAIL_FROM || '').trim();
   const senderEmail = explicitFrom
     ? (explicitFrom.match(/<([^>]+)>/)?.[1] || explicitFrom).trim()
-    : (/@vernunt\.com$/i.test(user) ? user : DEFAULT_BRAND_SENDER_EMAIL);
+    : (user || DEFAULT_SMTP_SENDER_EMAIL);
   const fromAddress = explicitFrom || `"Vernunt" <${senderEmail}>`;
   const transportMode: EmailTransportMode = !pass
     ? 'unconfigured'
-    : host.toLowerCase() === 'mail.vernunt.com'
-      ? 'smtp_host'
-      : 'smtp_custom';
+    : isGmailHost
+      ? 'smtp_gmail'
+      : host.toLowerCase() === 'mail.vernunt.com'
+        ? 'smtp_host'
+        : 'smtp_custom';
 
   return {
     host,
@@ -1180,7 +1191,17 @@ export function buildVernuntEmailTemplate(options: {
     </div>
     <div class="footer">
       <p><strong>Vernunt Safety &amp; Trust Assurance</strong></p>
-      <p>${options.footerNote || 'This email was sent by Vernunt Safety &amp; Notification Engine. Never share sensitive OTPs or security codes.'}</p>
+      ${(() => {
+        const cleaned = (options.footerNote === undefined
+          ? 'Never share sensitive OTPs or security codes with anyone.'
+          : options.footerNote
+        )
+          .replace(/\b(unified\s+)?firebase\s*/gi, '')
+          .replace(/\bfirestore\s*/gi, '')
+          .replace(/\s{2,}/g, ' ')
+          .trim();
+        return cleaned ? `<p>${cleaned}</p>` : '';
+      })()}
       <p>© ${new Date().getFullYear()} Vernunt Ventures LLP • Bangalore, India • <a href="https://app.vernunt.com">app.vernunt.com</a></p>
     </div>
   </div>
@@ -3139,7 +3160,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         badgeText: badge,
         mainContentHtml: mainHtml,
         callToAction: callToAction || { label: 'Open Vernunt Portal', url: 'https://app.vernunt.com' },
-        footerNote: 'Dispatched through Vernunt Unified Firebase Notification Engine.'
+        footerNote: ''
       });
 
       const textContent = `${emailSubject}\n\nHi ${targetName},\n\n${customMessage || 'You have a new notification on Vernunt.'}\n\nVisit: https://app.vernunt.com\n- Team Vernunt`;

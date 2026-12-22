@@ -4,7 +4,7 @@
     "name": "Kids 3D Casting",
     "slug": "kids-3d-casting",
     "shortDescription": "3D Baby Hand & Foot Casting Keepsake — Capture every tiny wrinkle, crease & fingerprint forever with 100% baby-safe, seaweed-based molding. Home visits across Bangalore & Bangalore Rural.",
-    "description": "3D Baby Hand & Foot Casting — Capture Every Tiny Detail Forever\n\nPreserve your baby’s earliest milestones with our safe, artist-assisted 3D Hand and Foot Casting keepsake experience. Designed to capture the finest skin textures, tiny wrinkles, and delicate fingerprints, every session transforms a fleeting childhood moment into a timeless, museum-grade 3D framed sculpture.\n\nCrafted using 100% non-toxic, hypoallergenic, seaweed-based molding powder, the gentle gel sets in just 60–90 seconds—making it completely comfortable for newborn skin and stress-free for parents. Once cured, high-strength dental-grade casting stone creates a durable, porcelain-like finish hand-painted in radiant metallic hues and custom-framed for your nursery or as an unforgettable gift.\n\nKey Highlights:\n• Ultra-Fine Precision: Captures microscopic creases, tiny lines, and delicate nail beds with lifelike clarity.\n• 100% Baby-Safe Materials: Dermatologically tested, hypoallergenic, biodegradable, and completely gentle on sensitive newborn skin.\n• Fast & Fuss-Free Molding: Quick-setting seaweed gel solidifies in 60–90 seconds to keep your little one calm and happy.\n• Complimentary Personalization Included: Baby birth details (DOB, birth weight, time & blood group charms) and Baby / Family Name are included FREE with every package.\n\nStandard Photo Frame Sizes (Included in Base Package Cost):\n• One Hand + One Leg: Approx. 12 × 16 inches\n• Two Hands + Two Legs: Approx. 16 × 18 inches\n• With Full Photo (2 Hands + 2 Legs + Photo): Approx. 18 × 20 inches\n\nFrame & Customization Note:\nAll listed package prices include a standard photo frame without lighting. If you require larger frame dimensions, alternative frame styles, or LED lighting, additional charges will apply based on your selections. Please note that final frame sizes may vary slightly depending on mould proportions, and the exact dimensions will be confirmed by Kushi Memories 3D Casting once they visit your location.\n\nIdeal For: Newborns, infants (0–12 months), toddlers, baby showers, first birthdays, family keepsakes, and thoughtful new-parent gifts.\n\nBooking & Delivery Info:\n• Home visits available across Bangalore & Bangalore Rural — pick from available slots.\n• Pay 50% advance online to confirm your slot; pay the remaining 50% upon final delivery.\n• Handcrafted & delivered within 20–25 days after your casting session.",
+    "description": "3D Baby Hand & Foot Casting — Capture Every Tiny Detail Forever\n\nPreserve your baby’s earliest milestones with our safe, artist-assisted 3D Hand and Foot Casting keepsake experience. Designed to capture the finest skin textures, tiny wrinkles, and delicate fingerprints, every session transforms a fleeting childhood moment into a timeless, museum-grade 3D framed sculpture.\n\nCrafted using 100% non-toxic, hypoallergenic, seaweed-based molding powder, the gentle gel sets in just 60–90 seconds—making it completely comfortable for newborn skin and stress-free for parents. Once cured, high-strength dental-grade casting stone creates a durable, porcelain-like finish hand-painted in radiant metallic hues and custom-framed for your nursery or as an unforgettable gift.\n\nKey Highlights:\n• Ultra-Fine Precision: Captures microscopic creases, tiny lines, and delicate nail beds with lifelike clarity.\n• 100% Baby-Safe Materials: Dermatologically tested, hypoallergenic, biodegradable, and completely gentle on sensitive newborn skin.\n• Fast & Fuss-Free Molding: Quick-setting seaweed gel solidifies in 60–90 seconds to keep your little one calm and happy.\n• Complimentary Personalization Included: Baby birth details (DOB, birth weight, time & blood group charms) and Baby / Family Name are included FREE with every package.\n\nStandard Photo Frame Sizes (Included in Base Package Cost):\n• One Hand + One Leg: Approx. 12 × 16 inches\n• Two Hands + Two Legs: Approx. 16 × 18 inches\n• With Full Photo (2 Hands + 2 Legs + Photo): Approx. 18 × 20 inches\n\nFrame & Customization Note:\nAll listed package prices include a standard photo frame without lighting. If you require larger frame dimensions, alternative frame styles, or LED lighting, additional charges will apply based on your selections. Please note that final frame sizes may vary slightly depending on mould proportions, and the exact dimensions will be confirmed by Kushi Memories 3D Casting once they visit your location.\n\nIdeal For: Newborns, infants (0–12 months), toddlers, baby showers, first birthdays, family keepsakes, and thoughtful new-parent gifts.\n\nBooking & Delivery Info:\n• Home visits available across Bangalore & Bangalore Rural — pick from available slots.\n• Pay 10% advance online to confirm your slot; pay the remaining 90% during the home visit.\n• Handcrafted & delivered within 20–25 days after your casting session.",
     "price": 5500,
     "regularPrice": 6500,
     "salePrice": 5500,
@@ -124,7 +124,7 @@
     "isNewArrival": true,
     "badges": [
       "100% Baby-Safe Seaweed Gel",
-      "50% Advance • 50% On Delivery",
+      "10% Advance • 90% On Home Visit",
       "Home Visit Available (BLR)",
       "Baby Details & Name FREE",
       "Delivery: 20–25 Days"
@@ -144,8 +144,8 @@
     "serviceAreaType": "bangalore_and_rural",
     "hideVendorUntilPaid": true,
     "weekendOnlyBooking": true,
-    "advancePaymentPercent": 50,
-    "vendorSplitPercent": 40,
+    "advancePaymentPercent": 10,
+    "vendorSplitPercent": 0,
     "platformCommissionPercent": 10,
     "frameCustomizationNote": "All listed package prices include a standard photo frame (approx. 12×16\" for 1 Hand + 1 Leg, 16×18\" for 2 Hands + 2 Legs, and 18×20\" with full photo) without lighting. Larger frame upgrades, alternative frame styles, or lighting incur additional charges. Please note that final frame dimensions may vary slightly depending on mould proportions, and the exact size will be confirmed by Kushi Memories 3D Casting once they visit your location.",
     "includedFreeItems": [
@@ -3222,9 +3222,9 @@
     "manageStock": true,
     "shortDescription": "Forms an immediate breathable protective moisture shield that calms redness, diaper chafing, and friction within 4-6 hours.",
     "description": "Pediatrician-formulated with pharmaceutical grade 15% non-nano zinc oxide, organic calendula flower extract, and beeswax. Creates an impenetrable physical barrier against wetness while allowing skin to breathe and regenerate naturally.",
-    "featuredImage": "/assets/products/diaper-rash-cream.jpg",
+    "featuredImage": "/assets/products/diaper-rash-cream.svg",
     "galleryImages": [
-      "/assets/products/diaper-rash-cream.jpg"
+      "/assets/products/diaper-rash-cream.svg"
     ],
     "tags": [
       "Baby Care",

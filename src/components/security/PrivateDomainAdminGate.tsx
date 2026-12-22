@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut,
   type User
@@ -31,6 +32,7 @@ export const PrivateDomainAdminGate: React.FC<PrivateDomainAdminGateProps> = ({ 
   const [showEmailForm, setShowEmailForm] = useState<boolean>(false);
   const [emailInput, setEmailInput] = useState<string>('');
   const [passwordInput, setPasswordInput] = useState<string>('');
+  const [resetNotice, setResetNotice] = useState<string>('');
 
   useEffect(() => {
     if (isPrivateHost) {
@@ -172,6 +174,27 @@ export const PrivateDomainAdminGate: React.FC<PrivateDomainAdminGateProps> = ({ 
     }
   };
 
+  const handlePasswordReset = async () => {
+    setAuthError('');
+    setResetNotice('');
+    const trimmedEmail = emailInput.trim().toLowerCase();
+    if (!trimmedEmail) {
+      setAuthError('Enter your admin email above first, then click Forgot password.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      if (isVerifiedAdminEmail(trimmedEmail)) {
+        await sendPasswordResetEmail(auth, trimmedEmail);
+      }
+      setResetNotice('If this email is an authorized admin account, a password reset link has been sent.');
+    } catch {
+      setResetNotice('If this email is an authorized admin account, a password reset link has been sent.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setAuthError('');
     try {
@@ -301,6 +324,19 @@ export const PrivateDomainAdminGate: React.FC<PrivateDomainAdminGateProps> = ({ 
                     className="w-full rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 disabled:opacity-60 text-white font-semibold text-sm px-4 py-2.5 transition-colors cursor-pointer"
                   >
                     {isSubmitting ? 'Signing in...' : 'Sign In'}
+                  </button>
+                  {resetNotice && (
+                    <p className="text-[11px] text-emerald-300 leading-relaxed text-center pt-1">
+                      {resetNotice}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={isSubmitting}
+                    onClick={handlePasswordReset}
+                    className="w-full text-center text-[11px] text-slate-400 hover:text-slate-200 py-1 transition-colors cursor-pointer"
+                  >
+                    Forgot password?
                   </button>
                 </form>
               )}

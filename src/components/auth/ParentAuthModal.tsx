@@ -527,13 +527,15 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           })
         });
         const verifyData = await verifyResp.json().catch(() => null);
-        if (verifyResp.status === 401 || (verifyData && verifyData.verified === false)) {
+        if (!verifyResp.ok || !verifyData?.verified) {
           setLoading(false);
           setErrorMessage(verifyData?.error || 'Incorrect password. Please try again or sign in with OTP.');
           return;
         }
-      } catch (verifyErr) {
-        console.debug('Password verification fallback note:', verifyErr);
+      } catch {
+        setLoading(false);
+        setErrorMessage('Unable to verify your password right now. Please try again or sign in with OTP.');
+        return;
       }
       setLoading(false);
       if (!isAdminUser(profile) && isPureEventHost(profile)) {

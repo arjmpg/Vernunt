@@ -1443,6 +1443,10 @@ export default function AdminDashboard({
       const now = new Date().toISOString();
       const userRef = doc(db, 'users', targetUser.id);
       const isApproved = decision === 'approved';
+      const shouldMarkKycRejected =
+        !isApproved && targetUser.verificationStatus !== VerificationStatus.VERIFIED;
+      const rejectReason =
+        'Event Host application was not approved by Admin. Please review details and re-submit.';
       const firestorePatch: Record<string, any> = stripUndefinedDeep({
         hostApprovalStatus: decision,
         isApprovedEventHost: isApproved,
@@ -1460,14 +1464,32 @@ export default function AdminDashboard({
               faceVerificationStatus: 'verified'
             }
           : {
-              hostRejectionReason: 'Event Host application was not approved by Admin. Please review details and re-submit.'
+              hostRejectionReason: rejectReason,
+              ...(shouldMarkKycRejected
+                ? {
+                    verificationStatus: VerificationStatus.REJECTED,
+                    kycStatus: 'rejected',
+                    kycSkipped: false,
+                    aadhaarVerified: false,
+                    facialAuditRequired: false,
+                    faceVerificationStatus: 'rejected',
+                    kycRejectionReason: rejectReason
+                  }
+                : {})
             })
       });
       if (isApproved) {
         firestorePatch.hostRejectionReason = deleteField();
+        firestorePatch.kycRejectionReason = deleteField();
       }
 
       await setDoc(userRef, firestorePatch, { merge: true });
+
+      const nextVerificationStatus = isApproved
+        ? 'VERIFIED'
+        : shouldMarkKycRejected
+        ? 'REJECTED'
+        : targetUser.verificationStatus || 'VERIFIED';
 
       const res = await authFetch('/api/users/kyc-review', {
         method: 'POST',
@@ -1475,14 +1497,18 @@ export default function AdminDashboard({
         body: JSON.stringify(
           stripUndefinedDeep({
             userId: targetUser.id,
-            verificationStatus: isApproved ? 'VERIFIED' : (targetUser.verificationStatus || 'PENDING'),
-            aadhaarVerified: isApproved ? true : targetUser.aadhaarVerified,
+            verificationStatus: nextVerificationStatus,
+            aadhaarVerified: isApproved ? true : shouldMarkKycRejected ? false : targetUser.aadhaarVerified,
             email: targetUser.email,
             parentName: targetUser.parentName,
             userRole: targetUser.userRole || 'Event Organizer',
             hostApprovalStatus: decision,
             isApprovedEventHost: isApproved,
-            hostRejectionReason: isApproved ? undefined : firestorePatch.hostRejectionReason,
+            hostRejectionReason: isApproved ? undefined : rejectReason,
+            kycRejectionReason: shouldMarkKycRejected ? rejectReason : undefined,
+            adminNotes: isApproved ? undefined : rejectReason,
+            facialAuditRequired: isApproved || shouldMarkKycRejected ? false : undefined,
+            faceVerificationStatus: isApproved ? 'verified' : shouldMarkKycRejected ? 'rejected' : undefined,
             loginUrl: window.location.origin,
             skipNotification: isApproved
           })
@@ -1501,6 +1527,7 @@ export default function AdminDashboard({
           ? {
               hostApprovedAt: now,
               hostRejectionReason: undefined,
+              kycRejectionReason: '',
               verificationStatus: VerificationStatus.VERIFIED,
               kycStatus: 'verified',
               aadhaarVerified: true,
@@ -1510,7 +1537,17 @@ export default function AdminDashboard({
               faceVerificationStatus: 'verified'
             }
           : {
-              hostRejectionReason: firestorePatch.hostRejectionReason
+              hostRejectionReason: rejectReason,
+              ...(shouldMarkKycRejected
+                ? {
+                    verificationStatus: VerificationStatus.REJECTED,
+                    kycStatus: 'rejected',
+                    aadhaarVerified: false,
+                    facialAuditRequired: false,
+                    faceVerificationStatus: 'rejected',
+                    kycRejectionReason: rejectReason
+                  }
+                : {})
             })
       };
       applyLocalUserPatch(targetUser.id, localPatch, targetUser);

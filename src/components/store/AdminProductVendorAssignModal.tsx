@@ -78,7 +78,7 @@ export const AdminProductVendorAssignModal: React.FC<AdminProductVendorAssignMod
   // Editable assignment list for the currently selected product
   const [assignedVendors, setAssignedVendors] = useState<ProductVendorAssignmentEntry[]>([]);
   const [hideVendorUntilPaid, setHideVendorUntilPaid] = useState<boolean>(true);
-  const [vendorSplitPercent, setVendorSplitPercent] = useState<number>(40);
+  const [vendorSplitPercent, setVendorSplitPercent] = useState<number>(0);
   const [commissionPercent, setCommissionPercent] = useState<number>(10);
 
   // Form to add a pre-linked / pending vendor (even if they haven't signed up yet!)
@@ -128,13 +128,13 @@ export const AdminProductVendorAssignModal: React.FC<AdminProductVendorAssignMod
     if (existing) {
       setAssignedVendors(existing.vendors || []);
       setHideVendorUntilPaid(existing.hideVendorUntilPaid ?? true);
-      setVendorSplitPercent(existing.vendorSplitPercent ?? 40);
+      setVendorSplitPercent(existing.vendorSplitPercent ?? 0);
       setCommissionPercent(existing.commissionPercent ?? 10);
     } else {
       const prod = products.find((p) => p.id === selectedProductId);
       setAssignedVendors([]);
       setHideVendorUntilPaid(Boolean(prod?.hideVendorUntilPaid));
-      setVendorSplitPercent(prod?.vendorSplitPercent ?? 40);
+      setVendorSplitPercent(prod?.vendorSplitPercent ?? 0);
       setCommissionPercent(prod?.platformCommissionPercent ?? 10);
     }
     setSuccessMsg('');

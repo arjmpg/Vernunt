@@ -100,8 +100,8 @@ export interface StoreProduct {
   bookingAvailability?: 'weekends_only' | 'all_days' | 'weekdays_only';
   customBookingTimeSlots?: string[];
   deliveryWindowLabel?: string; // e.g., '20–25 Days'
-  advancePaymentPercent?: number; // e.g., 50
-  vendorSplitPercent?: number; // e.g., 40 (of total)
+  advancePaymentPercent?: number; // e.g., 10
+  vendorSplitPercent?: number; // e.g., 0 (vendor collects 90% on home visit)
   platformCommissionPercent?: number; // e.g., 10 (of total)
   includedFreeItems?: string[];
   optionalAddOns?: Array<{ id: string; label: string; description: string; pricingNote: string; extraPrice?: number }>;
@@ -385,7 +385,7 @@ export interface StoreOrder {
   advanceAmountPaid?: number;
   balanceDueOnDelivery?: number;
   splitSettlement?: {
-    vendorSplitAmount: number; // 40% of total
+    vendorSplitAmount: number; // 0% online (vendor collects 90% on home visit)
     vernuntCommissionAmount: number; // 10% of total
     routeTransferAttached?: boolean;
     status?: string;

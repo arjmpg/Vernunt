@@ -113,7 +113,7 @@ export interface ProductVendorAssignmentConfig {
   productId: string;
   vendors: AssignedVendorRecord[];
   hideVendorUntilPaid: boolean;
-  vendorSplitPercent: number; // e.g., 40 (% of total order value)
+  vendorSplitPercent: number; // e.g., 0 (% of total order value held online; vendor collects 90% on home visit)
   commissionPercent: number; // e.g., 10 (% of total order value)
   updatedAt: string;
 }
@@ -243,7 +243,7 @@ function computeVendorWalletSummary(vendorPhone10: string, allBookings: ServiceB
     unsubmittedCount < VENDOR_MAX_UNSUBMITTED_ORDERS;
 
   const pauseErrorMessage = ordersPaused
-    ? `New orders are paused because you have ${unsubmittedCount} orders pending final 100% delivery billing submission (limit: ${VENDOR_MAX_UNSUBMITTED_ORDERS}). Please submit the remaining 50% + customisation amounts for delivered orders below to resume receiving orders and settle your ₹${heldInAppWalletTotal.toLocaleString('en-IN')} app wallet balance to your bank account.`
+    ? `New orders are paused because you have ${unsubmittedCount} orders pending final 100% delivery billing submission (limit: ${VENDOR_MAX_UNSUBMITTED_ORDERS}). Please submit the remaining 90% home-visit + customisation amounts for delivered orders below to resume receiving orders and settle your ₹${heldInAppWalletTotal.toLocaleString('en-IN')} app wallet balance to your bank account.`
     : null;
 
   return {
@@ -301,7 +301,7 @@ async function evaluateVendorUnsubmittedThresholds(
               <p><strong>Vendor:</strong> ${escapeHtml(vendorName)} (+91 ${escapeHtml(phone10)})</p>
               <p><strong>Unsubmitted Delivered-Pending Orders:</strong> ${summary.unsubmittedCount} / ${VENDOR_MAX_UNSUBMITTED_ORDERS}</p>
               <p><strong>Held App Wallet Balance:</strong> ₹${summary.heldInAppWalletTotal.toLocaleString('en-IN')}</p>
-              <p>If this vendor reaches <strong>10 unsubmitted orders</strong> without entering the remaining 50% + customisation 100% totals in their dashboard, incoming customer orders will be automatically paused.</p>
+              <p>If this vendor reaches <strong>10 unsubmitted orders</strong> without entering the remaining 90% home-visit + customisation 100% totals in their dashboard, incoming customer orders will be automatically paused.</p>
             </div>
           </div>
         `,
@@ -315,7 +315,7 @@ async function evaluateVendorUnsubmittedThresholds(
 
   // 2. At / Post 10 Orders Cap -> Notify Vendor (Email + SMS) & Admin (Email + SMS)
   if (summary.unsubmittedCount >= VENDOR_MAX_UNSUBMITTED_ORDERS && !current.pausedAt10) {
-    const vendorPauseMsg = `Vernunt Action Required: New orders for ${vendorName} are PAUSED because ${summary.unsubmittedCount} orders have not had their final 100% customer charges (remaining 50% + customisations) submitted after delivery. Your Rs.${summary.heldInAppWalletTotal.toLocaleString('en-IN')} balance is safely held in your Vernunt App Wallet. Log in to Vendor Dashboard and submit completed delivery amounts to resume orders & unlock bank settlement.`;
+    const vendorPauseMsg = `Vernunt Action Required: New orders for ${vendorName} are PAUSED because ${summary.unsubmittedCount} orders have not had their final 100% customer charges (remaining 90% home-visit + customisations) submitted after delivery. Your Rs.${summary.heldInAppWalletTotal.toLocaleString('en-IN')} balance is safely held in your Vernunt App Wallet. Log in to Vendor Dashboard and submit completed delivery amounts to resume orders & unlock bank settlement.`;
     await dispatchServiceSms(phone10, vendorPauseMsg, 'vendor_10_order_pause_alert');
     try {
       await sendEmailMessage({
@@ -331,9 +331,9 @@ async function evaluateVendorUnsubmittedThresholds(
             </div>
             <div style="padding:18px 22px;color:#1e293b;font-size:14px;line-height:1.6;">
               <p>Hi <strong>${escapeHtml(vendorName)}</strong>,</p>
-              <p>You currently have <strong>${summary.unsubmittedCount} orders</strong> where the final 100% customer billing (remaining 50% + any customisation charges) has not been submitted in your Vendor Dashboard.</p>
+              <p>You currently have <strong>${summary.unsubmittedCount} orders</strong> where the final 100% customer billing (remaining 90% home-visit + any customisation charges) has not been submitted in your Vendor Dashboard.</p>
               <p><strong>Why you are not receiving new orders:</strong> Vernunt allows up to 10 open orders without final delivery submission. Your accumulated payout of <strong>₹${summary.heldInAppWalletTotal.toLocaleString('en-IN')}</strong> is currently held in your <strong>Vernunt App Wallet</strong>.</p>
-              <p><strong>How to resume orders &amp; receive bank settlement:</strong> Open your Vendor Dashboard, submit the remaining 50% + customisation amounts for completed deliveries, and your payouts will be released to your linked bank account and new orders will resume automatically.</p>
+              <p><strong>How to resume orders &amp; receive bank settlement:</strong> Open your Vendor Dashboard, submit the remaining 90% home-visit + customisation amounts for completed deliveries, and your payouts will be released to your linked bank account and new orders will resume automatically.</p>
             </div>
           </div>
         `,
@@ -424,7 +424,7 @@ function getDefaultProductAssignments(): Record<string, ProductVendorAssignmentC
         },
       ],
       hideVendorUntilPaid: true,
-      vendorSplitPercent: 40,
+      vendorSplitPercent: 0,
       commissionPercent: 10,
       updatedAt: new Date().toISOString(),
     },
@@ -1752,7 +1752,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
         })
         .filter((v: AssignedVendorRecord) => Boolean(v.vendorName));
 
-      const vendorSplitPercent = Math.min(95, Math.max(0, Number(body.vendorSplitPercent ?? 40)));
+      const vendorSplitPercent = Math.min(95, Math.max(0, Number(body.vendorSplitPercent ?? 0)));
       const commissionPercent = Math.min(50, Math.max(0, Number(body.commissionPercent ?? 10)));
 
       const config: ProductVendorAssignmentConfig = {
@@ -1886,14 +1886,19 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
         const travelFee = Number(booking.travelFee || 0);
         const deliveryWindow = String(item?.deliveryWindowLabel || '20–25 Days');
 
-        const vendorSplitRupees = Math.round((totalAmount * (assignment.vendorSplitPercent || 40)) / 100);
+        const vendorSplitPct = assignment.vendorSplitPercent ?? 0;
+        const vendorSplitRupees = Math.round((totalAmount * vendorSplitPct) / 100);
         const vernuntCommissionRupees = Math.max(0, advancePaid - vendorSplitRupees);
 
         for (const vendor of assignment.vendors) {
           const vendorPhoneDisplay = vendor.phone ? `+91 ${vendor.phone.slice(0, 5)} ${vendor.phone.slice(5)}` : 'N/A';
 
           // 1. Send Vendor SMS (with full customer contact & appointment details)
-          const vendorSmsBody = `Vernunt Confirmed Booking #${orderNumber}: ${productName} (${selectedPackage}). Customer: ${customerName}, Ph: +91${customerPhone || 'N/A'}, Addr: ${addressStr}. Weekend Slot: ${apptDate} (${apptSlot}). Add-ons: ${addOnsList}. 50% Advance Paid: Rs.${advancePaid} (40% Vendor Split: Rs.${vendorSplitRupees}). Collect 50% Balance on Delivery: Rs.${balanceDue}.`;
+          const vendorSplitSummary =
+            vendorSplitRupees > 0
+              ? ` (Vendor Split: Rs.${vendorSplitRupees})`
+              : ` (Vernunt Commission: Rs.${vernuntCommissionRupees})`;
+          const vendorSmsBody = `Vernunt Confirmed Booking #${orderNumber}: ${productName} (${selectedPackage}). Customer: ${customerName}, Ph: +91${customerPhone || 'N/A'}, Addr: ${addressStr}. Visit Slot: ${apptDate} (${apptSlot}). Add-ons: ${addOnsList}. 10% Advance Paid Online: Rs.${advancePaid}${vendorSplitSummary}. Collect 90% Balance on Home Visit: Rs.${balanceDue}.`;
           const vendorSmsSent = vendor.phone
             ? await dispatchServiceSms(vendor.phone, vendorSmsBody, 'vendor_casting_booking')
             : false;
@@ -1932,9 +1937,9 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
 
                     <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:12px;padding:14px;margin-top:16px;">
                       <p style="margin:2px 0;"><strong>Total Order Value:</strong> ₹${totalAmount.toLocaleString('en-IN')}</p>
-                      <p style="margin:2px 0;"><strong>50% Advance Paid Online:</strong> ₹${advancePaid.toLocaleString('en-IN')} (Ref: ${escapeHtml(paymentReferenceId)})</p>
-                      <p style="margin:2px 0;"><strong>Vendor Settlement (40% of Total):</strong> ₹${vendorSplitRupees.toLocaleString('en-IN')} | <strong>Vernunt Commission (10%):</strong> ₹${vernuntCommissionRupees.toLocaleString('en-IN')}</p>
-                      <p style="margin:2px 0;"><strong>Remaining 50% Payable by Customer on Delivery:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
+                      <p style="margin:2px 0;"><strong>10% Advance Paid Online:</strong> ₹${advancePaid.toLocaleString('en-IN')} (Ref: ${escapeHtml(paymentReferenceId)})</p>
+                      <p style="margin:2px 0;"><strong>Vernunt Commission (10%):</strong> ₹${vernuntCommissionRupees.toLocaleString('en-IN')}${vendorSplitRupees > 0 ? ` | <strong>Vendor Online Split:</strong> ₹${vendorSplitRupees.toLocaleString('en-IN')}` : ''}</p>
+                      <p style="margin:2px 0;"><strong>Remaining 90% Payable by Customer on Home Visit:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
                     </div>
                   </div>
                 </div>
@@ -1946,7 +1951,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
           }
 
           // 3. Send Customer SMS (with revealed Vendor Contact Details)
-          const customerSmsBody = `Vernunt Booking Confirmed #${orderNumber} (${productName})! Your assigned studio: ${vendor.vendorName}, Contact: ${vendorPhoneDisplay}${vendor.email ? `, Email: ${vendor.email}` : ''}. Weekend Visit: ${apptDate} (${apptSlot}). Delivery: ${deliveryWindow}. 50% Advance Paid: Rs.${advancePaid}. Remaining 50% on Delivery: Rs.${balanceDue}.`;
+          const customerSmsBody = `Vernunt Booking Confirmed #${orderNumber} (${productName})! Your assigned studio: ${vendor.vendorName}, Contact: ${vendorPhoneDisplay}${vendor.email ? `, Email: ${vendor.email}` : ''}. Home Visit: ${apptDate} (${apptSlot}). Delivery: ${deliveryWindow}. 10% Advance Paid: Rs.${advancePaid}. Remaining 90% on Home Visit: Rs.${balanceDue}.`;
           const customerSmsSent = customerPhone
             ? await dispatchServiceSms(customerPhone, customerSmsBody, 'customer_casting_vendor_reveal')
             : false;
@@ -1969,7 +1974,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
                     </div>
                     <div style="padding:20px 24px;color:#1e293b;font-size:14px;line-height:1.6;">
                       <p>Hi <strong>${escapeHtml(customerName)}</strong>,</p>
-                      <p>Thank you for completing your 50% advance payment! Here are your assigned 3D Casting Studio contact details:</p>
+                      <p>Thank you for completing your 10% advance payment! Here are your assigned 3D Casting Studio contact details:</p>
 
                       <div style="background:#ecfdf5;border:2px solid #10b981;border-radius:14px;padding:16px;margin:14px 0;">
                         <h3 style="margin:0 0 8px;color:#065f46;font-size:16px;">Assigned Casting Studio Contact</h3>
@@ -1980,10 +1985,10 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
 
                       <h3 style="color:#0f766e;margin-top:16px;">Your Home-Visit Appointment</h3>
                       <p style="margin:4px 0;"><strong>Package:</strong> ${escapeHtml(selectedPackage)}</p>
-                      <p style="margin:4px 0;"><strong>Weekend Visit Date &amp; Time:</strong> ${escapeHtml(apptDate)} • ${escapeHtml(apptSlot)}</p>
+                      <p style="margin:4px 0;"><strong>Home Visit Date &amp; Time:</strong> ${escapeHtml(apptDate)} • ${escapeHtml(apptSlot)}</p>
                       <p style="margin:4px 0;"><strong>Optional Add-Ons Noted:</strong> ${escapeHtml(addOnsList)} (extra as per design)</p>
                       <p style="margin:4px 0;"><strong>Estimated Delivery:</strong> ${escapeHtml(deliveryWindow)} after casting session</p>
-                      <p style="margin:4px 0;"><strong>50% Advance Paid:</strong> ₹${advancePaid.toLocaleString('en-IN')} | <strong>50% Balance on Delivery:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
+                      <p style="margin:4px 0;"><strong>10% Advance Paid:</strong> ₹${advancePaid.toLocaleString('en-IN')} | <strong>90% Balance on Home Visit:</strong> ₹${balanceDue.toLocaleString('en-IN')}</p>
                       <p style="font-size:12px;color:#64748b;margin-top:16px;">Note: Listed package pricing includes a standard photo frame without lighting. Custom frame styles, sizes, decor, or LED lighting are charged extra as per your chosen design.</p>
                     </div>
                   </div>
@@ -2024,7 +2029,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
         for (const vc of revealedVendorContacts) {
           const matchedItem = items.find((i: any) => String(i?.productId || '') === vc.productId) || items[0] || {};
           const assignment = productVendorAssignments[vc.productId];
-          const vendorSplitPct = assignment?.vendorSplitPercent ?? 40;
+          const vendorSplitPct = assignment?.vendorSplitPercent ?? 0;
           const vendorHeldWalletAmount = Math.round((totalAmount * vendorSplitPct) / 100);
           const vernuntCommission10 = Math.max(0, advancePaid - vendorHeldWalletAmount);
           const cleanVendorPhone = normalizePhone10(vc.vendorPhone);
@@ -2163,7 +2168,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
       if (!Number.isFinite(remainingAndCustomization) || remainingAndCustomization < 0 || remainingAndCustomization > 500000) {
         return res.status(400).json({
           success: false,
-          error: 'Please enter a valid remaining 50% + customisation amount collected from the customer.',
+          error: 'Please enter a valid remaining 90% home-visit + customisation amount collected from the customer.',
         });
       }
 
@@ -2216,7 +2221,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
       );
 
       // Send settlement confirmation SMS & Email to Vendor
-      const settledMsg = `Vernunt Bank Settlement Released! Order #${booking.orderNumber} marked delivered with 100% total Rs.${finalTotal100.toLocaleString('en-IN')} (50% Online Advance Rs.${booking.advancePaid50} + Remaining/Customisations Rs.${booking.remainingAndCustomizationCharged}). Your held wallet payout of Rs.${booking.vendorHeldWalletAmount.toLocaleString('en-IN')} is now settled to your bank account (Ref: ${settlementRef}).`;
+      const settledMsg = `Vernunt Settlement Recorded! Order #${booking.orderNumber} marked delivered with 100% total Rs.${finalTotal100.toLocaleString('en-IN')} (10% Online Advance Rs.${booking.advancePaid50} + Remaining/Customisations Rs.${booking.remainingAndCustomizationCharged}). Your held wallet payout of Rs.${booking.vendorHeldWalletAmount.toLocaleString('en-IN')} is now settled to your bank account (Ref: ${settlementRef}).`;
       if (booking.assignedVendorPhone) {
         await dispatchServiceSms(booking.assignedVendorPhone, settledMsg, 'vendor_bank_settlement_released');
       }

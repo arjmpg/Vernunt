@@ -852,7 +852,7 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         });
       }
 
-      // Server-authoritative Razorpay Route Split Settlement (40% Vendor / 10% Vernunt on 50% Advance)
+      // Server-authoritative Razorpay Route Split Settlement (default: 0% Vendor online / 10% Vernunt commission on 10% Advance; 90% collected on home visit)
       let splitSettlement: RazorpaySplitSettlementInfo | undefined;
       const orderCreatePayload: Record<string, any> = {
         amount: parsedAmount,
@@ -881,18 +881,24 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
         const assignment = getProductAssignmentConfig(primaryProductId);
         const primaryVendor = assignment?.vendors?.[0];
 
-        const vendorSplitPct = assignment?.vendorSplitPercent ?? 40;
+        const vendorSplitPct = assignment?.vendorSplitPercent ?? 0;
         const commissionPct = assignment?.commissionPercent ?? 10;
         const advanceRupees = Number((parsedAmount / 100).toFixed(2));
         const totalOrderRupees = Math.max(
           advanceRupees,
-          Number(splitPayment.totalOrderAmountRupees) || Math.round(advanceRupees * 2)
+          Number(splitPayment.totalOrderAmountRupees) || Math.round(advanceRupees * 10)
         );
 
-        // Compute vendor's 40% of total (capped strictly below parsedAmount so Vernunt retains commission)
+        // Compute vendor's online split of total (0% when vendor collects 90% directly on home visit; capped strictly below parsedAmount)
         const rawVendorSplitPaise = Math.round(totalOrderRupees * vendorSplitPct); // totalRupees * (pct/100) * 100 paise
-        const maxVendorSplitPaise = Math.max(0, Math.round(parsedAmount * (vendorSplitPct / Math.max(1, vendorSplitPct + commissionPct))));
-        const vendorSplitPaise = Math.min(rawVendorSplitPaise, maxVendorSplitPaise, Math.max(0, parsedAmount - 100));
+        const maxVendorSplitPaise =
+          vendorSplitPct > 0
+            ? Math.max(0, Math.round(parsedAmount * (vendorSplitPct / Math.max(1, vendorSplitPct + commissionPct))))
+            : 0;
+        const vendorSplitPaise =
+          vendorSplitPct > 0
+            ? Math.min(rawVendorSplitPaise, maxVendorSplitPaise, Math.max(0, parsedAmount - 100))
+            : 0;
         const vendorSplitRupees = Number((vendorSplitPaise / 100).toFixed(2));
         const vernuntCommissionRupees = Number(Math.max(0, advanceRupees - vendorSplitRupees).toFixed(2));
 
@@ -918,7 +924,9 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
 
         orderCreatePayload.notes.split_mode = hasValidRouteAccount
           ? 'razorpay_route_held_until_delivery'
-          : 'held_in_app_wallet_pending_route';
+          : vendorSplitPct === 0
+            ? 'vernunt_10_commission_only_90_on_home_visit'
+            : 'held_in_app_wallet_pending_route';
         orderCreatePayload.notes.vendor_split_inr = String(vendorSplitRupees);
         orderCreatePayload.notes.vernunt_commission_inr = String(vernuntCommissionRupees);
 
@@ -931,7 +939,11 @@ export function registerRazorpayCheckoutRoutes(app: Express) {
           vendorRazorpayAccountId: hasValidRouteAccount ? linkedAccId : undefined,
           vendorName: primaryVendor?.vendorName,
           routeTransferAttached: hasValidRouteAccount,
-          status: hasValidRouteAccount ? 'held_in_app_wallet_via_route' : 'pending_vendor_route_onboarding',
+          status: hasValidRouteAccount
+            ? 'held_in_app_wallet_via_route'
+            : vendorSplitPct === 0
+              ? 'platform_advance_retained_balance_on_home_visit'
+              : 'pending_vendor_route_onboarding',
         };
       }
 

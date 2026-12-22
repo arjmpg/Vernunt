@@ -1948,7 +1948,7 @@ async function startServer() {
       }
 
       const records = loadPasswordRecords();
-      const { index, record } = findPasswordRecord(records, {
+      const { record } = findPasswordRecord(records, {
         userId: cleanId,
         email: cleanEmail,
         phoneNumber: cleanPhone
@@ -1974,12 +1974,16 @@ async function startServer() {
         updatedAt
       };
 
-      if (index >= 0) {
-        records[index] = nextRecord;
-      } else {
-        records.unshift(nextRecord);
-      }
-      savePasswordRecords(records);
+      // Replace and remove any duplicate/stale password records sharing the same userId, email, or phone
+      // so an older hash under another ID can never remain valid after a password change.
+      const remainingRecords = records.filter((r) => {
+        if (cleanId && r.userId === cleanId) return false;
+        if (cleanEmail && r.email && r.email.toLowerCase() === cleanEmail) return false;
+        if (cleanPhone && r.phone && normalizePhone10(r.phone) === cleanPhone) return false;
+        return true;
+      });
+      remainingRecords.unshift(nextRecord);
+      savePasswordRecords(remainingRecords);
 
       // Update non-sensitive passwordUpdatedAt metadata on user profile record & Firestore
       let matchedUserRecord: any = null;
@@ -2296,8 +2300,13 @@ async function startServer() {
       const { record } = findPasswordRecord(records, { userId, email, phoneNumber });
 
       if (!record) {
-        // Account has not set a custom password yet (e.g. OTP/Google-created account)
-        return res.json({ success: true, verified: true, hasCustomPassword: false });
+        // Fail closed: never allow arbitrary/old passwords when no password hash is saved on the server.
+        return res.status(401).json({
+          success: false,
+          verified: false,
+          hasCustomPassword: false,
+          error: "No saved password found for this account. Please sign in with Google or OTP, then set a new password in Profile → Security & Password."
+        });
       }
 
       const matched = verifyUserPasswordHash(password, record);
@@ -4521,6 +4530,8 @@ User-agent: Bingbot
 User-agent: OAI-SearchBot
 User-agent: ChatGPT-User
 User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: ClaudeBot
 User-agent: PerplexityBot
 User-agent: Perplexity-User
 User-agent: Applebot
@@ -4560,7 +4571,6 @@ Disallow: /*?child=*
 User-agent: GPTBot
 User-agent: Google-Extended
 User-agent: CCBot
-User-agent: ClaudeBot
 User-agent: Bytespider
 User-agent: Amazonbot
 User-agent: Meta-ExternalAgent

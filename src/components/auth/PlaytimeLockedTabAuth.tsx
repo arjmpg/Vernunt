@@ -251,13 +251,15 @@ export const PlaytimeLockedTabAuth: React.FC<PlaytimeLockedTabAuthProps> = ({
                 })
               });
               const verifyData = await verifyResp.json().catch(() => null);
-              if (verifyResp.status === 401 || (verifyData && verifyData.verified === false)) {
+              if (!verifyResp.ok || !verifyData?.verified) {
                 setErrorMessage(verifyData?.error || 'Incorrect password. Please try again or sign in with OTP.');
                 setLoading(false);
                 return;
               }
-            } catch (verifyErr) {
-              console.debug('Locked tab password verify note:', verifyErr);
+            } catch {
+              setErrorMessage('Unable to verify your password right now. Please try again or sign in with OTP.');
+              setLoading(false);
+              return;
             }
             onSuccessLogin(profile);
             return;

@@ -693,24 +693,24 @@ export const CastingBookingPanel: React.FC<CastingBookingPanelProps> = ({
         </div>
       </div>
 
-      {/* COMPACT 50% PAYMENT SPLIT & BABY-SAFE NOTE */}
+      {/* COMPACT 10% PAYMENT SPLIT & BABY-SAFE NOTE */}
       <div className="bg-slate-900 text-white rounded-xl p-3 space-y-2">
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-emerald-500/20 border border-emerald-400/30 rounded-lg px-2.5 py-2">
-            <p className="text-[9.5px] uppercase tracking-wider text-emerald-200 font-bold">Pay Now (50%)</p>
+            <p className="text-[9.5px] uppercase tracking-wider text-emerald-200 font-bold">Pay Now (10%)</p>
             <p className="text-sm font-black font-mono text-white">
               ₹{splitBreakdown.advancePayableNow.toLocaleString('en-IN')}
             </p>
           </div>
           <div className="bg-white/10 border border-white/15 rounded-lg px-2.5 py-2">
-            <p className="text-[9.5px] uppercase tracking-wider text-slate-300 font-bold">On Delivery (50%)</p>
+            <p className="text-[9.5px] uppercase tracking-wider text-slate-300 font-bold">On Home Visit (90%)</p>
             <p className="text-sm font-black font-mono text-amber-300">
               ₹{splitBreakdown.balanceOnDelivery.toLocaleString('en-IN')}
             </p>
           </div>
         </div>
         <p className="text-[10.5px] text-slate-300 leading-snug">
-          Includes home visit in {travelCalc.resolvedArea}. Direct contact of <strong className="text-white">Kushi Memories 3D Casting</strong> is shared via Email &amp; SMS right after 50% advance payment.
+          Includes home visit in {travelCalc.resolvedArea}. Direct contact of <strong className="text-white">Kushi Memories 3D Casting</strong> is shared via Email &amp; SMS right after 10% advance payment.
           {addOnSummary.hasCustomQuoteAddOn && ' Custom design charges are quoted during the home visit.'}
         </p>
       </div>

@@ -1561,7 +1561,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     return Math.max(0, total);
   }, [cartSubtotal, discountAmount, shippingFee]);
 
-  // 50% Advance Payment + 40% Vendor / 10% Vernunt Razorpay Split Breakdown when cart has Kids 3D Casting
+  // 10% Advance Payment + 90% Balance on Home Visit Breakdown when cart has Kids 3D Casting
   const castingAdvancePaymentBreakdown = useMemo(() => {
     if (!hasCastingBookingInCart) {
       return {
@@ -2240,7 +2240,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     showToast(method === 'COD' 
       ? 'COD Order placed! Confirmation email sent to your inbox 📦' 
       : hasServiceBookingOrder
-        ? '50% Advance Paid! Vendor contact unlocked & sent via Email & SMS 🎉'
+        ? '10% Advance Paid! Vendor contact unlocked & sent via Email & SMS 🎉'
         : 'Payment successful! Order & tax receipt emailed 🎉');
   };
 
@@ -2434,10 +2434,10 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       return;
     }
 
-    // Handle Cash on Delivery (blocked for 50% advance casting bookings & Direct GPay items)
+    // Handle Cash on Delivery (blocked for 10% advance casting bookings & Direct GPay items)
     if (paymentMethod === 'COD') {
       if (hasCastingBookingInCart) {
-        showToast('50% online advance payment is required to confirm your Kids 3D Casting home visit.');
+        showToast('10% online advance payment is required to confirm your Kids 3D Casting home visit.');
         setPaymentMethod('OnlineGateway');
         return;
       }
@@ -2489,7 +2489,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         channel: 'store',
         name: 'Vernunt Store',
         description: castingAdvancePaymentBreakdown.isAdvanceSplit
-          ? `50% Advance Booking — Kids 3D Casting (Balance ₹${castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')} on delivery)`
+          ? `10% Advance Booking — Kids 3D Casting (Balance ₹${castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')} on home visit)`
           : `Order checkout for ${cart.length} item(s)`,
         receipt: receiptId,
         customer: {
@@ -2498,14 +2498,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           contact: customerContact,
         },
         notes: {
-          order_type: hasCastingBookingInCart ? 'casting_50_advance_split' : 'store_purchase',
+          order_type: hasCastingBookingInCart ? 'casting_10_advance_split' : 'store_purchase',
           shipping_city: shippingAddress.city || 'Bangalore',
           pincode: shippingAddress.pincode || '560034',
           ...(castingAdvancePaymentBreakdown.isAdvanceSplit
             ? {
                 total_order_inr: String(cartGrandTotal),
                 advance_paid_inr: String(payableNowRupees),
-                balance_on_delivery_inr: String(castingAdvancePaymentBreakdown.balanceDueOnDelivery),
+                balance_on_home_visit_inr: String(castingAdvancePaymentBreakdown.balanceDueOnDelivery),
               }
             : {}),
           ...(appliedCoupon?.code ? { coupon_code: appliedCoupon.code } : {}),
@@ -2515,8 +2515,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               splitPayment: {
                 productIds: castingCartItems.map((it) => it.productId),
                 totalOrderAmountRupees: cartGrandTotal,
-                advancePercent: 50,
-                vendorSplitPercent: 40,
+                advancePercent: 10,
+                vendorSplitPercent: 0,
                 commissionPercent: 10,
               },
             }
@@ -2553,7 +2553,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             // User manually cancelled: DO NOT show COD modal
             showToast('Online payment was cancelled. You can retry paying online when ready.');
           } else if (hasCastingBookingInCart) {
-            showToast(err?.description || err?.message || 'Payment could not be completed. Please retry online to confirm your 50% advance booking.');
+            showToast(err?.description || err?.message || 'Payment could not be completed. Please retry online to confirm your 10% advance booking.');
           } else {
             // Technical or gateway failure during transaction: offer COD fallback + notify buyer by email
             setIsCodOffered(true);
@@ -4543,7 +4543,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                 {vc.vendorEmail ? ` • ${vc.vendorEmail}` : ''}
                                 {vc.appointmentDate && (
                                   <span className="block text-[10.5px] text-slate-700">
-                                    Home Visit Slot: <strong>{vc.appointmentDate}</strong> ({vc.appointmentTimeSlot}) • 50% Balance on Delivery: <strong>₹{(order.balanceDueOnDelivery || 0).toLocaleString('en-IN')}</strong>
+                                    Home Visit Slot: <strong>{vc.appointmentDate}</strong> ({vc.appointmentTimeSlot}) • 90% Balance on Home Visit: <strong>₹{(order.balanceDueOnDelivery || 0).toLocaleString('en-IN')}</strong>
                                   </span>
                                 )}
                               </div>
@@ -5030,7 +5030,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             )}
                             <span className="text-[10px] text-slate-500 block">
                               {selectedProduct.isServiceBookingProduct
-                                ? 'Includes Home Visit • Pay 50% Advance Online & 50% On Delivery (20–25 Days)'
+                                ? 'Includes Home Visit • Pay 10% Advance Online & 90% On Home Visit'
                                 : displayPrice === 0
                                   ? '100% Free Product • Shipping applicable at checkout'
                                   : `Inclusive of all taxes (GST ${selectedProduct.gstRate}%)`}
@@ -5038,11 +5038,11 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </div>
                           <span className="bg-emerald-100 text-emerald-800 text-xs font-bold px-2.5 py-1 rounded-lg">
                             {selectedProduct.isServiceBookingProduct
-                              ? `50% Advance: ₹${Math.round(
+                              ? `10% Advance: ₹${Math.round(
                                   (castingBookingSelection.packageOption.price +
                                     (castingBookingSelection.serviceable ? castingBookingSelection.travelFee : 0) +
                                     calculateSelectedAddOnsTotal(castingBookingSelection.selectedAddOns).pricedAddOnsTotal) *
-                                    0.5
+                                    0.1
                                 ).toLocaleString('en-IN')}`
                               : displayPrice === 0
                                 ? `FREE • Save ₹${displayRegular}`
@@ -5425,7 +5425,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         {selectedProduct.vendorName || 'Kushi Memories 3D Casting'}
                       </h4>
                       <p className="text-xs text-teal-100/90 leading-relaxed">
-                        Fulfilled by <strong>{selectedProduct.vendorName || 'Kushi Memories 3D Casting'}</strong> across Bangalore &amp; Bangalore Rural. Direct mobile contact details are shared immediately on screen and via Email &amp; SMS once your 50% advance payment is confirmed.
+                        Fulfilled by <strong>{selectedProduct.vendorName || 'Kushi Memories 3D Casting'}</strong> across Bangalore &amp; Bangalore Rural. Direct mobile contact details are shared immediately on screen and via Email &amp; SMS once your 10% advance payment is confirmed.
                       </p>
                     </div>
                   </div>
@@ -5681,7 +5681,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                 : false;
               const grandSelectedTotal = unitTotalPrice * (isSingleLimitedProduct ? 1 : detailQuantity);
               const grandRegularTotal = unitRegularTotalPrice * (isSingleLimitedProduct ? 1 : detailQuantity);
-              const advanceAmount = Math.round(grandSelectedTotal * 0.5);
+              const advanceAmount = Math.round(grandSelectedTotal * 0.1);
               const canBook = alreadyPurchasedThisProduct
                 ? false
                 : isCasting
@@ -5772,8 +5772,8 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                       <span className="text-[10px] font-semibold text-teal-700 block whitespace-nowrap">
                         {isCasting ? (
                           <>
-                            <span className="sm:hidden">50% now: ₹{advanceAmount.toLocaleString('en-IN')}</span>
-                            <span className="hidden sm:inline">50% Advance: ₹{advanceAmount.toLocaleString('en-IN')} • Home visit incl.</span>
+                            <span className="sm:hidden">10% now: ₹{advanceAmount.toLocaleString('en-IN')}</span>
+                            <span className="hidden sm:inline">10% Advance: ₹{advanceAmount.toLocaleString('en-IN')} • 90% on visit</span>
                           </>
                         ) : isSingleLimitedProduct ? (
                           'Qty: 1 (Limit: 1 per user)'
@@ -6966,7 +6966,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </div>
                         )}
 
-                        {/* Cash on Delivery Option - STRICTLY HIDDEN for 50% advance casting bookings & Direct GPay items */}
+                        {/* Cash on Delivery Option - STRICTLY HIDDEN for 10% advance casting bookings & Direct GPay items */}
                         {isCodOffered && !hasCastingBookingInCart && !hasDirectGpayProduct && (
                           <div
                             onClick={() => setPaymentMethod('COD')}
@@ -7041,19 +7041,19 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         {castingAdvancePaymentBreakdown.isAdvanceSplit && (
                           <div className="mt-2 pt-2.5 border-t border-teal-200 bg-teal-50/70 -mx-2 px-3 py-2.5 rounded-xl space-y-1.5">
                             <div className="flex justify-between items-baseline">
-                              <span className="font-black text-teal-900 text-sm">Payable Now (50% Advance):</span>
+                              <span className="font-black text-teal-900 text-sm">Payable Now (10% Advance):</span>
                               <span className="font-mono text-lg font-black text-teal-700">
                                 ₹{castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}
                               </span>
                             </div>
                             <div className="flex justify-between text-slate-700 text-[11px]">
-                              <span>Remaining 50% Payable on Delivery (20–25 Days):</span>
+                              <span>Remaining 90% Payable on Home Visit:</span>
                               <span className="font-mono font-bold text-amber-800">
                                 ₹{castingAdvancePaymentBreakdown.balanceDueOnDelivery.toLocaleString('en-IN')}
                               </span>
                             </div>
                             <p className="text-[10.5px] text-teal-800 pt-0.5">
-                              🔒 Vendor contact details will be revealed immediately on screen &amp; sent via Email and SMS once your 50% advance payment succeeds.
+                              🔒 Vendor contact details will be revealed immediately on screen &amp; sent via Email and SMS once your 10% advance payment succeeds.
                             </p>
                           </div>
                         )}
@@ -7101,7 +7101,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                   : paymentMethod === 'COD'
                                     ? `Confirm COD Order • ₹${cartGrandTotal.toLocaleString('en-IN')}`
                                     : castingAdvancePaymentBreakdown.isAdvanceSplit
-                                      ? `Pay 50% Advance • ₹${castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}`
+                                      ? `Pay 10% Advance • ₹${castingAdvancePaymentBreakdown.amountPayableNow.toLocaleString('en-IN')}`
                                       : `Pay ₹${cartGrandTotal.toLocaleString('en-IN')} (Cards, UPI, NetBanking)`}
                               </span>
                             </>
@@ -7178,7 +7178,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           </div>
                           {typeof completedOrder.balanceDueOnDelivery === 'number' && completedOrder.balanceDueOnDelivery > 0 && (
                             <div className="flex justify-between gap-2 pt-1 border-t border-emerald-200">
-                              <span className="text-slate-600">Remaining 50% on Delivery:</span>
+                              <span className="text-slate-600">Remaining 90% on Home Visit:</span>
                               <span className="font-mono font-black text-amber-800">
                                 ₹{completedOrder.balanceDueOnDelivery.toLocaleString('en-IN')}
                               </span>
@@ -7228,7 +7228,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                           : completedOrder.paymentMethod}{' '}
                         (
                         {completedOrder.advanceAmountPaid
-                          ? `50% ADVANCE PAID: ₹${completedOrder.advanceAmountPaid.toLocaleString('en-IN')}`
+                          ? `10% ADVANCE PAID: ₹${completedOrder.advanceAmountPaid.toLocaleString('en-IN')}`
                           : completedOrder.paymentStatus.toUpperCase()}
                         )
                       </span>

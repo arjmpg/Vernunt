@@ -156,14 +156,19 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
       }
 
       // If signed into Firebase Auth via Email/Password provider, mirror update cleanly (non-blocking)
+      let fbSyncNote = '';
       try {
         const fbUser = auth.currentUser;
         const hasPasswordProvider = fbUser?.providerData?.some((p) => p.providerId === 'password');
         if (fbUser && hasPasswordProvider) {
           await updatePassword(fbUser, newPassword);
+        } else if (userProfile.userRole === 'Admin') {
+          fbSyncNote =
+            ' If you also sign in with email & password on the private admin portal, use "Forgot password?" there to update that login too.';
         }
-      } catch (fbErr) {
-        console.debug('Firebase Auth password sync note:', fbErr);
+      } catch {
+        fbSyncNote =
+          ' Your in-app password is updated; if you also use Firebase email/password sign-in, use "Forgot password?" on that login screen to sync it.';
       }
 
       setHasExistingPassword(true);
@@ -171,7 +176,7 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      setPasswordSuccess(data.message || 'Password updated successfully.');
+      setPasswordSuccess((data.message || 'Password updated successfully.') + fbSyncNote);
       onPasswordChanged?.(data.updatedAt || new Date().toISOString());
     } catch (err: any) {
       setPasswordError(err?.message || 'Network error updating password. Please try again.');

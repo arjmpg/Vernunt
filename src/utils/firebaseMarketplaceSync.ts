@@ -186,6 +186,14 @@ export function mergeProductsWithFirestore(
       return;
     }
 
+    const isLegacyBadImage = (url: unknown): boolean =>
+      typeof url === 'string' &&
+      (url.includes('images.unsplash.com') || url === '/assets/products/diaper-rash-cream.jpg');
+    const isVerifiedLocalProduct = (url: unknown): boolean =>
+      typeof url === 'string' &&
+      url.startsWith('/assets/products/') &&
+      url !== '/assets/products/diaper-rash-cream.jpg';
+
     if (source === 'firestore') {
       const existingTs = getIsoTimestampMs((existing as any).updatedAt);
       const fsTs = getIsoTimestampMs((item as any).updatedAt);
@@ -193,31 +201,41 @@ export function mergeProductsWithFirestore(
       // EXCEPT when Firestore still holds a legacy mismatched Unsplash stock URL while the updated
       // catalog now supplies a verified local /assets/products/ image.
       if (fsTs === 0 || fsTs >= existingTs) {
-        const fsImgIsLegacyUnsplash =
-          typeof item.featuredImage === 'string' &&
-          item.featuredImage.includes('images.unsplash.com');
-        const existingIsVerifiedLocalProduct =
-          typeof existing.featuredImage === 'string' &&
-          existing.featuredImage.startsWith('/assets/products/');
+        const fsImgIsLegacy = isLegacyBadImage(item.featuredImage);
+        const existingIsVerified = isVerifiedLocalProduct(existing.featuredImage);
         const resolvedFeaturedImage =
-          fsImgIsLegacyUnsplash && existingIsVerifiedLocalProduct
+          fsImgIsLegacy && existingIsVerified
             ? existing.featuredImage
             : (item.featuredImage || existing.featuredImage);
-        const fsGalleryIsLegacyUnsplash =
+        const fsGalleryIsLegacy =
           Array.isArray(item.galleryImages) &&
           item.galleryImages.length > 0 &&
-          item.galleryImages.every((u) => typeof u === 'string' && u.includes('images.unsplash.com'));
+          item.galleryImages.every((u) => isLegacyBadImage(u));
         const resolvedGalleryImages =
-          fsGalleryIsLegacyUnsplash && existingIsVerifiedLocalProduct
+          fsGalleryIsLegacy && existingIsVerified
             ? (Array.isArray(existing.galleryImages) && existing.galleryImages.length > 0
                 ? existing.galleryImages
                 : [existing.featuredImage])
             : (Array.isArray(item.galleryImages) && item.galleryImages.length > 0
                 ? item.galleryImages
                 : existing.galleryImages);
+        const isLegacyCastingSplit =
+          item.id === 'prod-kids-3d-casting' &&
+          (item.advancePaymentPercent === 50 ||
+            (Array.isArray(item.badges) && item.badges.some((b) => /50%/.test(String(b)))) ||
+            (typeof item.description === 'string' && /Pay 50% advance/i.test(item.description)));
         map.set(item.id, {
           ...existing,
           ...item,
+          ...(isLegacyCastingSplit
+            ? {
+                advancePaymentPercent: existing.advancePaymentPercent ?? 10,
+                vendorSplitPercent: existing.vendorSplitPercent ?? 0,
+                platformCommissionPercent: existing.platformCommissionPercent ?? 10,
+                badges: existing.badges,
+                description: existing.description,
+              }
+            : {}),
           featuredImage: resolvedFeaturedImage,
           galleryImages: resolvedGalleryImages,
           createdAt: item.createdAt || existing.createdAt,
@@ -229,12 +247,27 @@ export function mergeProductsWithFirestore(
     if (source === 'api') {
       const existingTs = getIsoTimestampMs((existing as any).updatedAt);
       const apiTs = getIsoTimestampMs((item as any).updatedAt);
+      const existingIsLegacy = isLegacyBadImage(existing.featuredImage);
+      const apiIsVerified = isVerifiedLocalProduct(item.featuredImage);
       if (apiTs > existingTs) {
         map.set(item.id, {
           ...existing,
           ...item,
           featuredImage: item.featuredImage || existing.featuredImage,
+          galleryImages:
+            Array.isArray(item.galleryImages) && item.galleryImages.length > 0
+              ? item.galleryImages
+              : existing.galleryImages,
           createdAt: item.createdAt || existing.createdAt,
+        });
+      } else if (existingIsLegacy && apiIsVerified) {
+        map.set(item.id, {
+          ...existing,
+          featuredImage: item.featuredImage,
+          galleryImages:
+            Array.isArray(item.galleryImages) && item.galleryImages.length > 0
+              ? item.galleryImages
+              : [item.featuredImage],
         });
       }
     }

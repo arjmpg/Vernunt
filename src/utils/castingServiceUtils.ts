@@ -549,22 +549,22 @@ export function calculateCastingDistanceAndTravelFee(
 
 export interface CastingSplitBreakdown {
   totalAmount: number;
-  advancePayableNow: number; // 50% of total
-  balanceOnDelivery: number; // 50% of total
-  vendorSplitSettlement: number; // 40% of total (auto-settled via Razorpay Route)
-  vernuntCommission: number; // 10% of total (retained by Vernunt)
+  advancePayableNow: number; // 10% of total (online advance)
+  balanceOnDelivery: number; // 90% of total (payable on home visit)
+  vendorSplitSettlement: number; // 0% of total online (vendor collects 90% on home visit)
+  vernuntCommission: number; // 10% of total (retained by Vernunt from online advance)
 }
 
 /**
- * Computes 50% advance checkout amount + Razorpay Route 40% vendor / 10% Vernunt split.
- * Note: 40% + 10% = 50% (the exact advance amount paid online at checkout).
+ * Computes 10% advance checkout amount + 90% balance payable on home visit.
+ * The 10% online advance covers Vernunt's 10% platform commission; the vendor collects 90% directly on home visit.
  */
 export function calculateCastingSplitAmounts(totalAmountRupees: number): CastingSplitBreakdown {
   const safeTotal = Math.max(0, Math.round(totalAmountRupees));
-  const advancePayableNow = Math.round(safeTotal * 0.5);
+  const advancePayableNow = Math.round(safeTotal * 0.1);
   const balanceOnDelivery = Math.max(0, safeTotal - advancePayableNow);
-  const vendorSplitSettlement = Math.round(safeTotal * 0.4);
-  const vernuntCommission = Math.max(0, advancePayableNow - vendorSplitSettlement);
+  const vendorSplitSettlement = 0;
+  const vernuntCommission = advancePayableNow;
 
   return {
     totalAmount: safeTotal,

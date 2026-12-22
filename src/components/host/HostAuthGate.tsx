@@ -636,7 +636,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
         })
       });
       const verifyData = await verifyResp.json().catch(() => null);
-      if (verifyResp.status === 401 || (verifyData && verifyData.verified === false)) {
+      if (!verifyResp.ok || !verifyData?.verified) {
         setErrorMessage(verifyData?.error || 'Incorrect password. Please try again or use Instant OTP.');
         return;
       }

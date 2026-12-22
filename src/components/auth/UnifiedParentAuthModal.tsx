@@ -438,8 +438,25 @@ export default function UnifiedParentAuthModal({
       }
 
       if (cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com') {
-        // Admin quick login
-        const adminProfile: ChildProfile = {
+        const verifyResp = await fetch('/api/users/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: registeredProfile?.id,
+            email: cleanEmail,
+            phoneNumber: cleanPhone || undefined,
+            password
+          })
+        });
+        const verifyJson = await verifyResp.json().catch(() => null);
+        if (!verifyResp.ok || !verifyJson?.verified) {
+          setErrorMessage(
+            verifyJson?.error || 'Incorrect password. Please try again or sign in with Google / Email OTP.'
+          );
+          setLoading(false);
+          return;
+        }
+        const adminProfile: ChildProfile = registeredProfile || {
           id: 'admin-' + cleanEmail.replace(/[^a-zA-Z0-9]/g, '-'),
           parentName: cleanEmail === 'ardha@vernunt.com' ? 'Ardha Admin' : 'Arjun Gupta (Superuser)',
           childName: 'Ayaan',
@@ -464,15 +481,32 @@ export default function UnifiedParentAuthModal({
       }
 
       if (accountStatus === 'registered') {
+        const verifyResp = await fetch('/api/users/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: registeredProfile?.id,
+            email: registeredProfile?.email || (method === 'email' ? cleanEmail : undefined),
+            phoneNumber: registeredProfile?.phoneNumber || (method === 'phone' ? cleanPhone : undefined),
+            password
+          })
+        });
+        const verifyJson = await verifyResp.json().catch(() => null);
+        if (!verifyResp.ok || !verifyJson?.verified) {
+          setErrorMessage(
+            verifyJson?.error || 'Incorrect password. Please try again or sign in with Google / OTP.'
+          );
+          setLoading(false);
+          return;
+        }
         try {
           await signInWithEmailAndPassword(auth, emailToUse, password);
         } catch {
-          // If Firebase auth fails with password, but profile is registered locally, proceed
+          // Server-side scrypt password check succeeded
         }
         if (registeredProfile) {
           completeLogin(registeredProfile);
         } else {
-          // Create fallback profile for registered credential
           const fallbackProfile: ChildProfile = {
             id: 'parent-' + (cleanPhone || cleanEmail.replace(/[^a-zA-Z0-9]/g, '-')),
             parentName: 'Parent',

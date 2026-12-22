@@ -120,7 +120,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
     if (!Number.isFinite(parsedAmount) || parsedAmount < 0) {
       setFeedback({
         type: 'error',
-        text: 'Please enter a valid remaining 50% + customisation amount collected from the customer.',
+        text: 'Please enter a valid remaining 90% home-visit + customisation amount collected from the customer.',
       });
       return;
     }
@@ -185,7 +185,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
             <p className="text-xs leading-relaxed">
               {walletSummary.ordersPaused
                 ? walletSummary.pauseErrorMessage
-                : `You have ${walletSummary.unsubmittedCount} open orders without final 100% delivery billing submission. Submit completed orders (remaining 50% + customisations) before reaching ${walletSummary.maxAllowedUnsubmitted} orders to avoid automatic order pause and to settle your ₹${walletSummary.heldInAppWalletTotal.toLocaleString('en-IN')} app wallet balance to your bank account.`}
+                : `You have ${walletSummary.unsubmittedCount} open orders without final 100% delivery billing submission. Submit completed orders (remaining 90% home-visit + customisations) before reaching ${walletSummary.maxAllowedUnsubmitted} orders to avoid automatic order pause and to settle your ₹${walletSummary.heldInAppWalletTotal.toLocaleString('en-IN')} app wallet balance to your bank account.`}
             </p>
           </div>
         </div>
@@ -219,7 +219,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
             App Wallet Balance &amp; Delivery 100% Billing Settlement
           </h3>
           <p className="text-xs text-slate-500 mt-0.5">
-            50% advance payouts stay in your App Wallet until you complete delivery and submit the remaining 50% + customisation charges (100% total) to settle to your bank account.
+            Customers pay 10% advance online and the remaining 90% on home visit. Submit completed delivery + customisation charges (100% total) here to keep receiving new orders and release any held wallet payouts.
           </p>
         </div>
         <button
@@ -338,7 +338,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
         </div>
       </div>
 
-      {/* Pending Delivery Orders Requiring Final 50% + Customisation Submission */}
+      {/* Pending Delivery Orders Requiring Final 90% Home-Visit + Customisation Submission */}
       <div className="space-y-3">
         <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
           Orders Pending Delivery &amp; Final 100% Amount Submission ({pendingOrders.length})
@@ -346,7 +346,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
 
         {pendingOrders.length === 0 ? (
           <div className="bg-slate-50 border border-dashed border-slate-300 rounded-2xl p-6 text-center text-xs text-slate-500">
-            No open 50%-advance service bookings pending delivery submission right now. Once customers pay 50% advance for Kids 3D Casting, orders appear here with held wallet balance ready for bank release upon delivery completion.
+            No open 10%-advance service bookings pending delivery submission right now. Once customers pay 10% advance for Kids 3D Casting, orders appear here with the remaining 90% due on home visit.
           </div>
         ) : (
           <div className="space-y-3">
@@ -379,7 +379,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
                       )}
                     </div>
                     <div className="text-right text-xs">
-                      <span className="block text-[10px] text-slate-500">50% Online Advance Paid</span>
+                      <span className="block text-[10px] text-slate-500">10% Online Advance Paid</span>
                       <span className="font-mono font-black text-emerald-700">₹{b.advancePaid50.toLocaleString('en-IN')}</span>
                     </div>
                   </div>
@@ -388,7 +388,7 @@ export const VendorServiceSettlementPanel: React.FC<VendorServiceSettlementPanel
                   <div className="bg-white border border-slate-200 rounded-xl p-3 grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
                     <div>
                       <label className="block text-[10.5px] font-extrabold text-slate-700 mb-1">
-                        Remaining 50% + Customisation Collected (₹) *
+                        Remaining 90% (Home Visit) + Customisation Collected (₹) *
                       </label>
                       <input
                         type="number"

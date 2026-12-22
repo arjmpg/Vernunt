@@ -128,8 +128,8 @@ export const STORE_CATEGORIES: StoreCategory[] = [
     ageTag: '0 - 6y',
     isFeatured: true,
     displayOrder: 6,
-    thumbnailImage: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=800&auto=format&fit=crop&q=80',
-    bannerImage: 'https://images.unsplash.com/photo-1584515979956-d9f6e5d09982?w=1200&auto=format&fit=crop&q=80',
+    thumbnailImage: '/assets/products/childproofing-suite.svg',
+    bannerImage: '/assets/products/baby-teething-mitts.jpg',
     subcategories: ['Baby Proofing', 'Teething Cutlery', 'First Aid', 'Safety Smart Wear']
   },
   {
@@ -319,7 +319,7 @@ Ideal For: Newborns, infants (0–12 months), toddlers, baby showers, first birt
 
 Booking & Delivery Info:
 • Home visits available across Bangalore & Bangalore Rural — pick from available slots.
-• Pay 50% advance online to confirm your slot; pay the remaining 50% upon final delivery.
+• Pay 10% advance online to confirm your slot; pay the remaining 90% during the home visit.
 • Handcrafted & delivered within 20–25 days after your casting session.`,
     price: 5500,
     regularPrice: 6500,
@@ -390,7 +390,7 @@ Booking & Delivery Info:
     isNewArrival: true,
     badges: [
       '100% Baby-Safe Seaweed Gel',
-      '50% Advance • 50% On Delivery',
+      '10% Advance • 90% On Home Visit',
       'Home Visit Available (BLR)',
       'Baby Details & Name FREE',
       'Delivery: 20–25 Days',
@@ -410,8 +410,8 @@ Booking & Delivery Info:
     serviceAreaType: 'bangalore_and_rural',
     hideVendorUntilPaid: true,
     weekendOnlyBooking: true,
-    advancePaymentPercent: 50,
-    vendorSplitPercent: 40,
+    advancePaymentPercent: 10,
+    vendorSplitPercent: 0,
     platformCommissionPercent: 10,
     frameCustomizationNote: CASTING_FRAME_CUSTOMIZATION_NOTE,
     includedFreeItems: [
@@ -2646,9 +2646,9 @@ Complete Book Details & Inside Pages:
     manageStock: true,
     shortDescription: 'Forms an immediate breathable protective moisture shield that calms redness, diaper chafing, and friction within 4-6 hours.',
     description: 'Pediatrician-formulated with pharmaceutical grade 15% non-nano zinc oxide, organic calendula flower extract, and beeswax. Creates an impenetrable physical barrier against wetness while allowing skin to breathe and regenerate naturally.',
-    featuredImage: '/assets/products/diaper-rash-cream.jpg',
+    featuredImage: '/assets/products/diaper-rash-cream.svg',
     galleryImages: [
-      '/assets/products/diaper-rash-cream.jpg'
+      '/assets/products/diaper-rash-cream.svg'
     ],
     tags: ['Baby Care', 'Diaper Rash Cream', 'Zinc Oxide', 'Calendula', 'Fast Relief'],
     attributes: [{ name: 'Tube Size', options: ['100g Squeeze Tube', '150g Family Tub'] }],
@@ -2714,42 +2714,70 @@ export const getStoredProducts = (): StoreProduct[] => {
       // Keep Kids 3D Casting & Free Alphabet Book schemas synced if an older cached version lacks new fields
       const castingSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === KIDS_3D_CASTING_PRODUCT_ID);
       const alphabetBookSeed = INITIAL_STORE_PRODUCTS.find(ip => ip.id === FREE_ENGLISH_ALPHABET_BOOK_ID);
+      const seedById = new Map(INITIAL_STORE_PRODUCTS.map(ip => [ip.id, ip]));
+      let upgradedAnyImage = false;
       let updatedList = parsed.map(p => {
-        if (
-          p.id === KIDS_3D_CASTING_PRODUCT_ID &&
-          castingSeed &&
-          (!p.isServiceBookingProduct ||
-            !p.materialsTable ||
-            !p.frameCustomizationNote ||
-            !p.createdAt ||
-            (p.description && (p.description.includes('Optional Add-On Pricing') || /weekend/i.test(p.description))) ||
-            p.vendorName !== 'Kushi Memories 3D Casting' ||
-            (p.badges && p.badges.some((b) => /weekend/i.test(b))) ||
-            (p.galleryImages?.length || 0) < (castingSeed.galleryImages?.length || 0))
-        ) {
-          return { ...castingSeed, ...p, ...castingSeed };
+        const seed = seedById.get(p.id);
+        let next = p;
+        // Automatically upgrade any cached product still pointing to a legacy mismatched Unsplash stock URL
+        if (seed && typeof seed.featuredImage === 'string' && seed.featuredImage.startsWith('/assets/products/')) {
+          const cachedIsLegacyUnsplash =
+            !next.featuredImage ||
+            (typeof next.featuredImage === 'string' && next.featuredImage.includes('images.unsplash.com')) ||
+            next.featuredImage === '/assets/products/diaper-rash-cream.jpg';
+          const cachedGalleryIsLegacy =
+            Array.isArray(next.galleryImages) &&
+            next.galleryImages.length > 0 &&
+            next.galleryImages.every(u => typeof u === 'string' && (u.includes('images.unsplash.com') || u === '/assets/products/diaper-rash-cream.jpg'));
+          if (cachedIsLegacyUnsplash || cachedGalleryIsLegacy) {
+            upgradedAnyImage = true;
+            next = {
+              ...next,
+              featuredImage: cachedIsLegacyUnsplash ? seed.featuredImage : next.featuredImage,
+              galleryImages: cachedGalleryIsLegacy
+                ? (Array.isArray(seed.galleryImages) && seed.galleryImages.length > 0 ? seed.galleryImages : [seed.featuredImage])
+                : next.galleryImages,
+            };
+          }
         }
         if (
-          p.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
+          next.id === KIDS_3D_CASTING_PRODUCT_ID &&
+          castingSeed &&
+          (!next.isServiceBookingProduct ||
+            !next.materialsTable ||
+            !next.frameCustomizationNote ||
+            !next.createdAt ||
+            (next.description && (next.description.includes('Optional Add-On Pricing') || /weekend/i.test(next.description))) ||
+            next.vendorName !== 'Kushi Memories 3D Casting' ||
+            next.advancePaymentPercent !== castingSeed.advancePaymentPercent ||
+            next.vendorSplitPercent !== castingSeed.vendorSplitPercent ||
+            (next.badges && next.badges.some((b) => /weekend|50%/i.test(b))) ||
+            (next.description && /50%/.test(next.description)) ||
+            (next.galleryImages?.length || 0) < (castingSeed.galleryImages?.length || 0))
+        ) {
+          return { ...castingSeed, ...next, ...castingSeed };
+        }
+        if (
+          next.id === FREE_ENGLISH_ALPHABET_BOOK_ID &&
           alphabetBookSeed &&
-          (!p.directGpayOnly ||
-            !p.soldIndividually ||
-            p.maxQuantityPerUser !== 1 ||
-            p.isFreeShipping !== false ||
-            p.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
-            p.ageLabel !== alphabetBookSeed.ageLabel ||
-            (p.shortDescription && /other locations/i.test(p.shortDescription)) ||
-            (p.description && (/Location-Based Pricing|Direct Google Pay Checkout/i.test(p.description))) ||
-            (p.badges && p.badges.some((b) => /Direct GPay|Other Cities|Bangalore/i.test(b))) ||
-            (p.customFields && p.customFields.some((c) => /Location|Payment Mode/i.test(c.key))))
+          (!next.directGpayOnly ||
+            !next.soldIndividually ||
+            next.maxQuantityPerUser !== 1 ||
+            next.isFreeShipping !== false ||
+            next.shippingFee !== ALPHABET_BOOK_BANGALORE_SHIPPING ||
+            next.ageLabel !== alphabetBookSeed.ageLabel ||
+            (next.shortDescription && /other locations/i.test(next.shortDescription)) ||
+            (next.description && (/Location-Based Pricing|Direct Google Pay Checkout/i.test(next.description))) ||
+            (next.badges && next.badges.some((b) => /Direct GPay|Other Cities|Bangalore/i.test(b))) ||
+            (next.customFields && next.customFields.some((c) => /Location|Payment Mode/i.test(c.key))))
         ) {
           return {
             ...alphabetBookSeed,
-            stockQuantity: typeof p.stockQuantity === 'number' ? p.stockQuantity : alphabetBookSeed.stockQuantity,
-            stockStatus: typeof p.stockStatus === 'string' ? p.stockStatus : alphabetBookSeed.stockStatus,
+            stockQuantity: typeof next.stockQuantity === 'number' ? next.stockQuantity : alphabetBookSeed.stockQuantity,
+            stockStatus: typeof next.stockStatus === 'string' ? next.stockStatus : alphabetBookSeed.stockStatus,
           };
         }
-        return p;
+        return next;
       });
       if (missing.length > 0) {
         // Place featured new products (Kids 3D Casting & Free Alphabet Book) at the front so customers immediately see them
@@ -2758,7 +2786,7 @@ export const getStoredProducts = (): StoreProduct[] => {
         const regularMissing = missing.filter(m => !priorityIds.has(m.id));
         updatedList = [...priorityMissing, ...updatedList, ...regularMissing];
       }
-      if (missing.length > 0 || updatedList !== parsed) {
+      if (missing.length > 0 || upgradedAnyImage || updatedList !== parsed) {
         localStorage.setItem('vernunt_store_products_v1', JSON.stringify(updatedList));
       }
       return updatedList;

@@ -196,8 +196,8 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
   const [bookingAvailability, setBookingAvailability] = useState<NonNullable<StoreProduct['bookingAvailability']>>('weekends_only');
   const [customBookingTimeSlots, setCustomBookingTimeSlots] = useState<string[]>(DEFAULT_TIME_SLOTS);
   const [newTimeSlot, setNewTimeSlot] = useState('');
-  const [advancePaymentPercent, setAdvancePaymentPercent] = useState<number>(50);
-  const [vendorSplitPercent, setVendorSplitPercent] = useState<number>(40);
+  const [advancePaymentPercent, setAdvancePaymentPercent] = useState<number>(10);
+  const [vendorSplitPercent, setVendorSplitPercent] = useState<number>(0);
   const [platformCommissionPercent, setPlatformCommissionPercent] = useState<number>(10);
   const [hideVendorUntilPaid, setHideVendorUntilPaid] = useState(true);
   const [frameCustomizationNote, setFrameCustomizationNote] = useState('');
@@ -342,8 +342,8 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
           ? editingProduct.customBookingTimeSlots
           : DEFAULT_TIME_SLOTS
       );
-      setAdvancePaymentPercent(editingProduct.advancePaymentPercent ?? 50);
-      setVendorSplitPercent(editingProduct.vendorSplitPercent ?? 40);
+      setAdvancePaymentPercent(editingProduct.advancePaymentPercent ?? 10);
+      setVendorSplitPercent(editingProduct.vendorSplitPercent ?? 0);
       setPlatformCommissionPercent(editingProduct.platformCommissionPercent ?? 10);
       setHideVendorUntilPaid(editingProduct.hideVendorUntilPaid ?? false);
       setFrameCustomizationNote(editingProduct.frameCustomizationNote || '');
@@ -450,8 +450,8 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
       setIsServiceBookingProduct(false);
       setBookingAvailability('weekends_only');
       setCustomBookingTimeSlots(DEFAULT_TIME_SLOTS);
-      setAdvancePaymentPercent(50);
-      setVendorSplitPercent(40);
+      setAdvancePaymentPercent(10);
+      setVendorSplitPercent(0);
       setPlatformCommissionPercent(10);
       setHideVendorUntilPaid(true);
       setFrameCustomizationNote('');
@@ -828,8 +828,8 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
         weekendOnlyBooking: bookingAvailability === 'weekends_only',
         bookingAvailability,
         customBookingTimeSlots: customBookingTimeSlots.length > 0 ? customBookingTimeSlots : undefined,
-        advancePaymentPercent: isServiceBookingProduct || productType === 'service_booking' ? Number(advancePaymentPercent) || 50 : undefined,
-        vendorSplitPercent: isServiceBookingProduct || productType === 'service_booking' ? Number(vendorSplitPercent) || 40 : undefined,
+        advancePaymentPercent: isServiceBookingProduct || productType === 'service_booking' ? (Number.isFinite(Number(advancePaymentPercent)) ? Number(advancePaymentPercent) : 10) : undefined,
+        vendorSplitPercent: isServiceBookingProduct || productType === 'service_booking' ? (Number.isFinite(Number(vendorSplitPercent)) ? Number(vendorSplitPercent) : 0) : undefined,
         platformCommissionPercent: isServiceBookingProduct || productType === 'service_booking' ? Number(platformCommissionPercent) || 10 : undefined,
         hideVendorUntilPaid,
         frameCustomizationNote: frameCustomizationNote.trim() || undefined,
@@ -864,9 +864,9 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
                 razorpayAccountId: pv.razorpayAccountId.trim() || undefined
               })),
               hideVendorUntilPaid,
-              vendorSplitPercent: Number(vendorSplitPercent) || 40,
-              commissionPercent: Number(platformCommissionPercent) || 10,
-              advancePercent: Number(advancePaymentPercent) || 50
+              vendorSplitPercent: Number.isFinite(Number(vendorSplitPercent)) ? Number(vendorSplitPercent) : 0,
+              commissionPercent: Number.isFinite(Number(platformCommissionPercent)) ? Number(platformCommissionPercent) : 10,
+              advancePercent: Number.isFinite(Number(advancePaymentPercent)) ? Number(advancePaymentPercent) : 10
             })
           });
         } catch {

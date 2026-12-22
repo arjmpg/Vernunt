@@ -308,56 +308,69 @@ export default function LandingLoginGateway({
       }
     }
 
-    const isSystemAdmin = cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com';
-    const pwdToUse = password.trim() || 'PassOtp123!';
+    const trimmedPassword = password.trim();
+    if (!trimmedPassword || trimmedPassword.length < 6) {
+      setErrorMsg('Please enter your password (at least 6 characters).');
+      setLoading(false);
+      return;
+    }
 
     try {
-      if (isSystemAdmin) {
-        try {
-          await signInWithEmailAndPassword(auth, cleanEmail, 'Hayana@2025');
-          setSuccessMsg('Authenticated Admin Session!');
-          setLoading(false);
-          return;
-        } catch (adminErr) {
-          try {
-            await createUserWithEmailAndPassword(auth, cleanEmail, 'Hayana@2025');
-            setSuccessMsg('Admin account provisioned!');
-            setLoading(false);
-            return;
-          } catch (createErr: any) {
-            if (createErr.code === 'auth/email-already-in-use') {
-              await signInWithEmailAndPassword(auth, cleanEmail, 'PassOtp123!');
-              setSuccessMsg('Authenticated Admin Session!');
-              setLoading(false);
-              return;
-            }
-          }
-        }
+      if (isSignUp) {
+        await createUserWithEmailAndPassword(auth, cleanEmail, trimmedPassword);
+        setSuccessMsg('Account created successfully!');
+        return;
       }
 
-      // Try signing in
+      // Check server-side hashed password store first so changed passwords always override any old Firebase credential
+      let serverCheck: { ok: boolean; verified?: boolean; hasCustomPassword?: boolean; error?: string } | null = null;
       try {
-        await signInWithEmailAndPassword(auth, cleanEmail, pwdToUse);
-        setSuccessMsg('Sign-In successful!');
-      } catch (signInErr: any) {
-        try {
-          await createUserWithEmailAndPassword(auth, cleanEmail, pwdToUse);
-          setSuccessMsg('Account created successfully!');
-        } catch (createErr: any) {
-          setPendingVerifiedDetails({
+        const verifyResp = await fetch('/api/users/verify-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
             email: cleanEmail,
-            phoneVerified: true
-          });
-          setShowRoleSelectModal(true);
-        }
+            password: trimmedPassword
+          })
+        });
+        const verifyData = await verifyResp.json().catch(() => null);
+        serverCheck = {
+          ok: verifyResp.ok,
+          verified: Boolean(verifyData?.verified),
+          hasCustomPassword: Boolean(verifyData?.hasCustomPassword),
+          error: verifyData?.error
+        };
+      } catch {
+        serverCheck = null;
       }
+
+      if (serverCheck?.hasCustomPassword && !serverCheck.verified) {
+        setErrorMsg(serverCheck.error || 'Incorrect password. Please try again or sign in with Google / OTP.');
+        return;
+      }
+
+      if (serverCheck?.ok && serverCheck.verified) {
+        try {
+          await signInWithEmailAndPassword(auth, cleanEmail, trimmedPassword);
+        } catch {
+          // Server password verified; if Firebase Auth account uses a different provider (e.g. Google), allow login callback
+        }
+        setSuccessMsg('Sign-In successful!');
+        return;
+      }
+
+      // No server custom password record found: fall back strictly to Firebase Auth with the user's entered password
+      await signInWithEmailAndPassword(auth, cleanEmail, trimmedPassword);
+      setSuccessMsg('Sign-In successful!');
     } catch (err: any) {
-      console.warn('Email Auth Fallback:', err);
-      setPendingVerifiedDetails({
-        email: cleanEmail,
-        phoneVerified: true
-      });
-      setShowRoleSelectModal(true);
+      const code = String(err?.code || '');
+      if (code.includes('invalid-credential') || code.includes('wrong-password') || code.includes('user-not-found')) {
+        setErrorMsg('Incorrect email or password. Please try again or sign in with Google / OTP.');
+      } else if (code.includes('too-many-requests')) {
+        setErrorMsg('Too many failed attempts. Please wait a few minutes and try again.');
+      } else {
+        setErrorMsg(err?.message || 'Unable to sign in right now. Please try again or use Google / OTP.');
+      }
     } finally {
       setLoading(false);
     }
@@ -433,16 +446,8 @@ export default function LandingLoginGateway({
       setSuccessMsg('Email validated! Logging in...');
 
       try {
-        const defaultOtpPass = 'PassOtp123!';
-        try {
-          await signInWithEmailAndPassword(auth, cleanEmail, defaultOtpPass);
-        } catch (loginErr: any) {
-          try {
-            await createUserWithEmailAndPassword(auth, cleanEmail, defaultOtpPass);
-          } catch (createErr: any) {
-            // Check firestore user
-          }
-        }
+        // Server already verified the email OTP and issued an admin session token when applicable.
+        // Do not sign in with any hardcoded shared password.
 
         // Fast parallel Firestore check with limit(1) and 600ms timeout race
         const firestoreCheckPromise = (async () => {
