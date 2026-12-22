@@ -85,9 +85,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Always bypass Service Worker for sitemap.xml, robots.txt, sw.js, backend API routes, and binary downloads (.apk, .zip, .mobileconfig)
+  // Always bypass Service Worker for .well-known app links, manifest.json, sitemap.xml, robots.txt, sw.js, backend API routes, and binary downloads
   if (
     url.pathname === '/sw.js' ||
+    url.pathname === '/manifest.json' ||
+    url.pathname.startsWith('/.well-known/') ||
+    url.pathname === '/apple-app-site-association' ||
     url.pathname === '/sitemap.xml' ||
     url.pathname === '/robots.txt' ||
     url.pathname.endsWith('.xml') ||

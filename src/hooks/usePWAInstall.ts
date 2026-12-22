@@ -8,6 +8,7 @@ export interface BeforeInstallPromptEvent extends Event {
 export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [hasInstalledRelatedApp, setHasInstalledRelatedApp] = useState(false);
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
 
@@ -15,8 +16,11 @@ export function usePWAInstall() {
     // Detect standalone mode (already installed as PWA or native app)
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true ||
-      window.navigator.userAgent.includes('VernuntAndroidApp');
+      window.navigator.userAgent.includes('VernuntAndroidApp') ||
+      window.navigator.userAgent.includes('Vernunt-iOS-App') ||
+      document.referrer.startsWith('android-app://');
     setIsInstalled(isStandalone);
 
     // Detect device operating system
@@ -26,6 +30,24 @@ export function usePWAInstall() {
 
     setIsIOS(isIOSDevice);
     setIsAndroid(isAndroidDevice);
+
+    // Check if a related native or web app is already installed on this device
+    let cancelled = false;
+    const navWithRelatedApps = window.navigator as Navigator & {
+      getInstalledRelatedApps?: () => Promise<Array<{ id?: string; platform?: string; url?: string }>>;
+    };
+    if (!isStandalone && typeof navWithRelatedApps.getInstalledRelatedApps === 'function') {
+      navWithRelatedApps
+        .getInstalledRelatedApps()
+        .then((apps) => {
+          if (!cancelled && Array.isArray(apps) && apps.length > 0) {
+            setHasInstalledRelatedApp(true);
+          }
+        })
+        .catch(() => {
+          // Ignore browsers/origins that reject getInstalledRelatedApps
+        });
+    }
 
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
@@ -41,6 +63,7 @@ export function usePWAInstall() {
     window.addEventListener('appinstalled', handleAppInstalled);
 
     return () => {
+      cancelled = true;
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
@@ -61,6 +84,7 @@ export function usePWAInstall() {
   return {
     isInstallable: !!deferredPrompt,
     isInstalled,
+    hasInstalledRelatedApp,
     isIOS,
     isAndroid,
     install,

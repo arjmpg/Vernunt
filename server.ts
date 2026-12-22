@@ -6389,9 +6389,30 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       if (fs.existsSync(assetlinksPath)) {
         try {
           const content = fs.readFileSync(assetlinksPath, "utf8");
-          res.setHeader("Content-Type", "application/json");
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=3600");
           return res.send(content);
-        } catch (e) {
+        } catch {
+          return next();
+        }
+      }
+    }
+    if (
+      req.path === "/.well-known/apple-app-site-association" ||
+      req.path === "/apple-app-site-association"
+    ) {
+      const aasaPath = path.join(process.cwd(), "public", ".well-known", "apple-app-site-association");
+      if (fs.existsSync(aasaPath)) {
+        try {
+          const raw = fs.readFileSync(aasaPath, "utf8");
+          const teamId = (process.env.APPLE_TEAM_ID || "").trim();
+          const content = /^[A-Z0-9]{10}$/.test(teamId)
+            ? raw.replaceAll("YOUR_APPLE_TEAM_ID", teamId)
+            : raw;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Cache-Control", "public, max-age=3600");
+          return res.send(content);
+        } catch {
           return next();
         }
       }

@@ -120,6 +120,7 @@ import { PWAInstallButton } from './components/PWAInstallButton.tsx';
 import { AndroidPlayStoreModal } from './components/AndroidPlayStoreModal.tsx';
 import { IosAppInstallModal } from './components/IosAppInstallModal.tsx';
 import { AndroidDownloadBanner } from './components/AndroidDownloadBanner.tsx';
+import { OpenInAppBanner } from './components/OpenInAppBanner.tsx';
 const GoogleSearchConsoleAndMerchantModal = React.lazy(() => import('./components/seo/GoogleSearchConsoleAndMerchantModal.tsx').then(m => ({ default: m.GoogleSearchConsoleAndMerchantModal })));
 import PushNotificationModal from './components/notifications/PushNotificationModal.tsx';
 import ForegroundPushToast from './components/notifications/ForegroundPushToast.tsx';
@@ -6994,6 +6995,9 @@ export default function App() {
           }}
         />
       )}
+
+      {/* One-tap "Open in Vernunt App" fallback for mobile Android browsers */}
+      {activeTab !== 'admin' && <OpenInAppBanner />}
 
       {/* Global DPDP Act 2023 Section 5 & 6 Cookie & Consent Notice Banner */}
       {activeTab !== 'admin' && (

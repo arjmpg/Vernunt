@@ -5,11 +5,20 @@ import UserNotifications
 @main
 struct VernuntApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
+    @State private var incomingUrl: URL? = nil
     
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(incomingUrl: $incomingUrl)
                 .preferredColorScheme(.light)
+                .onOpenURL { url in
+                    guard let scheme = url.scheme?.lowercased(), scheme == "https",
+                          let host = url.host?.lowercased(),
+                          ["app.vernunt.com", "www.app.vernunt.com", "vernunt.com", "www.vernunt.com"].contains(host) else {
+                        return
+                    }
+                    incomingUrl = url
+                }
         }
     }
 }

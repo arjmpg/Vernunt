@@ -29,6 +29,7 @@
         <!-- Main WebView Activity -->
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:label="@string/app_name"
@@ -39,14 +40,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
-            <!-- App Links / Deep Links for app.vernunt.com -->
+            <!-- App Links / Deep Links for app.vernunt.com & vernunt.com -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data
-                    android:scheme="https"
-                    android:host="app.vernunt.com" />
+                <data android:scheme="https" />
+                <data android:host="app.vernunt.com" />
+                <data android:host="www.app.vernunt.com" />
+                <data android:host="vernunt.com" />
+                <data android:host="www.vernunt.com" />
             </intent-filter>
         </activity>
 

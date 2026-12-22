@@ -2,9 +2,14 @@ import SwiftUI
 import WebKit
 
 struct ContentView: View {
+    @Binding var incomingUrl: URL?
     @State private var isLoading = true
     @State private var canGoBack = false
     @State private var webView: WKWebView?
+    
+    init(incomingUrl: Binding<URL?> = .constant(nil)) {
+        self._incomingUrl = incomingUrl
+    }
     
     // Live Vernunt production and fallback endpoints
     private let appUrlString = "https://app.vernunt.com"
@@ -12,12 +17,17 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             WebViewContainer(
-                urlString: appUrlString,
+                urlString: incomingUrl?.absoluteString ?? appUrlString,
                 isLoading: $isLoading,
                 canGoBack: $canGoBack,
                 webViewRef: $webView
             )
             .edgesIgnoringSafeArea(.bottom)
+            .onChange(of: incomingUrl) { newUrl in
+                if let url = newUrl, let wv = webView {
+                    wv.load(URLRequest(url: url, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 30))
+                }
+            }
             
             if isLoading {
                 VStack(spacing: 16) {

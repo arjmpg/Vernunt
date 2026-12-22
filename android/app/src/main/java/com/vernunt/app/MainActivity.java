@@ -197,8 +197,37 @@ public class MainActivity extends Activity {
             }
         });
 
-        // Load the live web application
-        webView.loadUrl(APP_URL);
+        // Load deep-link URL when opened via Android App Links, or fall back to home URL
+        webView.loadUrl(resolveDeepLinkUrl(getIntent()));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String deepLinkUrl = resolveDeepLinkUrl(intent);
+        if (webView != null && deepLinkUrl != null && !deepLinkUrl.equals(APP_URL)) {
+            webView.loadUrl(deepLinkUrl);
+        }
+    }
+
+    private String resolveDeepLinkUrl(Intent intent) {
+        if (intent != null && Intent.ACTION_VIEW.equals(intent.getAction())) {
+            Uri data = intent.getData();
+            if (data != null && "https".equalsIgnoreCase(data.getScheme())) {
+                String host = data.getHost();
+                if (host != null) {
+                    String lowerHost = host.toLowerCase();
+                    if ("app.vernunt.com".equals(lowerHost)
+                            || "www.app.vernunt.com".equals(lowerHost)
+                            || "vernunt.com".equals(lowerHost)
+                            || "www.vernunt.com".equals(lowerHost)) {
+                        return data.toString();
+                    }
+                }
+            }
+        }
+        return APP_URL;
     }
 
     @Override

@@ -19,6 +19,8 @@ export const AndroidDownloadBanner: React.FC<AndroidDownloadBannerProps> = ({
         const fromAndroidApp =
           params.get('utm_source') === 'android_app' ||
           document.referrer.startsWith('android-app://') ||
+          window.navigator.userAgent.includes('VernuntAndroidApp') ||
+          window.navigator.userAgent.includes('Vernunt-iOS-App') ||
           window.matchMedia('(display-mode: standalone)').matches ||
           window.matchMedia('(display-mode: fullscreen)').matches ||
           Boolean((window.navigator as any).standalone);

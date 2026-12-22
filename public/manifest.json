@@ -8,6 +8,16 @@
   "scope": "/",
   "display": "standalone",
   "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "launch_handler": {
+    "client_mode": ["navigate-existing", "auto"]
+  },
+  "handle_links": "preferred",
+  "capture_links": "existing-client-navigate",
+  "scope_extensions": [
+    { "origin": "https://vernunt.com" },
+    { "origin": "https://www.vernunt.com" },
+    { "origin": "https://www.app.vernunt.com" }
+  ],
   "background_color": "#ffffff",
   "theme_color": "#be123c",
   "orientation": "portrait-primary",
@@ -73,9 +83,18 @@
   ],
   "related_applications": [
     {
+      "platform": "webapp",
+      "url": "https://app.vernunt.com/manifest.json"
+    },
+    {
       "platform": "play",
       "id": "app.vernunt.com",
       "url": "https://play.google.com/store/apps/details?id=app.vernunt.com"
+    },
+    {
+      "platform": "play",
+      "id": "com.vernunt.app",
+      "url": "https://play.google.com/store/apps/details?id=com.vernunt.app"
     }
   ]
 }
