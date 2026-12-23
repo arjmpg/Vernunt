@@ -1505,7 +1505,7 @@ async function startServer() {
         const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
         const existingApp = getClientApps().find((a: any) => a.name === "vernunt_server_sync");
         const serverApp = existingApp || initializeClientApp(config, "vernunt_server_sync");
-        serverFirestoreDb = initializeClientFirestore(serverApp, {}, config.firestoreDatabaseId);
+        serverFirestoreDb = initializeClientFirestore(serverApp, { ignoreUndefinedProperties: true }, config.firestoreDatabaseId);
       }
     } catch (e) {
       console.warn("[Server Firestore] Lazy init note:", e);

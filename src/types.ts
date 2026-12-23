@@ -1403,6 +1403,8 @@ export interface ParkVisitBroadcast {
   plannedActivity: string;
   notes?: string;
   isOpenInvitation: boolean;
+  audience?: 'connected_only';
+  visibleToParentIds?: string[];
   rsvps: ParkVisitRsvp[];
   createdAt: string;
   updatedAt: string;

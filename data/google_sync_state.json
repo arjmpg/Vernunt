@@ -1,0 +1,72 @@
+{
+  "merchantCenterId": "5909118279",
+  "baseUrl": "https://app.vernunt.com",
+  "merchantCron": {
+    "schedule": "0 2 * * *",
+    "timezone": "Asia/Kolkata",
+    "enabled": true,
+    "lastRunAt": null,
+    "nextRunAt": "2026-12-22T20:30:00.000Z",
+    "lastRunStatus": "Scheduled",
+    "totalRuns": 0
+  },
+  "eventsCron": {
+    "schedule": "15 2 * * *",
+    "timezone": "Asia/Kolkata",
+    "enabled": true,
+    "lastRunAt": null,
+    "nextRunAt": "2026-12-22T20:45:00.000Z",
+    "lastRunStatus": "Scheduled",
+    "totalRuns": 0
+  },
+  "logs": [
+    {
+      "target": "merchant_center",
+      "mode": "single_product_delta",
+      "merchantCenterId": "5909118279",
+      "entityId": "prod-kids-3d-casting",
+      "entityTitle": "Kids 3D Casting",
+      "itemsSynced": 1,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "[UPDATE] Kids 3D Casting (VRN-CAST-3D-01) → GMC 5909118279: Product VRN-CAST-3D-01 updated in Merchant Center 5909118279 XML/JSON feed (set GOOGLE_MERCHANT_ACCESS_TOKEN for instant Content API push).",
+      "id": "gsync-1797948333177-93wl",
+      "timestamp": "2026-12-22T14:05:33.177Z"
+    },
+    {
+      "target": "merchant_center",
+      "mode": "single_product_delta",
+      "merchantCenterId": "5909118279",
+      "entityId": "prod-kids-3d-casting",
+      "entityTitle": "Kids 3D Casting",
+      "itemsSynced": 1,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "[UPDATE] Kids 3D Casting (VRN-CAST-3D-01) → GMC 5909118279: Product VRN-CAST-3D-01 updated in Merchant Center 5909118279 XML/JSON feed (set GOOGLE_MERCHANT_ACCESS_TOKEN for instant Content API push).",
+      "id": "gsync-1797948332371-mn6v",
+      "timestamp": "2026-12-22T14:05:32.371Z"
+    },
+    {
+      "target": "merchant_center",
+      "mode": "single_product_delta",
+      "merchantCenterId": "5909118279",
+      "entityId": "prod-kids-3d-casting",
+      "entityTitle": "Kids 3D Casting",
+      "itemsSynced": 1,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "[UPDATE] Kids 3D Casting (VRN-CAST-3D-01) → GMC 5909118279: Product VRN-CAST-3D-01 updated in Merchant Center 5909118279 XML/JSON feed (set GOOGLE_MERCHANT_ACCESS_TOKEN for instant Content API push).",
+      "id": "gsync-1797948205474-bm2r",
+      "timestamp": "2026-12-22T14:03:25.474Z"
+    },
+    {
+      "target": "merchant_center",
+      "mode": "single_product_delta",
+      "merchantCenterId": "5909118279",
+      "entityId": "prod-kids-3d-casting",
+      "entityTitle": "Kids 3D Casting",
+      "itemsSynced": 1,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "[UPDATE] Kids 3D Casting (VRN-CAST-3D-01) → GMC 5909118279: Product VRN-CAST-3D-01 updated in Merchant Center 5909118279 XML/JSON feed (set GOOGLE_MERCHANT_ACCESS_TOKEN for instant Content API push).",
+      "id": "gsync-1797948201907-e4wy",
+      "timestamp": "2026-12-22T14:03:21.907Z"
+    }
+  ]
+}

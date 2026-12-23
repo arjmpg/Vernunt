@@ -1,18 +1,25 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
-import { initializeFirestore, getFirestore } from 'firebase/firestore';
+import { initializeFirestore, getFirestore, enableNetwork } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize core Firebase elements
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Initialize Firestore with robust connection settings (forcing long-polling for iframe/proxy environments and binding to custom firestoreDatabaseId)
+// Initialize Firestore with auto-detected long-polling (uses WebChannel by default, falling back cleanly only behind restrictive proxies/firewalls) and bind to custom firestoreDatabaseId
 const firestoreDbId = (firebaseConfig as any).firestoreDatabaseId || undefined;
+const firestoreSettings = {
+  experimentalAutoDetectLongPolling: true,
+  experimentalLongPollingOptions: {
+    timeoutSeconds: 30,
+  },
+  ignoreUndefinedProperties: true,
+};
 let firestoreInstance;
 try {
   firestoreInstance = firestoreDbId
-    ? initializeFirestore(app, { experimentalForceLongPolling: true }, firestoreDbId)
-    : initializeFirestore(app, { experimentalForceLongPolling: true });
+    ? initializeFirestore(app, firestoreSettings, firestoreDbId)
+    : initializeFirestore(app, firestoreSettings);
 } catch (e) {
   // Fallback to getFirestore if already initialized
   try {
@@ -21,6 +28,14 @@ try {
     console.warn('Firestore fallback initialization note:', err);
     firestoreInstance = getFirestore(app);
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', () => {
+    enableNetwork(firestoreInstance).catch(() => {
+      // Ignore transient reconnection errors
+    });
+  });
 }
 
 export const db = firestoreInstance;

@@ -37,63 +37,63 @@
     ],
     "attributes": [
       {
-        "name": "Casting Package",
         "options": [
           "One Hand + One Leg",
           "Two Hands + Two Legs",
           "Two Hands + Two Legs + Photo",
           "Family Casting (Couple 2 Hands + Baby 2 Hands + 2 Legs)"
-        ]
+        ],
+        "name": "Casting Package"
       }
     ],
     "variations": [
       {
-        "regularPrice": 6500,
-        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
         "sku": "VRN-CAST-1H1L",
-        "id": "var-cast-1h1l",
-        "inStock": true,
-        "price": 5500,
-        "stockQuantity": 25,
+        "regularPrice": 6500,
         "attributes": {
           "Casting Package": "One Hand + One Leg"
-        }
-      },
-      {
-        "sku": "VRN-CAST-2H2L",
-        "regularPrice": 8400,
-        "stockQuantity": 25,
-        "price": 7200,
-        "attributes": {
-          "Casting Package": "Two Hands + Two Legs"
         },
-        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
+        "price": 5500,
         "inStock": true,
-        "id": "var-cast-2h2l"
-      },
-      {
-        "sku": "VRN-CAST-2H2LP",
-        "attributes": {
-          "Casting Package": "Two Hands + Two Legs + Photo"
-        },
-        "id": "var-cast-2h2l-pic",
         "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
-        "inStock": true,
-        "price": 8600,
-        "regularPrice": 9900,
+        "id": "var-cast-1h1l",
         "stockQuantity": 25
       },
       {
-        "regularPrice": 17900,
         "stockQuantity": 25,
-        "sku": "VRN-CAST-FAM",
+        "id": "var-cast-2h2l",
+        "regularPrice": 8400,
+        "inStock": true,
+        "attributes": {
+          "Casting Package": "Two Hands + Two Legs"
+        },
+        "sku": "VRN-CAST-2H2L",
+        "price": 7200,
+        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png"
+      },
+      {
+        "inStock": true,
+        "id": "var-cast-2h2l-pic",
+        "attributes": {
+          "Casting Package": "Two Hands + Two Legs + Photo"
+        },
+        "sku": "VRN-CAST-2H2LP",
+        "stockQuantity": 25,
+        "regularPrice": 9900,
+        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
+        "price": 8600
+      },
+      {
+        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png",
         "price": 15500,
+        "sku": "VRN-CAST-FAM",
         "attributes": {
           "Casting Package": "Family Casting (Couple 2 Hands + Baby 2 Hands + 2 Legs)"
         },
+        "regularPrice": 17900,
         "id": "var-cast-family",
-        "inStock": true,
-        "imageUrl": "/assets/aistudio/file_0000000031f882088dfb5138af58383d_e1113c90.png"
+        "stockQuantity": 25,
+        "inStock": true
       }
     ],
     "rating": 4.9,
@@ -101,20 +101,20 @@
     "reviews": [],
     "qaList": [
       {
+        "id": "qa-cast-1",
+        "askedBy": "Ananya R.",
+        "question": "Is the molding material safe for a newborn baby?",
         "answeredBy": "Kushi Memories 3D Casting",
         "date": "2026-08-12",
-        "answer": "Yes! We use 100% non-toxic, hypoallergenic Sodium Alginate derived from natural seaweed extract. It forms a soft, skin-safe gel that sets in 60–90 seconds with zero heat or irritation.",
-        "askedBy": "Ananya R.",
-        "id": "qa-cast-1",
-        "question": "Is the molding material safe for a newborn baby?"
+        "answer": "Yes! We use 100% non-toxic, hypoallergenic Sodium Alginate derived from natural seaweed extract. It forms a soft, skin-safe gel that sets in 60–90 seconds with zero heat or irritation."
       },
       {
-        "askedBy": "Karthik M.",
-        "id": "qa-cast-2",
-        "question": "When can the casting artist visit our home?",
-        "answeredBy": "Kushi Memories 3D Casting",
         "date": "2026-08-19",
-        "answer": "Home casting visits are available across Bangalore and Bangalore Rural by appointment. You can pick from the available slots for home visit right here before booking."
+        "question": "When can the casting artist visit our home?",
+        "answer": "Home casting visits are available across Bangalore and Bangalore Rural by appointment. You can pick from the available slots for home visit right here before booking.",
+        "answeredBy": "Kushi Memories 3D Casting",
+        "askedBy": "Karthik M.",
+        "id": "qa-cast-2"
       }
     ],
     "isFeatured": true,
@@ -153,37 +153,37 @@
     ],
     "optionalAddOns": [
       {
-        "extraPrice": 800,
-        "pricingNote": "+₹800",
         "description": "Hand-arranged miniature botanical & floral border embellishments",
-        "label": "Flower Decor",
-        "id": "flower-decor"
+        "extraPrice": 800,
+        "id": "flower-decor",
+        "pricingNote": "+₹800",
+        "label": "Flower Decor"
       },
       {
-        "description": "Edge-to-edge studio-grade HD backdrop photo print inside the frame",
-        "pricingNote": "+₹1,200",
+        "label": "Full Frame Photo Print",
         "id": "full-frame-photo-print",
+        "pricingNote": "+₹1,200",
         "extraPrice": 1200,
-        "label": "Full Frame Photo Print"
+        "description": "Edge-to-edge studio-grade HD backdrop photo print inside the frame"
       },
       {
-        "label": "Lighting",
-        "extraPrice": 1600,
+        "pricingNote": "+₹1,600",
         "id": "lighting",
         "description": "Warm ambient LED frame illumination for glowing nursery display",
-        "pricingNote": "+₹1,600"
+        "label": "Lighting",
+        "extraPrice": 1600
       },
       {
         "id": "custom-designs",
+        "description": "Bespoke theme artwork, deity/flute props, motifs & custom frame finishes",
         "pricingNote": "Cost extra as per design",
-        "label": "Custom Designs",
-        "description": "Bespoke theme artwork, deity/flute props, motifs & custom frame finishes"
+        "label": "Custom Designs"
       }
     ],
     "materialsTable": [
       {
-        "component": "Molding Powder",
         "materialUsed": "Sodium Alginate (seaweed extract) + Calcium Sulfate",
+        "component": "Molding Powder",
         "purposeAndSafety": "Forms a soft, rubbery gel when mixed with water. Hypoallergenic, biodegradable, and non-toxic."
       },
       {
@@ -192,19 +192,19 @@
         "purposeAndSafety": "Creates a hard, dense, chip-resistant 3D statue with a smooth, bright white finish."
       },
       {
+        "component": "Finishing Paint",
         "purposeAndSafety": "Seals the porous plaster and gives the sculpture a decorative, polished look.",
-        "materialUsed": "Non-toxic Acrylic Metallic Paint (Pearl White, Gold, or Silver)",
-        "component": "Finishing Paint"
+        "materialUsed": "Non-toxic Acrylic Metallic Paint (Pearl White, Gold, or Silver)"
       },
       {
-        "component": "Detailing Tools",
         "purposeAndSafety": "Used to gently clean air bubbles, trim rough edges, and smooth out the dried plaster.",
+        "component": "Detailing Tools",
         "materialUsed": "Wooden Bamboo Picks & Fine-Grit Sandpaper"
       },
       {
         "materialUsed": "Food-Grade Polypropylene (PP) Cups",
-        "component": "Mixing Containers",
-        "purposeAndSafety": "Flexible, BPA-free plastic buckets used for dipping the baby's hand/foot and mixing powders."
+        "purposeAndSafety": "Flexible, BPA-free plastic buckets used for dipping the baby's hand/foot and mixing powders.",
+        "component": "Mixing Containers"
       }
     ],
     "assignedVendorIds": [
@@ -214,14 +214,14 @@
     "createdAt": "2026-12-13T00:00:00.000Z",
     "distanceTravelTiers": [
       {
-        "label": "Up to 14 km (Free)",
         "fee": 0,
+        "label": "Up to 14 km (Free)",
         "maxKm": 14
       },
       {
-        "maxKm": 15,
         "fee": 250,
-        "label": "15 km"
+        "label": "15 km",
+        "maxKm": 15
       },
       {
         "fee": 500,
@@ -229,14 +229,14 @@
         "label": "20 km"
       },
       {
-        "fee": 750,
+        "label": "30 km",
         "maxKm": 30,
-        "label": "30 km"
+        "fee": 750
       },
       {
+        "maxKm": 40,
         "label": "40 km+",
-        "fee": 1000,
-        "maxKm": 40
+        "fee": 1000
       }
     ],
     "isDigital": false,

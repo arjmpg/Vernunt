@@ -826,16 +826,16 @@ export default function App() {
     return ['home', 'explore', 'radar', 'events', 'groups', 'chat'];
   }, []);
 
-  // Bottom Footer Navigation Carousel Tabs (including Swap/Rent Kids Products):
+  // Bottom Footer Navigation Carousel Tabs (Home, Playtime, Events, Shop, Swap/Rent, Profile):
   const bottomNavTabs = useMemo(() => {
     return [
       { id: 'home', label: 'Home', icon: Home },
-      { id: 'swap_rent', label: 'Swap/Rent', icon: ArrowLeftRight },
-      { id: 'store', label: 'Shop', icon: ShoppingBag },
       { id: 'radar', label: 'Playtime', icon: Baby },
-      ...(ENABLE_CRECHES_UI ? [{ id: 'care', label: 'Crèches', icon: School }] : []),
       { id: 'events', label: 'Events', icon: Sparkles },
+      { id: 'store', label: 'Shop', icon: ShoppingBag },
+      { id: 'swap_rent', label: 'Swap/Rent', icon: ArrowLeftRight },
       { id: 'profile', label: 'Profile', icon: User },
+      ...(ENABLE_CRECHES_UI ? [{ id: 'care', label: 'Crèches', icon: School }] : []),
     ];
   }, []);
 
@@ -4885,6 +4885,8 @@ export default function App() {
                   <div className="w-full">
                     <BangaloreParksHub
                       userProfile={effectiveProfile}
+                      connectedIds={connectedIds}
+                      connectedParents={playmates.filter(p => connectedIds.includes(p.id))}
                       userLat={userLat}
                       userLng={userLng}
                       daycarePlayhomes={daycarePlayhomes}
@@ -6852,7 +6854,7 @@ export default function App() {
         }}
       />
 
-      {/* Fixed Footer Navigation Carousel (Home, Swap/Rent, Shop, Playtime, Crèches, Events, Stories, Profile) */}
+      {/* Fixed Footer Navigation Carousel (Home, Playtime, Events, Shop, Swap/Rent, Profile) */}
       {appMode === 'dashboard' && (
         <FooterNavCarousel
           tabs={bottomNavTabs}

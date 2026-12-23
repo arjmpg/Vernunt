@@ -13,7 +13,7 @@ import {
   ChevronRight, Heart, MessageSquare, AlertCircle, Info,
   Filter, Layers, ArrowUpDown, Trees, Footprints, Baby,
   CheckCircle2, Crosshair, Radio, LocateFixed, LogOut, Compass,
-  School, Star
+  School, Star, Copy
 } from 'lucide-react';
 import { db } from '../../utils/firebase.ts';
 import { 
@@ -26,6 +26,8 @@ import { scoreParkWithParentML } from '../../utils/parentMlEngine.ts';
 
 interface BangaloreParksHubProps {
   userProfile: ChildProfile | null;
+  connectedIds?: string[];
+  connectedParents?: ChildProfile[];
   userLat?: number;
   userLng?: number;
   daycarePlayhomes?: DaycarePlayhomeProfile[];
@@ -37,6 +39,8 @@ interface BangaloreParksHubProps {
 
 export default function BangaloreParksHub({
   userProfile,
+  connectedIds = [],
+  connectedParents = [],
   userLat = 12.9716,
   userLng = 77.5946,
   daycarePlayhomes = [],
@@ -203,6 +207,31 @@ export default function BangaloreParksHub({
   const [rsvpMessage, setRsvpMessage] = useState('');
   const [isSubmittingRsvp, setIsSubmittingRsvp] = useState(false);
 
+  // Post-publish WhatsApp notification sheet for connected parents
+  const [whatsappBroadcastVisit, setWhatsappBroadcastVisit] = useState<ParkVisitBroadcast | null>(null);
+  const [sentWhatsAppParentIds, setSentWhatsAppParentIds] = useState<string[]>([]);
+  const [copiedBroadcastMsg, setCopiedBroadcastMsg] = useState(false);
+
+  const normalizeWhatsAppPhone = (raw?: string): string | null => {
+    if (!raw) return null;
+    const digits = raw.replace(/\D/g, '');
+    if (digits.length === 10) return `91${digits}`;
+    if (digits.length === 12 && digits.startsWith('91')) return digits;
+    if (digits.length >= 11 && digits.length <= 15) return digits;
+    return null;
+  };
+
+  const buildParkBroadcastWhatsAppText = (visit: ParkVisitBroadcast): string => {
+    const noteLine = visit.notes?.trim() ? `\nNote: ${visit.notes.trim()}` : '';
+    return `Hi! ${visit.childName} (${visit.childAge} yrs) is going to ${visit.parkName} (${visit.parkLocality}) on ${visit.visitDate} • ${visit.timeSlot} for ${visit.plannedActivity}.${noteLine}\nWould your kid like to join us? View & RSVP on Vernunt (connected parents only): https://app.vernunt.com/parks`;
+  };
+
+  const openWhatsAppNotifySheet = (visit: ParkVisitBroadcast) => {
+    setSentWhatsAppParentIds([]);
+    setCopiedBroadcastMsg(false);
+    setWhatsappBroadcastVisit(visit);
+  };
+
   // Notification Toast
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const showToast = (msg: string) => {
@@ -367,6 +396,18 @@ export default function BangaloreParksHub({
     return Math.max(450, computed); // Minimum 450m radius
   };
 
+  // Strictly restrict park visit broadcasts to the creator and their connected parents only
+  const connectedSet = useMemo(() => new Set(connectedIds), [connectedIds]);
+  const visibleParkVisits = useMemo(() => {
+    if (!userProfile) return [];
+    return parkVisits.filter((v) => {
+      if (v.parentUserId === userProfile.id) return true;
+      if (connectedSet.has(v.parentUserId)) return true;
+      if (Array.isArray(v.visibleToParentIds) && v.visibleToParentIds.includes(userProfile.id)) return true;
+      return false;
+    });
+  }, [parkVisits, userProfile, connectedSet]);
+
   // Combine pre-seeded Bangalore parks with custom added parks
   const allParks = useMemo(() => {
     const combined = [...customParks, ...BANGALORE_PARKS];
@@ -375,9 +416,9 @@ export default function BangaloreParksHub({
       if (!map.has(p.id)) {
         // Calculate distance from parent using detected deviceLat & deviceLng
         const distanceKm = getHaversineDistance(deviceLat, deviceLng, p.lat, p.lng);
-        // Calculate how many active visits are scheduled today
+        // Calculate how many active visits from connected parents are scheduled today
         const todayStr = new Date().toISOString().split('T')[0];
-        const visitsToday = parkVisits.filter(v => v.parkId === p.id && v.visitDate === todayStr);
+        const visitsToday = visibleParkVisits.filter(v => v.parkId === p.id && v.visitDate === todayStr);
 
         // Pre-seeded parks are automatically approved; custom parks require admin approval
         const isApproved = p.isApproved !== undefined 
@@ -400,7 +441,7 @@ export default function BangaloreParksHub({
       }
     });
     return Array.from(map.values());
-  }, [customParks, deviceLat, deviceLng, parkVisits, liveVisitorCounts]);
+  }, [customParks, deviceLat, deviceLng, visibleParkVisits, liveVisitorCounts]);
 
   // Pending parks count for admin
   const pendingParks = useMemo(() => {
@@ -558,7 +599,7 @@ export default function BangaloreParksHub({
 
   // Get visits for a specific park and filtered by selected date and time
   const getFilteredVisitsForPark = (parkId: string, date: string, timeSlotId: string) => {
-    return parkVisits.filter(v => {
+    return visibleParkVisits.filter(v => {
       if (v.parkId !== parkId) return false;
       if (date && v.visitDate !== date) return false;
       if (timeSlotId !== 'all') {
@@ -600,7 +641,9 @@ export default function BangaloreParksHub({
       timeCategory: broadcastTimeSlot.toLowerCase().includes('am') ? 'morning' : 'evening',
       plannedActivity: broadcastActivity.trim() || 'Outdoor play & swings with neighborhood kids',
       notes: broadcastNotes.trim(),
-      isOpenInvitation: true,
+      isOpenInvitation: false,
+      audience: 'connected_only',
+      visibleToParentIds: Array.from(new Set([...connectedIds, userProfile.id])),
       rsvps: [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
@@ -613,15 +656,17 @@ export default function BangaloreParksHub({
         console.warn('Firestore direct write fallback:', err);
       });
 
-      // Update local state
+      // Update local state & open WhatsApp connected-parents share sheet
       setParkVisits(prev => [newVisit, ...prev]);
       setIsBroadcastModalOpen(false);
       setBroadcastNotes('');
-      showToast(`🎉 Broadcast shared! Other parents visiting ${broadcastTargetPark.name} can now see your kid is playing!`);
+      openWhatsAppNotifySheet(newVisit);
+      showToast(`Broadcast shared privately! Only your connected parents can see your kid is going to ${broadcastTargetPark.name}.`);
     } catch (err: any) {
-      showToast(`Saved to device! Visit broadcast is active.`);
+      showToast(`Saved to device! Only your connected parents can see this broadcast.`);
       setParkVisits(prev => [newVisit, ...prev]);
       setIsBroadcastModalOpen(false);
+      openWhatsAppNotifySheet(newVisit);
     } finally {
       setIsSubmittingBroadcast(false);
     }
@@ -989,8 +1034,19 @@ export default function BangaloreParksHub({
         </button>
 
         <p className="text-xs sm:text-sm text-slate-600 leading-relaxed max-w-2xl">
-          If your kid wants to go to any particular park, just broadcast your plan here and interested nearby parents can join you at the park.
+          If your kid wants to go to any particular park, share your plan here so interested connected parents can join you at the park. <strong className="text-slate-800">For child safety, this broadcast is shown only to your connected parents—never to everyone.</strong>
         </p>
+
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-xl">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+          <span>
+            {userProfile
+              ? connectedIds.length > 0
+                ? `Private to connected parents only • ${connectedIds.length} connected parent${connectedIds.length === 1 ? '' : 's'}`
+                : 'Private to connected parents only • Connect with parents to share'
+              : 'Private to connected parents only • Never shown to strangers'}
+          </span>
+        </div>
       </div>
 
       {/* Community BDA Layout & Street Parks Notice Banner */}
@@ -1302,7 +1358,7 @@ export default function BangaloreParksHub({
             <Calendar className="w-4 h-4" />
             <span>Who&apos;s Playing Today &amp; Upcoming</span>
             <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-black">
-              {parkVisits.length}
+              {visibleParkVisits.length}
             </span>
           </button>
         </div>
@@ -1531,7 +1587,7 @@ export default function BangaloreParksHub({
           {/* Results Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {filteredParks.map((park) => {
-              const activeVisits = parkVisits.filter(v => v.parkId === park.id);
+              const activeVisits = visibleParkVisits.filter(v => v.parkId === park.id);
               const isPending = park.approvalStatus === 'PENDING_APPROVAL' || park.isApproved === false;
               return (
                 <div 
@@ -2073,11 +2129,11 @@ export default function BangaloreParksHub({
               <h2 className="text-lg font-black font-serif text-slate-900 flex items-center gap-2">
                 <span>🗓️ Kids Playing Today &amp; Upcoming</span>
                 <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                  {parkVisits.length} Visits Scheduled
+                  {visibleParkVisits.length} Connected {visibleParkVisits.length === 1 ? 'Visit' : 'Visits'}
                 </span>
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Parents announce when they are heading to the park so nearby kids can connect and play tag, swings, and games together.
+                For your child&apos;s safety, park visit broadcasts are private and shown only to parents you have connected with—never to all users.
               </p>
             </div>
 
@@ -2094,13 +2150,26 @@ export default function BangaloreParksHub({
               className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs rounded-xl shadow-sm transition flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <Plus className="w-4 h-4" />
-              <span>Announce My Kid&apos;s Park Visit</span>
+              <span>Share with Connected Parents</span>
             </button>
           </div>
 
           {/* Visits Cards Feed */}
+          {visibleParkVisits.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-emerald-200 p-8 sm:p-10 text-center space-y-3 shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center mx-auto">
+                <ShieldCheck className="w-6 h-6" />
+              </div>
+              <h3 className="text-base font-black font-serif text-slate-900">
+                {userProfile ? 'No broadcasts from your connected parents yet' : 'Sign in to view connected parents’ park broadcasts'}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+                Park visit broadcasts are strictly private—only parents you are connected with can see your child&apos;s park plan, never everyone.
+              </p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {parkVisits.map((visit) => {
+            {visibleParkVisits.map((visit) => {
               const hasJoined = userProfile && visit.rsvps.some(r => r.userId === userProfile.id);
               const isCreator = userProfile && visit.parentUserId === userProfile.id;
 
@@ -2218,10 +2287,21 @@ export default function BangaloreParksHub({
                   {/* Join / RSVP Actions */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
                     {isCreator ? (
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl flex items-center gap-1">
-                        <Check className="w-4 h-4 text-emerald-600" />
-                        <span>Your Scheduled Visit</span>
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1.5 rounded-xl flex items-center gap-1">
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Your Visit</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => openWhatsAppNotifySheet(visit)}
+                          className="px-2.5 py-1.5 bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-[11px] rounded-xl transition flex items-center gap-1 cursor-pointer shadow-xs"
+                          title="Send this park plan on WhatsApp to connected parents"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>WhatsApp Connected</span>
+                        </button>
+                      </div>
                     ) : hasJoined ? (
                       <span className="text-xs font-bold text-teal-800 bg-teal-50 px-3 py-1.5 rounded-xl flex items-center gap-1">
                         <Check className="w-4 h-4 text-teal-600" />
@@ -2280,6 +2360,7 @@ export default function BangaloreParksHub({
               );
             })}
           </div>
+          )}
         </div>
       )}
 
@@ -2386,7 +2467,7 @@ export default function BangaloreParksHub({
                         No kids announced for this time slot yet!
                       </h4>
                       <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                        Be the first to announce! When you announce, nearby verified parents get notified so their children can come play.
+                        Be the first to share! For child safety, only your connected parents will see this broadcast—never everyone.
                       </p>
                       <button
                         type="button"
@@ -2398,7 +2479,7 @@ export default function BangaloreParksHub({
                         className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold text-xs rounded-xl shadow-sm transition inline-flex items-center gap-2 cursor-pointer mt-2"
                       >
                         <Footprints className="w-4 h-4 text-amber-300" />
-                        <span>I&apos;m Going! Tell Nearby Parents</span>
+                        <span>I&apos;m Going! Tell Connected Parents</span>
                       </button>
                     </div>
                   );
@@ -2565,7 +2646,7 @@ export default function BangaloreParksHub({
                     Broadcast Kid&apos;s Park Visit
                   </h3>
                   <span className="text-xs text-emerald-200">
-                    Invite neighborhood parents to join and play!
+                    Shown privately to your connected parents only
                   </span>
                 </div>
               </div>
@@ -2690,10 +2771,10 @@ export default function BangaloreParksHub({
                 />
               </div>
 
-              {/* Friendly Note to Parents */}
+              {/* Friendly Note to Connected Parents */}
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700">
-                  Message for Neighborhood Parents (Optional):
+                  Message for Connected Parents (Optional):
                 </label>
                 <textarea
                   rows={2}
@@ -2704,10 +2785,15 @@ export default function BangaloreParksHub({
                 />
               </div>
 
-              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center gap-2 text-xs text-emerald-900">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-2 text-xs text-emerald-900">
+                <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <span>
-                  Child-Safe: Only verified parents in Vernunt will see this visit notification.
+                  <strong>Connected Parents Only:</strong> For your child&apos;s safety, this broadcast is shown only to parents you have connected with on Vernunt—never to all users or strangers. After publishing, you can send it on <strong>WhatsApp</strong> directly to your connected parents.
+                  {userProfile && connectedIds.length === 0 && (
+                    <span className="block mt-1 text-amber-800 font-semibold">
+                      You have 0 connected parents right now—connect with families in Playtime so they receive this broadcast.
+                    </span>
+                  )}
                 </span>
               </div>
 
@@ -3167,7 +3253,7 @@ export default function BangaloreParksHub({
           park={detailedPark}
           onClose={() => setDetailedPark(null)}
           userProfile={userProfile}
-          parkVisits={parkVisits}
+          parkVisits={visibleParkVisits}
           checkedInParkId={checkedInParkId}
           checkingInParkId={checkingInParkId}
           liveCount={liveVisitorCounts[detailedPark.id] ?? detailedPark.live_visitor_count}
@@ -3184,6 +3270,195 @@ export default function BangaloreParksHub({
           onRequireAuth={onRequireAuth}
         />
       )}
+
+      {/* MODAL: Send Park Broadcast on WhatsApp to Connected Parents */}
+      {whatsappBroadcastVisit && (() => {
+        const messageText = buildParkBroadcastWhatsAppText(whatsappBroadcastVisit);
+        const encodedText = encodeURIComponent(messageText);
+        const generalWhatsAppUrl = `https://api.whatsapp.com/send?text=${encodedText}`;
+
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs animate-fade-in">
+            <div className="bg-white rounded-3xl max-w-lg w-full max-h-[90vh] overflow-hidden shadow-2xl border border-slate-200 flex flex-col">
+              {/* Header */}
+              <div className="p-5 bg-gradient-to-r from-emerald-900 to-teal-900 text-white flex items-start justify-between gap-3 shrink-0">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-300 shrink-0" />
+                    <h3 className="text-base font-black font-serif">
+                      Notify Connected Parents on WhatsApp
+                    </h3>
+                  </div>
+                  <p className="text-xs text-emerald-100 leading-relaxed">
+                    Your park plan at <strong>{whatsappBroadcastVisit.parkName}</strong> is live for your connected parents only. Send the invite on WhatsApp so interested kids can join!
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappBroadcastVisit(null)}
+                  className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer shrink-0"
+                  aria-label="Close WhatsApp share modal"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="p-5 overflow-y-auto space-y-4 flex-1">
+                {/* Message Preview + Copy */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      WhatsApp Invite Message
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (navigator.clipboard?.writeText) {
+                          navigator.clipboard.writeText(messageText).then(() => {
+                            setCopiedBroadcastMsg(true);
+                            setTimeout(() => setCopiedBroadcastMsg(false), 2500);
+                          }).catch(() => {});
+                        }
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-900 cursor-pointer"
+                    >
+                      {copiedBroadcastMsg ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Copied!</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5" />
+                          <span>Copy Message</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                  <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-2xl text-xs text-slate-800 whitespace-pre-line leading-relaxed">
+                    {messageText}
+                  </div>
+                </div>
+
+                {/* Individual Connected Parents List */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      Connected Parents ({connectedParents.length})
+                    </span>
+                    {sentWhatsAppParentIds.length > 0 && (
+                      <span className="text-[11px] font-semibold text-emerald-700">
+                        Opened for {sentWhatsAppParentIds.length}/{connectedParents.length}
+                      </span>
+                    )}
+                  </div>
+
+                  {connectedParents.length === 0 ? (
+                    <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-900 leading-relaxed">
+                      You don&apos;t have any connected parents in your list yet. Connect with parents in Playtime so future broadcasts appear to them and show direct WhatsApp buttons here. You can still share this invite with your private parent circle on WhatsApp below.
+                    </div>
+                  ) : (
+                    <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                      {connectedParents.map((parent) => {
+                        const isLockedPhone = parent.phonePrivacyOption === 'lock_permanently';
+                        const waPhone = isLockedPhone
+                          ? null
+                          : normalizeWhatsAppPhone(parent.phoneNumber || parent.phone);
+                        const wasSent = sentWhatsAppParentIds.includes(parent.id);
+                        const directUrl = waPhone ? `https://wa.me/${waPhone}?text=${encodedText}` : null;
+
+                        return (
+                          <div
+                            key={parent.id}
+                            className="flex items-center justify-between gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-2xl"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={parent.parentPhotoUrl || parent.photoUrl || 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=120&q=80'}
+                                alt={parent.parentName}
+                                className="w-9 h-9 rounded-full object-cover border border-emerald-200 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 truncate">
+                                  {parent.parentName}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {parent.childName ? `${parent.childName} (${parent.childAge} yrs)` : 'Connected Parent'}
+                                </p>
+                              </div>
+                            </div>
+
+                            {directUrl ? (
+                              <a
+                                href={directUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={() => {
+                                  setSentWhatsAppParentIds(prev => prev.includes(parent.id) ? prev : [...prev, parent.id]);
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition inline-flex items-center gap-1 shrink-0 ${
+                                  wasSent
+                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                    : 'bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 shadow-xs'
+                                }`}
+                              >
+                                {wasSent ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Sent</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <MessageSquare className="w-3.5 h-3.5" />
+                                    <span>Send</span>
+                                  </>
+                                )}
+                              </a>
+                            ) : (
+                              <span className="text-[10.5px] text-slate-500 font-medium text-right shrink-0">
+                                Phone private — use Share below
+                              </span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Privacy note */}
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-start gap-2 text-[11px] text-emerald-900">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                  <span>
+                    Only your connected parents are listed here—never strangers. Parents with permanently hidden phone numbers can still be invited via the WhatsApp contact picker below.
+                  </span>
+                </div>
+              </div>
+
+              {/* Footer Actions */}
+              <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+                <a
+                  href={generalWhatsAppUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 bg-[#25D366] hover:bg-[#1ebe5d] text-slate-950 font-extrabold text-xs rounded-xl shadow-sm transition inline-flex items-center justify-center gap-2"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Share on WhatsApp (Select Contacts)</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setWhatsappBroadcastVisit(null)}
+                  className="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl transition cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

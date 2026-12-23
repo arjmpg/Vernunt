@@ -658,7 +658,7 @@ export default function ParkDetailModal({
                     Kids &amp; Families Visiting {park.name}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Connect with neighborhood verified parents for outdoor playtime.
+                    Shown only to your connected parents for safer outdoor playtime.
                   </p>
                 </div>
 
@@ -684,10 +684,10 @@ export default function ParkDetailModal({
                     👶
                   </div>
                   <h4 className="text-sm font-bold text-slate-800 font-serif">
-                    No active playdate announcements for today yet
+                    No active announcements from connected parents yet
                   </h4>
                   <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                    Be the first parent to announce a visit to {park.name}! Verified parents in {park.locality} will see your announcement.
+                    Be the first to share a visit to {park.name}! For your child&apos;s safety, your broadcast is shown only to parents you are connected with—never to everyone.
                   </p>
                   <button
                     type="button"
