@@ -4,7 +4,7 @@ import {
   MapPin, Phone, Mail, Edit3, Plus, Calendar, ShoppingBag, 
   Lock, MessageSquare, AlertCircle, LogOut, CheckCircle2, 
   ChevronRight, ExternalLink, Gift, Wallet, HelpCircle, FileText,
-  CreditCard, KeyRound, Eye, EyeOff, Shield
+  CreditCard, KeyRound, Eye, EyeOff, Shield, Share2, Copy, Check, MessageCircle, Link2
 } from 'lucide-react';
 import { updatePassword } from 'firebase/auth';
 import { auth } from '../../utils/firebase.ts';
@@ -28,6 +28,7 @@ export interface FamilyProfileHubProps {
   onOpenSupport: () => void;
   onOpenSignIn?: () => void;
   onPasswordChanged?: (updatedAt: string) => void;
+  onNotify?: (message: string, title?: string) => void;
   onSignOut: () => void;
 }
 
@@ -48,9 +49,11 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
   onOpenSupport,
   onOpenSignIn,
   onPasswordChanged,
+  onNotify,
   onSignOut
 }) => {
   const [activeSubSection, setActiveSubSection] = useState<'overview' | 'safety' | 'activity' | 'payments'>('overview');
+  const [profileLinkCopied, setProfileLinkCopied] = useState<boolean>(false);
   const isAadhaarVerified = userProfile.verificationStatus === 'VERIFIED';
 
   // Change / Set Password State (for Admin & All Users)
@@ -67,6 +70,62 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
   const [passwordSuccess, setPasswordSuccess] = useState<string>('');
 
   const isGuestAccount = isGuest || userProfile.id === 'guest-explorer';
+
+  const profileOrigin = typeof window !== 'undefined' ? window.location.origin : 'https://app.vernunt.com';
+  const profileShareUrl = !isGuestAccount && userProfile.id
+    ? `${profileOrigin}/?profile=${encodeURIComponent(userProfile.id)}`
+    : '';
+  const profileShareMessage = `Connect with ${userProfile.parentName || 'our'} family on Vernunt (verified neighborhood playmate network): ${profileShareUrl}`;
+  const whatsappProfileShareUrl = profileShareUrl
+    ? `https://api.whatsapp.com/send?text=${encodeURIComponent(profileShareMessage)}`
+    : '';
+  const canUseNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  const handleCopyProfileLink = async () => {
+    if (isGuestAccount || !profileShareUrl) {
+      onOpenSignIn?.();
+      return;
+    }
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(profileShareUrl);
+      } else {
+        const tempInput = document.createElement('input');
+        tempInput.value = profileShareUrl;
+        tempInput.style.position = 'fixed';
+        tempInput.style.opacity = '0';
+        document.body.appendChild(tempInput);
+        tempInput.select();
+        document.execCommand('copy');
+        document.body.removeChild(tempInput);
+      }
+      setProfileLinkCopied(true);
+      onNotify?.('Your profile link has been copied. Share it with other parents!', 'Link Copied');
+      setTimeout(() => setProfileLinkCopied(false), 2500);
+    } catch {
+      onNotify?.('Could not copy automatically. Please copy the link manually.', 'Copy Link');
+    }
+  };
+
+  const handleNativeShareProfile = async () => {
+    if (isGuestAccount || !profileShareUrl) {
+      onOpenSignIn?.();
+      return;
+    }
+    if (canUseNativeShare) {
+      try {
+        await navigator.share({
+          title: `${userProfile.parentName || 'Parent'} on Vernunt`,
+          text: `Connect with ${userProfile.parentName || 'our'} family on Vernunt (verified neighborhood playmate network).`,
+          url: profileShareUrl,
+        });
+        return;
+      } catch (err: any) {
+        if (err?.name === 'AbortError') return;
+      }
+    }
+    await handleCopyProfileLink();
+  };
 
   useEffect(() => {
     if (isGuestAccount) return;
@@ -272,6 +331,15 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
             </button>
             <button
               type="button"
+              id="profile-btn-share"
+              onClick={handleNativeShareProfile}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 py-2 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition cursor-pointer shadow-2xs"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Share Profile</span>
+            </button>
+            <button
+              type="button"
               onClick={onSignOut}
               className="p-2 rounded-xl bg-slate-50 hover:bg-rose-50 border border-slate-200 text-slate-500 hover:text-rose-600 transition cursor-pointer"
               title="Sign Out"
@@ -281,8 +349,72 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
           </div>
         </div>
 
+        {/* Share Your Profile Link Bar */}
+        <div
+          id="profile-share-link-bar"
+          className="mt-5 pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
+              <Link2 className="w-4 h-4 text-rose-600" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-slate-900">Share Your Profile Link</p>
+              {isGuestAccount ? (
+                <p className="text-[11px] text-slate-500">
+                  Sign in to generate your personal Vernunt family profile link.
+                </p>
+              ) : (
+                <p
+                  className="text-[11px] text-slate-500 truncate max-w-[260px] sm:max-w-[360px] md:max-w-[440px]"
+                  title={profileShareUrl}
+                >
+                  {profileShareUrl}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {isGuestAccount ? (
+            <button
+              type="button"
+              onClick={onOpenSignIn}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer shrink-0"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>Sign In to Share</span>
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="profile-btn-copy-link"
+                onClick={handleCopyProfileLink}
+                className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                  profileLinkCopied
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-800'
+                }`}
+              >
+                {profileLinkCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{profileLinkCopied ? 'Copied!' : 'Copy Link'}</span>
+              </button>
+              <a
+                href={whatsappProfileShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                id="profile-btn-whatsapp-share"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition whitespace-nowrap"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
+          )}
+        </div>
+
         {/* Quick Family Highlights */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-5 mt-5 border-t border-slate-100">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-5 mt-4 border-t border-slate-100">
           <div 
             onClick={() => setActiveSubSection('activity')}
             className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 hover:border-indigo-300 transition cursor-pointer"

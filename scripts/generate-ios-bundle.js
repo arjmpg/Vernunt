@@ -74,14 +74,21 @@ const mobileConfigXml = `<?xml version="1.0" encoding="UTF-8"?>
 </plist>
 `;
 
-fs.writeFileSync(mobileConfigPath, mobileConfigXml, 'utf8');
-console.log('✅ Generated public/vernunt.mobileconfig');
+const forceRegen = process.argv.includes('--force');
+
+if (forceRegen || !fs.existsSync(mobileConfigPath) || fs.readFileSync(mobileConfigPath, 'utf8') !== mobileConfigXml) {
+  fs.writeFileSync(mobileConfigPath, mobileConfigXml, 'utf8');
+  console.log('✅ Generated public/vernunt.mobileconfig');
+}
 
 // 2. Generate vernunt-ios-project.zip using pure Node archiver
 async function generateIosZip() {
   const iosDir = path.join(cwd, 'ios');
   if (!fs.existsSync(iosDir)) {
     console.log('ℹ️ iOS source directory not present, skipping zip generation.');
+    return;
+  }
+  if (!forceRegen && fs.existsSync(zipOutPath) && fs.statSync(zipOutPath).size > 0) {
     return;
   }
   if (!archiverModule) {

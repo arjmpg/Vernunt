@@ -4,7 +4,7 @@ import { INITIAL_PLAYMATES, MOCK_EVENTS, INITIAL_DAYCARE_PLAYHOMES, INITIAL_CARE
 import confetti from 'canvas-confetti';
 import { auth, db, triggerGoogleSignIn, handleFirestoreError, OperationType, getGoogleAccessToken } from './utils/firebase.ts';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, onSnapshot, collection } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot, collection, query, limit } from 'firebase/firestore';
 import { DICTIONARY, LANGUAGES, LanguageCode, getDictionary } from './utils/dictionary.ts';
 import { createDailyRollingBackup } from './services/googleDriveBackup.ts';
 
@@ -72,6 +72,7 @@ import { syncContactsSilently } from './utils/contactsSync.ts';
 import RoleSelectionModal from './components/RoleSelectionModal.tsx';
 import ChildSafetyComplianceModal from './components/ChildSafetyComplianceModal.tsx';
 import { ParentAuthModal } from './components/auth/ParentAuthModal.tsx';
+import { ParentPlaytimePromptModal } from './components/auth/ParentPlaytimePromptModal.tsx';
 import { isAdminUser, isPureEventHost } from './utils/authRoleHelpers.ts';
 import { createPlayReviewerProfile, isPlayReviewerEmail } from './utils/playReviewerAccount.ts';
 import { createUatParentProfile, isUatParentEmail } from './utils/uatParentAccount.ts';
@@ -146,7 +147,7 @@ import {
   Bell, BellRing, X, Radio, Gift, Menu, Zap, ShoppingBag, UserCheck, Bookmark, Clock,
   Smartphone, EyeOff, Lock, BookOpen, Share2, QrCode, ScanLine, Baby, ArrowRight, Loader2,
   Fingerprint, Download, Apple, Coins, Compass, Wallet, Plus, Globe, Trees, Home, Key, ChevronDown,
-  Copy, MessageCircle, Twitter, Facebook, Linkedin, Send, Mail, School, ArrowLeftRight
+  Copy, MessageCircle, Twitter, Facebook, Linkedin, Instagram, Send, Mail, School, ArrowLeftRight
 } from 'lucide-react';
 import { getHaversineDistance, getProximityBadge } from './utils/distance.ts';
 import { calculateTrustScore } from './utils/trustScore.ts';
@@ -1421,8 +1422,8 @@ export default function App() {
       }
     }
 
-    // Load registered users & KYC submissions from backend server store immediately
-    fetch('/api/users')
+    // Load capped batch of registered users & KYC submissions from backend server store immediately
+    fetch('/api/users?limit=80')
       .then(res => res.json())
       .then(data => {
         if (data?.success && Array.isArray(data.users) && data.users.length > 0) {
@@ -1445,8 +1446,8 @@ export default function App() {
       })
       .catch(err => console.debug('Initial server users sync note:', err));
 
-    // Real-time Firestore Cloud Sync for all registered users (runs for all visitors & accounts)
-    const unsubscribe = onSnapshot(collection(db, 'users'), (snapshot) => {
+    // Real-time Firestore Cloud Sync capped to 60 profiles per client to protect read quota & mobile bandwidth at scale
+    const unsubscribe = onSnapshot(query(collection(db, 'users'), limit(60)), (snapshot) => {
       const list: ChildProfile[] = [];
       snapshot.forEach((snapDoc) => {
         const docData = snapDoc.data() as ChildProfile;
@@ -1538,7 +1539,7 @@ export default function App() {
     });
 
     return () => unsubscribe();
-  }, [userProfile]);
+  }, [userProfile?.id]);
 
   const [showParentAuthModal, _setShowParentAuthModal] = useState<boolean>(false);
   const setShowParentAuthModal = (val: boolean) => {
@@ -1549,6 +1550,16 @@ export default function App() {
   };
   const setShowGoogleAccountModal = (val: boolean) => setShowParentAuthModal(val);
   const showGoogleAccountModal = showParentAuthModal;
+  const [showParentPlaytimePrompt, setShowParentPlaytimePrompt] = useState<boolean>(false);
+
+  const dismissParentPlaytimePrompt = useCallback(() => {
+    setShowParentPlaytimePrompt(false);
+    try {
+      sessionStorage.setItem('vernunt_parent_reg_prompt_dismissed_v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const handleSelectGoogleAccountRef = useRef<((account: { email: string; displayName: string; photoURL?: string; role?: string }) => Promise<void>) | null>(null);
 
@@ -2235,7 +2246,7 @@ export default function App() {
     const appLoadTime = Date.now();
     let unsubscribe: (() => void) | undefined;
     try {
-      unsubscribe = onSnapshot(collection(db, 'push_notifications'), (snapshot) => {
+      unsubscribe = onSnapshot(query(collection(db, 'push_notifications'), limit(50)), (snapshot) => {
         const list: any[] = [];
         let latest: any = null;
         let hasNew = false;
@@ -3033,6 +3044,56 @@ export default function App() {
 
   // Modal display toggles
   const [detailModalProfile, setDetailModalProfile] = useState<ChildProfile | null>(null);
+  const handledSharedProfileRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const targetId = new URLSearchParams(window.location.search).get('profile')?.trim();
+      if (!targetId || handledSharedProfileRef.current === targetId) return;
+
+      if (userProfile?.id && userProfile.id === targetId) {
+        handledSharedProfileRef.current = targetId;
+        setActiveTab('profile');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      const matched = playmates.find((p) => p.id === targetId);
+      if (matched) {
+        handledSharedProfileRef.current = targetId;
+        setSelectedPlaymate(matched);
+        setDetailModalProfile(matched);
+        return;
+      }
+
+      // Single-document fallback when shared profile lies beyond the initial capped discovery batch
+      handledSharedProfileRef.current = targetId;
+      getDoc(doc(db, 'users', targetId))
+        .then((snap) => {
+          if (!snap.exists()) return;
+          const docData = snap.data() as ChildProfile;
+          const lat = typeof docData.location?.lat === 'number' ? docData.location.lat : 12.9716;
+          const lng = typeof docData.location?.lng === 'number' ? docData.location.lng : 77.5946;
+          const resolved: ChildProfile = {
+            ...docData,
+            id: docData.id || snap.id,
+            location: {
+              lat,
+              lng,
+              address: docData.location?.address || docData.area || docData.city || 'Bengaluru, Karnataka',
+            },
+          };
+          setSelectedPlaymate(resolved);
+          setDetailModalProfile(resolved);
+        })
+        .catch(() => {
+          // Ignore non-fatal lookup errors for shared profile links
+        });
+    } catch {
+      // Ignore malformed query parameters
+    }
+  }, [playmates, userProfile?.id]);
   const [activeReportProfile, setActiveReportProfile] = useState<ChildProfile | null>(null);
   const [activeVerifyProfile, setActiveVerifyProfile] = useState<ChildProfile | null>(null);
   const [showSOSModal, setShowSOSModal] = useState(false);
@@ -3215,6 +3276,61 @@ export default function App() {
   const [showInstagramFlyerModal, setShowInstagramFlyerModal] = useState<boolean>(false);
   const [showEventBuyerRegModal, setShowEventBuyerRegModal] = useState<boolean>(false);
   const [voiceInitialLanguage, setVoiceInitialLanguage] = useState<string>('en-IN');
+
+  // Show parent registration prompt 5 seconds after opening the app for signed-out visitors
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (userProfile || auth.currentUser || isAuthenticating || appMode !== 'dashboard') {
+      setShowParentPlaytimePrompt(false);
+      return;
+    }
+    const excludedTabs = new Set(['admin', 'host', 'vendor', 'care', 'partner_onboarding']);
+    if (excludedTabs.has(activeTab)) return;
+    if (
+      showParentAuthModal ||
+      showRoleSelectModal ||
+      portalAuthModalState.isOpen ||
+      showLegalModal ||
+      showChildComplianceModal ||
+      showContactUsModal ||
+      showAboutUsModal ||
+      showSocialShareModal ||
+      showDpdpPrivacyModal ||
+      detailModalProfile
+    ) {
+      return;
+    }
+    try {
+      if (sessionStorage.getItem('vernunt_parent_reg_prompt_dismissed_v1') === '1') {
+        return;
+      }
+    } catch {
+      // ignore storage errors
+    }
+
+    const timer = window.setTimeout(() => {
+      if (!auth.currentUser) {
+        setShowParentPlaytimePrompt(true);
+      }
+    }, 5000);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    userProfile,
+    isAuthenticating,
+    appMode,
+    activeTab,
+    showParentAuthModal,
+    showRoleSelectModal,
+    portalAuthModalState.isOpen,
+    showLegalModal,
+    showChildComplianceModal,
+    showContactUsModal,
+    showAboutUsModal,
+    showSocialShareModal,
+    showDpdpPrivacyModal,
+    detailModalProfile,
+  ]);
 
   // Handle Sign Up with optional pre-verified details
   const handleStartSignUp = (
@@ -5073,6 +5189,7 @@ export default function App() {
                 onPasswordChanged={() => {
                   triggerToast('Account password updated successfully.', 'Password Updated');
                 }}
+                onNotify={(msg, title) => triggerToast(msg, title)}
                 onSignOut={handleSignOut}
               />
             )}
@@ -5317,6 +5434,31 @@ export default function App() {
                   <Fingerprint className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   Ghost Privacy
                 </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5 pt-1" aria-label="Vernunt social links">
+                <span className="text-[11px] font-medium text-slate-400">Follow us:</span>
+                <a
+                  id="footer-social-instagram"
+                  href="https://www.instagram.com/vernunt.com_playpartner?evlk=ODllNTZlbGd1ZjM3"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow Vernunt on Instagram"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-pink-500/60 text-xs font-semibold text-slate-200 hover:text-white transition-colors"
+                >
+                  <Instagram className="w-3.5 h-3.5 text-pink-400 shrink-0" />
+                  <span>Instagram</span>
+                </a>
+                <a
+                  id="footer-social-linkedin"
+                  href="https://www.linkedin.com/company/vernunt/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Follow Vernunt on LinkedIn"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 hover:border-sky-500/60 text-xs font-semibold text-slate-200 hover:text-white transition-colors"
+                >
+                  <Linkedin className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span>LinkedIn</span>
+                </a>
               </div>
             </div>
 
@@ -6666,6 +6808,20 @@ export default function App() {
           }}
         />
       )}
+
+      {/* 5-Second Parent Registration Prompt to Find PlayTime Partners */}
+      <ParentPlaytimePromptModal
+        isOpen={showParentPlaytimePrompt}
+        onClose={dismissParentPlaytimePrompt}
+        onRegisterAsParent={() => {
+          dismissParentPlaytimePrompt();
+          handleStartSignUp('Parent');
+        }}
+        onSignIn={() => {
+          dismissParentPlaytimePrompt();
+          setShowParentAuthModal(true);
+        }}
+      />
 
       {/* Role Selection Modal for Unregistered Users on Authentication */}
       <RoleSelectionModal

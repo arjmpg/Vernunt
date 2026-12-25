@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "build": "node scripts/generate-sitemap.js && node scripts/generate-ios-bundle.js && NODE_ENV=production NODE_OPTIONS=--max-old-space-size=1536 vite build --mode production && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
+    "build": "NODE_ENV=production NODE_OPTIONS=--max-old-space-size=2048 vite build --mode production && node scripts/generate-sitemap.js && node scripts/generate-ios-bundle.js && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --outfile=dist/server.cjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
     "start": "node server.ts"
@@ -13,8 +13,10 @@
   "dependencies": {
     "@google/genai": "^3.9.0",
     "@types/archiver": "^8.0.0",
+    "@types/compression": "^1.8.1",
     "archiver": "^8.0.0",
     "canvas-confetti": "^1.9.2",
+    "compression": "^1.8.2",
     "express": "^5.2.1",
     "firebase": "^12.14.0",
     "firebase-admin": "^14.3.0",

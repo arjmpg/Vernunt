@@ -4,8 +4,8 @@
   to guarantee the latest deployed version is always served immediately.
 */
 
-const CACHE_NAME = 'vernunt-static-cache-v4';
-const DYNAMIC_CACHE_NAME = 'vernunt-dynamic-cache-v4';
+const CACHE_NAME = 'vernunt-static-cache-v5';
+const DYNAMIC_CACHE_NAME = 'vernunt-dynamic-cache-v5';
 
 // Pre-cache core structural assets
 const PRECACHE_ASSETS = [
@@ -25,7 +25,7 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log('[Service Worker] Pre-caching application shell v4...');
+      console.log('[Service Worker] Pre-caching application shell v5...');
       return cache.addAll(PRECACHE_ASSETS).catch((err) => {
         console.warn('[Service Worker] Pre-cache warning:', err);
       });
@@ -161,11 +161,23 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Strategy 3: Versioned Hashed Static Assets (Stale-While-Revalidate with quick cache fallback)
+  // Strategy 3: Versioned Hashed Static Assets (Stale-While-Revalidate with MIME guard)
+  const isMediaOrCodeAsset = /\.(?:jpe?g|png|webp|gif|svg|ico|woff2?|css|js|mjs|json)(?:\?|$)/i.test(url.pathname);
   event.respondWith(
     caches.match(request).then((cachedResponse) => {
+      const cachedContentType = cachedResponse?.headers.get('content-type') || '';
+      const validCached =
+        cachedResponse && !(isMediaOrCodeAsset && cachedContentType.includes('text/html'))
+          ? cachedResponse
+          : undefined;
+
       const networkFetch = fetch(request).then((networkResponse) => {
-        if (networkResponse && networkResponse.status === 200) {
+        const netContentType = networkResponse?.headers.get('content-type') || '';
+        const shouldCache =
+          networkResponse &&
+          networkResponse.status === 200 &&
+          !(isMediaOrCodeAsset && netContentType.includes('text/html'));
+        if (shouldCache) {
           const cacheCopy = networkResponse.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, cacheCopy));
         }
@@ -178,7 +190,7 @@ self.addEventListener('fetch', (event) => {
         throw fetchErr;
       });
 
-      return cachedResponse || networkFetch;
+      return validCached || networkFetch;
     })
   );
 });

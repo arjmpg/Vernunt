@@ -9,6 +9,8 @@ export function usePWAInstall() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [hasInstalledRelatedApp, setHasInstalledRelatedApp] = useState(false);
+  const [hasInstalledWebApp, setHasInstalledWebApp] = useState(false);
+  const [installedAndroidPackage, setInstalledAndroidPackage] = useState<string | null>(null);
   const [isIOS, setIsIOS] = useState(false);
   const [isAndroid, setIsAndroid] = useState(false);
 
@@ -40,9 +42,20 @@ export function usePWAInstall() {
       navWithRelatedApps
         .getInstalledRelatedApps()
         .then((apps) => {
-          if (!cancelled && Array.isArray(apps) && apps.length > 0) {
-            setHasInstalledRelatedApp(true);
-          }
+          if (cancelled || !Array.isArray(apps) || apps.length === 0) return;
+
+          const playApps = apps.filter(
+            (app) => app?.platform === 'play' && typeof app.id === 'string' && app.id.trim().length > 0
+          );
+          const preferredPlayApp =
+            playApps.find((app) => app.id === 'com.vernunt.app') ||
+            playApps.find((app) => app.id === 'app.vernunt.com') ||
+            playApps[0];
+          const webAppInstalled = apps.some((app) => app?.platform === 'webapp');
+
+          setHasInstalledRelatedApp(true);
+          setHasInstalledWebApp(webAppInstalled);
+          setInstalledAndroidPackage(preferredPlayApp?.id?.trim() || null);
         })
         .catch(() => {
           // Ignore browsers/origins that reject getInstalledRelatedApps
@@ -85,6 +98,8 @@ export function usePWAInstall() {
     isInstallable: !!deferredPrompt,
     isInstalled,
     hasInstalledRelatedApp,
+    hasInstalledWebApp,
+    installedAndroidPackage,
     isIOS,
     isAndroid,
     install,

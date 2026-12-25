@@ -5,21 +5,52 @@
     "schedule": "0 2 * * *",
     "timezone": "Asia/Kolkata",
     "enabled": true,
-    "lastRunAt": null,
-    "nextRunAt": "2026-12-22T20:30:00.000Z",
-    "lastRunStatus": "Scheduled",
-    "totalRuns": 0
+    "lastRunAt": "2026-12-23T15:16:03.133Z",
+    "nextRunAt": "2026-12-23T20:30:00.000Z",
+    "lastRunStatus": "Regenerated Merchant Center 5909118279 XML/JSON feed (47 products)",
+    "totalRuns": 1
   },
   "eventsCron": {
     "schedule": "15 2 * * *",
     "timezone": "Asia/Kolkata",
     "enabled": true,
-    "lastRunAt": null,
-    "nextRunAt": "2026-12-22T20:45:00.000Z",
-    "lastRunStatus": "Scheduled",
-    "totalRuns": 0
+    "lastRunAt": "2026-12-23T15:16:03.136Z",
+    "nextRunAt": "2026-12-23T20:45:00.000Z",
+    "lastRunStatus": "Updated google-events-feed.json (30 events, 24 in stock)",
+    "totalRuns": 1
   },
   "logs": [
+    {
+      "target": "merchant_center",
+      "mode": "single_product_delta",
+      "merchantCenterId": "5909118279",
+      "entityId": "prod-kids-3d-casting",
+      "entityTitle": "Kids 3D Casting",
+      "itemsSynced": 1,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "[UPDATE] Kids 3D Casting (VRN-CAST-3D-01) → GMC 5909118279: Product VRN-CAST-3D-01 updated in Merchant Center 5909118279 XML/JSON feed (set GOOGLE_MERCHANT_ACCESS_TOKEN for instant Content API push).",
+      "id": "gsync-1798111264064-xnla",
+      "timestamp": "2026-12-24T11:21:04.064Z"
+    },
+    {
+      "target": "google_events",
+      "mode": "daily_cron",
+      "itemsSynced": 30,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "Updated google-events-feed.json (30 events, 24 in stock)",
+      "id": "gsync-1798038963141-t86g",
+      "timestamp": "2026-12-23T15:16:03.141Z"
+    },
+    {
+      "target": "merchant_center",
+      "mode": "daily_cron",
+      "merchantCenterId": "5909118279",
+      "itemsSynced": 47,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "Regenerated Merchant Center 5909118279 XML/JSON feed (47 products)",
+      "id": "gsync-1798038963136-s7i7",
+      "timestamp": "2026-12-23T15:16:03.136Z"
+    },
     {
       "target": "merchant_center",
       "mode": "single_product_delta",

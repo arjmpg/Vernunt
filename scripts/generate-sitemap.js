@@ -213,14 +213,25 @@ for (const pillar of knowledgePillars) {
 
 xml += `</urlset>`;
 
+const writeIfChanged = (filePath, content) => {
+  try {
+    if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf-8') === content) {
+      return;
+    }
+  } catch {
+    // proceed to write
+  }
+  fs.writeFileSync(filePath, content, 'utf-8');
+};
+
 // Write to /public/sitemap.xml
 const publicDir = path.resolve(__dirname, '../public');
 if (!fs.existsSync(publicDir)) {
   fs.mkdirSync(publicDir, { recursive: true });
 }
 const publicSitemap = path.join(publicDir, 'sitemap.xml');
-fs.writeFileSync(publicSitemap, xml, 'utf-8');
-fs.writeFileSync(path.join(publicDir, 'vernunt-indexnow-key.txt'), 'vernunt_indexnow_auth_2026', 'utf-8');
+writeIfChanged(publicSitemap, xml);
+writeIfChanged(path.join(publicDir, 'vernunt-indexnow-key.txt'), 'vernunt_indexnow_auth_2026');
 
 // Sub-sitemap: Event Activities & Classes
 let eventsXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
@@ -228,7 +239,7 @@ for (const evtPath of eventSeoPages) {
   eventsXml += `  <url><loc>${baseUrl}/${evtPath}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.85</priority></url>\n`;
 }
 eventsXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-events.xml'), eventsXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-events.xml'), eventsXml);
 
 // Sub-sitemap: Kid Stories (YourStory for Kids)
 let storiesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
@@ -236,7 +247,7 @@ for (const storyPath of kidStoriesSeoPages) {
   storiesXml += `  <url><loc>${baseUrl}/${storyPath}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`;
 }
 storiesXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-kid-stories.xml'), storiesXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-kid-stories.xml'), storiesXml);
 
 // Sub-sitemap: guides
 let guidesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
@@ -246,7 +257,7 @@ for (const pillar of knowledgePillars) {
   }
 }
 guidesXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-guides.xml'), guidesXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-guides.xml'), guidesXml);
 
 // Sub-sitemap: Core pages + Store Categories
 let pagesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
@@ -257,7 +268,7 @@ for (const cat of categoryPages) {
   pagesXml += `  <url><loc>${baseUrl}/store/category/${cat}</loc><lastmod>${today}</lastmod><changefreq>daily</changefreq><priority>0.9</priority></url>\n`;
 }
 pagesXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-pages.xml'), pagesXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-pages.xml'), pagesXml);
 
 // Sub-sitemap: Bengaluru localities
 let localitiesXml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n`;
@@ -265,7 +276,7 @@ for (const area of bengaluruAreas) {
   localitiesXml += `  <url><loc>${baseUrl}/bengaluru/${area}</loc><lastmod>${today}</lastmod><changefreq>weekly</changefreq><priority>0.9</priority></url>\n`;
 }
 localitiesXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-localities.xml'), localitiesXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-localities.xml'), localitiesXml);
 
 // Sub-sitemap: Store Products (Vernunt Store — URLs & images only, zero prices)
 const storeProductItems = [
@@ -282,21 +293,21 @@ for (const p of storeProductItems) {
   storeSitemapXml += `  <url>\n    <loc>${baseUrl}/product/${p.slug}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>daily</changefreq>\n    <priority>0.85</priority>\n    <image:image><image:loc>${p.img}</image:loc><image:title>${p.name}</image:title></image:image>\n  </url>\n`;
 }
 storeSitemapXml += `</urlset>`;
-fs.writeFileSync(path.join(publicDir, 'sitemap-store.xml'), storeSitemapXml, 'utf-8');
+writeIfChanged(path.join(publicDir, 'sitemap-store.xml'), storeSitemapXml);
 
-console.log(`[Sitemap Generator] Generated ${publicSitemap} with ${corePages.length + categoryPages.length + bengaluruAreas.length + eventSeoPages.length + kidStoriesSeoPages.length + (knowledgePillars.length * ageSlugs.length)} URLs, plus sitemap-pages.xml, sitemap-localities.xml, and sitemap-store.xml (price-free).`);
+console.log(`[Sitemap Generator] Synced ${publicSitemap} with ${corePages.length + categoryPages.length + bengaluruAreas.length + eventSeoPages.length + kidStoriesSeoPages.length + (knowledgePillars.length * ageSlugs.length)} URLs, plus sitemap-pages.xml, sitemap-localities.xml, and sitemap-store.xml (price-free).`);
 
 // Also write to /dist/ if /dist exists
 const distDir = path.resolve(__dirname, '../dist');
 if (fs.existsSync(distDir)) {
   const distSitemap = path.join(distDir, 'sitemap.xml');
-  fs.writeFileSync(distSitemap, xml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-events.xml'), eventsXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-kid-stories.xml'), storiesXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-guides.xml'), guidesXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-pages.xml'), pagesXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-localities.xml'), localitiesXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'sitemap-store.xml'), storeSitemapXml, 'utf-8');
-  fs.writeFileSync(path.join(distDir, 'vernunt-indexnow-key.txt'), 'vernunt_indexnow_auth_2026', 'utf-8');
-  console.log(`[Sitemap Generator] Also mirrored to ${distSitemap}`);
+  writeIfChanged(distSitemap, xml);
+  writeIfChanged(path.join(distDir, 'sitemap-events.xml'), eventsXml);
+  writeIfChanged(path.join(distDir, 'sitemap-kid-stories.xml'), storiesXml);
+  writeIfChanged(path.join(distDir, 'sitemap-guides.xml'), guidesXml);
+  writeIfChanged(path.join(distDir, 'sitemap-pages.xml'), pagesXml);
+  writeIfChanged(path.join(distDir, 'sitemap-localities.xml'), localitiesXml);
+  writeIfChanged(path.join(distDir, 'sitemap-store.xml'), storeSitemapXml);
+  writeIfChanged(path.join(distDir, 'vernunt-indexnow-key.txt'), 'vernunt_indexnow_auth_2026');
+  console.log(`[Sitemap Generator] Mirrored to ${distSitemap}`);
 }

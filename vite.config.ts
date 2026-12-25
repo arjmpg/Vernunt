@@ -33,9 +33,22 @@ export default defineConfig(({ command }) => {
     port: 3000,
     host: true,
     hmr: false,
+    watch: {
+      ignored: [
+        '**/dist/**',
+        '**/data/**',
+        '**/uploads/**',
+        '**/public/sitemap*.xml',
+        '**/public/vernunt-indexnow-key.txt',
+        '**/public/vernunt-ios-project.zip',
+        '**/public/vernunt.mobileconfig',
+      ],
+    },
   },
   build: {
     copyPublicDir: false,
+    emptyOutDir: true,
+    modulePreload: false,
     target: 'es2020',
     minify: 'esbuild',
     cssMinify: 'esbuild',
@@ -43,6 +56,29 @@ export default defineConfig(({ command }) => {
     sourcemap: false,
     chunkSizeWarningLimit: 1200,
     rollupOptions: {
+      treeshake: {
+        propertyReadSideEffects: false,
+        tryCatchDeoptimization: false,
+        unknownGlobalSideEffects: false,
+        moduleSideEffects: (id) => {
+          if (/\.(?:css|scss|sass|less)(?:\?|$)/i.test(id)) return true;
+          if (id.includes('node_modules')) {
+            if (
+              id.includes('lucide-react') ||
+              id.includes('recharts') ||
+              id.includes('d3-') ||
+              id.includes('framer-motion') ||
+              id.includes('lodash') ||
+              id.includes('date-fns')
+            ) {
+              return false;
+            }
+            return true;
+          }
+          if (id.includes('/src/main.tsx') || id.endsWith('index.html')) return true;
+          return false;
+        },
+      },
       output: {
         manualChunks(id) {
           if (id.includes('/src/data/')) {

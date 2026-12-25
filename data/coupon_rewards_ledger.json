@@ -1,0 +1,347 @@
+{
+  "version": 1,
+  "campaigns": [
+    {
+      "id": "camp-gpay-scratch-batch",
+      "title": "Google Pay Scratch Card — 15% Off Store & Events",
+      "mode": "unique_batch",
+      "code": "VERGPAY",
+      "discountType": "percentage",
+      "amount": 15,
+      "minSpend": 499,
+      "maxDiscount": 400,
+      "description": "Exclusive single-use Google Pay reward: 15% off up to ₹400 on Vernunt Store orders or Event bookings (Min ₹499).",
+      "applicableTo": "both",
+      "includeInGPay": true,
+      "isActive": true,
+      "expiresAt": "2027-06-30",
+      "maxRedemptions": 30,
+      "usageCount": 0,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "gpayLandingChannel": "store",
+      "highlightText": "Google Pay Exclusive"
+    },
+    {
+      "id": "camp-gpay-shared-10",
+      "title": "Google Pay UPI Instant Reward — ₹150 Off",
+      "mode": "shared",
+      "code": "GPAY150",
+      "discountType": "fixed_cart",
+      "amount": 150,
+      "minSpend": 699,
+      "description": "Flat ₹150 off on Vernunt Store or Event bookings above ₹699 for Google Pay customers.",
+      "applicableTo": "both",
+      "includeInGPay": true,
+      "isActive": true,
+      "expiresAt": "2027-06-30",
+      "maxRedemptions": 5000,
+      "usageCount": 18,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "gpayLandingChannel": "store",
+      "highlightText": "Google Pay Reward"
+    },
+    {
+      "id": "camp-vernunt15",
+      "title": "Vernunt 15% Welcome Offer",
+      "mode": "shared",
+      "code": "VERNUNT15",
+      "discountType": "percentage",
+      "amount": 15,
+      "minSpend": 999,
+      "maxDiscount": 450,
+      "description": "15% Off across all products on orders above ₹999",
+      "applicableTo": "both",
+      "includeInGPay": true,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 412,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "gpayLandingChannel": "store",
+      "highlightText": "Best Value"
+    },
+    {
+      "id": "camp-firstplay200",
+      "title": "First Play ₹200 Off",
+      "mode": "shared",
+      "code": "FIRSTPLAY200",
+      "discountType": "fixed_cart",
+      "amount": 200,
+      "minSpend": 800,
+      "description": "Flat ₹200 Off for your child’s first purchase (Min order ₹800)",
+      "applicableTo": "store",
+      "includeInGPay": true,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 890,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "gpayLandingChannel": "store",
+      "highlightText": "New Parent Welcome"
+    },
+    {
+      "id": "camp-freeship",
+      "title": "Free Express Shipping",
+      "mode": "shared",
+      "code": "FREESHIP",
+      "discountType": "free_shipping",
+      "amount": 0,
+      "minSpend": 499,
+      "description": "Free Express 24-Hour Shipping on any store order above ₹499",
+      "applicableTo": "store",
+      "includeInGPay": false,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 1250,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "highlightText": "Express Courier"
+    },
+    {
+      "id": "camp-vipfamily500",
+      "title": "VIP Family Club ₹500 Off",
+      "mode": "shared",
+      "code": "VIPFAMILY500",
+      "discountType": "fixed_cart",
+      "amount": 500,
+      "minSpend": 2000,
+      "description": "Internal VIP Family Club offer — excluded from Google Pay distribution",
+      "applicableTo": "store",
+      "includeInGPay": false,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 165,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "highlightText": "VIP Exclusive"
+    },
+    {
+      "id": "camp-vernunt10",
+      "title": "Community Events 10% Off",
+      "mode": "shared",
+      "code": "VERNUNT10",
+      "discountType": "percentage",
+      "amount": 10,
+      "minSpend": 0,
+      "maxDiscount": 300,
+      "description": "10% Off on all Community Events & Kids Workshops",
+      "applicableTo": "events",
+      "includeInGPay": true,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 74,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z",
+      "gpayLandingChannel": "events",
+      "highlightText": "Events Favorite"
+    },
+    {
+      "id": "camp-earlybird",
+      "title": "Early Bird ₹50 Event Discount",
+      "mode": "shared",
+      "code": "EARLYBIRD",
+      "discountType": "fixed_cart",
+      "amount": 50,
+      "minSpend": 0,
+      "description": "₹50 Flat Early Bird Discount on Event Ticket Bookings",
+      "applicableTo": "events",
+      "includeInGPay": false,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 52,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z"
+    },
+    {
+      "id": "camp-family20",
+      "title": "Family Events 20% Off",
+      "mode": "shared",
+      "code": "FAMILY20",
+      "discountType": "percentage",
+      "amount": 20,
+      "minSpend": 500,
+      "maxDiscount": 500,
+      "description": "20% Off on event bookings over ₹500",
+      "applicableTo": "events",
+      "includeInGPay": false,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 39,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z"
+    },
+    {
+      "id": "camp-kidsfree",
+      "title": "Internal Sponsor Pass (100% Off)",
+      "mode": "shared",
+      "code": "KIDSFREE",
+      "discountType": "percentage",
+      "amount": 100,
+      "minSpend": 0,
+      "description": "Internal 100% Free Sponsor Pass — excluded from Google Pay",
+      "applicableTo": "events",
+      "includeInGPay": false,
+      "isActive": true,
+      "expiresAt": "2027-12-31",
+      "usageCount": 12,
+      "createdAt": "2026-12-25T00:55:54.361Z",
+      "updatedAt": "2026-12-25T00:55:54.361Z"
+    }
+  ],
+  "uniqueCodes": [
+    {
+      "code": "VERGPAY-AV3A-6BXN",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-XTK5-EFSW",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-KYBM-BRKB",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-4UPU-6HBE",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-9TC3-GV5Q",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-38P7-PD4D",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-7HE7-NDLT",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-UA4P-CVHM",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-F2Q9-ZDKM",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-UTEU-N2J3",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-V58Y-JP2N",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-G9RT-CYXS",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-TQXN-T3ZY",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-FTV2-XPNF",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-PZGQ-ABMG",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-ELWL-6MVW",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-L9JM-SXJT",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-XQ78-SRV3",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-W9YG-4LQ8",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-C99L-HRQD",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-X8AD-KYSS",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-8PTV-LHVA",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-J4YN-JHNJ",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-G7BK-AUUT",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-FASA-94HH",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-6373-WS9Q",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-HU6P-G7FE",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-SRFA-UJY2",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-GC4K-LR4M",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    },
+    {
+      "code": "VERGPAY-XTNM-AFW7",
+      "campaignId": "camp-gpay-scratch-batch",
+      "status": "available"
+    }
+  ],
+  "gpayRewards": [],
+  "redemptions": []
+}

@@ -3,6 +3,7 @@ import path from "path";
 import fs from "fs";
 import os from "os";
 import crypto from "crypto";
+import compression from "compression";
 import { execSync } from "child_process";
 import { registerCommerceEngineRoutes } from "./server/commerceEngine.ts";
 import { registerShiprocketRoutes } from "./server/shiprocketService.ts";
@@ -167,6 +168,24 @@ async function startServer() {
 
   // Global Security Headers, Anti-Spam Rate Limiting, Honeypot & Payload Sanitization Shield
   installSecurityShield(app);
+
+  // Battle-tested Express gzip compression (handles writeHead, backpressure/drain, 206 Range, and client aborts cleanly)
+  app.use(
+    compression({
+      threshold: 1024,
+      level: 6,
+      filter: (req, res) => {
+        if (req.path.startsWith("/api/download/")) {
+          return false;
+        }
+        const contentType = String(res.getHeader("Content-Type") || "");
+        if (/^text\/event-stream/i.test(contentType)) {
+          return false;
+        }
+        return compression.filter(req, res);
+      },
+    })
+  );
 
   // Pillar 8 ("Never break a link"): Canonical host 301 (no www) + legacy route 301 redirects on public hosts
   const LEGACY_PERMANENT_REDIRECTS: Record<string, string> = {
@@ -1544,9 +1563,17 @@ async function startServer() {
     }
   }
 
+  // In-memory cache for merged users to avoid full Firestore scans & disk writes on every concurrent GET /api/users
+  const USERS_CACHE_TTL_MS = 60_000;
+  let cachedMergedUsers: any[] | null = null;
+  let cachedMergedUsersAt = 0;
+  let usersRefreshInFlight: Promise<any[]> | null = null;
+
   function saveRegisteredUsers(users: any[]) {
     try {
       fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
+      cachedMergedUsers = users;
+      cachedMergedUsersAt = Date.now();
     } catch (e) {
       console.error("[Users Storage] Error saving users:", e);
     }
@@ -1629,31 +1656,61 @@ async function startServer() {
     }
   }, 2000);
 
+  async function getMergedUsersCached(): Promise<any[]> {
+    const now = Date.now();
+    if (cachedMergedUsers && now - cachedMergedUsersAt < USERS_CACHE_TTL_MS) {
+      return cachedMergedUsers;
+    }
+    if (usersRefreshInFlight) {
+      return usersRefreshInFlight;
+    }
+    usersRefreshInFlight = (async () => {
+      try {
+        const deletedIds = loadDeletedUserIds();
+        const localUsers = loadRegisteredUsers();
+        const firestoreUsers = await syncUsersFromFirestore();
+
+        const map = new Map<string, any>();
+        localUsers.forEach((u: any) => {
+          if (u?.id && !deletedIds.has(u.id)) map.set(u.id, u);
+        });
+        firestoreUsers.forEach((u: any) => {
+          if (u?.id && !deletedIds.has(u.id)) map.set(u.id, mergeUserRecords(map.get(u.id), u));
+        });
+
+        const merged = Array.from(map.values());
+        cachedMergedUsers = merged;
+        cachedMergedUsersAt = Date.now();
+        if (firestoreUsers.length > 0 && merged.length !== localUsers.length) {
+          saveRegisteredUsers(merged);
+        }
+        return merged;
+      } finally {
+        usersRefreshInFlight = null;
+      }
+    })();
+    return usersRefreshInFlight;
+  }
+
   // API Endpoints for Users & KYC Submissions (DPDP Act 2023 Sec 8(5) PII Minimization)
   app.get("/api/users", async (req: AuthenticatedRequest, res) => {
     try {
-      const deletedIds = loadDeletedUserIds();
-      const localUsers = loadRegisteredUsers();
-      const firestoreUsers = await syncUsersFromFirestore();
-      
-      const map = new Map<string, any>();
-      localUsers.forEach((u: any) => { if (u?.id && !deletedIds.has(u.id)) map.set(u.id, u); });
-      firestoreUsers.forEach((u: any) => {
-        if (u?.id && !deletedIds.has(u.id)) map.set(u.id, mergeUserRecords(map.get(u.id), u));
-      });
-      
-      const merged = Array.from(map.values());
-      if (firestoreUsers.length > 0) {
-        saveRegisteredUsers(merged);
-      }
-
+      const merged = await getMergedUsersCached();
       const verifiedCaller = await authenticateRequest(req, false);
       const isVerifiedAdmin = Boolean(verifiedCaller?.isAdmin);
 
+      // Cap public discovery response size to keep payloads fast at 500+ concurrent users
+      const requestedLimit = Number(req.query.limit);
+      const discoveryLimit =
+        Number.isFinite(requestedLimit) && requestedLimit > 0
+          ? Math.min(Math.floor(requestedLimit), 500)
+          : 80;
+      const sourceList = isVerifiedAdmin ? merged : merged.slice(0, discoveryLimit);
+
       // Strip sensitive KYC/PII fields for non-admin discovery callers per DPDP Sec 8(5)
       const safeUsers = isVerifiedAdmin
-        ? merged
-        : merged.map((u: any) => {
+        ? sourceList
+        : sourceList.map((u: any) => {
             const isOwnRecord =
               Boolean(verifiedCaller?.uid && u.id === verifiedCaller.uid) ||
               Boolean(
@@ -4432,22 +4489,37 @@ async function startServer() {
   });
 
   // Daily Automated Static Sitemap Refresher
+  const writeIfChanged = (filePath: string, content: string) => {
+    try {
+      if (fs.existsSync(filePath) && fs.readFileSync(filePath, "utf-8") === content) {
+        return false;
+      }
+    } catch {
+      // fall through and rewrite
+    }
+    fs.writeFileSync(filePath, content, "utf-8");
+    return true;
+  };
+
   const refreshStaticSitemapFiles = () => {
     try {
       const today = new Date().toISOString().split("T")[0];
       const staticXml = buildSitemapXml(today);
+      let wroteAny = false;
 
       const publicDir = path.join(process.cwd(), "public");
       if (fs.existsSync(publicDir)) {
-        fs.writeFileSync(path.join(publicDir, "sitemap.xml"), staticXml, "utf-8");
-        fs.writeFileSync(path.join(publicDir, "vernunt-indexnow-key.txt"), INDEXNOW_KEY, "utf-8");
+        wroteAny = writeIfChanged(path.join(publicDir, "sitemap.xml"), staticXml) || wroteAny;
+        wroteAny = writeIfChanged(path.join(publicDir, "vernunt-indexnow-key.txt"), INDEXNOW_KEY) || wroteAny;
       }
       const distDir = path.join(process.cwd(), "dist");
       if (fs.existsSync(distDir)) {
-        fs.writeFileSync(path.join(distDir, "sitemap.xml"), staticXml, "utf-8");
-        fs.writeFileSync(path.join(distDir, "vernunt-indexnow-key.txt"), INDEXNOW_KEY, "utf-8");
+        wroteAny = writeIfChanged(path.join(distDir, "sitemap.xml"), staticXml) || wroteAny;
+        wroteAny = writeIfChanged(path.join(distDir, "vernunt-indexnow-key.txt"), INDEXNOW_KEY) || wroteAny;
       }
-      console.log(`[Vernunt Daily Sitemap Automation] Refreshed sitemap on disk for ${today}`);
+      if (wroteAny) {
+        console.log(`[Vernunt Daily Sitemap Automation] Refreshed sitemap on disk for ${today}`);
+      }
     } catch (e) {
       console.warn("[Vernunt Daily Sitemap Automation] Warning:", e);
     }
@@ -8803,9 +8875,20 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
   if (!isProduction) {
     const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
-      server: { 
+      server: {
         middlewareMode: true,
-        hmr: false
+        hmr: false,
+        watch: {
+          ignored: [
+            "**/dist/**",
+            "**/data/**",
+            "**/uploads/**",
+            "**/public/sitemap*.xml",
+            "**/public/vernunt-indexnow-key.txt",
+            "**/public/vernunt-ios-project.zip",
+            "**/public/vernunt.mobileconfig",
+          ],
+        },
       },
       appType: "spa",
     });
