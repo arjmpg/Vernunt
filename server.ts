@@ -7135,17 +7135,95 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       `
     },
     privacy: {
-      title: "Privacy Policy &bull; DPDP Act 2023 &bull; COPPA Compliance",
-      subtitle: "Digital Personal Data Protection Act, 2023 &bull; Child Data Protection &bull; Zero Data Sale Guarantee",
+      title: "Privacy Policy &bull; Google User Data, DPDP Act 2023 &amp; COPPA Compliance",
+      subtitle: "Effective Date: January 1, 2025 &bull; Last Updated: December 28, 2026 &bull; Operator: Vernunt Ventures LLP (app.vernunt.com)",
       contentHtml: `
         <div class="alert-box">
-          <h4>CHILD PRIVACY GUARANTEE &bull; DPDP ACT 2023</h4>
-          <p>Vernunt strictly prohibits behavioral tracking, targeted advertising, or commercial exploitation directed at minors. Child profiles are managed solely under verifiable parental consent.</p>
+          <h4>WHO WE ARE &amp; OUR PRIVACY COMMITMENT</h4>
+          <p><strong>Vernunt Ventures LLP</strong> ("Vernunt", "we", "us", "our") operates the Vernunt parenting platform at <strong>https://app.vernunt.com</strong>. This Privacy Policy explains clearly what personal data and Google user data we collect, how we use, store, protect, and share it, and how you can access, export, revoke access to, or permanently delete your data. We strictly prohibit selling personal data, behavioral tracking of children, or targeted advertising directed at minors.</p>
         </div>
-        <h3>1. Google Search Index Protection</h3>
-        <p>All sensitive child data (live GPS coordinates, child profiles, milestone diaries, and internal group chat messages) are strictly blocked from Google Search Engine indexing using robots.txt disallow rules, noindex headers, and data-nosnippet attributes.</p>
-        <h3>2. Verifiable Parental Consent</h3>
-        <p>Parents authenticate via Phone OTP and government DigiLocker ID matching. Parents hold the statutory right to access, rectify, and permanently erase their family data at any time.</p>
+
+        <h3>1. Information We Collect</h3>
+        <p>We collect only the minimum information required to provide the features you choose to use on Vernunt:</p>
+        <ul>
+          <li><strong>Google Sign-In &amp; Google Account Data:</strong> When you sign in with Google, we receive your <strong>name</strong>, <strong>email address</strong>, <strong>profile photo URL</strong>, and a unique Google account identifier. We use these solely to create and authenticate your parent account, display your profile inside Vernunt, and send important account or booking notifications.</li>
+          <li><strong>Optional Google Drive Backup Data:</strong> If you explicitly choose to connect Google Drive backup, Vernunt requests only the narrow per-file scope (<code>drive.file</code>) to save and restore backup files created exclusively by Vernunt inside your own Google Drive. We never read, scan, or access your other Google Drive files.</li>
+          <li><strong>Phone &amp; Account Contact Details:</strong> Your mobile number (for OTP sign-in and safety verification) and email address (for booking receipts, Swap &amp; Rent updates, and account notices).</li>
+          <li><strong>Optional Parent Verification (KYC):</strong> To unlock neighborhood Playmates discovery, parents aged 18+ may submit identity proof (masked Aadhaar / DigiLocker verification). Raw government ID numbers are masked immediately and never shown publicly.</li>
+          <li><strong>Location &amp; Neighborhood Area:</strong> Approximate city/locality (such as a 1.5–2 km neighborhood radius) used to show nearby parks, events, playmates, and local listings. Exact home street addresses are never displayed to other users.</li>
+          <li><strong>Child Profile Details (Optional &amp; Private):</strong> First name or nickname, age bracket, and play interests entered by a verified parent or legal guardian. Child profiles are private by default and visible only as permitted by parental settings.</li>
+          <li><strong>User Content &amp; Marketplace Media:</strong> Photos, optional short product walkthrough videos, descriptions, event bookings, reviews, and chat messages you submit when using Vernunt Store, Swap &amp; Rent, Events, or Community features.</li>
+          <li><strong>Payments &amp; Order History:</strong> Order totals, booking IDs, shipping pincodes, and payment confirmation references processed through regulated payment partners (such as Razorpay). Vernunt does <strong>not</strong> store your full card number, CVV, or UPI PIN.</li>
+          <li><strong>Essential Technical &amp; Security Data:</strong> Device/browser type, IP address (for security, fraud prevention, and abuse rate-limiting), and strictly necessary session storage to keep you signed in securely.</li>
+        </ul>
+
+        <h3>2. How We Use Your Information &amp; Google User Data</h3>
+        <ul>
+          <li><strong>Account Authentication &amp; Security:</strong> To verify your identity, prevent unauthorized access, stop spam/fraud, and keep your account secure.</li>
+          <li><strong>Core App Features:</strong> To enable Playmates discovery, Events booking and QR check-in, Vernunt Store orders, Swap &amp; Rent product listings, daycare/partner inquiries, and optional user-initiated backups.</li>
+          <li><strong>Transactional Communications:</strong> To send OTP codes, booking confirmations, order status updates, Swap/Rent request alerts, KYC review outcomes, and mandatory security or policy notices.</li>
+          <li><strong>Legal Compliance &amp; Safety:</strong> To respond to lawful government orders, prevent child exploitation or misuse, and comply with India&apos;s IT Act 2000 and DPDP Act 2023.</li>
+          <li><strong>No Unwanted Tracking or Ads:</strong> Non-essential analytics and marketing updates are optional and OFF by default. We do <strong>not</strong> serve behavioral ads to children and do <strong>not</strong> sell your personal or Google user data to brokers or advertisers.</li>
+        </ul>
+
+        <h3>3. Google API Services User Data Policy &amp; Limited Use Disclosure</h3>
+        <p>Vernunt&apos;s use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the <strong>Limited Use</strong> requirements:</p>
+        <ul>
+          <li>We request only the minimum OAuth permissions needed for the specific user-facing feature you initiate.</li>
+          <li>We <strong>never</strong> sell Google user data to third parties or use it for serving personalized or third-party advertisements.</li>
+          <li>We <strong>never</strong> allow humans to read your Google user data except when you give explicit affirmative consent, when necessary for security/abuse investigation, or to comply with applicable law.</li>
+          <li>We <strong>never</strong> use Google Workspace API or Google user data obtained through OAuth to develop, improve, or train generalized artificial intelligence (AI) or machine learning (ML) models.</li>
+        </ul>
+
+        <h3>4. How We Share &amp; Transfer Data</h3>
+        <p>We do <strong>not</strong> sell, rent, or trade your personal information. We share limited data strictly in the following cases:</p>
+        <ul>
+          <li><strong>Trusted Service Providers (Data Processors):</strong> Encrypted cloud hosting and database infrastructure, SMS/email delivery providers (for OTPs and order alerts), payment gateways (Razorpay for checkout and refunds), and shipping/courier partners (only name, phone, and delivery address needed to fulfill an order you placed). All processors are bound by strict confidentiality and purpose-limitation terms.</li>
+          <li><strong>User-Requested Interactions:</strong> When you book an event, message another verified parent, or accept a Swap/Rent request, only the minimum details needed to complete that interaction (such as first name/display name and order reference) are shared. Your email address and phone number are never publicly exposed in directories.</li>
+          <li><strong>Legal &amp; Safety Requirements:</strong> When required by applicable Indian law, court order, law enforcement agency, or to protect the safety of children and users.</li>
+        </ul>
+
+        <h3>5. Data Storage, Security &amp; Retention</h3>
+        <ul>
+          <li><strong>Security Safeguards:</strong> All data transmitted between your browser/app and Vernunt servers is encrypted in transit using HTTPS/TLS. Stored data is protected with role-based access controls, strict session verification, masked KYC identifiers, and audit logging.</li>
+          <li><strong>Temporary Media Cleanup:</strong> Raw files uploaded for processing are deleted from temporary server storage immediately after processing completes.</li>
+          <li><strong>Search Engine Protection:</strong> Sensitive family data—including approximate location, child profiles, milestone diaries, KYC files, and private messages—is blocked from search engine indexing using <code>robots.txt</code>, <code>noindex</code> headers, and authentication gates.</li>
+          <li><strong>Data Retention:</strong> Active account data is retained only while your account remains open and necessary to deliver our services. Inactive accounts and associated personal data are scheduled for purge after three (3) years of continuous inactivity (with advance notice), unless longer retention is mandated by tax, accounting, or statutory law.</li>
+          <li><strong>Breach Notification:</strong> In the event of a personal data breach affecting your information, Vernunt will notify affected users and the Data Protection Board of India (DPBI) promptly with impact details and remediation steps in accordance with Section 8(6) of the DPDP Act, 2023.</li>
+        </ul>
+
+        <h3>6. Children&apos;s Privacy &amp; Verifiable Parental Consent (DPDP Act 2023 &amp; COPPA)</h3>
+        <ul>
+          <li>Only verified adults aged 18 or older may create a Vernunt account. Children may not register accounts directly.</li>
+          <li>Any child-related profile information is submitted solely by a parent or legal guardian with verifiable parental consent (DPDP Act Section 9).</li>
+          <li>Vernunt strictly prohibits behavioral monitoring, cross-site tracking, profiling, or targeted advertising aimed at children.</li>
+        </ul>
+
+        <h3>7. Your Rights, Revoking Google Access &amp; Deleting Your Data</h3>
+        <p>You have full control over your personal data and Google account connection at any time:</p>
+        <ul>
+          <li><strong>Access, Correction &amp; Export:</strong> View, update, or request a portable export of your account and family data inside Vernunt&apos;s Profile &amp; DPDP Privacy &amp; Data Rights Center.</li>
+          <li><strong>Withdraw Consent:</strong> Withdraw any optional consent at any time with the same ease as granting it.</li>
+          <li><strong>Revoke Google Access:</strong> You can disconnect Vernunt&apos;s access to your Google account at any time directly from your Google Account permissions page at <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">https://myaccount.google.com/permissions</a>.</li>
+          <li><strong>Delete Account &amp; Data:</strong> Request permanent deletion of your account, profile, child records, and stored data via our dedicated self-service pages: <a href="/delete-account">https://app.vernunt.com/delete-account</a> or <a href="/delete-data">https://app.vernunt.com/delete-data</a>, or by emailing us directly. Deletion requests are verified and completed promptly (with residual statutory billing records retained only where required by law).</li>
+        </ul>
+
+        <h3>8. Cookies &amp; Local Storage</h3>
+        <p>We use strictly necessary cookies and browser local storage to maintain your authenticated session, remember your selected city/locality, preserve cart items, and protect against security threats (CSRF/abuse). Optional preference or analytics cookies remain off unless you explicitly opt in. See our full <a href="/legal/cookie">Cookie Policy</a> for details.</p>
+
+        <h3>9. Policy Updates</h3>
+        <p>We may update this Privacy Policy as our platform features or legal obligations evolve. Material changes will be reflected by updating the &ldquo;Last Updated&rdquo; date at the top of this page and, where required, notifying active users inside the app or by email.</p>
+
+        <h3>10. Contact Us &amp; Grievance Redressal Officer</h3>
+        <p>If you have any questions about this Privacy Policy, your Google user data, or wish to file a privacy grievance under India&apos;s DPDP Act, 2023, please contact:</p>
+        <ul>
+          <li><strong>Entity:</strong> Vernunt Ventures LLP</li>
+          <li><strong>Platform URL:</strong> <a href="https://app.vernunt.com">https://app.vernunt.com</a></li>
+          <li><strong>Support &amp; Privacy Email:</strong> <a href="mailto:support@vernunt.com">support@vernunt.com</a></li>
+          <li><strong>Developer / Nodal Contact Email:</strong> <a href="mailto:arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</a></li>
+          <li><strong>Phone Helpline:</strong> +91 88670 67531</li>
+          <li><strong>Response SLA:</strong> Acknowledgement within 24 hours; resolution within 15 days (with statutory escalation right to the Data Protection Board of India under Section 13 of the DPDP Act, 2023).</li>
+        </ul>
       `
     },
     safety: {

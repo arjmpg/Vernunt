@@ -427,6 +427,45 @@ export default function LegalPolicyModal({
                   </p>
                 </div>
 
+                <div>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">7. Google User Data, Limited Use Policy &amp; Third-Party Sharing</h4>
+                  <p className="mt-1">
+                    When you sign in with Google, Vernunt accesses only your <strong>name, email address, profile photo URL, and Google account ID</strong> strictly to create and authenticate your account and deliver account notifications. If you optionally connect Google Drive backup, Vernunt requests only the narrow per-file scope (<code>drive.file</code>) for files created by Vernunt and never reads your other Drive files.
+                  </p>
+                  <p className="mt-1.5">
+                    Vernunt&apos;s use and transfer of information received from Google APIs adheres to the{' '}
+                    <a
+                      href="https://developers.google.com/terms/api-services-user-data-policy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-indigo-700 font-semibold underline"
+                    >
+                      Google API Services User Data Policy
+                    </a>
+                    , including the <strong>Limited Use</strong> requirements: we <strong>never</strong> sell Google user data, <strong>never</strong> use it for targeted advertising, <strong>never</strong> allow unauthorized human access, and <strong>never</strong> use Google user data to develop, improve, or train generalized AI/ML models. We share data only with essential service processors (encrypted cloud hosting, payment gateway, SMS/email alerts, and shipping partners for orders you place) under strict confidentiality, or when required by law.
+                  </p>
+                </div>
+
+                <div>
+                  <h4 className="font-extrabold text-slate-900 text-sm font-serif">8. Revoking Google Access, Deletion &amp; Contact</h4>
+                  <p className="mt-1">
+                    You can revoke Vernunt&apos;s access to your Google account at any time at{' '}
+                    <a
+                      href="https://myaccount.google.com/permissions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-indigo-700 font-semibold underline"
+                    >
+                      myaccount.google.com/permissions
+                    </a>
+                    . To delete your account or stored data, use{' '}
+                    <a href="/delete-account" className="text-indigo-700 font-semibold underline">/delete-account</a>{' '}
+                    or{' '}
+                    <a href="/delete-data" className="text-indigo-700 font-semibold underline">/delete-data</a>
+                    , or contact Vernunt Ventures LLP at <strong>support@vernunt.com</strong> / <strong>arjunmpgupta@gmail.com</strong> (+91 88670 67531).
+                  </p>
+                </div>
+
                 <div className="pt-2">
                   <button
                     type="button"
