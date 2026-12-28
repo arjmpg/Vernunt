@@ -66,6 +66,7 @@ export interface VendorProfile {
     message: string;
   };
   businessType?:
+    | 'Individual'
     | 'Sole Proprietorship'
     | 'Partnership'
     | 'Limited Liability Partnership'

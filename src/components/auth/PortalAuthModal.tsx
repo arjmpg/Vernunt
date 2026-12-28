@@ -399,6 +399,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           vendorStatutoryDetails.businessRegNumber ||
           '';
         const derivedPan =
+          vendorStatutoryDetails.individualPan ||
           vendorStatutoryDetails.proprietorPan ||
           vendorStatutoryDetails.firmPan ||
           vendorStatutoryDetails.llpPan ||

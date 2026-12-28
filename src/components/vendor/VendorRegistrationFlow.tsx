@@ -480,12 +480,13 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
               statutoryValues={{
                 ...entityDetails,
                 ...(gstin ? { gstin } : {}),
-                ...(pan ? { proprietorPan: pan, firmPan: pan, llpPan: pan, companyPan: pan } : {}),
+                ...(pan ? { individualPan: pan, proprietorPan: pan, firmPan: pan, llpPan: pan, companyPan: pan } : {}),
               }}
               onStatutoryChange={(nextVals) => {
                 setEntityDetails(nextVals);
                 if (nextVals.gstin !== undefined) setGstin(nextVals.gstin);
                 const derivedPan =
+                  nextVals.individualPan ||
                   nextVals.proprietorPan ||
                   nextVals.firmPan ||
                   nextVals.llpPan ||
@@ -501,7 +502,12 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
               <div>
                 <label className="text-[10px] uppercase font-bold text-slate-600 block mb-1">
-                  15-Digit GSTIN Number {businessType !== 'Sole Proprietorship' && <span className="text-rose-500">*</span>}
+                  15-Digit GSTIN Number{' '}
+                  {businessType === 'Sole Proprietorship' || businessType === 'Individual' ? (
+                    <span className="text-slate-400 normal-case font-medium">(Optional)</span>
+                  ) : (
+                    <span className="text-rose-500">*</span>
+                  )}
                 </label>
                 <input
                   type="text"

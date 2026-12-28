@@ -255,6 +255,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       kycDocuments: vendorSession.kycDocuments || {},
       gstNumber: vendorSession.entityRegistrationDetails?.gstin || vendorSession.companyRegNumber || '',
       panNumber:
+        vendorSession.entityRegistrationDetails?.individualPan ||
         vendorSession.entityRegistrationDetails?.proprietorPan ||
         vendorSession.entityRegistrationDetails?.firmPan ||
         vendorSession.entityRegistrationDetails?.llpPan ||
@@ -1322,6 +1323,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
 
     const derivedGst = regEntityDetails.gstin || regEntityDetails.businessRegNumber || regForm.gstNumber;
     const derivedPan =
+      regEntityDetails.individualPan ||
       regEntityDetails.proprietorPan ||
       regEntityDetails.firmPan ||
       regEntityDetails.llpPan ||
@@ -2187,7 +2189,14 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1">GSTIN Number</label>
+                    <label className="block text-xs font-semibold text-slate-700 mb-1">
+                      GSTIN Number{' '}
+                      {['Individual', 'Sole Proprietorship'].includes(normalizeBusinessEntityType(currentVendor?.businessType)) ? (
+                        <span className="text-slate-400 font-normal">(Optional)</span>
+                      ) : (
+                        <span className="text-rose-500">*</span>
+                      )}
+                    </label>
                     <input
                       type="text"
                       value={currentVendor?.gstNumber || ''}

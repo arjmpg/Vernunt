@@ -1,4 +1,5 @@
 export type VendorBusinessEntityType =
+  | 'Individual'
   | 'Sole Proprietorship'
   | 'Partnership'
   | 'Limited Liability Partnership'
@@ -10,6 +11,11 @@ export const VENDOR_BUSINESS_ENTITY_OPTIONS: Array<{
   label: string;
   shortDesc: string;
 }> = [
+  {
+    value: 'Individual',
+    label: 'Individual',
+    shortDesc: 'Individual seller, home creator, or artisan without a registered company',
+  },
   {
     value: 'Sole Proprietorship',
     label: 'Sole Proprietorship',
@@ -68,10 +74,86 @@ export function normalizeBusinessEntityType(raw?: string): VendorBusinessEntityT
   if (val.includes('private') || val.includes('pvt')) return 'Private Limited';
   if (val.includes('llp') || val.includes('limited liability')) return 'Limited Liability Partnership';
   if (val.includes('partnership')) return 'Partnership';
+  if (val.includes('individual')) return 'Individual';
   return 'Sole Proprietorship';
 }
 
 export const VENDOR_ENTITY_ONBOARDING_SPECS: Record<VendorBusinessEntityType, EntityOnboardingSpec> = {
+  Individual: {
+    entityType: 'Individual',
+    summary: 'Personal KYC (PAN, Aadhaar & Date of Birth) and personal bank proof for individual sellers, home creators, or artisans. GSTIN is optional unless applicable.',
+    statutoryFields: [
+      {
+        key: 'individualPan',
+        label: 'Individual PAN Number',
+        placeholder: 'e.g. ABCDE1234F',
+        required: true,
+        uppercase: true,
+        maxLength: 10,
+      },
+      {
+        key: 'individualAadhaar',
+        label: 'Aadhaar Number (12 digits or last 4 masked)',
+        placeholder: 'e.g. XXXX-XXXX-4821',
+        required: true,
+        maxLength: 14,
+      },
+      {
+        key: 'individualDob',
+        label: 'Date of Birth (18+ Verification)',
+        placeholder: 'DD/MM/YYYY',
+        required: true,
+        maxLength: 10,
+        helperText: 'Must match the date of birth printed on your PAN / Aadhaar card',
+      },
+      {
+        key: 'gstin',
+        label: 'GSTIN Number (Optional)',
+        placeholder: 'e.g. 29ABCDE1234F1Z5',
+        required: false,
+        uppercase: true,
+        maxLength: 15,
+        helperText: 'Optional for Individual sellers under GST exemption threshold',
+      },
+    ],
+    requiredDocuments: [
+      {
+        id: 'individual_pan_card',
+        label: 'Individual PAN Card',
+        description: 'Clear scan/photo of your personal PAN card',
+        required: true,
+        acceptedFormats: '.pdf,.jpg,.jpeg,.png',
+      },
+      {
+        id: 'individual_aadhaar_kyc',
+        label: 'Aadhaar / Government Photo ID',
+        description: 'Front & back copy (masked Aadhaar accepted) for identity & address verification',
+        required: true,
+        acceptedFormats: '.pdf,.jpg,.jpeg,.png',
+      },
+      {
+        id: 'cancelled_cheque',
+        label: 'Cancelled Cheque / Bank Passbook Front Page',
+        description: 'Must clearly display your name (matching PAN), account number, and IFSC code',
+        required: true,
+        acceptedFormats: '.pdf,.jpg,.jpeg,.png',
+      },
+      {
+        id: 'individual_address_proof',
+        label: 'Residential Address Proof (Optional)',
+        description: 'Recent utility bill or rental agreement if different from Aadhaar address',
+        required: false,
+        acceptedFormats: '.pdf,.jpg,.jpeg,.png',
+      },
+      {
+        id: 'gst_certificate_optional',
+        label: 'GST Registration Certificate (Optional)',
+        description: 'Upload only if you are GST registered',
+        required: false,
+        acceptedFormats: '.pdf,.jpg,.jpeg,.png',
+      },
+    ],
+  },
   'Sole Proprietorship': {
     entityType: 'Sole Proprietorship',
     summary: 'Individual proprietor KYC, bank account verification, and optional business registration proof (GST / Udyam MSME / Shop Act).',
@@ -510,7 +592,18 @@ export function validateEntityKycCompletion(
   const spec = VENDOR_ENTITY_ONBOARDING_SPECS[normalized];
 
   const missingFields = spec.statutoryFields
-    .filter((f) => f.required && !String(statutoryValues[f.key] || '').trim())
+    .filter((f) => {
+      const val = String(statutoryValues[f.key] || '').trim();
+      if (f.required && !val) return true;
+      if (normalized === 'Individual' && f.key === 'individualPan' && val) {
+        return !/^[A-Z]{5}[0-9]{4}[A-Z]$/i.test(val);
+      }
+      if (normalized === 'Individual' && f.key === 'individualAadhaar' && val) {
+        const cleaned = val.replace(/[\s-]/g, '').toUpperCase();
+        return !/^(\d{12}|X{8}\d{4})$/.test(cleaned);
+      }
+      return false;
+    })
     .map((f) => f.label);
 
   const missingDocuments = spec.requiredDocuments
