@@ -2263,9 +2263,9 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
   });
 
   // =========================================================================
-  // CATEGORY COVER IMAGE -> PRODUCT LINKING (SHOP, SWAP/RENT & EVENTS)
+  // CATEGORY COVER IMAGE -> PRODUCT LINKING (HOME, SHOP, SWAP/RENT & EVENTS)
   // =========================================================================
-  type CoverScope = 'shop' | 'swap_rent' | 'events';
+  type CoverScope = 'home' | 'shop' | 'swap_rent' | 'events';
   interface CategoryCoverConfigRecord {
     scope: CoverScope;
     categoryId: string;
@@ -2353,12 +2353,12 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     return cleaned ? cleaned.slice(0, maxLen) : undefined;
   };
 
-  // GET /api/marketplace/category-covers?scope=shop|swap_rent|events
+  // GET /api/marketplace/category-covers?scope=home|shop|swap_rent|events
   app.get('/api/marketplace/category-covers', async (req: Request, res: Response) => {
     try {
       const rawScope = String(req.query.scope || '').trim();
       const filterScope: CoverScope | null =
-        rawScope === 'shop' || rawScope === 'swap_rent' || rawScope === 'events' ? rawScope : null;
+        rawScope === 'home' || rawScope === 'shop' || rawScope === 'swap_rent' || rawScope === 'events' ? rawScope : null;
 
       // Refresh from Firestore at most every 30s so responses stay snappy
       if (Date.now() - coversHydratedAt > 30000) {
@@ -2368,7 +2368,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
             const snap = await withCoverTimeout(db.collection('category_cover_configs').get(), 3500) as any;
             snap.forEach((doc: any) => {
               const data = doc.data();
-              if (data && (data.scope === 'shop' || data.scope === 'swap_rent' || data.scope === 'events') && data.categoryId) {
+              if (data && (data.scope === 'home' || data.scope === 'shop' || data.scope === 'swap_rent' || data.scope === 'events') && data.categoryId) {
                 const key = `${data.scope}__${data.categoryId}`;
                 const existing = categoryCoversCache[key];
                 const incomingTs = Date.parse(data.updatedAt || '') || 0;
@@ -2404,8 +2404,8 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     try {
       const scope = String(req.params.scope || '').trim() as CoverScope;
       const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
-      if (scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
-        return res.status(400).json({ success: false, error: 'Invalid scope. Must be "shop", "swap_rent", or "events".' });
+      if (scope !== 'home' && scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
+        return res.status(400).json({ success: false, error: 'Invalid scope. Must be "home", "shop", "swap_rent", or "events".' });
       }
       if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {
         return res.status(400).json({ success: false, error: 'Invalid categoryId.' });
@@ -2469,7 +2469,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     try {
       const scope = String(req.params.scope || '').trim() as CoverScope;
       const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
-      if (scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
+      if (scope !== 'home' && scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
         return res.status(400).json({ success: false, error: 'Invalid scope.' });
       }
       if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {

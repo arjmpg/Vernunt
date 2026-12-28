@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Search, MapPin, Bell, ChevronRight, ChevronLeft, ArrowRight, ArrowLeftRight,
+  Search, MapPin, Bell, ChevronRight, ArrowLeftRight,
   Calendar, ShoppingBag, Users, X, ChevronDown, Navigation
 } from 'lucide-react';
 import VernuntLogo from '../VernuntLogo.tsx';
@@ -15,7 +15,22 @@ import { isBangaloreOrRuralLocation } from '../../utils/castingServiceUtils.ts';
 import { fetchSwapRentCatalog, type PublicSwapRentListing } from '../../utils/swapRentApi.ts';
 import { loadRealProductsFromFirestore, mergeProductsWithFirestore } from '../../utils/firebaseMarketplaceSync.ts';
 import { groupListingsByProduct, type GroupedSwapRentProduct } from '../swap/SwapRentProductPage.tsx';
-import PlaytimeHomeSections, { PLAYTIME_HERO_IMAGES } from './PlaytimeHomeSections.tsx';
+import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader.tsx';
+import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal.tsx';
+import {
+  buildHomeSoftCategories,
+  buildHomeSubcategoryItems,
+  type HomeSoftCategoryId,
+} from '../../data/categoryThemes.tsx';
+import {
+  fetchCategoryCovers,
+  getCachedCategoryCovers,
+  saveCategoryCover,
+  resetCategoryCover,
+  type CategoryCoverConfig,
+} from '../../utils/categoryCoverApi.ts';
+import { isAdminUser } from '../../utils/authRoleHelpers.ts';
+import PlaytimeHomeSections from './PlaytimeHomeSections.tsx';
 
 export interface VernuntHomepageProps {
   userProfile: ChildProfile | null;
@@ -111,7 +126,7 @@ export default function VernuntHomepage({
   userProfile,
   playmates = [],
   events = [],
-  banners = [],
+  banners: _banners = [],
   onStartSignUp,
   onQuickStart,
   onGoogleSignIn,
@@ -564,102 +579,179 @@ export default function VernuntHomepage({
   };
 
   // ----------------------------------------------------
-  // 5. Hero Carousel Campaigns (Playtime-First Editorial)
+  // 5. Soft-Tinted Two-Row Home Navigation & Admin Cover Editor
   // ----------------------------------------------------
-  const defaultHeroCampaigns = useMemo(() => [
-    {
-      id: 'camp-playmates',
-      kicker: 'Play Time Connect · Bengaluru',
-      headline: 'Find Trusted Play Partners Near Your Home',
-      description: 'Connect with verified neighborhood parents, match children by age and interests, and swap screen time for real friendship.',
-      cta: 'Find Playmates',
-      action: () => {
-        const el = document.getElementById('section-playmates');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        else onOpenPlaymates && onOpenPlaymates();
-      },
-      imageUrl: PLAYTIME_HERO_IMAGES.playmatesPark,
-      imageAlt: 'Happy Indian children playing catch and wooden blocks on a sunlit park lawn with parents nearby',
-    },
-    {
-      id: 'camp-parks',
-      kicker: 'Outdoor Adventures · 140+ Parks',
-      headline: 'Plan Easy Weekend Playdates at Local Parks',
-      description: 'Discover shaded playgrounds, cycling paths, and sandpits closest to your neighborhood and meet friendly families.',
-      cta: 'Explore Nearby Parks',
-      action: () => {
-        const el = document.getElementById('section-play-parks');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        else onOpenParks && onOpenParks();
-      },
-      imageUrl: PLAYTIME_HERO_IMAGES.outdoorActivities,
-      imageAlt: 'Children riding bicycles and scooters on a shaded tree-lined park pathway in Bengaluru',
-    },
-    {
-      id: 'camp-circles',
-      kicker: 'Creative & Safe Playdates',
-      headline: 'Real Friends, Art Mats & Calm Evenings',
-      description: 'Join small parent-supervised drawing mornings, Lego circles, and Sunday story picnics across Bengaluru layouts.',
-      cta: 'Join a Play Circle',
-      action: () => {
-        const el = document.getElementById('section-community');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        else onOpenGroups && onOpenGroups();
-      },
-      imageUrl: PLAYTIME_HERO_IMAGES.creativePlaydate,
-      imageAlt: 'Two young children sharing crayons and wooden stacking toys on a sunny garden picnic mat',
-    },
-    {
-      id: 'camp-beyond',
-      kicker: 'Community Extras',
-      headline: 'Weekend Workshops, Curated Toys & Swap / Rent',
-      description: 'Everything else your family needs in one calm place—including zero-fee toy swapping and local kids events.',
-      cta: 'Explore More',
-      action: () => {
-        const el = document.getElementById('section-beyond-playtime');
-        if (el) el.scrollIntoView({ behavior: 'smooth' });
-        else onOpenEvents && onOpenEvents();
-      },
-      imageUrl: PLAYTIME_HERO_IMAGES.parentCircle,
-      imageAlt: 'Parents and toddlers gathering on picnic blankets under leafy park trees reading storybooks',
-    }
-  ], [onOpenPlaymates, onOpenParks, onOpenGroups, onOpenEvents]);
+  const [activeHomeCategory, setActiveHomeCategory] = useState<HomeSoftCategoryId>('all');
+  const [activeHomeSubcategory, setActiveHomeSubcategory] = useState<string>('home-overview');
+  const [homeCoverConfigs, setHomeCoverConfigs] = useState<Record<string, CategoryCoverConfig>>(() =>
+    getCachedCategoryCovers('home')
+  );
+  const [editingHomeCoverItem, setEditingHomeCoverItem] = useState<SoftCategoryItem | null>(null);
+  const [showStandaloneFooterNav, setShowStandaloneFooterNav] = useState(false);
+  const isHomeAdmin = useMemo(() => isAdminUser(userProfile), [userProfile]);
 
-  // Combine default campaigns with admin-configured banners
-  const heroSlides = useMemo(() => {
-    if (banners && banners.length > 0) {
-      const mappedAdminBanners = banners.map(b => ({
-        id: b.id || `admin-${Math.random()}`,
-        kicker: b.badgeText || 'Featured Spotlight',
-        headline: b.title || 'Discover More with Vernunt',
-        description: b.description || 'Verified playmates, neighborhood parks, and family events in Bengaluru.',
-        cta: b.ctaText || 'Learn More',
-        action: () => {
-          if (b.actionUrl) {
-            window.location.href = b.actionUrl;
-          } else {
-            onOpenEvents && onOpenEvents();
-          }
-        },
-        imageUrl: b.imageUrl || PLAYTIME_HERO_IMAGES.playmatesPark,
-        imageAlt: b.title || 'Vernunt community spotlight',
-      }));
-      return [...mappedAdminBanners, ...defaultHeroCampaigns];
-    }
-    return defaultHeroCampaigns;
-  }, [banners, defaultHeroCampaigns, onOpenEvents]);
-
-  const [currentSlideIndex, setCurrentSlideIndex] = useState(0);
-  const [isCarouselHovered, setIsCarouselHovered] = useState(false);
-
-  // Auto-advance hero carousel every 5.5s
   useEffect(() => {
-    if (isCarouselHovered || heroSlides.length <= 1) return;
-    const timer = setInterval(() => {
-      setCurrentSlideIndex(prev => (prev + 1) % heroSlides.length);
-    }, 5500);
-    return () => clearInterval(timer);
-  }, [isCarouselHovered, heroSlides.length]);
+    if (hideHeader) return;
+    const handleScrollCheck = () => {
+      const target = document.getElementById('home-subcategory-tabs-container');
+      if (target) {
+        const topNavInner =
+          (target.firstElementChild?.firstElementChild as HTMLElement | null) || target;
+        setShowStandaloneFooterNav(topNavInner.getBoundingClientRect().bottom <= 16);
+      } else {
+        setShowStandaloneFooterNav(window.scrollY >= 200);
+      }
+    };
+    handleScrollCheck();
+    window.addEventListener('scroll', handleScrollCheck, { passive: true, capture: true });
+    window.addEventListener('resize', handleScrollCheck);
+    return () => {
+      window.removeEventListener('scroll', handleScrollCheck, true);
+      window.removeEventListener('resize', handleScrollCheck);
+    };
+  }, [hideHeader]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchCategoryCovers('home')
+      .then((covers) => {
+        if (!cancelled) setHomeCoverConfigs(covers);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const homeCategoryCounts = useMemo<Partial<Record<HomeSoftCategoryId, number>>>(
+    () => ({
+      playtime: nearestPlaymates.length || undefined,
+      events: events.length || undefined,
+      shop: visibleProducts.length || undefined,
+      swap_rent: groupedSwapRentProducts.length || undefined,
+    }),
+    [nearestPlaymates.length, events.length, visibleProducts.length, groupedSwapRentProducts.length]
+  );
+
+  const homeSoftCategories = useMemo(
+    () => buildHomeSoftCategories(homeCoverConfigs, homeCategoryCounts),
+    [homeCoverConfigs, homeCategoryCounts]
+  );
+
+  const homeSubcategories = useMemo(
+    () => buildHomeSubcategoryItems(activeHomeCategory),
+    [activeHomeCategory]
+  );
+
+  const scrollToHomeSection = (sectionId: string) => {
+    const el = document.getElementById(sectionId);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return true;
+    }
+    return false;
+  };
+
+  const handleSelectHomeCategory = (id: string) => {
+    const nextId = id as HomeSoftCategoryId;
+    setActiveHomeCategory(nextId);
+    const nextSubs = buildHomeSubcategoryItems(nextId);
+    if (nextSubs.length > 0) {
+      setActiveHomeSubcategory(nextSubs[0].id);
+    }
+  };
+
+  const handleSelectHomeSubcategory = (subId: string) => {
+    setActiveHomeSubcategory(subId);
+    switch (subId) {
+      case 'home-overview':
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        break;
+      case 'home-playmates':
+        if (!scrollToHomeSection('section-playmates')) onOpenPlaymates?.();
+        break;
+      case 'home-parks':
+        if (!scrollToHomeSection('section-play-parks')) onOpenParks?.();
+        break;
+      case 'home-activities':
+        if (!scrollToHomeSection('section-play-activities')) onOpenParks?.();
+        break;
+      case 'home-circles':
+        if (!scrollToHomeSection('section-community')) onOpenGroups?.();
+        break;
+      case 'home-stories':
+        if (!scrollToHomeSection('section-parent-growth-stories')) onOpenCommunity?.();
+        break;
+      case 'home-events':
+        onOpenEvents?.();
+        break;
+      case 'home-shop':
+        onOpenStore?.();
+        break;
+      case 'home-swap':
+        onOpenSwapRent?.();
+        break;
+      case 'nav-events-all':
+      case 'nav-events-popup':
+      case 'nav-events-sports':
+      case 'nav-events-classes':
+      case 'nav-events-comps':
+        onOpenEvents?.(subId === 'nav-events-all' ? undefined : subId);
+        break;
+      case 'nav-shop-all':
+        onOpenStore?.();
+        break;
+      case 'nav-shop-clothing':
+        onOpenStore?.('category:kids-clothing');
+        break;
+      case 'nav-shop-baby':
+        onOpenStore?.('category:baby-care');
+        break;
+      case 'nav-shop-food':
+        onOpenStore?.('category:kids-food');
+        break;
+      case 'nav-shop-stem':
+        onOpenStore?.('category:montessori-stem');
+        break;
+      case 'nav-shop-books':
+        onOpenStore?.('category:kids-books');
+        break;
+      case 'nav-shop-digital':
+        onOpenStore?.('category:digital-kits');
+        break;
+      case 'nav-swap-all':
+      case 'nav-swap-points':
+      case 'nav-swap-rent':
+      case 'nav-swap-buy':
+      case 'nav-swap-gear':
+      case 'nav-swap-books':
+        onOpenSwapRent?.();
+        break;
+      default:
+        break;
+    }
+  };
+
+  const handleHomeBannerCta = (item: SoftCategoryItem) => {
+    switch (item.id as HomeSoftCategoryId) {
+      case 'all':
+      case 'playtime':
+        if (!scrollToHomeSection('section-playmates')) onOpenPlaymates?.();
+        break;
+      case 'events':
+        onOpenEvents?.();
+        break;
+      case 'shop':
+        onOpenStore?.();
+        break;
+      case 'swap_rent':
+        onOpenSwapRent?.();
+        break;
+      default:
+        if (!scrollToHomeSection('section-playmates')) onOpenPlaymates?.();
+        break;
+    }
+  };
 
   // ----------------------------------------------------
   // 6. Discounted Products for Compact Deals Tab
@@ -1146,100 +1238,73 @@ export default function VernuntHomepage({
         </div>
       )}
 
-      {/* Main Content Feed Container */}
-      <main className="w-full px-3 sm:px-6 lg:px-8 pt-4 sm:pt-6 space-y-8 sm:space-y-12">
-        
-        {/* ============================================================ */}
-        {/* 3. PLAYTIME-FIRST HERO PHOTO CAROUSEL                        */}
-        {/* ============================================================ */}
-        <section
-          id="hero-banner-carousel"
-          aria-label="Play Time Connect Highlights"
-          onMouseEnter={() => setIsCarouselHovered(true)}
-          onMouseLeave={() => setIsCarouselHovered(false)}
-          className="relative w-full rounded-3xl overflow-hidden shadow-sm border border-slate-200/80 bg-slate-900"
-        >
-          <div className="relative w-full aspect-[16/10] sm:aspect-[21/9] min-h-[290px] sm:min-h-[320px] md:min-h-[380px] max-h-[460px]">
-            {heroSlides.map((slide, idx) => {
-              const isActive = idx === currentSlideIndex;
-              return (
-                <div
-                  key={slide.id}
-                  className={`absolute inset-0 transition-opacity duration-700 ${
-                    isActive ? 'opacity-100 z-10 pointer-events-auto' : 'opacity-0 z-0 pointer-events-none'
-                  }`}
-                >
-                  <img
-                    src={slide.imageUrl}
-                    alt={slide.imageAlt}
-                    referrerPolicy="no-referrer"
-                    className="absolute inset-0 w-full h-full object-cover object-center"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/85 via-slate-950/55 to-slate-950/15" />
-
-                  <div className="relative z-10 h-full p-6 sm:p-10 md:p-14 flex flex-col justify-between max-w-2xl">
-                    <p className="text-xs sm:text-sm font-semibold text-amber-300 tracking-wide">
-                      {slide.kicker}
-                    </p>
-
-                    <div className="space-y-2.5 sm:space-y-3">
-                      <h1 className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-white leading-[1.1] tracking-tight [text-wrap:balance]">
-                        {slide.headline}
-                      </h1>
-                      <p className="text-xs sm:text-sm md:text-base text-slate-100/90 leading-relaxed max-w-lg line-clamp-2 sm:line-clamp-3">
-                        {slide.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-2">
-                      <button
-                        type="button"
-                        onClick={slide.action}
-                        className="px-5 py-2.5 sm:px-6 sm:py-3 bg-white hover:bg-amber-50 text-slate-950 text-xs sm:text-sm font-extrabold rounded-xl transition shadow-md active:scale-[0.98] cursor-pointer inline-flex items-center gap-2 min-h-[44px]"
-                      >
-                        <span>{slide.cta}</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Carousel Left / Right Arrows */}
-          <button
-            type="button"
-            onClick={() => setCurrentSlideIndex(prev => (prev - 1 + heroSlides.length) % heroSlides.length)}
-            className="hidden sm:flex absolute right-16 bottom-5 z-20 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm items-center justify-center transition cursor-pointer active:scale-95"
-            aria-label="Previous slide"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCurrentSlideIndex(prev => (prev + 1) % heroSlides.length)}
-            className="hidden sm:flex absolute right-4 bottom-5 z-20 w-10 h-10 rounded-full bg-white/90 hover:bg-white text-slate-900 shadow-sm items-center justify-center transition cursor-pointer active:scale-95"
-            aria-label="Next slide"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-
-          {/* Pagination Dots */}
-          <div className="absolute bottom-8 right-6 sm:bottom-5 sm:right-auto sm:left-10 md:left-14 z-20 flex items-center gap-1.5">
-            {heroSlides.map((_, dotIdx) => (
+      {/* ============================================================ */}
+      {/* 2. UNIFIED SOFT-TINTED TWO-ROW NAVIGATION HEADER (HOME)      */}
+      {/*    Matches Events, Shop & Swap/Rent folder tabs + icon strip */}
+      {/* ============================================================ */}
+      <div id="home-subcategory-tabs-container" className="w-full">
+        <SoftCategoryNavHeader
+          topBar={
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Crisp White Pill Search Trigger (opens unified Cmd+K search) */}
               <button
-                key={dotIdx}
+                id="home-search-pill-trigger"
                 type="button"
-                onClick={() => setCurrentSlideIndex(dotIdx)}
-                className={`transition-all duration-300 rounded-full cursor-pointer ${
-                  dotIdx === currentSlideIndex ? 'w-6 h-1.5 bg-white' : 'w-1.5 h-1.5 bg-white/50 hover:bg-white/80'
-                }`}
-                aria-label={`Go to slide ${dotIdx + 1}`}
-              />
-            ))}
-          </div>
-        </section>
+                onClick={() => setIsSearchOpen(true)}
+                className="flex-1 min-w-0 flex items-center justify-between gap-2 pl-3.5 pr-3 py-2.5 bg-white border border-black/10 hover:border-slate-300 rounded-2xl shadow-[0_2px_10px_rgba(15,23,42,0.04)] text-xs sm:text-sm text-slate-400 hover:text-slate-600 transition cursor-pointer text-left"
+              >
+                <span className="flex items-center gap-2 truncate">
+                  <Search className="w-4 h-4 text-slate-400 shrink-0" />
+                  <span className="truncate">Search playmates, events, toys, swap...</span>
+                </span>
+                <kbd className="hidden md:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono text-slate-400 bg-slate-50 border border-slate-200 rounded-md shrink-0">
+                  ⌘K
+                </kbd>
+              </button>
+
+              {/* Compact Primary Action Pills */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                {cart.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCartOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 bg-white/95 hover:bg-white text-slate-800 rounded-full text-xs font-bold border border-black/10 shadow-2xs transition cursor-pointer whitespace-nowrap"
+                    title="Open Shopping Cart"
+                  >
+                    <ShoppingBag className="w-3.5 h-3.5 text-rose-600" />
+                    <span className="tabular-nums">{cart.reduce((sum, i) => sum + (i.quantity || 1), 0)}</span>
+                  </button>
+                )}
+
+                <button
+                  id="btn-home-find-playmates"
+                  type="button"
+                  onClick={() => onOpenPlaymates?.()}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-bold transition shadow-xs cursor-pointer whitespace-nowrap"
+                  title="Find verified playmates near your neighborhood"
+                >
+                  <Users className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                  <span>Playmates</span>
+                </button>
+              </div>
+            </div>
+          }
+          categories={homeSoftCategories}
+          selectedId={activeHomeCategory}
+          onSelect={handleSelectHomeCategory}
+          subcategories={homeSubcategories}
+          selectedSubcategoryId={activeHomeSubcategory}
+          onSelectSubcategory={handleSelectHomeSubcategory}
+          subcategoryAriaLabel="Home quick sections"
+          showBanner={true}
+          isAdmin={isHomeAdmin}
+          onAdminEditBanner={(item) => setEditingHomeCoverItem(item)}
+          onBannerCtaClick={handleHomeBannerCta}
+        />
+      </div>
+
+      {/* Main Content Feed Container */}
+      <main className="w-full px-3 sm:px-6 lg:px-8 pt-2 sm:pt-4 space-y-8 sm:space-y-12">
 
         <PlaytimeHomeSections
           userProfile={userProfile}
@@ -1267,6 +1332,7 @@ export default function VernuntHomepage({
           onOpenAuthModal={onOpenAuthModal}
           onStartSignUp={onStartSignUp}
           onShowToast={showToast}
+          hideQuickActions={true}
         />
 
         {/* ============================================================ */}
@@ -1370,11 +1436,18 @@ export default function VernuntHomepage({
       </main>
 
       {/* ============================================================ */}
-      {/* 11. BOTTOM NAVIGATION FOR MOBILE (5 PERSISTENT DESTINATIONS)  */}
+      {/* 11. BOTTOM NAVIGATION FOR MOBILE (standalone mode only;      */}
+      {/*     shown only after scrolling past the top navigation)      */}
       {/* ============================================================ */}
+      {!hideHeader && (
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1 flex items-center justify-around"
+        aria-hidden={!showStandaloneFooterNav}
+        className={`md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg px-2 py-1 flex items-center justify-around transition-all duration-300 ease-out ${
+          showStandaloneFooterNav
+            ? 'translate-y-0 opacity-100 pointer-events-auto'
+            : 'translate-y-full opacity-0 pointer-events-none'
+        }`}
       >
         <button
           type="button"
@@ -1432,6 +1505,7 @@ export default function VernuntHomepage({
           <span className="text-[10px] mt-0.5">{userProfile ? 'Profile' : 'Sign In'}</span>
         </button>
       </nav>
+      )}
 
       {/* Shopping Cart Slide-Over Drawer */}
       <CartSlideOverDrawer
@@ -1449,6 +1523,49 @@ export default function VernuntHomepage({
         onApplyCoupon={handleApplyCoupon}
         couponMessage={couponMessage}
       />
+
+      {/* Admin-only Home Category Cover Image Editor */}
+      {isHomeAdmin && editingHomeCoverItem && (
+        <CategoryCoverLinkModal
+          scope="home"
+          categoryId={editingHomeCoverItem.id}
+          categoryName={editingHomeCoverItem.label}
+          defaultBannerImage={editingHomeCoverItem.bannerImage}
+          defaultTitle={editingHomeCoverItem.fullName}
+          defaultDescription={editingHomeCoverItem.description}
+          defaultCtaLabel={editingHomeCoverItem.ctaLabel || 'Explore now'}
+          themeBg={editingHomeCoverItem.themeBg}
+          themeAccent={editingHomeCoverItem.themeAccent}
+          ctaBg={editingHomeCoverItem.ctaBg}
+          ctaText={editingHomeCoverItem.ctaText}
+          bannerPosition={editingHomeCoverItem.bannerPosition}
+          isStudioSplitBanner={editingHomeCoverItem.isStudioSplitBanner}
+          currentConfig={homeCoverConfigs[editingHomeCoverItem.id] || null}
+          products={[]}
+          onSave={async (payload) => {
+            const res = await saveCategoryCover('home', editingHomeCoverItem.id, payload);
+            if (res.success && res.cover) {
+              setHomeCoverConfigs((prev) => ({
+                ...prev,
+                [editingHomeCoverItem.id]: res.cover!,
+              }));
+            }
+            return { success: res.success, error: res.error };
+          }}
+          onReset={async () => {
+            const res = await resetCategoryCover('home', editingHomeCoverItem.id);
+            if (res.success) {
+              setHomeCoverConfigs((prev) => {
+                const next = { ...prev };
+                delete next[editingHomeCoverItem.id];
+                return next;
+              });
+            }
+            return res;
+          }}
+          onClose={() => setEditingHomeCoverItem(null)}
+        />
+      )}
 
     </div>
   );

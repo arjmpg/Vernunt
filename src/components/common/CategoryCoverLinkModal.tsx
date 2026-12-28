@@ -103,11 +103,14 @@ export const CategoryCoverLinkModal: React.FC<CategoryCoverLinkModalProps> = ({
 
   const previewBannerUrl = customBannerImage.trim() || defaultBannerImage;
   const scopeLabel =
-    scope === 'shop'
+    scope === 'home'
+      ? 'Home Category Cover'
+      : scope === 'shop'
       ? 'Shop Category Cover'
       : scope === 'swap_rent'
       ? 'Swap & Rent Category Cover'
       : 'Events Category Cover';
+  const supportsProductLinking = scope === 'shop' || scope === 'swap_rent';
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -135,10 +138,10 @@ export const CategoryCoverLinkModal: React.FC<CategoryCoverLinkModalProps> = ({
     setSaving(true);
     try {
       const result = await onSave({
-        linkedProductId: scope === 'events' ? undefined : selectedProduct?.id || undefined,
-        linkedProductName: scope === 'events' ? undefined : selectedProduct?.name || undefined,
-        linkedProductImage: scope === 'events' ? undefined : selectedProduct?.image || undefined,
-        linkedProductPrice: scope === 'events' ? undefined : selectedProduct?.priceValue,
+        linkedProductId: supportsProductLinking ? selectedProduct?.id || undefined : undefined,
+        linkedProductName: supportsProductLinking ? selectedProduct?.name || undefined : undefined,
+        linkedProductImage: supportsProductLinking ? selectedProduct?.image || undefined : undefined,
+        linkedProductPrice: supportsProductLinking ? selectedProduct?.priceValue : undefined,
         customBannerImage: customBannerImage.trim() || undefined,
       });
       if (!result.success) {
@@ -304,7 +307,7 @@ export const CategoryCoverLinkModal: React.FC<CategoryCoverLinkModalProps> = ({
                 <label className="text-[11px] font-bold text-slate-600">
                   Or paste image URL
                 </label>
-                {selectedProduct?.image && scope !== 'events' && (
+                {selectedProduct?.image && supportsProductLinking && (
                   <button
                     type="button"
                     onClick={() => setCustomBannerImage(selectedProduct.image || '')}
@@ -325,7 +328,7 @@ export const CategoryCoverLinkModal: React.FC<CategoryCoverLinkModalProps> = ({
           </div>
 
           {/* Optional Product Linking (Shop & Swap/Rent only) */}
-          {scope !== 'events' && products.length > 0 && (
+          {supportsProductLinking && products.length > 0 && (
             <div className="space-y-2.5 pt-2 border-t border-slate-100">
               <div className="flex items-center justify-between gap-2">
                 <label className="block text-xs font-bold text-slate-800">

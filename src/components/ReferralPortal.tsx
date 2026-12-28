@@ -3,6 +3,7 @@ import {
   Gift, Copy, Check, Users, Sparkles, Key, Share2, MessageCircle, RefreshCw, Send, ShieldCheck
 } from 'lucide-react';
 import { ChildProfile } from '../types.ts';
+import { isPlaymatesKycApproved } from '../utils/expressSignupHelper.ts';
 import confetti from 'canvas-confetti';
 
 interface ReferralPortalProps {
@@ -20,7 +21,10 @@ export default function ReferralPortal({ userProfile, onUpdateUserProfile, allPl
     ? `${window.location.origin}/?ref=${referralCode}` 
     : `https://app.vernunt.com/?ref=${referralCode}`;
 
-  const defaultReferralMessage = `Hey! This app (Vernunt) is so useful for kids to connect with nearby parents in Bangalore, and also for verified daycares, playhomes, and weekend classes. Please check this out and join our neighborhood circle: ${referralLink}`;
+  const isReferrerKycVerified = isPlaymatesKycApproved(userProfile);
+  const defaultReferralMessage = isReferrerKycVerified
+    ? `Hey! I'm a verified parent on Vernunt. Join using my invite link to preview nearby Playmates profiles right away, then verify KYC to connect: ${referralLink}`
+    : `Hey! This app (Vernunt) is so useful for kids to connect with nearby parents in Bangalore, and also for verified daycares, playhomes, and weekend classes. Please check this out and join our neighborhood circle: ${referralLink}`;
 
   const [customMessage, setCustomMessage] = useState(defaultReferralMessage);
 
@@ -64,6 +68,14 @@ export default function ReferralPortal({ userProfile, onUpdateUserProfile, allPl
             </h2>
             <p className="text-xs sm:text-sm text-orange-50 max-w-xl mx-auto leading-relaxed">
               Default access for parents is <strong>₹2,499/year</strong>. Refer just <strong>1 parent friend in Bangalore</strong>, and when they sign up with your referral link, you instantly unlock <strong>100% Free Access (₹2,499 Value) + Free Contact Credits!</strong>
+            </p>
+            <p className="text-[11px] sm:text-xs text-amber-100 max-w-xl mx-auto leading-relaxed flex items-center justify-center gap-1.5">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                {isReferrerKycVerified
+                  ? 'Because you are KYC-verified, invited friends can preview locked Playmates profiles right after sign-up, then verify KYC to connect.'
+                  : 'Complete your own KYC verification so friends invited via your link can preview locked Playmates profiles right after sign-up.'}
+              </span>
             </p>
           </div>
 

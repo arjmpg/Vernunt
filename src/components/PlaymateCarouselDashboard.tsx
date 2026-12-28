@@ -4,10 +4,11 @@ import {
   SlidersHorizontal, ChevronDown, Search, RotateCcw, 
   Clock, UserCheck, Bookmark, Sparkles, Navigation,
   ShieldCheck, Users, HeartHandshake, Baby, School, Trophy,
-  Trees, Brain, Trash2, Lock
+  Trees, Brain, Trash2, Lock, Copy, Check, Share2
 } from 'lucide-react';
 import PlaymateCarouselSection from './PlaymateCarouselSection.tsx';
 import { getHaversineDistance } from '../utils/distance.ts';
+import { buildParentReferralLink, isPlaymatesKycApproved } from '../utils/expressSignupHelper.ts';
 import {
   getParentMlState,
   setParentMlOptIn,
@@ -30,6 +31,8 @@ interface PlaymateCarouselDashboardProps {
   onQuickChat?: (profile: ChildProfile, templateMessage?: string) => void;
   onToggleSave: (id: string) => void;
   onNavigateToParks?: () => void;
+  isReferralPreviewMode?: boolean;
+  onRequestKycUnlock?: () => void;
 
   // Filter props
   filterSearchQuery: string;
@@ -80,6 +83,8 @@ export default function PlaymateCarouselDashboard({
   onQuickChat,
   onToggleSave,
   onNavigateToParks,
+  isReferralPreviewMode = false,
+  onRequestKycUnlock,
 
   filterSearchQuery,
   setFilterSearchQuery,
@@ -120,6 +125,12 @@ export default function PlaymateCarouselDashboard({
   const [showFilterHub, setShowFilterHub] = useState<boolean>(false);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [isSearchFocused, setIsSearchFocused] = useState<boolean>(false);
+  const [referralCopied, setReferralCopied] = useState<boolean>(false);
+  const canSharePlaymatesReferral = !isReferralPreviewMode && isPlaymatesKycApproved(userProfile);
+  const referralShare = useMemo(() => buildParentReferralLink(userProfile), [userProfile]);
+  const whatsappInviteHref = `https://api.whatsapp.com/send?text=${encodeURIComponent(
+    `Join me on Vernunt! Since I'm a KYC-verified parent, you can preview nearby Playmates profiles right after signing up via my link: ${referralShare.url}`
+  )}`;
 
   // Parent-Only ML Model State (GDPR-K & DPDP Act 2023 Sec. 9 compliant)
   const [mlState, setMlState] = useState<ParentMlModelState>(() => getParentMlState(userProfile?.id));
@@ -258,7 +269,82 @@ export default function PlaymateCarouselDashboard({
   }, [filteredPlaymates]);
 
   return (
-    <div id="playmate-carousel-dashboard" className="space-y-8 animate-fadeIn w-full">
+    <div id="playmate-carousel-dashboard" className="space-y-6 animate-fadeIn w-full">
+      {/* Referred Unverified Parent Banner: Previewing Locked Profiles */}
+      {isReferralPreviewMode && (
+        <div
+          id="referral-preview-banner"
+          className="bg-amber-50/95 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 text-left"
+        >
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+              <Lock className="w-5 h-5" />
+            </div>
+            <div className="space-y-0.5 min-w-0">
+              <h4 className="text-sm sm:text-base font-bold text-slate-900 font-serif">
+                Invited preview{userProfile?.referredByParentName ? ` from ${userProfile.referredByParentName}` : ''}
+              </h4>
+              <p className="text-xs text-slate-700 leading-relaxed">
+                Because a KYC-verified parent referred you, you can browse locked nearby profiles. Verify your KYC to reveal photos, names, and connect.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="btn-referral-preview-verify-kyc"
+            onClick={() => onRequestKycUnlock?.()}
+            className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Verify KYC to connect</span>
+          </button>
+        </div>
+      )}
+
+      {/* KYC-Verified Parent: Share Referral Sign-Up Link */}
+      {canSharePlaymatesReferral && (
+        <div
+          id="verified-parent-referral-bar"
+          className="bg-teal-50/70 border border-teal-200/80 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left"
+        >
+          <div className="flex items-start gap-2.5 min-w-0">
+            <Share2 className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <p className="text-xs sm:text-[13px] font-semibold text-slate-900">
+                Invite a parent friend to preview Playmates
+              </p>
+              <p className="text-[11px] text-slate-600 leading-snug">
+                Friends who join with your link can view locked nearby profiles right away, then verify KYC to connect.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              id="btn-playmates-copy-referral"
+              onClick={() => {
+                navigator.clipboard?.writeText(referralShare.url).catch(() => {});
+                setReferralCopied(true);
+                window.setTimeout(() => setReferralCopied(false), 2000);
+              }}
+              className="px-3 py-2 bg-white hover:bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {referralCopied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{referralCopied ? 'Copied link' : 'Copy link'}</span>
+            </button>
+            <a
+              href={whatsappInviteHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition"
+            >
+              <Share2 className="w-3.5 h-3.5" />
+              <span>WhatsApp</span>
+            </a>
+          </div>
+        </div>
+      )}
+
       {/* Collapsible Match Criteria & Proximity Filters (Hidden by default, shows on click) */}
       <div id="filter-hub-container" className="bg-white rounded-2xl border border-rose-200/90 shadow-sm overflow-hidden transition-all duration-300">
         {/* Clickable Header Strip */}
@@ -837,8 +923,10 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="TOP MATCH"
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -857,6 +945,8 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="NEARBY"
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -875,6 +965,8 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="TOP MATCH"
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -893,8 +985,10 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="NEARBY"
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -913,8 +1007,10 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="TOP MATCH"
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -933,8 +1029,10 @@ export default function PlaymateCarouselDashboard({
               userLat={userLat}
               userLng={userLng}
               badgeType="VERIFIED"
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -952,8 +1050,10 @@ export default function PlaymateCarouselDashboard({
               onToggleSave={onToggleSave}
               userLat={userLat}
               userLng={userLng}
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -971,8 +1071,10 @@ export default function PlaymateCarouselDashboard({
               onToggleSave={onToggleSave}
               userLat={userLat}
               userLng={userLng}
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
 
@@ -990,8 +1092,10 @@ export default function PlaymateCarouselDashboard({
               onToggleSave={onToggleSave}
               userLat={userLat}
               userLng={userLng}
-              isAadhaarVerified={!!userProfile?.aadhaarVerified}
+              isAadhaarVerified={!isReferralPreviewMode && !!userProfile?.aadhaarVerified}
               currentUserProfile={userProfile}
+              referralPreviewMode={isReferralPreviewMode}
+              onRequestKycUnlock={onRequestKycUnlock}
             />
           )}
         </div>

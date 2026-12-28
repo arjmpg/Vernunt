@@ -23,6 +23,8 @@ interface PlaymateCarouselSectionProps {
   badgeType?: 'VERIFIED' | 'TOP MATCH' | 'NEARBY' | 'ACTIVE';
   isAadhaarVerified?: boolean;
   currentUserProfile?: ChildProfile | null;
+  referralPreviewMode?: boolean;
+  onRequestKycUnlock?: () => void;
 }
 
 export default function PlaymateCarouselSection({
@@ -41,7 +43,9 @@ export default function PlaymateCarouselSection({
   userLng = 77.5946,
   badgeType,
   isAadhaarVerified,
-  currentUserProfile
+  currentUserProfile,
+  referralPreviewMode = false,
+  onRequestKycUnlock,
 }: PlaymateCarouselSectionProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -128,13 +132,21 @@ export default function PlaymateCarouselSection({
           const proxBadge = getProximityBadge(dKm);
           const isVerified = p.aadhaarVerified || p.digilockerVerified;
           const isWithin500m = dKm <= 0.5;
-          const isPhotoUnlocked = isConnected || isAadhaarVerified || !!currentUserProfile?.aadhaarVerified || currentUserProfile?.userRole === 'Admin';
+          const isPhotoUnlocked = referralPreviewMode
+            ? false
+            : isConnected || isAadhaarVerified || !!currentUserProfile?.aadhaarVerified || currentUserProfile?.userRole === 'Admin';
 
           return (
             <div
               key={p.id}
               id={`playmate-card-${p.id}`}
-              onClick={() => onSelectPlaymate(p)}
+              onClick={() => {
+                if (referralPreviewMode && onRequestKycUnlock) {
+                  onRequestKycUnlock();
+                  return;
+                }
+                onSelectPlaymate(p);
+              }}
               className="w-[170px] sm:w-[210px] md:w-[230px] shrink-0 snap-start flex flex-col group cursor-pointer transition-all duration-200"
             >
               {/* Vertical Poster Container (Aspect Ratio ~2:3 as seen in BookMyShow) */}
@@ -145,7 +157,7 @@ export default function PlaymateCarouselSection({
               }`}>
                 <img
                   src={p.photoUrl}
-                  alt={p.childName}
+                  alt={isPhotoUnlocked ? p.childName : 'Locked playmate profile'}
                   className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
                     !isPhotoUnlocked ? 'blur-2xl saturate-[0.15] brightness-75 select-none pointer-events-none' : ''
                   }`}
@@ -167,12 +179,14 @@ export default function PlaymateCarouselSection({
                     <span className="text-[10px] text-white uppercase font-black tracking-widest flex items-center gap-1">
                       <span>Profile Locked</span>
                     </span>
-                    <span className="text-[8.5px] text-amber-300 leading-tight mt-1 max-w-[140px]">
-                      {!currentUserProfile 
-                        ? 'Sign in to unlock playmate profiles' 
-                        : ((currentUserProfile as any).kycSkipped || (currentUserProfile as any).kycStatus === 'skipped' || currentUserProfile.verificationStatus === 'Unverified')
-                          ? 'KYC verification skipped. Upload documents to unlock'
-                          : 'KYC pending Vernunt verification'}
+                    <span className="text-[9px] text-amber-200 leading-tight mt-1 max-w-[150px]">
+                      {referralPreviewMode
+                        ? 'Invited preview · Verify KYC to unlock & connect'
+                        : !currentUserProfile
+                        ? 'Sign in to unlock playmate profiles'
+                        : ((currentUserProfile as any).kycSkipped || (currentUserProfile as any).kycStatus === 'skipped' || currentUserProfile.verificationStatus === 'UNVERIFIED')
+                        ? 'Upload KYC documents to unlock'
+                        : 'KYC pending Vernunt verification'}
                     </span>
                   </div>
                 )}
@@ -239,22 +253,29 @@ export default function PlaymateCarouselSection({
 
                 {/* Bottom Overlay Info (Exact Distance & Age) */}
                 <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between text-white text-[11px] font-extrabold z-10">
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openDeviceNavigation(p.location?.lat || 12.9716, p.location?.lng || 77.5946, `${p.childName}'s Play Area`);
-                    }}
-                    className={`px-2 py-0.5 rounded-lg border text-[10px] flex items-center gap-1 font-black cursor-pointer transition hover:scale-105 active:scale-95 ${
-                      isWithin500m
-                        ? 'bg-emerald-600/95 hover:bg-emerald-600 text-white border-emerald-300/80 shadow-xs'
-                        : 'bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xs text-emerald-400 border-white/20'
-                    }`}
-                    title="Click to Start Navigation in Map"
-                  >
-                    <Navigation className={`w-2.5 h-2.5 fill-current ${isWithin500m ? 'animate-pulse' : ''}`} />
-                    <span>{proxBadge.exactText}</span>
-                  </button>
+                  {referralPreviewMode ? (
+                    <span className="px-2 py-0.5 rounded-lg border text-[10px] flex items-center gap-1 font-bold bg-slate-950/85 backdrop-blur-xs text-emerald-300 border-white/20">
+                      <Navigation className="w-2.5 h-2.5 fill-current" />
+                      <span>{proxBadge.exactText}</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openDeviceNavigation(p.location?.lat || 12.9716, p.location?.lng || 77.5946, `${p.childName}'s Play Area`);
+                      }}
+                      className={`px-2 py-0.5 rounded-lg border text-[10px] flex items-center gap-1 font-black cursor-pointer transition hover:scale-105 active:scale-95 ${
+                        isWithin500m
+                          ? 'bg-emerald-600/95 hover:bg-emerald-600 text-white border-emerald-300/80 shadow-xs'
+                          : 'bg-slate-950/85 hover:bg-slate-900 backdrop-blur-xs text-emerald-400 border-white/20'
+                      }`}
+                      title="Click to Start Navigation in Map"
+                    >
+                      <Navigation className={`w-2.5 h-2.5 fill-current ${isWithin500m ? 'animate-pulse' : ''}`} />
+                      <span>{proxBadge.exactText}</span>
+                    </button>
+                  )}
 
                   <div className="bg-slate-950/80 backdrop-blur-xs px-2 py-0.5 rounded-lg border border-white/20 text-[10px] text-amber-300">
                     <span>{isPhotoUnlocked ? `${p.childAge}y • ${p.childGender}` : '🔒 Private'}</span>
@@ -290,34 +311,49 @@ export default function PlaymateCarouselSection({
 
                 {/* Quick Chat & Fast Action */}
                 <div className="pt-2 flex items-center gap-1.5 border-t border-slate-100 mt-1.5">
-                  <button
-                    id={`btn-card-quick-chat-${p.id}`}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      const template = isWithin500m 
-                        ? 'Hi! Saw you are nearby (<500m). Would you like to meet at the park?' 
-                        : 'Hi! Would you like to meet at the park?';
-                      if (onQuickChat) {
-                        onQuickChat(p, template);
-                      } else {
-                        onSelectPlaymate(p);
-                      }
-                    }}
-                    className="flex-1 py-1.5 px-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 active:scale-95 text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs shadow-orange-500/20 transition-all cursor-pointer"
-                    title="Quick Chat with pre-filled message: 'Hi! Would you like to meet at the park?'"
-                  >
-                    <MessageSquare className="w-3 h-3 fill-white/20 shrink-0" />
-                    <span className="truncate">Quick Chat</span>
-                  </button>
-                  <button
-                    id={`btn-card-navigate-${p.id}`}
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      openDeviceNavigation(p.location?.lat || 12.9716, p.location?.lng || 77.5946, `${p.childName}'s Play Area`);
-                    }}
-                    className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition cursor-pointer border border-emerald-200/60 shrink-0"
+                  {referralPreviewMode ? (
+                    <button
+                      id={`btn-card-verify-unlock-${p.id}`}
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRequestKycUnlock?.();
+                      }}
+                      className="flex-1 py-1.5 px-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3 h-3 shrink-0" />
+                      <span className="truncate">Verify KYC to connect</span>
+                    </button>
+                  ) : (
+                    <>
+                      <button
+                        id={`btn-card-quick-chat-${p.id}`}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const template = isWithin500m 
+                            ? 'Hi! Saw you are nearby (<500m). Would you like to meet at the park?' 
+                            : 'Hi! Would you like to meet at the park?';
+                          if (onQuickChat) {
+                            onQuickChat(p, template);
+                          } else {
+                            onSelectPlaymate(p);
+                          }
+                        }}
+                        className="flex-1 py-1.5 px-2 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 active:scale-95 text-white rounded-xl text-[11px] font-black flex items-center justify-center gap-1 shadow-xs shadow-orange-500/20 transition-all cursor-pointer"
+                        title="Quick Chat with pre-filled message: 'Hi! Would you like to meet at the park?'"
+                      >
+                        <MessageSquare className="w-3 h-3 fill-white/20 shrink-0" />
+                        <span className="truncate">Quick Chat</span>
+                      </button>
+                      <button
+                        id={`btn-card-navigate-${p.id}`}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openDeviceNavigation(p.location?.lat || 12.9716, p.location?.lng || 77.5946, `${p.childName}'s Play Area`);
+                        }}
+                        className="p-1.5 text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-xl transition cursor-pointer border border-emerald-200/60 shrink-0"
                     title="Start Navigation: Open device's map app with pinned location"
                     aria-label="Start Navigation"
                   >
@@ -333,6 +369,8 @@ export default function PlaymateCarouselSection({
                   >
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>

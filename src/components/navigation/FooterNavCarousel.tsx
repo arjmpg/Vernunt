@@ -11,16 +11,22 @@ interface FooterNavCarouselProps {
   tabs: FooterCarouselTab[];
   activeTab: string;
   onSelectTab: (tabId: string) => void;
+  /** When set (e.g. on Home), hides the footer bar while the referenced top-nav element is visible on screen */
+  hideWhenElementVisibleId?: string;
 }
 
 export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
   tabs,
   activeTab,
   onSelectTab,
+  hideWhenElementVisibleId,
 }) => {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
+  const [isHiddenByTopNav, setIsHiddenByTopNav] = useState<boolean>(
+    Boolean(hideWhenElementVisibleId)
+  );
 
   const updateScrollButtons = useCallback(() => {
     const el = trackRef.current;
@@ -28,6 +34,39 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
     setCanScrollLeft(el.scrollLeft > 4);
     setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   }, []);
+
+  useEffect(() => {
+    if (!hideWhenElementVisibleId) {
+      setIsHiddenByTopNav(false);
+      return;
+    }
+
+    const evaluateVisibility = () => {
+      const target = document.getElementById(hideWhenElementVisibleId);
+      if (target) {
+        // Prefer the top nav bar (search + Row 1 + Row 2 tabs) if present so footer slides in right as the top nav leaves view
+        const topNavInner =
+          (target.firstElementChild?.firstElementChild as HTMLElement | null) || target;
+        const rect = topNavInner.getBoundingClientRect();
+        setIsHiddenByTopNav(rect.bottom > 16);
+      } else {
+        setIsHiddenByTopNav(window.scrollY < 200);
+      }
+    };
+
+    evaluateVisibility();
+    const rafId = window.requestAnimationFrame(evaluateVisibility);
+    const timeoutId = window.setTimeout(evaluateVisibility, 120);
+    window.addEventListener('scroll', evaluateVisibility, { passive: true, capture: true });
+    window.addEventListener('resize', evaluateVisibility);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timeoutId);
+      window.removeEventListener('scroll', evaluateVisibility, true);
+      window.removeEventListener('resize', evaluateVisibility);
+    };
+  }, [hideWhenElementVisibleId, activeTab]);
 
   useEffect(() => {
     updateScrollButtons();
@@ -57,7 +96,12 @@ export const FooterNavCarousel: React.FC<FooterNavCarouselProps> = ({
     <nav
       id="bottom-navigation-bar"
       aria-label="Bottom Navigation Carousel"
-      className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] py-1.5 transition-all"
+      aria-hidden={isHiddenByTopNav}
+      className={`fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_24px_rgba(0,0,0,0.08)] py-1.5 transition-all duration-300 ease-out ${
+        isHiddenByTopNav
+          ? 'translate-y-full opacity-0 pointer-events-none'
+          : 'translate-y-0 opacity-100 pointer-events-auto'
+      }`}
     >
       <div className="max-w-3xl lg:max-w-full mx-auto relative flex items-center px-1 sm:px-3 lg:px-6">
         {/* Left Carousel Arrow (mobile/tablet only when scrollable) */}

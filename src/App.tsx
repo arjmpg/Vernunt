@@ -77,6 +77,12 @@ import { isAdminUser, isPureEventHost } from './utils/authRoleHelpers.ts';
 import { createPlayReviewerProfile, isPlayReviewerEmail } from './utils/playReviewerAccount.ts';
 import { createUatParentProfile, isUatParentEmail } from './utils/uatParentAccount.ts';
 import { PlaytimeLockedTabAuth } from './components/auth/PlaytimeLockedTabAuth.tsx';
+import { PlaymatesKycGate } from './components/auth/PlaymatesKycGate.tsx';
+import {
+  hasVerifiedParentReferralPreview,
+  isPlaymatesKycApproved,
+  isPlaymatesKycPending,
+} from './utils/expressSignupHelper.ts';
 import { SubHeaderPillsCarousel } from './components/navigation/SubHeaderPillsCarousel.tsx';
 import ProximityAlertToast, { ProximityAlert, playSubtleProximityChime } from './components/ProximityAlertToast.tsx';
 import { getSafeChildAreaName } from './utils/childSafetyFilter.ts';
@@ -968,6 +974,7 @@ export default function App() {
       const refCode = params.get('ref') || params.get('referralCode');
       if (refCode) {
         sessionStorage.setItem('vernunt_referral_code', refCode);
+        localStorage.setItem('vernunt_referral_code', refCode);
         console.log('📌 Captured and cached referral code from URL link:', refCode);
       }
 
@@ -1550,6 +1557,27 @@ export default function App() {
   const setShowGoogleAccountModal = (val: boolean) => setShowParentAuthModal(val);
   const showGoogleAccountModal = showParentAuthModal;
   const [showParentPlaytimePrompt, setShowParentPlaytimePrompt] = useState<boolean>(false);
+  const [dismissedKycStrip, setDismissedKycStrip] = useState<boolean>(false);
+  const [showKycGateFromPreview, setShowKycGateFromPreview] = useState<boolean>(false);
+  const [expressWelcomeToast, setExpressWelcomeToast] = useState<string>('');
+
+  useEffect(() => {
+    const handleExpressWelcome = (e: Event) => {
+      const customEvent = e as CustomEvent<{ message?: string }>;
+      const msg = customEvent?.detail?.message;
+      if (!msg) return;
+      setExpressWelcomeToast(msg);
+      setDismissedKycStrip(false);
+    };
+    window.addEventListener('vernunt_express_welcome', handleExpressWelcome);
+    return () => window.removeEventListener('vernunt_express_welcome', handleExpressWelcome);
+  }, []);
+
+  useEffect(() => {
+    if (!expressWelcomeToast) return;
+    const t = window.setTimeout(() => setExpressWelcomeToast(''), 4500);
+    return () => window.clearTimeout(t);
+  }, [expressWelcomeToast]);
 
   const dismissParentPlaytimePrompt = useCallback(() => {
     setShowParentPlaytimePrompt(false);
@@ -4446,120 +4474,49 @@ export default function App() {
             {/* Visual CMS: Admin Custom Page Blocks (Editable & deletable by admin visually in-place) */}
             <PageCustomBlocksSection pageId={activeTab || 'home'} isAdmin={isSuperAdmin} />
 
-            {/* KYC Verification Pending Status Banner */}
-            {userProfile && userProfile.userRole !== 'Admin' && (userProfile.verificationStatus === VerificationStatus.PENDING || userProfile.verificationStatus === 'PENDING' || !userProfile.aadhaarVerified || userProfile.verificationStatus === VerificationStatus.UNVERIFIED) && (
-              <div 
-                id="banner-kyc-pending" 
-                className="bg-gradient-to-r from-rose-900 via-red-900 to-rose-950 text-white rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col gap-4 border border-rose-700/60 animate-fade-in text-left relative overflow-hidden"
-              >
-                <div className="absolute top-0 right-0 w-64 h-full bg-rose-500/10 pointer-events-none blur-2xl"></div>
-
-                {/* Visual 3-Step KYC Progress Stepper */}
-                <div className="w-full relative z-10 pb-3.5 border-b border-rose-800/80">
-                  <div className="grid grid-cols-3 gap-2 sm:gap-4 relative">
-                    {/* Connecting Progress Track */}
-                    <div className="absolute top-3.5 left-[16%] right-[16%] h-1 bg-rose-950/90 rounded-full overflow-hidden -z-0">
-                      <div 
-                        className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-emerald-400 transition-all duration-500"
-                        style={{
-                          width: userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified
-                            ? '100%' 
-                            : (userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber) 
-                              ? '50%' 
-                              : '15%'
-                        }}
-                      />
-                    </div>
-
-                    {/* Step 1: Upload Aadhaar */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shadow-md transition-all ${
-                        (userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber)
-                          ? 'bg-emerald-500 text-white ring-2 ring-emerald-300/50'
-                          : 'bg-amber-400 text-slate-950 ring-4 ring-amber-400/30 font-extrabold animate-pulse'
-                      }`}>
-                        {(userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber) ? '✓' : '1'}
-                      </div>
-                      <span className="text-[11px] sm:text-xs font-black mt-1.5 text-white tracking-tight">1. Upload Aadhaar</span>
-                      <span className="text-[9.5px] text-rose-200/90 font-medium hidden sm:inline">
-                        {(userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber) ? 'Aadhaar Attached' : 'Attach Document'}
-                      </span>
-                    </div>
-
-                    {/* Step 2: Admin Verification */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shadow-md transition-all ${
-                        userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified
-                          ? 'bg-emerald-500 text-white ring-2 ring-emerald-300/50'
-                          : (userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber)
-                            ? 'bg-amber-400 text-slate-950 ring-4 ring-amber-400/30 animate-pulse'
-                            : 'bg-rose-950/90 text-rose-300 border border-rose-700/60'
-                      }`}>
-                        {userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified ? '✓' : '2'}
-                      </div>
-                      <span className="text-[11px] sm:text-xs font-black mt-1.5 text-white tracking-tight">2. Admin Verification</span>
-                      <span className="text-[9.5px] text-rose-200/90 font-medium hidden sm:inline">
-                        {userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified 
-                          ? 'Admin Approved' 
-                          : (userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName || userProfile?.aadhaarNumber) 
-                            ? 'Pending Review' 
-                            : 'Awaiting Upload'}
-                      </span>
-                    </div>
-
-                    {/* Step 3: Profile Activated */}
-                    <div className="flex flex-col items-center text-center relative z-10">
-                      <div className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shadow-md transition-all ${
-                        userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified
-                          ? 'bg-emerald-500 text-white ring-2 ring-emerald-300/50'
-                          : 'bg-rose-950/90 text-rose-300 border border-rose-700/60'
-                      }`}>
-                        {userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified ? '✓' : '3'}
-                      </div>
-                      <span className="text-[11px] sm:text-xs font-black mt-1.5 text-white tracking-tight">3. Profile Activated</span>
-                      <span className="text-[9.5px] text-rose-200/90 font-medium hidden sm:inline">
-                        {userProfile?.verificationStatus === VerificationStatus.VERIFIED || userProfile?.aadhaarVerified ? '100% Unlocked' : 'Full Access'}
-                      </span>
-                    </div>
+            {/* Calm Dismissible In-App Completion Strip (Playmates KYC Gate) */}
+            {userProfile &&
+              !isPlaymatesKycApproved(userProfile) &&
+              !dismissedKycStrip &&
+              activeTab !== 'radar' && (
+                <div
+                  id="banner-kyc-pending"
+                  className="bg-amber-50/90 border border-amber-200/80 text-slate-900 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-left animate-fade-in"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+                    <p className="text-xs sm:text-[13px] text-slate-800 truncate">
+                      {isPlaymatesKycPending(userProfile)
+                        ? 'Playmates verification is under review — Parks, Events, Shop & Swap are ready.'
+                        : hasVerifiedParentReferralPreview(userProfile)
+                        ? 'Invited by a verified parent — preview locked Playmates or verify KYC to connect.'
+                        : 'Complete child profile & KYC to unlock Playmates.'}
+                    </p>
                   </div>
-                </div>
-
-                {/* Banner Content & CTA */}
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-4 relative z-10">
-                  <div className="flex items-start gap-3.5">
-                    <div className="w-11 h-11 rounded-2xl bg-white/10 backdrop-blur-md flex items-center justify-center shrink-0 border border-white/20 text-2xl shadow-inner">
-                      🛡️
-                    </div>
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-serif font-black text-sm sm:text-base text-amber-300 tracking-wide">
-                          Aadhaar Document Upload &amp; Vernunt Verification
-                        </span>
-                        <span className="bg-amber-400 text-slate-950 text-[9px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shadow-xs">
-                          {userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName ? 'Under Vernunt Review' : 'Action Required'}
-                        </span>
-                      </div>
-                      <p className="text-rose-100/90 text-xs leading-relaxed max-w-2xl font-medium">
-                        {userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName
-                          ? 'Your Aadhaar document has been uploaded and is waiting for verification & approval by Vernunt.'
-                          : 'Aadhaar verification is mandatory for all parents and hosts on Vernunt. Upload your Aadhaar card for Vernunt review and approval to unlock full family profiles, playmate connections, and chats.'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="shrink-0 flex items-center gap-2 w-full sm:w-auto justify-end">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       id="btn-finish-kyc-banner"
-                      onClick={() => setShowAadhaarVerifyModal(true)}
-                      className="w-full sm:w-auto px-4 py-2.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-500 hover:to-amber-600 text-slate-950 font-serif font-black text-xs rounded-xl shadow-lg hover:shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+                      onClick={() => {
+                        setActiveTab('radar');
+                        setPlaymateSubCategory('playmates');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition cursor-pointer whitespace-nowrap"
                     >
-                      <ShieldCheck className="w-4 h-4 text-slate-950" />
-                      <span>{userProfile?.aadhaarDocUrl || userProfile?.aadhaarDocName ? 'View / Update Aadhaar Document' : 'Upload Aadhaar Document'}</span>
+                      {isPlaymatesKycPending(userProfile) ? 'View status' : 'Finish →'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDismissedKycStrip(true)}
+                      aria-label="Dismiss reminder"
+                      className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-amber-100/70 transition cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {/* Biometric / Facial Audit Pending Status Message Banner */}
             {(userProfile?.facialAuditRequired || userProfile?.faceVerificationStatus === 'pending_admin') && (
@@ -4645,7 +4602,7 @@ export default function App() {
                 onGoogleSignIn={() => setShowGoogleAccountModal(true)}
                 onSelectGoogleAccount={handleSelectGoogleAccount}
                 onOpenStore={(catOrAction) => {
-                  if (catOrAction === 'checkout' || catOrAction === 'cart') {
+                  if (catOrAction === 'checkout' || catOrAction === 'cart' || (typeof catOrAction === 'string' && catOrAction.startsWith('category:'))) {
                     setStoreInitialAction(catOrAction);
                   } else if (catOrAction && typeof catOrAction === 'string') {
                     setStoreInitialAction(`product:${catOrAction}`);
@@ -4905,78 +4862,133 @@ export default function App() {
                   </button>
                 </div>
 
-                {/* Sub-Category 1: Nearby Playmates Carousel (When Logged In) */}
-                {playmateSubCategory === 'playmates' && activeTab !== 'parks' && userProfile && (
-                  <PlaymateCarouselDashboard
-                    playmates={playmates}
-                    filteredPlaymates={filteredPlaymates}
-                    userProfile={userProfile}
-                    userLat={userLat}
-                    userLng={userLng}
-                    connectedIds={connectedIds}
-                    savedProfileIds={savedProfileIds}
-                    onNavigateToParks={() => {
-                      setPlaymateSubCategory('parks');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    onSelectPlaymate={(p) => {
-                      handleSelectPlaymate(p);
-                      setDetailModalProfile(p);
-                    }}
-                    onQuickChat={handleOpenChatTrigger}
-                    onToggleSave={handleToggleSaveProfile}
-                    filterSearchQuery={filterSearchQuery}
-                    setFilterSearchQuery={setFilterSearchQuery}
-                    maxDistanceKm={maxDistanceKm}
-                    setMaxDistanceKm={setMaxDistanceKm}
-                    filterPlayStyle={filterPlayStyle}
-                    setFilterPlayStyle={setFilterPlayStyle}
-                    filterAgeGroup={filterAgeGroup}
-                    setFilterAgeGroup={setFilterAgeGroup}
-                    filterGender={filterGender}
-                    setFilterGender={setFilterGender}
-                    filterLanguage={filterLanguage}
-                    setFilterLanguage={setFilterLanguage}
-                    filterMinAge={filterMinAge}
-                    setFilterMinAge={setFilterMinAge}
-                    filterMaxAge={filterMaxAge}
-                    setFilterMaxAge={setFilterMaxAge}
-                    selectedInterests={selectedInterests}
-                    setSelectedInterests={setSelectedInterests}
-                    selectedPreferredActivities={selectedPreferredActivities}
-                    setSelectedPreferredActivities={setSelectedPreferredActivities}
-                    filterAvailableDay={filterAvailableDay}
-                    setFilterAvailableDay={setFilterAvailableDay}
-                    filterAvailableTime={filterAvailableTime}
-                    setFilterAvailableTime={setFilterAvailableTime}
-                    filterOnlyConnected={filterOnlyConnected}
-                    setFilterOnlyConnected={setFilterOnlyConnected}
-                    filterOnlySaved={filterOnlySaved}
-                    setFilterOnlySaved={setFilterOnlySaved}
-                    filterActivityRecency={filterActivityRecency}
-                    setFilterActivityRecency={setFilterActivityRecency}
-                    radarRecentSearches={radarRecentSearches}
-                    commitRadarSearchQuery={commitRadarSearchQuery}
-                    clearRecentRadarSearches={clearRecentRadarSearches}
-                    onResetFilters={() => {
-                      setMaxDistanceKm(3.0);
-                      setFilterPlayStyle('All');
-                      setFilterAgeGroup('All');
-                      setFilterGender('All');
-                      setFilterLanguage('All');
-                      setFilterSearchQuery('');
-                      setFilterMinAge(0);
-                      setFilterMaxAge(15);
-                      setSelectedInterests([]);
-                      setSelectedPreferredActivities([]);
-                      setFilterAvailableDay('All');
-                      setFilterAvailableTime('All');
-                      setFilterOnlyConnected(false);
-                      setFilterOnlySaved(false);
-                      setFilterActivityRecency('All');
-                    }}
-                  />
-                )}
+                {/* Sub-Category 1: Nearby Playmates Carousel (Full for KYC-verified, locked preview for referral-invited, blocked gate for direct unverified) */}
+                {playmateSubCategory === 'playmates' && activeTab !== 'parks' && userProfile && (() => {
+                  const isVerifiedForPlaymates = isPlaymatesKycApproved(userProfile);
+                  const canPreviewLockedProfiles = hasVerifiedParentReferralPreview(userProfile);
+
+                  if (isVerifiedForPlaymates || (canPreviewLockedProfiles && !showKycGateFromPreview)) {
+                    const isPreviewOnly = !isVerifiedForPlaymates;
+                    return (
+                      <PlaymateCarouselDashboard
+                        playmates={playmates}
+                        filteredPlaymates={filteredPlaymates}
+                        userProfile={userProfile}
+                        userLat={userLat}
+                        userLng={userLng}
+                        connectedIds={connectedIds}
+                        savedProfileIds={savedProfileIds}
+                        isReferralPreviewMode={isPreviewOnly}
+                        onRequestKycUnlock={() => {
+                          setShowKycGateFromPreview(true);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        onNavigateToParks={() => {
+                          setPlaymateSubCategory('parks');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        onSelectPlaymate={(p) => {
+                          if (isPreviewOnly) {
+                            setShowKycGateFromPreview(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            return;
+                          }
+                          handleSelectPlaymate(p);
+                          setDetailModalProfile(p);
+                        }}
+                        onQuickChat={(p, template) => {
+                          if (isPreviewOnly) {
+                            setShowKycGateFromPreview(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            return;
+                          }
+                          handleOpenChatTrigger(p, template);
+                        }}
+                        onToggleSave={(id) => {
+                          if (isPreviewOnly) {
+                            setShowKycGateFromPreview(true);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                            return;
+                          }
+                          handleToggleSaveProfile(id);
+                        }}
+                        filterSearchQuery={filterSearchQuery}
+                        setFilterSearchQuery={setFilterSearchQuery}
+                        maxDistanceKm={maxDistanceKm}
+                        setMaxDistanceKm={setMaxDistanceKm}
+                        filterPlayStyle={filterPlayStyle}
+                        setFilterPlayStyle={setFilterPlayStyle}
+                        filterAgeGroup={filterAgeGroup}
+                        setFilterAgeGroup={setFilterAgeGroup}
+                        filterGender={filterGender}
+                        setFilterGender={setFilterGender}
+                        filterLanguage={filterLanguage}
+                        setFilterLanguage={setFilterLanguage}
+                        filterMinAge={filterMinAge}
+                        setFilterMinAge={setFilterMinAge}
+                        filterMaxAge={filterMaxAge}
+                        setFilterMaxAge={setFilterMaxAge}
+                        selectedInterests={selectedInterests}
+                        setSelectedInterests={setSelectedInterests}
+                        selectedPreferredActivities={selectedPreferredActivities}
+                        setSelectedPreferredActivities={setSelectedPreferredActivities}
+                        filterAvailableDay={filterAvailableDay}
+                        setFilterAvailableDay={setFilterAvailableDay}
+                        filterAvailableTime={filterAvailableTime}
+                        setFilterAvailableTime={setFilterAvailableTime}
+                        filterOnlyConnected={filterOnlyConnected}
+                        setFilterOnlyConnected={setFilterOnlyConnected}
+                        filterOnlySaved={filterOnlySaved}
+                        setFilterOnlySaved={setFilterOnlySaved}
+                        filterActivityRecency={filterActivityRecency}
+                        setFilterActivityRecency={setFilterActivityRecency}
+                        radarRecentSearches={radarRecentSearches}
+                        commitRadarSearchQuery={commitRadarSearchQuery}
+                        clearRecentRadarSearches={clearRecentRadarSearches}
+                        onResetFilters={() => {
+                          setMaxDistanceKm(3.0);
+                          setFilterPlayStyle('All');
+                          setFilterAgeGroup('All');
+                          setFilterGender('All');
+                          setFilterLanguage('All');
+                          setFilterSearchQuery('');
+                          setFilterMinAge(0);
+                          setFilterMaxAge(15);
+                          setSelectedInterests([]);
+                          setSelectedPreferredActivities([]);
+                          setFilterAvailableDay('All');
+                          setFilterAvailableTime('All');
+                          setFilterOnlyConnected(false);
+                          setFilterOnlySaved(false);
+                          setFilterActivityRecency('All');
+                        }}
+                      />
+                    );
+                  }
+
+                  return (
+                    <PlaymatesKycGate
+                      userProfile={userProfile}
+                      onBackToPreviews={
+                        canPreviewLockedProfiles
+                          ? () => setShowKycGateFromPreview(false)
+                          : undefined
+                      }
+                      onProfileUpdated={(updated) => {
+                        setUserProfile(updated);
+                        persistAuthSession(updated, updated.userRole || 'Parent');
+                      }}
+                      onNavigateToParks={() => {
+                        setPlaymateSubCategory('parks');
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      onNavigateTab={(tab) => {
+                        setActiveTab(tab);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    />
+                  );
+                })()}
 
                 {/* Sub-Category 1: Locked Full Tab Auth by Default (When not Logged In) */}
                 {playmateSubCategory === 'playmates' && activeTab !== 'parks' && !userProfile && (
@@ -6816,13 +6828,35 @@ export default function App() {
         />
       )}
 
+      {/* Non-blocking Express Sign-Up Welcome Toast */}
+      {expressWelcomeToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-4 left-1/2 -translate-x-1/2 z-[160] max-w-sm w-[calc(100%-2rem)] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700/60 flex items-center justify-between gap-3 animate-fade-in"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span className="text-xs sm:text-[13px] font-medium truncate">{expressWelcomeToast}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setExpressWelcomeToast('')}
+            aria-label="Close welcome notice"
+            className="text-slate-400 hover:text-white cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* 5-Second Parent Registration Prompt to Find PlayTime Partners */}
       <ParentPlaytimePromptModal
         isOpen={showParentPlaytimePrompt}
         onClose={dismissParentPlaytimePrompt}
         onRegisterAsParent={() => {
           dismissParentPlaytimePrompt();
-          handleStartSignUp('Parent');
+          setShowParentAuthModal(true);
         }}
         onSignIn={() => {
           dismissParentPlaytimePrompt();
@@ -7022,6 +7056,9 @@ export default function App() {
         <FooterNavCarousel
           tabs={bottomNavTabs}
           activeTab={activeTab}
+          hideWhenElementVisibleId={
+            activeTab === 'home' ? 'home-subcategory-tabs-container' : undefined
+          }
           onSelectTab={(tabId) => {
             if (tabId === 'profile') {
               if (userProfile) {

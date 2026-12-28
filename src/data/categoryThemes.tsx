@@ -68,6 +68,9 @@ import {
   Megaphone,
   Brush as BrushIcon,
   Shield,
+  Home,
+  Coins,
+  MapPin,
 } from 'lucide-react';
 import type { SoftCategoryItem, SoftSubcategoryItem } from '../components/common/SoftCategoryNavHeader.tsx';
 import type { StoreCategory } from '../types/store.ts';
@@ -701,3 +704,177 @@ export function doesEventMatchSubcategory(
   const haystack = `${evt.title || ''} ${evt.description || ''} ${(evt.tags || []).join(' ')} ${evt.category || ''}`.toLowerCase();
   return def.keywords.some((kw) => haystack.includes(kw.toLowerCase()));
 }
+
+export type HomeSoftCategoryId = 'all' | 'playtime' | 'events' | 'shop' | 'swap_rent';
+
+export const HOME_SOFT_CATEGORIES_META: Array<{
+  id: HomeSoftCategoryId;
+  label: string;
+  fullName: string;
+  description: string;
+  kicker: string;
+  themeBg: string;
+  themeBorder: string;
+  themeAccent: string;
+  ctaBg: string;
+  ctaText: string;
+  bannerImage: string;
+  bannerPosition?: string;
+  isStudioSplitBanner?: boolean;
+  icon: React.ReactNode;
+  ctaLabel: string;
+}> = [
+  {
+    id: 'all',
+    label: 'For You',
+    fullName: 'Find Trusted Play Partners Nearby',
+    description:
+      'Match with verified neighborhood families, discover local parks, book kids events, shop essentials & swap toys.',
+    kicker: 'Play Time Connect · Bengaluru',
+    themeBg: '#CFEBF8',
+    themeBorder: 'rgba(27, 58, 75, 0.12)',
+    themeAccent: '#1B3A4B',
+    ctaBg: '#FCFBF4',
+    ctaText: '#1B3A4B',
+    bannerImage: heroEventsAll,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Home className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Find Playmates',
+  },
+  {
+    id: 'playtime',
+    label: 'Playtime',
+    fullName: 'Playmates, Parks & Circles',
+    description:
+      'Connect with age-matched kids nearby, explore 140+ verified neighborhood parks, and join weekend parent circles.',
+    kicker: 'Real-world friendships',
+    themeBg: '#DAF0E0',
+    themeBorder: 'rgba(29, 75, 50, 0.12)',
+    themeAccent: '#1D4B32',
+    ctaBg: '#1D4B32',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsActivities,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Explore Playmates',
+  },
+  {
+    id: 'events',
+    label: 'Events',
+    fullName: 'Events, Activities & Classes',
+    description:
+      'Weekend family popups, carnivals, sports camps, friendly competitions, and ongoing kids classes in Bengaluru.',
+    kicker: 'Public directory · Open to all',
+    themeBg: '#FDE7D4',
+    themeBorder: 'rgba(110, 52, 16, 0.12)',
+    themeAccent: '#6E3410',
+    ctaBg: '#6E3410',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsShortTerm,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Calendar className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Browse Events',
+  },
+  {
+    id: 'shop',
+    label: 'Shop',
+    fullName: 'Curated Kids Essentials',
+    description:
+      'Non-toxic toys, organic cotton clothing, gentle baby care, healthy kids food & digital activity kits.',
+    kicker: 'Verified Vernunt Store',
+    themeBg: '#F9E0E3',
+    themeBorder: 'rgba(92, 42, 53, 0.12)',
+    themeAccent: '#5C2A35',
+    ctaBg: '#5C2A35',
+    ctaText: '#FFFFFF',
+    bannerImage: heroAllProducts,
+    bannerPosition: 'object-right sm:object-center',
+    isStudioSplitBanner: true,
+    icon: <ShoppingBag className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Open Shop',
+  },
+  {
+    id: 'swap_rent',
+    label: 'Swap/Rent',
+    fullName: 'Swap, Rent or Buy Pre-Owned',
+    description:
+      'Trade toys & gear using Swap Points (1 pt = ₹10), rent monthly, or buy verified pre-owned items with 0% seller fee.',
+    kicker: 'Bengaluru Circular Exchange',
+    themeBg: '#E8E3FA',
+    themeBorder: 'rgba(55, 43, 107, 0.12)',
+    themeAccent: '#372B6B',
+    ctaBg: '#372B6B',
+    ctaText: '#FFFFFF',
+    bannerImage: '/images/swap-rent/balance-bike.jpg',
+    bannerPosition: 'object-[70%_center]',
+    icon: <ArrowLeftRight className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Explore Swap',
+  },
+];
+
+export function buildHomeSoftCategories(
+  coverOverrides: Record<string, CategoryCoverConfig> = {},
+  counts?: Partial<Record<HomeSoftCategoryId, number>>
+): SoftCategoryItem[] {
+  return HOME_SOFT_CATEGORIES_META.map((cat) => {
+    const override = coverOverrides[cat.id];
+    return {
+      ...cat,
+      bannerImage: override?.customBannerImage || cat.bannerImage,
+      bannerPosition: cat.bannerPosition,
+      isStudioSplitBanner: cat.isStudioSplitBanner,
+      count: counts?.[cat.id],
+    };
+  });
+}
+
+export const HOME_SUBCATEGORIES_BY_TAB: Record<HomeSoftCategoryId, SoftSubcategoryItem[]> = {
+  all: [
+    { id: 'home-overview', label: 'All', fullName: 'Home Overview', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-playmates', label: 'Playmates', fullName: 'Nearby Verified Playmates', icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-parks', label: 'Parks', fullName: 'Verified Play Parks', icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-circles', label: 'Circles', fullName: 'Parent Play Circles', icon: <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-events', label: 'Events', fullName: 'Events & Classes', icon: <Calendar className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-shop', label: 'Shop', fullName: 'Kids Shop', icon: <ShoppingBag className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-swap', label: 'Swap/Rent', fullName: 'Swap Points & Rentals', icon: <ArrowLeftRight className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-stories', label: 'Stories', fullName: 'Parent Growth Stories', icon: <Heart className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  ],
+  playtime: [
+    { id: 'home-playmates', label: 'Playmates', fullName: 'Nearby Verified Playmates', icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-parks', label: 'Parks', fullName: 'Verified Local Parks', icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-activities', label: 'Activities', fullName: 'Outdoor & Creative Play', icon: <MapPin className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-circles', label: 'Play Circles', fullName: 'Weekend Parent Groups', icon: <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-stories', label: 'Stories', fullName: 'Parent Growth Stories', icon: <Heart className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  ],
+  events: [
+    { id: 'nav-events-all', label: 'All Events', fullName: 'All Gatherings', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-events-popup', label: 'Popups', fullName: 'Short-Term Events', icon: <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-events-sports', label: 'Sports', fullName: 'Activities & Sports Camps', icon: <Trophy className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-events-classes', label: 'Classes', fullName: 'Permanent Kids Classes', icon: <GraduationCap className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-events-comps', label: 'Competitions', fullName: 'Kids Competitions', icon: <Award className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  ],
+  shop: [
+    { id: 'nav-shop-all', label: 'All Shop', fullName: 'All Store Products', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-clothing', label: 'Clothing', fullName: 'Kids Clothing', icon: <Shirt className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-baby', label: 'Baby Care', fullName: 'Gentle Baby Care', icon: <Baby className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-food', label: 'Kids Food', fullName: 'Organic Kids Food', icon: <Utensils className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-stem', label: 'STEM Toys', fullName: 'Montessori & STEM', icon: <Puzzle className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-books', label: 'Books', fullName: 'Storybooks & Reading', icon: <BookOpen className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-shop-digital', label: 'Digital Kits', fullName: 'Printable Activity Kits', icon: <Zap className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  ],
+  swap_rent: [
+    { id: 'nav-swap-all', label: 'All Items', fullName: 'All Swap & Rent Listings', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-swap-points', label: 'Swap Points', fullName: 'Swap Using Points', icon: <Coins className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-swap-rent', label: 'Rent', fullName: 'Monthly Rentals', icon: <CalendarClock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-swap-buy', label: 'Buy Used', fullName: 'Buy Pre-Owned', icon: <ShoppingBag className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-swap-gear', label: 'Kids Gear', fullName: 'Car Seats, Strollers & Bikes', icon: <Bike className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'nav-swap-books', label: 'Books', fullName: 'Books to Swap & Read', icon: <BookOpen className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  ],
+};
+
+export function buildHomeSubcategoryItems(
+  activeTab: HomeSoftCategoryId = 'all'
+): SoftSubcategoryItem[] {
+  return HOME_SUBCATEGORIES_BY_TAB[activeTab] || HOME_SUBCATEGORIES_BY_TAB.all;
+}
+

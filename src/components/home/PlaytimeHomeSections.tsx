@@ -225,6 +225,7 @@ export interface PlaytimeHomeSectionsProps {
     role: 'Parent' | 'Event Organizer' | 'Portfolio Professional' | 'Influencer' | 'Vendor'
   ) => void;
   onShowToast: (msg: string) => void;
+  hideQuickActions?: boolean;
 }
 
 type AgeFilterId = 'all' | '0-3' | '3-5' | '5-8' | '8+';
@@ -256,6 +257,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
   onOpenAuthModal,
   onStartSignUp,
   onShowToast,
+  hideQuickActions = false,
 }) => {
   const [ageFilter, setAgeFilter] = useState<AgeFilterId>('all');
   const [showAgeFilter, setShowAgeFilter] = useState<boolean>(false);
@@ -348,6 +350,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
       {/* ================================================================= */}
       {/* PLAYTIME-FIRST QUICK NAVIGATION STRIP                              */}
       {/* ================================================================= */}
+      {!hideQuickActions && (
       <section id="section-hero-categories" aria-label="Quick Playtime Actions" className="pt-1">
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           <button
@@ -427,6 +430,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
           </button>
         </div>
       </section>
+      )}
 
       {/* ================================================================= */}
       {/* 1. CORE PLAYTIME SECTION — NEARBY VERIFIED PLAYMATES CAROUSEL     */}

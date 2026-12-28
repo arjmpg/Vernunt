@@ -893,6 +893,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     } else if (initialAction === 'cart') {
       setIsCartOpen(true);
       if (onClearInitialAction) onClearInitialAction();
+    } else if (initialAction.startsWith('category:')) {
+      const catId = initialAction.slice('category:'.length);
+      if (catId) {
+        setSelectedCategory(catId);
+        setSelectedSubcategory('all');
+        setActiveView('shop');
+      }
+      if (onClearInitialAction) onClearInitialAction();
     } else if (initialAction.startsWith('product:')) {
       const targetId = initialAction.slice('product:'.length);
       const found = products.find((p) => p.id === targetId || p.slug === targetId);

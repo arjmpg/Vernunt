@@ -145,6 +145,9 @@ export interface ChildProfile {
   phonePrivacyOption?: 'lock_permanently' | 'show_after_acceptance' | 'show_after_referral';
   referralCode?: string;
   referredByCode?: string;
+  referredByVerifiedParent?: boolean;
+  referredByParentId?: string;
+  referredByParentName?: string;
   referralCount?: number;
   contactViewCredits?: number;
   unlockedPhoneIds?: string[];

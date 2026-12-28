@@ -6,10 +6,10 @@ import firebaseConfig from '../../firebase-applet-config.json';
 // Initialize core Firebase elements
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
 
-// Initialize Firestore with auto-detected long-polling (uses WebChannel by default, falling back cleanly only behind restrictive proxies/firewalls) and bind to custom firestoreDatabaseId
+// Initialize Firestore with forced HTTPS long-polling (prevents transient WebChannel [code=unavailable] drops behind proxied iframes/mobile networks) and bind to custom firestoreDatabaseId
 const firestoreDbId = (firebaseConfig as any).firestoreDatabaseId || undefined;
 const firestoreSettings = {
-  experimentalAutoDetectLongPolling: true,
+  experimentalForceLongPolling: true,
   experimentalLongPollingOptions: {
     timeoutSeconds: 30,
   },
