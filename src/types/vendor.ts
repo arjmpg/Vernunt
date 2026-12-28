@@ -1,3 +1,5 @@
+import type { LocationCoverageRule } from '../utils/locationCoverage';
+
 export type VendorStatus = 'active' | 'pending' | 'suspended' | 'rejected';
 
 export interface VendorBankDetails {
@@ -96,6 +98,12 @@ export interface VendorProfile {
     bisDoc?: string;
     cancelledCheque?: string;
   };
+  // Location Coordinates & Visibility/Shipping Coverage
+  latitude?: number;
+  longitude?: number;
+  locationCapturedAt?: string;
+  locationSource?: 'gps' | 'ip' | 'manual';
+  locationCoverage?: LocationCoverageRule;
   // B2B Marketplace Service Level Agreement (SLA) Compliance
   slaAccepted?: boolean;
   slaAcceptedAt?: string;

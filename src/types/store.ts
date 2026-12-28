@@ -1,3 +1,5 @@
+import type { LocationCoverageRule } from '../utils/locationCoverage';
+
 export interface ProductAttribute {
   name: string; // e.g. 'Size', 'Age Kit', 'Color', 'Bundle'
   options: string[]; // e.g. ['Starter Kit', 'Pro Kit', 'Deluxe Bundle']
@@ -92,6 +94,10 @@ export interface StoreProduct {
   defaultShippingFee?: number;
   isFreeShipping?: boolean;
   shippingFee?: number;
+  // Per-product Location Visibility & Shipping Coverage (inherits vendor default when unset)
+  originLatitude?: number;
+  originLongitude?: number;
+  locationCoverage?: LocationCoverageRule;
   // Service-booking, geo-fencing & split-payment metadata (e.g., Kids 3D Casting)
   isServiceBookingProduct?: boolean;
   serviceAreaType?: 'all_india' | 'bangalore_and_rural' | 'specific_pincodes';

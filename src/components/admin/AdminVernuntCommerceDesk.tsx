@@ -5,7 +5,7 @@ import {
   DollarSign, Sparkles, Check, X, Printer, ShieldCheck, Box, RefreshCw, BarChart2,
   Store, ToggleLeft, ToggleRight, CreditCard, Send, AlertTriangle, Building,
   ArrowUpRight, Users, ChevronRight, Settings, Sliders, Bell, Layers, Palette,
-  Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle
+  Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle, MapPin
 } from 'lucide-react';
 import { StoreOrder, StoreProduct, ProductOrderStatus, StoreSettings, StoreCategory, StoreAttribute, StoreAttributeTerm, DimensionalShippingRules } from '../../types/store.ts';
 import { VendorProfile, VendorWithdrawal, VendorAnnouncement } from '../../types/vendor.ts';
@@ -49,6 +49,12 @@ import {
   saveRealVendorToFirestore,
   syncAllProductsToFirestore
 } from '../../utils/firebaseMarketplaceSync.ts';
+import { LocationCoverageEditor } from '../common/LocationCoverageEditor.tsx';
+import {
+  DEFAULT_LOCATION_COVERAGE,
+  formatLocationCoverageSummary,
+  isValidCoordinatePair,
+} from '../../utils/locationCoverage.ts';
 
 /**
  * Automatic WebP product image compression + server upload utility.
@@ -113,6 +119,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   const [broadcastTitle, setBroadcastTitle] = useState<string>('');
   const [broadcastContent, setBroadcastContent] = useState<string>('');
   const [isSyncingLive, setIsSyncingLive] = useState<boolean>(false);
+  const [editingLocationVendor, setEditingLocationVendor] = useState<VendorProfile | null>(null);
 
   const syncLiveCommerceData = useCallback(async () => {
     setIsSyncingLive(true);
@@ -1455,6 +1462,17 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                         <span className="font-semibold text-slate-800 block">{v.ownerName}</span>
                         <span className="text-[11px] text-slate-500">{v.address.city}, {v.address.state}</span>
                         <span className="text-[10px] text-slate-400 block">{v.email}</span>
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200">
+                            <MapPin className="w-2.5 h-2.5" />
+                            {formatLocationCoverageSummary(v.locationCoverage)}
+                          </span>
+                          {isValidCoordinatePair(v.latitude, v.longitude) && (
+                            <span className="text-[9px] font-mono text-slate-400">
+                              {v.latitude?.toFixed(4)}, {v.longitude?.toFixed(4)}
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4 font-mono font-bold text-slate-900">
                         ₹{v.totalSales.toLocaleString('en-IN')}
@@ -1483,7 +1501,16 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                           <option value="suspended">Suspended</option>
                         </select>
                       </td>
-                      <td className="py-3.5 px-4 text-right space-x-2">
+                      <td className="py-3.5 px-4 text-right space-x-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => setEditingLocationVendor({
+                            ...v,
+                            locationCoverage: v.locationCoverage || { ...DEFAULT_LOCATION_COVERAGE },
+                          })}
+                          className="px-2.5 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <MapPin className="w-3 h-3" /> Location &amp; Zone
+                        </button>
                         <button
                           onClick={() => {
                             const newRate = prompt(`Update platform commission rate (%) for ${v.storeName}:`, String(v.commissionRate));
@@ -1491,7 +1518,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                               handleUpdateVendorCommission(v.id, Number(newRate));
                             }
                           }}
-                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold inline-flex items-center gap-1"
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Sliders className="w-3 h-3" /> Commission
                         </button>
@@ -3052,6 +3079,82 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
         products={products}
         initialProductId={vendorAssignTargetId}
       />
+
+      {/* Admin Vendor Location & Visibility/Shipping Coverage Modal */}
+      {editingLocationVendor && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-slate-200">
+            <div className="p-4 bg-slate-900 text-white flex items-center justify-between sticky top-0 z-10">
+              <div>
+                <h3 className="font-bold text-sm flex items-center gap-2">
+                  <MapPin className="w-4 h-4 text-emerald-400" />
+                  Location &amp; Visibility Zone — {editingLocationVendor.storeName}
+                </h3>
+                <p className="text-[11px] text-slate-300">
+                  Update store coordinates (lat/lng) and default product visibility / shipping area.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingLocationVendor(null)}
+                className="text-slate-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <LocationCoverageEditor
+                value={editingLocationVendor.locationCoverage || DEFAULT_LOCATION_COVERAGE}
+                onChange={(rule) => setEditingLocationVendor({
+                  ...editingLocationVendor,
+                  locationCoverage: rule || DEFAULT_LOCATION_COVERAGE,
+                })}
+                latitude={editingLocationVendor.latitude}
+                longitude={editingLocationVendor.longitude}
+                onCoordinatesChange={(coords) => setEditingLocationVendor({
+                  ...editingLocationVendor,
+                  latitude: coords.latitude,
+                  longitude: coords.longitude,
+                  locationSource: coords.source,
+                  locationCapturedAt: coords.capturedAt,
+                })}
+                title="Vendor Coordinates & Default Visibility / Shipping Zone"
+              />
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setEditingLocationVendor(null)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const updated = vendors.map((v) =>
+                      v.id === editingLocationVendor.id ? editingLocationVendor : v
+                    );
+                    setVendors(updated);
+                    saveStoredVendors(updated);
+                    void MarketplaceApiClient.updateVendor(editingLocationVendor.id, {
+                      latitude: editingLocationVendor.latitude,
+                      longitude: editingLocationVendor.longitude,
+                      locationSource: editingLocationVendor.locationSource,
+                      locationCapturedAt: editingLocationVendor.locationCapturedAt,
+                      locationCoverage: editingLocationVendor.locationCoverage,
+                    });
+                    void saveRealVendorToFirestore(editingLocationVendor);
+                    setEditingLocationVendor(null);
+                  }}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Save Vendor Location &amp; Zone
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

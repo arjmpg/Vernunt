@@ -25,6 +25,6 @@
       <circle cx="480" cy="408" r="10" fill="#ffffff"/>
     
   </g>
-  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Organic Baby Wash & Lotion</text>
-  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#0f766e" letter-spacing="1.2">TEAR-FREE DUO • ALOE & CHAMOMILE</text>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Organic Baby Wash &amp; Lotion</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#0f766e" letter-spacing="1.2">TEAR-FREE DUO • ALOE &amp; CHAMOMILE</text>
 </svg>

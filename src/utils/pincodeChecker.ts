@@ -6,6 +6,10 @@ import {
   getAlphabetBookLocationPricing,
   type LocationContextLike,
 } from './alphabetBookPricing.ts';
+import {
+  evaluateLocationCoverage,
+  type CustomerLocationContext,
+} from './locationCoverage.ts';
 
 // Major Regional Indian PIN code clusters
 export const REGIONAL_PINCODE_PRESETS = {
@@ -352,12 +356,13 @@ export function calculateCartDimensionalShipping(
 }
 
 /**
- * Checks deliverability of a specific product to a given customer pincode.
+ * Checks deliverability of a specific product to a given customer pincode and optional location context.
  */
 export function checkProductDeliverability(
   product: StoreProduct,
   customerPincode: string,
-  vendor?: VendorProfile
+  vendor?: VendorProfile,
+  customerLocation?: CustomerLocationContext | null
 ): DeliverabilityCheckResult {
   const pin = cleanPincode(customerPincode);
 
@@ -377,10 +382,33 @@ export function checkProductDeliverability(
   const vendorName = product.vendorName || vendor?.storeName || 'Vernunt Certified Vendor';
   const vendorId = product.vendorId || vendor?.id;
 
-  // Determine if product is serviceable
+  // 1. Check structured Location Visibility & Shipping Coverage rule (radius / city / village / district / state / whole India)
+  const mergedLocation: CustomerLocationContext = {
+    ...(customerLocation || {}),
+    pincode: pin,
+  };
+  const coverageEval = evaluateLocationCoverage(product, vendor, mergedLocation);
+  if (coverageEval.scope !== 'whole_india' && !coverageEval.orderable) {
+    return {
+      isDeliverable: false,
+      pincode: pin,
+      vendorId,
+      vendorName,
+      shippingFee: 0,
+      isFreeDelivery: false,
+      estimatedDeliveryDays: 0,
+      deliveryDateText: 'Outside Delivery Zone',
+      courierPartner: 'N/A',
+      message: coverageEval.reason || `Sorry, this item is outside the seller's delivery area.`
+    };
+  }
+
+  // 2. Determine if product is serviceable via pincode rules
   let isDeliverable = false;
 
-  if (product.isAllIndiaDelivery) {
+  if (coverageEval.scope !== 'whole_india' && coverageEval.orderable) {
+    isDeliverable = true;
+  } else if (product.isAllIndiaDelivery) {
     isDeliverable = true;
   } else if (product.serviceablePincodes && product.serviceablePincodes.length > 0) {
     isDeliverable = product.serviceablePincodes.includes(pin);
@@ -504,7 +532,8 @@ function isNearbyState(vendorState: string, pin: string): boolean {
 export function validateCartForDelivery(
   cartItems: CartItem[],
   customerPincode: string,
-  vendors: VendorProfile[]
+  vendors: VendorProfile[],
+  customerLocation?: CustomerLocationContext | null
 ): CartDeliverabilityResult {
   const pin = cleanPincode(customerPincode);
   const vendorMap = new Map<string, VendorProfile>();
@@ -512,6 +541,7 @@ export function validateCartForDelivery(
 
   const vendorGroups: Record<string, VendorCartGroup> = {};
   const undeliverableItems: CartItem[] = [];
+  const undeliverableReasons: string[] = [];
 
   // Group items by vendor
   cartItems.forEach(item => {
@@ -536,12 +566,13 @@ export function validateCartForDelivery(
 
     // Check deliverability of this item
     const vendorProfile = vendorMap.get(vId);
-    const check = checkProductDeliverability(item.product, pin, vendorProfile);
+    const check = checkProductDeliverability(item.product, pin, vendorProfile, customerLocation);
 
     if (!check.isDeliverable) {
       vendorGroups[vId].isDeliverable = false;
       vendorGroups[vId].undeliverableItems.push(item);
       undeliverableItems.push(item);
+      if (check.message) undeliverableReasons.push(`${item.product.name}: ${check.message}`);
     }
   });
 
@@ -614,7 +645,9 @@ export function validateCartForDelivery(
     errorSummary = 'Please enter a valid 6-digit delivery pincode.';
   } else if (undeliverableItems.length > 0) {
     const names = undeliverableItems.map(i => `"${i.product.name}"`).join(', ');
-    errorSummary = `The following items cannot be delivered to PIN ${pin}: ${names}. Please remove them or change your delivery pincode.`;
+    errorSummary = undeliverableReasons.length === 1
+      ? undeliverableReasons[0]
+      : `The following items cannot be delivered to your selected location (PIN ${pin}): ${names}. Please remove them or change your delivery location.`;
   }
 
   return {

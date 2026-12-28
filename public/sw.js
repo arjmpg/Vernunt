@@ -4,8 +4,8 @@
   to guarantee the latest deployed version is always served immediately.
 */
 
-const CACHE_NAME = 'vernunt-static-cache-v5';
-const DYNAMIC_CACHE_NAME = 'vernunt-dynamic-cache-v5';
+const CACHE_NAME = 'vernunt-static-cache-v6';
+const DYNAMIC_CACHE_NAME = 'vernunt-dynamic-cache-v6';
 
 // Pre-cache core structural assets
 const PRECACHE_ASSETS = [

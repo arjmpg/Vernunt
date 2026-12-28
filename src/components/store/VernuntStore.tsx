@@ -76,7 +76,6 @@ import {
 import { ProductShareControl } from '../common/ProductShareControl.tsx';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader.tsx';
 import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal.tsx';
-import { SubcategoryGrid } from './SubcategoryGrid.tsx';
 import { buildShopSoftCategories, getSubcategoryIcon } from '../../data/categoryThemes.tsx';
 import {
   fetchCategoryCovers,
@@ -120,10 +119,14 @@ import {
 } from '../../utils/firebaseMarketplaceSync.ts';
 import { authFetch } from '../../utils/adminAuthHeaders.ts';
 import { getRichMetaForPathOrTab, updatePageMetadata } from '../../utils/richLinkMeta.ts';
+import {
+  evaluateLocationCoverage,
+  type CustomerLocationContext,
+} from '../../utils/locationCoverage.ts';
 
 interface VernuntStoreProps {
   userProfile: ChildProfile | null;
-  selectedLocality?: { name: string; pincode: string; city: string; lat?: number; lng?: number };
+  selectedLocality?: { name: string; pincode: string; city: string; district?: string; state?: string; village?: string; lat?: number; lng?: number };
   onNavigateToTab?: (tab: string) => void;
   onContactSupport?: () => void;
   onOpenGoogleMerchantModal?: () => void;
@@ -631,9 +634,15 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   };
 
   const isProductVisibleInLocality = (p: StoreProduct): boolean => {
-    if (p.serviceAreaType === 'bangalore_and_rural') {
-      return isBangaloreOrRuralLocation(selectedLocality);
+    if (isAdminUser) return true;
+    if (p.serviceAreaType === 'bangalore_and_rural' && !isBangaloreOrRuralLocation(selectedLocality)) {
+      return false;
     }
+    const vendor = vendors.find(
+      (v) => v.id === p.vendorId || v.slug === p.vendorSlug || v.storeName === p.brand
+    );
+    const coverage = evaluateLocationCoverage(p, vendor, selectedLocality);
+    if (!coverage.visible) return false;
     return true;
   };
 
@@ -642,7 +651,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
       products
         .filter((p) => isProductVisibleInLocality(p))
         .map((p) => applyLocationPricingToProduct(p, selectedLocality)),
-    [products, selectedLocality]
+    [products, vendors, selectedLocality, isAdminUser]
   );
 
   // Carousel Collections (Featured, Highest Discounts, Highlighted)
@@ -959,10 +968,23 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [shippingAddress, setShippingAddress] = useState<CustomerAddress>(getInitialCheckoutAddress);
   const [shippingMethod, setShippingMethod] = useState<'standard' | 'express' | 'instant'>('express');
   
-  // Real-time Cart Deliverability Validation against Multi-Vendor Pincode Rules
+  // Real-time Cart Deliverability Validation against Multi-Vendor Pincode & Location Coverage Rules
   const cartDeliverability = useMemo(() => {
-    return validateCartForDelivery(cart, shippingAddress.pincode, vendors);
-  }, [cart, shippingAddress.pincode, vendors]);
+    const pinMatchesHeader =
+      selectedLocality?.pincode &&
+      cleanPincode(shippingAddress.pincode) === cleanPincode(selectedLocality.pincode);
+    const checkoutCustomerLoc: CustomerLocationContext = {
+      pincode: shippingAddress.pincode,
+      city: shippingAddress.city || (pinMatchesHeader ? selectedLocality?.city : undefined),
+      state: shippingAddress.state || (pinMatchesHeader ? selectedLocality?.state : undefined),
+      name: shippingAddress.landmark || (pinMatchesHeader ? selectedLocality?.name : undefined),
+      district: pinMatchesHeader ? selectedLocality?.district : undefined,
+      village: pinMatchesHeader ? selectedLocality?.village : undefined,
+      lat: pinMatchesHeader ? selectedLocality?.lat : undefined,
+      lng: pinMatchesHeader ? selectedLocality?.lng : undefined,
+    };
+    return validateCartForDelivery(cart, shippingAddress.pincode, vendors, checkoutCustomerLoc);
+  }, [cart, shippingAddress.pincode, shippingAddress.city, shippingAddress.state, shippingAddress.landmark, vendors, selectedLocality]);
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('OnlineGateway');
   // Cash on Delivery is strictly hidden until an online payment attempt fails with a technical error
@@ -1884,7 +1906,21 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
     try {
       const vendor = vendors.find(v => v.id === selectedProduct.vendorId || v.storeName === selectedProduct.brand);
-      const deliverability = checkProductDeliverability(selectedProduct, cleanPin, vendor);
+      const pinMatchesHeader =
+        selectedLocality?.pincode && cleanPin === cleanPincode(selectedLocality.pincode);
+      const checkCustomerLoc: CustomerLocationContext = pinMatchesHeader
+        ? {
+            pincode: cleanPin,
+            city: selectedLocality?.city,
+            state: selectedLocality?.state,
+            name: selectedLocality?.name,
+            district: selectedLocality?.district,
+            village: selectedLocality?.village,
+            lat: selectedLocality?.lat,
+            lng: selectedLocality?.lng,
+          }
+        : { pincode: cleanPin };
+      const deliverability = checkProductDeliverability(selectedProduct, cleanPin, vendor, checkCustomerLoc);
 
       setPincodeCheckResult(deliverability);
       setIsProductDeliverable(deliverability.isDeliverable);
@@ -3032,33 +3068,6 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           onClose={() => setEditingShopCoverItem(null)}
         />
       )}
-
-      {/* Subcategories displayed exclusively under the top navigation bar (matching attached pastel 3-column layout) */}
-      {activeView === 'shop' &&
-        selectedCategory !== 'all' &&
-        !searchQuery &&
-        !visualSearchResult &&
-        (() => {
-          const activeCatObj = categories.find((c) => c.id === selectedCategory);
-          if (!activeCatObj?.subcategories || activeCatObj.subcategories.length === 0) {
-            return null;
-          }
-          const catProducts = products.filter((p) => isProductInCat(p, activeCatObj));
-          return (
-            <SubcategoryGrid
-              title="Shop By Category"
-              subcategories={activeCatObj.subcategories}
-              selectedSubcategory={selectedSubcategory}
-              categoryProducts={catProducts}
-              onSelectSubcategory={(sub) => {
-                setSelectedSubcategory(sub);
-                if (sub !== 'all') {
-                  storeContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-              }}
-            />
-          );
-        })()}
 
       {/* Main Body */}
       <main ref={storeContentRef} className="w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-6 scroll-mt-4">
@@ -4650,7 +4659,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
           <div className="animate-fade-in">
             <VendorStorePage
               vendor={selectedVendor}
-              products={products.filter(p => p.vendorId === selectedVendor.id || p.vendorSlug === selectedVendor.slug || p.brand === selectedVendor.storeName)}
+              products={localityProducts.filter(p => p.vendorId === selectedVendor.id || p.vendorSlug === selectedVendor.slug || p.brand === selectedVendor.storeName)}
               onAddToCart={(prod, qty) => handleAddToCart(prod, qty, {}, true)}
               onOpenProduct={(prod) => handleOpenProduct(prod)}
               onBack={() => setActiveView('vendors')}

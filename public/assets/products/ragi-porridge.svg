@@ -24,6 +24,6 @@
       <ellipse cx="442" cy="382" rx="34" ry="20" fill="#ca8a04" transform="rotate(28 442 382)"/>
     
   </g>
-  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Organic Ragi & Almond Porridge</text>
-  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#92400e" letter-spacing="1.2">STAGE 1 & 2 SPROUTED MILLET MIX</text>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Organic Ragi &amp; Almond Porridge</text>
+  <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#92400e" letter-spacing="1.2">STAGE 1 &amp; 2 SPROUTED MILLET MIX</text>
 </svg>

@@ -22,6 +22,11 @@ import { getStoredVendors } from '../../data/storeVendors.ts';
 import { authFetch } from '../../utils/adminAuthHeaders.ts';
 import { fetchAiCatalogAssist } from '../../utils/marketplaceAiEngine.ts';
 import { uploadAndCompressProductImage } from '../../utils/imageOptimizer.ts';
+import { LocationCoverageEditor } from '../common/LocationCoverageEditor.tsx';
+import {
+  formatLocationCoverageSummary,
+  type LocationCoverageRule,
+} from '../../utils/locationCoverage.ts';
 
 interface AdminCustomProductStudioModalProps {
   isOpen: boolean;
@@ -173,6 +178,7 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
   const [serviceablePincodesText, setServiceablePincodesText] = useState('');
   const [vendorLat, setVendorLat] = useState('13.079981');
   const [vendorLng, setVendorLng] = useState('77.707431');
+  const [locationCoverage, setLocationCoverage] = useState<LocationCoverageRule | undefined>(undefined);
   const [distanceTravelTiers, setDistanceTravelTiers] = useState<Array<{ maxKm: number; fee: number; label?: string }>>(DEFAULT_TRAVEL_TIERS);
 
   // Linked Products
@@ -312,8 +318,9 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
       setDeliveryWindowLabel(editingProduct.deliveryWindowLabel || '');
       setServiceAreaType(editingProduct.serviceAreaType || 'all_india');
       setServiceablePincodesText((editingProduct.serviceablePincodes || []).join(', '));
-      setVendorLat(String(editingProduct.vendorOriginCoords?.lat ?? '13.079981'));
-      setVendorLng(String(editingProduct.vendorOriginCoords?.lng ?? '77.707431'));
+      setVendorLat(String(editingProduct.originLatitude ?? editingProduct.vendorOriginCoords?.lat ?? ''));
+      setVendorLng(String(editingProduct.originLongitude ?? editingProduct.vendorOriginCoords?.lng ?? ''));
+      setLocationCoverage(editingProduct.locationCoverage);
       setDistanceTravelTiers(
         editingProduct.distanceTravelTiers && editingProduct.distanceTravelTiers.length > 0
           ? editingProduct.distanceTravelTiers
@@ -439,8 +446,9 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
       setDeliveryWindowLabel('');
       setServiceAreaType('all_india');
       setServiceablePincodesText('');
-      setVendorLat('13.079981');
-      setVendorLng('77.707431');
+      setVendorLat('');
+      setVendorLng('');
+      setLocationCoverage(undefined);
       setDistanceTravelTiers(DEFAULT_TRAVEL_TIERS);
       setUpsellProductIds([]);
       setCrossSellProductIds([]);
@@ -813,9 +821,12 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
         productType,
         saleStartDate: saleStartDate || undefined,
         saleEndDate: saleEndDate || undefined,
-        isAllIndiaDelivery: serviceAreaType === 'all_india',
+        isAllIndiaDelivery: locationCoverage?.scope === 'whole_india' ? true : serviceAreaType === 'all_india',
         serviceAreaType,
         serviceablePincodes: cleanedPincodes.length > 0 ? cleanedPincodes : undefined,
+        originLatitude: vendorLat.trim() ? Number(vendorLat) : undefined,
+        originLongitude: vendorLng.trim() ? Number(vendorLng) : undefined,
+        locationCoverage,
         vendorOriginCoords:
           vendorLat && vendorLng ? { lat: Number(vendorLat), lng: Number(vendorLng) } : undefined,
         distanceTravelTiers: shippingClass === 'distance_visit' || isServiceBookingProduct ? distanceTravelTiers : undefined,
@@ -1492,6 +1503,28 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
                               />
                             </div>
                           )}
+                        </div>
+
+                        <div className="pt-2">
+                          <LocationCoverageEditor
+                            value={locationCoverage}
+                            onChange={(rule) => {
+                              setLocationCoverage(rule);
+                              if (rule?.scope === 'whole_india') setServiceAreaType('all_india');
+                            }}
+                            latitude={vendorLat.trim() ? Number(vendorLat) : undefined}
+                            longitude={vendorLng.trim() ? Number(vendorLng) : undefined}
+                            onCoordinatesChange={(coords) => {
+                              setVendorLat(coords.latitude !== undefined ? String(coords.latitude) : '');
+                              setVendorLng(coords.longitude !== undefined ? String(coords.longitude) : '');
+                            }}
+                            allowInherit={true}
+                            inheritLabel={formatLocationCoverageSummary(
+                              vendors.find((v) => v.id === assignedVendorIds[0] || v.storeName === brand)?.locationCoverage
+                            )}
+                            compact={true}
+                            title="Product Visibility & Shipping Location Rule"
+                          />
                         </div>
 
                         {(shippingClass === 'distance_visit' || isServiceBookingProduct) && (

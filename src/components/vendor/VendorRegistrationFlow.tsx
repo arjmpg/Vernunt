@@ -9,6 +9,11 @@ import ServiceLevelAgreementModal from '../legal/ServiceLevelAgreementModal.tsx'
 import VendorAgreementModal from '../legal/VendorAgreementModal.tsx';
 import { VendorEntityKycSection } from './VendorEntityKycSection.tsx';
 import type { UploadedKycDoc } from '../../utils/vendorKycRequirements.ts';
+import { LocationCoverageEditor } from '../common/LocationCoverageEditor.tsx';
+import {
+  DEFAULT_LOCATION_COVERAGE,
+  type LocationCoverageRule,
+} from '../../utils/locationCoverage.ts';
 
 interface VendorRegistrationFlowProps {
   step: number;
@@ -105,6 +110,18 @@ interface VendorRegistrationFlowProps {
   kycDocuments?: Record<string, UploadedKycDoc>;
   setKycDocuments?: (v: Record<string, UploadedKycDoc>) => void;
 
+  // Location Coordinates & Visibility/Shipping Coverage (optional with internal fallback)
+  latitude?: number;
+  longitude?: number;
+  onCoordinatesChange?: (coords: {
+    latitude?: number;
+    longitude?: number;
+    source?: 'gps' | 'ip' | 'manual';
+    capturedAt?: string;
+  }) => void;
+  locationCoverage?: LocationCoverageRule;
+  setLocationCoverage?: (rule: LocationCoverageRule) => void;
+
   errors: Record<string, string>;
 }
 
@@ -159,15 +176,47 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
     setEntityRegistrationDetails: setExternalEntityDetails,
     kycDocuments: externalKycDocs,
     setKycDocuments: setExternalKycDocs,
+    latitude: externalLat,
+    longitude: externalLng,
+    onCoordinatesChange: externalOnCoordsChange,
+    locationCoverage: externalLocationCoverage,
+    setLocationCoverage: setExternalLocationCoverage,
     errors
   } = props;
 
   const [internalEntityDetails, setInternalEntityDetails] = useState<Record<string, string>>({});
   const [internalKycDocs, setInternalKycDocs] = useState<Record<string, UploadedKycDoc>>({});
+  const [internalLat, setInternalLat] = useState<number | undefined>(undefined);
+  const [internalLng, setInternalLng] = useState<number | undefined>(undefined);
+  const [internalLocationCoverage, setInternalLocationCoverage] = useState<LocationCoverageRule>(DEFAULT_LOCATION_COVERAGE);
   const entityDetails = externalEntityDetails ?? internalEntityDetails;
   const setEntityDetails = setExternalEntityDetails ?? setInternalEntityDetails;
   const kycDocs = externalKycDocs ?? internalKycDocs;
   const setKycDocs = setExternalKycDocs ?? setInternalKycDocs;
+  const resolvedLat = externalLat ?? internalLat;
+  const resolvedLng = externalLng ?? internalLng;
+  const resolvedLocationCoverage = externalLocationCoverage ?? internalLocationCoverage;
+  const handleCoordsChange = (coords: {
+    latitude?: number;
+    longitude?: number;
+    source?: 'gps' | 'ip' | 'manual';
+    capturedAt?: string;
+    detectedCity?: string;
+    detectedState?: string;
+    detectedPincode?: string;
+  }) => {
+    if (externalOnCoordsChange) {
+      externalOnCoordsChange(coords);
+    } else {
+      setInternalLat(coords.latitude);
+      setInternalLng(coords.longitude);
+    }
+    if (coords.detectedCity && !warehouseCity) setWarehouseCity(coords.detectedCity);
+    if (coords.detectedState && !warehouseState) setWarehouseState(coords.detectedState);
+    if (coords.detectedPincode && !warehousePincode) {
+      setWarehousePincode(coords.detectedPincode.replace(/\D/g, '').slice(0, 6));
+    }
+  };
 
   const [showSlaModal, setShowSlaModal] = useState<boolean>(false);
   const [showVendorAgreementModal, setShowVendorAgreementModal] = useState<boolean>(false);
@@ -582,6 +631,23 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
             <div className="bg-indigo-50/70 p-3 rounded-xl border border-indigo-100 flex items-center gap-2 text-xs text-indigo-950 font-medium">
               <Barcode className="w-4 h-4 text-indigo-600 shrink-0" />
               <span><strong>Shiprocket Feature:</strong> Automatic Air Waybill (AWB) generation &amp; printable PDF shipping labels with live tracking included free.</span>
+            </div>
+
+            <div className="pt-2">
+              <LocationCoverageEditor
+                value={resolvedLocationCoverage}
+                onChange={(rule) => {
+                  const next = rule || DEFAULT_LOCATION_COVERAGE;
+                  if (setExternalLocationCoverage) setExternalLocationCoverage(next);
+                  else setInternalLocationCoverage(next);
+                }}
+                latitude={resolvedLat}
+                longitude={resolvedLng}
+                onCoordinatesChange={handleCoordsChange}
+                autoCaptureOnMount={true}
+                compact={true}
+                title="Store Location & Product Visibility / Shipping Zone"
+              />
             </div>
           </div>
 

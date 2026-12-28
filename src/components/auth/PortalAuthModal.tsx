@@ -22,6 +22,11 @@ import {
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
 import { MarketplaceApiClient } from '../../services/marketplaceApiClient.ts';
+import { LocationCoverageEditor } from '../common/LocationCoverageEditor.tsx';
+import {
+  DEFAULT_LOCATION_COVERAGE,
+  type LocationCoverageRule,
+} from '../../utils/locationCoverage.ts';
 
 export type PortalType = 'vendor' | 'host' | 'care';
 
@@ -67,6 +72,11 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   const [vendorBusinessType, setVendorBusinessType] = useState<VendorBusinessEntityType>('Sole Proprietorship');
   const [vendorStatutoryDetails, setVendorStatutoryDetails] = useState<Record<string, string>>({});
   const [vendorKycDocs, setVendorKycDocs] = useState<Record<string, UploadedKycDoc>>({});
+  const [vendorLatitude, setVendorLatitude] = useState<number | undefined>(undefined);
+  const [vendorLongitude, setVendorLongitude] = useState<number | undefined>(undefined);
+  const [vendorLocationSource, setVendorLocationSource] = useState<'gps' | 'ip' | 'manual' | undefined>(undefined);
+  const [vendorLocationCapturedAt, setVendorLocationCapturedAt] = useState<string | undefined>(undefined);
+  const [vendorLocationCoverage, setVendorLocationCoverage] = useState<LocationCoverageRule>(DEFAULT_LOCATION_COVERAGE);
 
   const [otpStep, setOtpStep] = useState<boolean>(false);
   const [otpValue, setOtpValue] = useState<string>('');
@@ -429,6 +439,11 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           },
           primaryServiceablePincodes: cleanPin ? [cleanPin] : [],
           serviceablePincodes: cleanPin ? [cleanPin] : [],
+          latitude: vendorLatitude,
+          longitude: vendorLongitude,
+          locationSource: vendorLocationSource,
+          locationCapturedAt: vendorLocationCapturedAt,
+          locationCoverage: vendorLocationCoverage,
           slaAccepted: true,
           slaAcceptedAt: new Date().toISOString(),
         });
@@ -863,6 +878,27 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                         }}
                         showStatutoryFields={true}
                         showDocuments={true}
+                      />
+
+                      <LocationCoverageEditor
+                        value={vendorLocationCoverage}
+                        onChange={(rule) => setVendorLocationCoverage(rule || DEFAULT_LOCATION_COVERAGE)}
+                        latitude={vendorLatitude}
+                        longitude={vendorLongitude}
+                        onCoordinatesChange={(coords) => {
+                          setVendorLatitude(coords.latitude);
+                          setVendorLongitude(coords.longitude);
+                          setVendorLocationSource(coords.source);
+                          setVendorLocationCapturedAt(coords.capturedAt);
+                          if (coords.detectedCity && !city.trim()) setCity(coords.detectedCity);
+                          if (coords.detectedState && !stateName.trim()) setStateName(coords.detectedState);
+                          if (coords.detectedPincode && !pincode.trim()) {
+                            setPincode(coords.detectedPincode.replace(/\D/g, '').slice(0, 6));
+                          }
+                        }}
+                        autoCaptureOnMount={true}
+                        compact={true}
+                        title="Store Location & Product Visibility Zone"
                       />
 
                       {/* Real Bank Settlement Details */}

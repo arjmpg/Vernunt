@@ -59,6 +59,13 @@ import {
   saveRealVendorToFirestore,
 } from '../../utils/firebaseMarketplaceSync.ts';
 import { authFetch } from '../../utils/adminAuthHeaders.ts';
+import { LocationCoverageEditor } from '../common/LocationCoverageEditor.tsx';
+import {
+  DEFAULT_LOCATION_COVERAGE,
+  formatLocationCoverageSummary,
+  resolveEffectiveLocationRule,
+  type LocationCoverageRule,
+} from '../../utils/locationCoverage.ts';
 
 export type VendorTabKey = 
   | 'overview'
@@ -539,7 +546,12 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     ifscCode: '',
     upiId: '',
     bio: '',
-    slaAccepted: false
+    slaAccepted: false,
+    latitude: undefined as number | undefined,
+    longitude: undefined as number | undefined,
+    locationSource: undefined as 'gps' | 'ip' | 'manual' | undefined,
+    locationCapturedAt: undefined as string | undefined,
+    locationCoverage: { ...DEFAULT_LOCATION_COVERAGE } as LocationCoverageRule,
   });
   const [regEntityDetails, setRegEntityDetails] = useState<Record<string, string>>({});
   const [regKycDocs, setRegKycDocs] = useState<Record<string, UploadedKycDoc>>({});
@@ -848,11 +860,17 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         ...(firebaseUid ? { ownerUid: firebaseUid } : {}),
         approvalStatus: 'pending',
         isActive: true,
-        isAllIndiaDelivery: Boolean(newProductForm.isAllIndiaDelivery),
+        isAllIndiaDelivery:
+          newProductForm.locationCoverage?.scope === 'whole_india'
+            ? true
+            : Boolean(newProductForm.isAllIndiaDelivery),
         serviceablePincodes:
           newProductForm.serviceablePincodes && newProductForm.serviceablePincodes.length > 0
             ? newProductForm.serviceablePincodes
             : currentVendor?.serviceablePincodes || [],
+        originLatitude: newProductForm.originLatitude,
+        originLongitude: newProductForm.originLongitude,
+        locationCoverage: newProductForm.locationCoverage,
         pincodeShippingRates: {},
         defaultShippingFee: Number(newProductForm.defaultShippingFee ?? currentVendor?.defaultShippingFee ?? 0),
         createdAt: new Date().toISOString()
@@ -1342,6 +1360,11 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       panNumber: derivedPan,
       primaryServiceablePincodes: parsedPrimaryPins,
       serviceablePincodes: parsedPrimaryPins,
+      latitude: regForm.latitude,
+      longitude: regForm.longitude,
+      locationSource: regForm.locationSource,
+      locationCapturedAt: regForm.locationCapturedAt,
+      locationCoverage: regForm.locationCoverage,
       bankDetails: {
         accountHolder: regForm.accountHolder || regForm.storeName,
         bankName: regForm.bankName,
@@ -2267,6 +2290,31 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                     />
                   </div>
                 </div>
+
+                {/* Store GPS Coordinates & Default Product Visibility / Shipping Zone */}
+                <div className="mt-4">
+                  <LocationCoverageEditor
+                    value={currentVendor?.locationCoverage || DEFAULT_LOCATION_COVERAGE}
+                    onChange={(rule) => {
+                      const next = rule || DEFAULT_LOCATION_COVERAGE;
+                      const updated = vendors.map(v => v.id === currentVendor?.id ? { ...v, locationCoverage: next } : v);
+                      setVendors(updated);
+                    }}
+                    latitude={currentVendor?.latitude}
+                    longitude={currentVendor?.longitude}
+                    onCoordinatesChange={(coords) => {
+                      const updated = vendors.map(v => v.id === currentVendor?.id ? {
+                        ...v,
+                        latitude: coords.latitude,
+                        longitude: coords.longitude,
+                        locationSource: coords.source,
+                        locationCapturedAt: coords.capturedAt,
+                      } : v);
+                      setVendors(updated);
+                    }}
+                    title="Default Store Location & Product Visibility / Shipping Zone"
+                  />
+                </div>
               </div>
 
               {/* Bank & Settlement Details */}
@@ -2494,15 +2542,35 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                             </div>
                           </td>
                           <td className="py-3 px-4">
-                            {prod.isAllIndiaDelivery ? (
-                              <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                🇮🇳 All India Delivery
-                              </span>
-                            ) : (
-                              <span className="text-[10.5px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
-                                📍 {prod.serviceablePincodes?.length || currentVendor?.serviceablePincodes?.length || 0} Pincodes
-                              </span>
-                            )}
+                            {(() => {
+                              const effRule = resolveEffectiveLocationRule(prod, currentVendor);
+                              if (effRule.scope === 'radius') {
+                                return (
+                                  <span className="text-[10.5px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                    📍 {formatLocationCoverageSummary(effRule)}
+                                  </span>
+                                );
+                              }
+                              if (effRule.scope === 'regions') {
+                                return (
+                                  <span className="text-[10.5px] font-bold text-indigo-800 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                                    🗺️ {formatLocationCoverageSummary(effRule)}
+                                  </span>
+                                );
+                              }
+                              if (prod.isAllIndiaDelivery || effRule.scope === 'whole_india') {
+                                return (
+                                  <span className="text-[10.5px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                    🇮🇳 Whole India
+                                  </span>
+                                );
+                              }
+                              return (
+                                <span className="text-[10.5px] font-bold text-teal-700 bg-teal-50 px-2 py-0.5 rounded-full border border-teal-200">
+                                  📍 {prod.serviceablePincodes?.length || currentVendor?.serviceablePincodes?.length || 0} Pincodes
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td className="py-3 px-4">
                             <button
@@ -3052,6 +3120,26 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Location Visibility & Shipping Zone (Radius / City / Village / District / State / Whole India) */}
+              <LocationCoverageEditor
+                value={newProductForm.locationCoverage}
+                onChange={(rule) => setNewProductForm({
+                  ...newProductForm,
+                  locationCoverage: rule,
+                  isAllIndiaDelivery: rule?.scope === 'whole_india' ? true : newProductForm.isAllIndiaDelivery,
+                })}
+                latitude={newProductForm.originLatitude ?? currentVendor?.latitude}
+                longitude={newProductForm.originLongitude ?? currentVendor?.longitude}
+                onCoordinatesChange={(coords) => setNewProductForm({
+                  ...newProductForm,
+                  originLatitude: coords.latitude,
+                  originLongitude: coords.longitude,
+                })}
+                allowInherit={true}
+                inheritLabel={formatLocationCoverageSummary(currentVendor?.locationCoverage)}
+                title="Product Visibility & Shipping Location Rule"
+              />
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
                 <button
@@ -4279,6 +4367,26 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 />
               </div>
 
+              <LocationCoverageEditor
+                value={editingProduct.locationCoverage}
+                onChange={(rule) => setEditingProduct({
+                  ...editingProduct,
+                  locationCoverage: rule,
+                  isAllIndiaDelivery: rule?.scope === 'whole_india' ? true : editingProduct.isAllIndiaDelivery,
+                })}
+                latitude={editingProduct.originLatitude ?? currentVendor?.latitude}
+                longitude={editingProduct.originLongitude ?? currentVendor?.longitude}
+                onCoordinatesChange={(coords) => setEditingProduct({
+                  ...editingProduct,
+                  originLatitude: coords.latitude,
+                  originLongitude: coords.longitude,
+                })}
+                allowInherit={true}
+                inheritLabel={formatLocationCoverageSummary(currentVendor?.locationCoverage)}
+                compact={true}
+                title="Product Visibility & Shipping Location Rule"
+              />
+
               <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
                 <button
                   type="button"
@@ -4585,6 +4693,32 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                   value={regForm.primaryPincodes}
                   onChange={e => setRegForm({ ...regForm, primaryPincodes: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-hidden font-mono"
+                />
+              </div>
+
+              {/* Auto-Captured Location & Visibility / Shipping Coverage */}
+              <div className="border-t border-slate-200 pt-3">
+                <LocationCoverageEditor
+                  value={regForm.locationCoverage}
+                  onChange={(rule) => setRegForm({ ...regForm, locationCoverage: rule || DEFAULT_LOCATION_COVERAGE })}
+                  latitude={regForm.latitude}
+                  longitude={regForm.longitude}
+                  onCoordinatesChange={(coords) => setRegForm((prev) => ({
+                    ...prev,
+                    latitude: coords.latitude,
+                    longitude: coords.longitude,
+                    locationSource: coords.source,
+                    locationCapturedAt: coords.capturedAt,
+                    city: prev.city || coords.detectedCity || '',
+                    pickupCity: prev.pickupCity || coords.detectedCity || '',
+                    state: prev.state || coords.detectedState || '',
+                    pickupState: prev.pickupState || coords.detectedState || '',
+                    pincode: prev.pincode || (coords.detectedPincode ? cleanPincode(coords.detectedPincode) : ''),
+                    pickupPincode: prev.pickupPincode || (coords.detectedPincode ? cleanPincode(coords.detectedPincode) : ''),
+                  }))}
+                  autoCaptureOnMount={true}
+                  compact={true}
+                  title="Store Location & Product Visibility / Shipping Zone"
                 />
               </div>
 

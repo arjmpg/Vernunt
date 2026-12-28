@@ -21,6 +21,6 @@
       <circle cx="400" cy="396" r="18" fill="#ffffff"/>
     
   </g>
-  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Coconut & Shea Baby Lotion</text>
+  <text x="400" y="692" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="28" font-weight="700" fill="#1e293b">Coconut &amp; Shea Baby Lotion</text>
   <text x="400" y="728" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="18" font-weight="600" fill="#854d0e" letter-spacing="1.2">COLD-PRESSED • 300ML PUMP BOTTLE</text>
 </svg>
