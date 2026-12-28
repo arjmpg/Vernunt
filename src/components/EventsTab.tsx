@@ -9,7 +9,15 @@ import {
   ChevronDown, SlidersHorizontal, RotateCcw, Filter, Layers, BookOpen, Trophy, BarChart3, FileSpreadsheet
 } from 'lucide-react';
 import { GatheringSubCategory, getGatheringSubCategory } from '../utils/gatheringCategories.ts';
-import { SoftCategoryNavHeader } from './common/SoftCategoryNavHeader.tsx';
+import { SoftCategoryNavHeader, type SoftCategoryItem } from './common/SoftCategoryNavHeader.tsx';
+import { CategoryCoverLinkModal } from './common/CategoryCoverLinkModal.tsx';
+import {
+  fetchCategoryCovers,
+  getCachedCategoryCovers,
+  resetCategoryCover,
+  saveCategoryCover,
+  type CategoryCoverConfig,
+} from '../utils/categoryCoverApi.ts';
 import { buildEventSoftCategories, buildEventSubcategoryItems, doesEventMatchSubcategory } from '../data/categoryThemes.tsx';
 import confetti from 'canvas-confetti';
 import { getHaversineDistance, getProximityBadge } from '../utils/distance.ts';
@@ -294,6 +302,22 @@ export default function EventsTab({
 
   // Event Users CSV is strictly visible & accessible ONLY to Event Hosts and Admin
   const canAccessEventUsersCsv = Boolean(userProfile && (isAdminUser || isEventHost));
+
+  // Admin-only Events Category Cover Images
+  const [eventCoverConfigs, setEventCoverConfigs] = useState<Record<string, CategoryCoverConfig>>(
+    () => getCachedCategoryCovers('events')
+  );
+  const [editingEventCoverItem, setEditingEventCoverItem] = useState<SoftCategoryItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCategoryCovers('events').then((covers) => {
+      if (active) setEventCoverConfigs(covers);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Check if current user is authorized to operate the Gate Desk & QR Scanner
   const isAuthorizedOrganizer = (evt?: CommunityEvent) => {
@@ -1393,37 +1417,6 @@ ${deepLink}`;
         </div>
       )}
 
-      {/* Public Visitor Welcome Banner */}
-      {!userProfile && (
-        <div id="events-public-guest-banner" className="bg-gradient-to-r from-amber-500 via-orange-500 to-rose-600 rounded-2xl p-4 text-white shadow-md flex flex-col sm:flex-row items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-white/20 backdrop-blur-xs flex items-center justify-center shrink-0 border border-white/25">
-              <Sparkles className="w-5 h-5 text-amber-200" />
-            </div>
-            <div>
-              <div className="font-bold text-sm flex items-center gap-2">
-                <span>Public Events &amp; Classes Directory</span>
-                <span className="bg-white/25 text-white text-[10px] font-black uppercase px-2 py-0.5 rounded-full">Open to Public • No Login Required</span>
-              </div>
-              <p className="text-xs text-orange-100 mt-0.5">
-                Explore community weekend workshops, sports academies, robotics sessions, and science championships across Bangalore. Instant ticket booking available!
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            id="btn-guest-register-buyer-banner"
-            onClick={() => {
-              setBuyerRegActionLabel('Sign up to buy tickets & receive digital passes');
-              setShowBuyerRegistrationModal(true);
-            }}
-            className="px-4 py-2 bg-white hover:bg-orange-50 text-orange-600 font-extrabold text-xs rounded-xl shadow-md shrink-0 transition cursor-pointer"
-          >
-            🎟️ Quick Buyer Sign-Up
-          </button>
-        </div>
-      )}
-
       {/* Unified Soft-Tinted Two-Row Navigation Header (Folder Tabs for Categories + Circular-Ring Icon Strip for Subcategories + Cover Banner) */}
       <div id="events-subcategory-tabs-container" className="-mx-3 sm:-mx-5 lg:-mx-6">
         <SoftCategoryNavHeader
@@ -1501,7 +1494,7 @@ ${deepLink}`;
               </div>
             </div>
           }
-          categories={buildEventSoftCategories(subCategoryCounts)}
+          categories={buildEventSoftCategories(subCategoryCounts, eventCoverConfigs)}
           selectedId={activeSubCategory}
           onSelect={(id) => {
             setActiveSubCategory(id as GatheringSubCategory);
@@ -1512,6 +1505,8 @@ ${deepLink}`;
           onSelectSubcategory={(id) => setCategoryFilter(id)}
           subcategoryAriaLabel="Event format subcategories"
           showBanner={true}
+          isAdmin={isAdminUser}
+          onAdminEditBanner={(item) => setEditingEventCoverItem(item)}
           onBannerCtaClick={(item) => {
             if (item.id === 'event' || item.id === 'activity' || item.id === 'classes') {
               handleRequestCreateEvent(item.id);
@@ -3284,6 +3279,49 @@ ${deepLink}`;
               : hostedEventsByUser[0]?.id
           }
           onClose={() => setShowEventUsersManagerModal(false)}
+        />
+      )}
+
+      {/* Admin-only Events Category Cover Image Editor */}
+      {isAdminUser && editingEventCoverItem && (
+        <CategoryCoverLinkModal
+          scope="events"
+          categoryId={editingEventCoverItem.id}
+          categoryName={editingEventCoverItem.label}
+          defaultBannerImage={editingEventCoverItem.bannerImage}
+          defaultTitle={editingEventCoverItem.fullName}
+          defaultDescription={editingEventCoverItem.description}
+          defaultCtaLabel={editingEventCoverItem.ctaLabel || 'Explore now'}
+          themeBg={editingEventCoverItem.themeBg}
+          themeAccent={editingEventCoverItem.themeAccent}
+          ctaBg={editingEventCoverItem.ctaBg}
+          ctaText={editingEventCoverItem.ctaText}
+          bannerPosition={editingEventCoverItem.bannerPosition}
+          isStudioSplitBanner={editingEventCoverItem.isStudioSplitBanner}
+          currentConfig={eventCoverConfigs[editingEventCoverItem.id] || null}
+          products={[]}
+          onSave={async (payload) => {
+            const res = await saveCategoryCover('events', editingEventCoverItem.id, payload);
+            if (res.success && res.cover) {
+              setEventCoverConfigs((prev) => ({
+                ...prev,
+                [editingEventCoverItem.id]: res.cover!,
+              }));
+            }
+            return { success: res.success, error: res.error };
+          }}
+          onReset={async () => {
+            const res = await resetCategoryCover('events', editingEventCoverItem.id);
+            if (res.success) {
+              setEventCoverConfigs((prev) => {
+                const next = { ...prev };
+                delete next[editingEventCoverItem.id];
+                return next;
+              });
+            }
+            return res;
+          }}
+          onClose={() => setEditingEventCoverItem(null)}
         />
       )}
     </div>

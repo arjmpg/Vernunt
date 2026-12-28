@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Link2 } from 'lucide-react';
+import { ArrowRight, Camera } from 'lucide-react';
 
 export interface SoftSubcategoryItem {
   id: string;
@@ -390,7 +390,7 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
               }}
             />
 
-            {/* Admin-only quick button to link a product to this cover image */}
+            {/* Admin-only quick button to change cover image (only image changes; layout stays identical) */}
             {isAdmin && onAdminEditBanner && (
               <button
                 type="button"
@@ -399,14 +399,10 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
                   onAdminEditBanner(activeItem);
                 }}
                 className="absolute top-3 right-3 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900/85 hover:bg-slate-950 text-white text-[11px] font-bold shadow-md backdrop-blur-xs transition cursor-pointer"
-                title={
-                  activeItem.linkedProductName
-                    ? `Linked to ${activeItem.linkedProductName}. Click to change.`
-                    : 'Link a product to this cover image'
-                }
+                title="Admin only: Change cover image for this category"
               >
-                <Link2 className="w-3.5 h-3.5 shrink-0" />
-                <span>{activeItem.linkedProductId ? 'Edit link' : 'Link product'}</span>
+                <Camera className="w-3.5 h-3.5 shrink-0" />
+                <span>Change cover</span>
               </button>
             )}
 

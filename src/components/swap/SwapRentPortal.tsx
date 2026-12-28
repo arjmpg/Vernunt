@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronRight,
   Clock,
+  Coins,
   CreditCard,
   HandCoins,
   ImagePlus,
@@ -27,6 +28,7 @@ import {
   ShoppingBag,
   SlidersHorizontal,
   Truck,
+  Wallet,
   X,
   AlertCircle,
   Sparkles,
@@ -78,6 +80,20 @@ import {
   normalizeConditionLabel,
 } from './SwapRentProductPage';
 import { SellerVerificationWizard } from './SellerVerificationWizard';
+import { SwapPointsWalletTab } from './SwapPointsWalletTab';
+import {
+  POINT_VALUE_INR,
+  SWAP_POINTS_UPDATED_EVENT,
+  computeSwapCheckoutBreakdown,
+  confirmSwapDeliveryAndReleaseEscrow,
+  executePointSwapCheckout,
+  formatPts,
+  formatPtsInrHelper,
+  getListingSwapPoints,
+  getSwapPointsWallet,
+  getSwapShippingInr,
+  type SwapPointsWalletState,
+} from '../../utils/swapPoints';
 import { isAdminUser } from '../../utils/authRoleHelpers';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader';
 import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal';
@@ -207,7 +223,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   onOpenLocationPicker,
 }) => {
   const resolvedIsAdmin = Boolean(isAdmin || isAdminUser(userProfile));
-  const [activeSubTab, setActiveSubTab] = useState<'browse' | 'my-listings' | 'requests'>('browse');
+  const [activeSubTab, setActiveSubTab] = useState<'browse' | 'my-listings' | 'requests' | 'wallet'>('browse');
   const [categoryFilter, setCategoryFilter] = useState<'All' | SwapRentCategory>('All');
   const [modeFilter, setModeFilter] = useState<'all' | 'swap' | 'rent' | 'buy'>('all');
   const [brandFilter, setBrandFilter] = useState<string>('All');
@@ -249,6 +265,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   const [buyTarget, setBuyTarget] = useState<PublicSwapRentListing | null>(null);
 
   // Swap Modal State
+  const [swapCheckoutMode, setSwapCheckoutMode] = useState<'points' | 'item'>('points');
   const [swapSourceMode, setSwapSourceMode] = useState<'existing' | 'upload'>('existing');
   const [selectedOwnListingId, setSelectedOwnListingId] = useState<string>('');
   const [swapOfferTitle, setSwapOfferTitle] = useState('');
@@ -300,11 +317,26 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   const currentUserName = userProfile?.parentName || 'Vernunt Parent';
   const currentUserEmail = userProfile?.email || '';
   const currentUserPhone = userProfile?.phoneNumber || userProfile?.phone || '';
+  const [swapWallet, setSwapWallet] = useState<SwapPointsWalletState>(() =>
+    getSwapPointsWallet(currentUserId || 'guest')
+  );
   const [swapCategoryCounts, setSwapCategoryCounts] = useState<Record<string, number>>({});
   const [swapCoverConfigs, setSwapCoverConfigs] = useState<Record<string, CategoryCoverConfig>>(
     () => getCachedCategoryCovers('swap_rent')
   );
   const [editingSwapCoverItem, setEditingSwapCoverItem] = useState<SoftCategoryItem | null>(null);
+
+  useEffect(() => {
+    setSwapWallet(getSwapPointsWallet(currentUserId || 'guest'));
+    const handleWalletUpdate = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ userId?: string; wallet?: SwapPointsWalletState }>).detail;
+      if (!detail?.wallet || detail.userId === (currentUserId || 'guest')) {
+        setSwapWallet(detail?.wallet || getSwapPointsWallet(currentUserId || 'guest'));
+      }
+    };
+    window.addEventListener(SWAP_POINTS_UPDATED_EVENT, handleWalletUpdate);
+    return () => window.removeEventListener(SWAP_POINTS_UPDATED_EVENT, handleWalletUpdate);
+  }, [currentUserId]);
 
   useEffect(() => {
     let active = true;
@@ -396,7 +428,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   }, []);
 
   const navigateToSubTab = useCallback(
-    (tab: 'browse' | 'my-listings' | 'requests', shouldScroll = true) => {
+    (tab: 'browse' | 'my-listings' | 'requests' | 'wallet', shouldScroll = true) => {
       setActiveProductGroupKey(null);
       setActiveSubTab(tab);
       if (shouldScroll) {
@@ -585,6 +617,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       return;
     }
     setSwapTarget(item);
+    setSwapCheckoutMode('points');
     setSwapError('');
     setSwapNote('');
     setSwapOfferMrp(String(item.mrp));
@@ -1215,6 +1248,31 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
             {/* Primary Circular/Pill Header Actions */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Swap Points Wallet Pill */}
+              <button
+                type="button"
+                onClick={() => navigateToSubTab('wallet', true)}
+                className={`flex items-center gap-1.5 h-10 px-2.5 sm:px-3.5 rounded-full text-[11px] sm:text-xs font-extrabold border shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition cursor-pointer whitespace-nowrap ${
+                  activeSubTab === 'wallet'
+                    ? 'bg-teal-800 border-teal-800 text-white'
+                    : 'bg-[#FFFBF2] hover:bg-amber-50 border-amber-200 text-stone-900'
+                }`}
+                title="Open Swap Points Wallet & Escrow"
+              >
+                <Coins className={`w-3.5 h-3.5 shrink-0 ${activeSubTab === 'wallet' ? 'text-amber-300' : 'text-amber-500'}`} />
+                <span className="tabular-nums">
+                  <span className="hidden sm:inline">Wallet: </span>
+                  {swapWallet.availablePoints} pts
+                </span>
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                  activeSubTab === 'wallet'
+                    ? 'bg-white/20 text-white'
+                    : 'bg-teal-50 text-teal-800 border border-teal-200'
+                }`}>
+                  Pending: {swapWallet.pendingEscrowPoints} pts
+                </span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => navigateToSubTab('requests', true)}
@@ -1254,6 +1312,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 { id: 'browse', label: `Browse (${filteredAndSortedGroups.length})` },
                 { id: 'my-listings', label: `My Listings (${myListings.length})` },
                 { id: 'requests', label: `My Requests (${requests.length})` },
+                { id: 'wallet', label: `Wallet (${swapWallet.availablePoints} pts)` },
               ].map((tab) => {
                 const active = activeSubTab === tab.id;
                 return (
@@ -1290,6 +1349,12 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
           defaultTitle={editingSwapCoverItem.fullName}
           defaultDescription={editingSwapCoverItem.description}
           defaultCtaLabel="Browse catalog"
+          themeBg={editingSwapCoverItem.themeBg}
+          themeAccent={editingSwapCoverItem.themeAccent}
+          ctaBg={editingSwapCoverItem.ctaBg}
+          ctaText={editingSwapCoverItem.ctaText}
+          bannerPosition={editingSwapCoverItem.bannerPosition}
+          isStudioSplitBanner={editingSwapCoverItem.isStudioSplitBanner}
           currentConfig={swapCoverConfigs[editingSwapCoverItem.id] || null}
           products={allProductGroups.map((g) => ({
             id: g.groupKey,
@@ -1767,21 +1832,54 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                 )}
                               </div>
 
-                              {group.hasSwap && group.minMrp > 0 && (
-                                <div className="sm:col-span-2 flex items-baseline justify-between gap-1 sm:pt-2 sm:border-t sm:border-stone-100">
-                                  <p className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-amber-700 shrink-0">
-                                    <span className="sm:hidden">Swap</span>
-                                    <span className="hidden sm:inline">Swap w/ Product Worth</span>
-                                  </p>
-                                  <p className="text-[11px] sm:text-sm font-extrabold text-amber-800 tabular-nums leading-tight text-right">
-                                    {formatSwapWorthRange(group.minMrp)}
-                                  </p>
-                                </div>
-                              )}
+                              {group.hasSwap && group.minMrp > 0 && (() => {
+                                const pts = getListingSwapPoints(lead);
+                                const shipInr = getSwapShippingInr(lead);
+                                return (
+                                  <div className="sm:col-span-2 rounded-xl bg-[#FFFBF2] border border-amber-200/80 px-2.5 py-2 space-y-1">
+                                    <div className="flex items-baseline justify-between gap-1.5">
+                                      <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-900 shrink-0">
+                                        <Coins className="w-3 h-3 text-amber-500" />
+                                        Swap
+                                      </span>
+                                      <div className="text-right leading-tight">
+                                        <span className="text-xs sm:text-sm font-extrabold text-amber-800 tabular-nums">
+                                          {formatPts(pts)}
+                                        </span>
+                                        <span className="hidden sm:inline ml-1 text-[10px] font-medium text-stone-500 tabular-nums">
+                                          {formatPtsInrHelper(pts)}
+                                        </span>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[10px] tabular-nums">
+                                      <span className="sm:hidden text-stone-500 font-medium">
+                                        {formatPtsInrHelper(pts)}
+                                      </span>
+                                      <span className="inline-flex items-center gap-1 font-bold text-teal-800 sm:ml-auto">
+                                        <Truck className="w-3 h-3 text-teal-600 shrink-0" />
+                                        Shipping: {formatInr(shipInr)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                );
+                              })()}
                             </div>
 
-                            {/* Action Button — Opens Product Page with All Quotes & Photos */}
-                            <div className="mt-auto pt-2.5 sm:pt-4">
+                            {/* Action Button — Swap Now (Points Checkout) or View Details */}
+                            <div className="mt-auto pt-2.5 sm:pt-4 flex flex-col sm:flex-row gap-1.5 sm:gap-2">
+                              {group.hasSwap && group.minMrp > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSwapModal(lead);
+                                  }}
+                                  className="sm:flex-1 inline-flex items-center justify-center gap-1 py-2 px-2.5 sm:py-2.5 sm:px-3 rounded-lg sm:rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-[11px] sm:text-xs font-extrabold transition-colors cursor-pointer shadow-2xs"
+                                >
+                                  <Coins className="w-3.5 h-3.5 shrink-0" />
+                                  <span className="truncate">Swap Now</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={(e) => {
@@ -1789,17 +1887,23 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                                   setActiveProductGroupKey(group.groupKey);
                                   window.scrollTo({ top: 0, behavior: 'smooth' });
                                 }}
-                                className="w-full inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-2 sm:py-2.5 sm:px-4 rounded-lg sm:rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] sm:text-xs font-bold transition-colors cursor-pointer"
+                                className={`${
+                                  group.hasSwap && group.minMrp > 0 ? 'sm:flex-1' : 'w-full'
+                                } inline-flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-2 sm:py-2.5 sm:px-3 rounded-lg sm:rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-[11px] sm:text-xs font-bold transition-colors cursor-pointer`}
                               >
                                 <span className="sm:hidden truncate">
                                   {quoteCount > 1
                                     ? `Compare (${quoteCount})`
-                                    : 'View Details'}
+                                    : 'Details'}
                                 </span>
-                                <span className="hidden sm:inline">
-                                  {quoteCount > 1
+                                <span className="hidden sm:inline truncate">
+                                  {group.hasSwap && group.minMrp > 0
+                                    ? quoteCount > 1
+                                      ? `Compare (${quoteCount})`
+                                      : 'Details'
+                                    : quoteCount > 1
                                     ? `Compare ${quoteCount} Quotes & Photos`
-                                    : 'View Details · Swap, Rent or Buy'}
+                                    : 'View Details'}
                                 </span>
                                 <ChevronRight className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" />
                               </button>
@@ -1906,10 +2010,13 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                           {isQuoteSwappable(item) && item.mrp > 0 && (
                             <>
                               {' '}
-                              · Swap w/{' '}
+                              · Swap{' '}
                               <strong className="text-amber-800 tabular-nums">
-                                {formatSwapWorthRange(item.mrp)}
+                                {formatPts(getListingSwapPoints(item))}
                               </strong>
+                              <span className="text-stone-400">
+                                {' '}({formatPtsInrHelper(getListingSwapPoints(item))})
+                              </span>
                             </>
                           )}
                         </p>
@@ -1943,6 +2050,26 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               </div>
             )}
           </div>
+        )}
+
+        {/* TAB 4: SWAP POINTS WALLET & ESCROW */}
+        {activeSubTab === 'wallet' && (
+          <SwapPointsWalletTab
+            wallet={swapWallet}
+            onConfirmDelivery={(swapId) => {
+              const { releasedPoints } = confirmSwapDeliveryAndReleaseEscrow(
+                currentUserId || 'guest',
+                swapId
+              );
+              if (releasedPoints > 0) {
+                setBannerMessage({
+                  type: 'success',
+                  text: `Delivery & condition confirmed! ${formatPts(releasedPoints)} (${formatPtsInrHelper(releasedPoints)}) released from Escrow into your Available Points.`,
+                });
+              }
+            }}
+            onBrowseSwap={() => navigateToSubTab('browse', true)}
+          />
         )}
 
         {/* TAB 3: MY REQUESTS (INCOMING + OUTGOING + VERNUNT LOGISTICS) */}
@@ -2625,39 +2752,234 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
         />
       )}
 
-      {/* MODAL 2: PROPOSE A SWAP (PICK FROM OWN LISTINGS OR UPLOAD NEW ITEM) */}
-      {swapTarget && (
+      {/* MODAL 2: SWAP NOW CHECKOUT (POINTS + UPI TOP-UP) OR ITEM-FOR-ITEM SWAP */}
+      {swapTarget && (() => {
+        const targetPts = getListingSwapPoints(swapTarget);
+        const shipInr = getSwapShippingInr(swapTarget);
+        const checkoutBreakdown = computeSwapCheckoutBreakdown(
+          targetPts,
+          swapWallet.availablePoints,
+          shipInr
+        );
+        return (
         <div className="fixed inset-0 z-[80] bg-stone-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-stone-200 max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-            <div className="sticky top-0 bg-white px-6 py-4 border-b border-stone-200 flex items-center justify-between z-10">
-              <div>
-                <h2 className="text-lg font-extrabold text-stone-900">Propose a Swap</h2>
+          <div className="bg-[#FFFBF5] rounded-3xl border border-amber-200/80 max-w-xl w-full max-h-[92vh] overflow-y-auto shadow-2xl">
+            <div className="sticky top-0 bg-white px-6 py-4 border-b border-stone-200 flex items-center justify-between z-10 rounded-t-3xl">
+              <div className="min-w-0">
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-teal-700">
+                  <Coins className="w-3.5 h-3.5 text-amber-500" />
+                  Swap Checkout · 1 pt = ₹{POINT_VALUE_INR}
+                </div>
+                <h2 className="text-lg font-extrabold text-stone-900 truncate">
+                  {swapTarget.title}
+                </h2>
                 <p className="text-xs text-stone-500">
-                  Target: <strong className="text-stone-800">{swapTarget.title}</strong> · Listed by{' '}
-                  {swapTarget.ownerDisplayName}
+                  Listed by <strong className="text-stone-800">{swapTarget.ownerDisplayName}</strong> · {swapTarget.condition}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSwapTarget(null)}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer shrink-0"
                 aria-label="Close modal"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
+            {/* Mode Switcher: Pay with Points (Default) vs Offer Item Swap */}
+            <div className="px-6 pt-4">
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-stone-200/70">
+                <button
+                  type="button"
+                  onClick={() => setSwapCheckoutMode('points')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    swapCheckoutMode === 'points'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <Coins className="w-3.5 h-3.5 text-amber-500" />
+                  Swap with Points
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSwapCheckoutMode('item')}
+                  className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    swapCheckoutMode === 'item'
+                      ? 'bg-white text-stone-900 shadow-xs'
+                      : 'text-stone-600 hover:text-stone-900'
+                  }`}
+                >
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-teal-700" />
+                  Offer Item Swap
+                </button>
+              </div>
+            </div>
+
+            {swapCheckoutMode === 'points' ? (
+              <div className="p-6 space-y-4">
+                {/* Product Snapshot */}
+                <div className="bg-white rounded-2xl border border-stone-200 p-3.5 flex items-center gap-3.5">
+                  <img
+                    src={swapTarget.imageUrl}
+                    alt={swapTarget.title}
+                    referrerPolicy="no-referrer"
+                    className="w-16 h-16 rounded-xl object-cover bg-stone-100 shrink-0"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-extrabold text-stone-900 truncate">{swapTarget.title}</p>
+                    <p className="text-[11px] text-stone-500 mt-0.5">{swapTarget.condition} · {swapTarget.category}</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 border border-amber-200 text-xs font-extrabold text-amber-900 tabular-nums">
+                        <Coins className="w-3 h-3 text-amber-600" />
+                        {formatPts(targetPts)}
+                      </span>
+                      <span className="text-[11px] font-medium text-stone-500 tabular-nums">
+                        {formatPtsInrHelper(targetPts)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* 2-Part Breakdown Card */}
+                <div className="space-y-3">
+                  {/* PART 1: Product Value (Points First, Auto UPI Top-Up for Shortfall) */}
+                  <div className="bg-white rounded-2xl border border-amber-200 p-4 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                        <Coins className="w-4 h-4 text-amber-500" />
+                        1. Product Value (Points)
+                      </span>
+                      <span className="text-sm font-extrabold text-amber-800 tabular-nums">
+                        {formatPts(checkoutBreakdown.requiredPoints)}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5 text-xs tabular-nums border-t border-amber-100 pt-2">
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Your Available Wallet Balance</span>
+                        <span className="font-bold text-stone-800">
+                          {formatPts(checkoutBreakdown.availablePoints)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-stone-600">
+                        <span>Deducted from Wallet</span>
+                        <span className="font-bold text-rose-600">
+                          −{formatPts(checkoutBreakdown.pointsUsedFromWallet)}
+                        </span>
+                      </div>
+                      {checkoutBreakdown.shortfallPoints > 0 ? (
+                        <div className="flex items-center justify-between rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-amber-950">
+                          <div>
+                            <p className="font-extrabold">Points Top-Up (₹)</p>
+                            <p className="text-[10px] text-amber-800">
+                              Shortfall: {formatPts(checkoutBreakdown.shortfallPoints)} × ₹{POINT_VALUE_INR}/pt
+                            </p>
+                          </div>
+                          <span className="text-sm font-extrabold tabular-nums">
+                            {formatInr(checkoutBreakdown.topUpInr)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex items-center justify-between rounded-xl bg-teal-50 border border-teal-200 px-3 py-1.5 text-teal-900 font-bold">
+                          <span>Points Top-Up Needed</span>
+                          <span>₹0 (Fully Covered!)</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* PART 2: No-Contact Delivery Fee (ALWAYS ₹ ONLY) */}
+                  <div className="bg-white rounded-2xl border border-teal-200 p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-teal-950">
+                        <Truck className="w-4 h-4 text-teal-700" />
+                        2. No-Contact Delivery Fee
+                      </div>
+                      <p className="text-[11px] text-teal-800 mt-0.5">
+                        Always charged in <strong>Rupees (₹) ONLY</strong> — Points can never pay for shipping.
+                      </p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-base font-extrabold text-teal-900 tabular-nums">
+                        {formatInr(checkoutBreakdown.shippingInr)}
+                      </span>
+                      <p className="text-[10px] font-bold text-teal-700">₹ Cash / UPI</p>
+                    </div>
+                  </div>
+
+                  {/* Total Payable Now (UPI) */}
+                  <div className="rounded-2xl bg-stone-900 text-white p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                        Total Payable Now (UPI)
+                      </p>
+                      <p className="text-[11px] text-stone-300 mt-0.5 tabular-nums">
+                        Points Top-Up ({formatInr(checkoutBreakdown.topUpInr)}) + Shipping ({formatInr(checkoutBreakdown.shippingInr)})
+                      </p>
+                    </div>
+                    <span className="text-2xl font-extrabold tabular-nums">
+                      {formatInr(checkoutBreakdown.totalUpiPayableInr)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Escrow Notice */}
+                <div className="p-3 rounded-xl bg-teal-50/80 border border-teal-200 flex items-start gap-2 text-[11px] text-teal-950">
+                  <ShieldCheck className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+                  <span>
+                    After confirmation, the giver’s <strong>{formatPts(targetPts)}</strong> ({formatPtsInrHelper(targetPts)}) are placed safely in <strong>Pending Escrow</strong> and released upon delivery &amp; condition check.
+                  </span>
+                </div>
+
+                <div className="pt-1 flex items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setSwapTarget(null)}
+                    className="px-4 py-3 rounded-xl border border-stone-200 bg-white text-xs font-bold text-stone-700 hover:bg-stone-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const { swapItem } = executePointSwapCheckout({
+                        userId: currentUserId || 'guest',
+                        listingId: swapTarget.id,
+                        listingTitle: swapTarget.title,
+                        listingImageUrl: swapTarget.imageUrl,
+                        condition: swapTarget.condition,
+                        swapPoints: targetPts,
+                        shippingInr: shipInr,
+                        counterpartyName: swapTarget.ownerDisplayName,
+                      });
+                      setSwapTarget(null);
+                      setBannerMessage({
+                        type: 'success',
+                        text: `Swap confirmed! Paid ${formatInr(swapItem.totalUpiInr)} via UPI. ${formatPts(swapItem.swapPoints)} are now in Pending Escrow — open Wallet to test confirming delivery!`,
+                      });
+                      navigateToSubTab('wallet', true);
+                    }}
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-rose-500 hover:bg-rose-600 active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold shadow-sm transition cursor-pointer"
+                  >
+                    <Wallet className="w-4 h-4" />
+                    Pay via UPI &amp; Confirm Swap ({formatInr(checkoutBreakdown.totalUpiPayableInr)})
+                  </button>
+                </div>
+              </div>
+            ) : (
             <form onSubmit={handleSubmitSwap} className="p-6 space-y-5">
-              {/* Eligible MRP Range & Shipping Charge Summary */}
+              {/* Eligible Swap Points & Shipping Charge Summary */}
               <div className="p-3.5 rounded-xl bg-indigo-50 border border-indigo-200/80 text-xs text-indigo-950 space-y-2">
                 <div className="flex items-start gap-2.5">
                   <Sparkles className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-bold">
-                      Eligible Swap MRP Range: {formatInr(swapTarget.mrp)} – {formatInr(swapTarget.mrp + 500)}
+                      Target Swap Value: {formatPts(targetPts)} ({formatPtsInrHelper(targetPts)})
                     </p>
                     <p className="text-indigo-800 mt-0.5">
-                      Your offered product must match {formatInr(swapTarget.mrp)} or be ₹500 higher ({formatInr(swapTarget.mrp + 500)}). Vernunt will verify, sanitize, and deliver it once confirmed.
+                      Offer an item of equal or slightly higher value ({formatPts(Math.round(swapTarget.mrp / POINT_VALUE_INR))}–{formatPts(Math.round((swapTarget.mrp + 500) / POINT_VALUE_INR))} MRP eq.). Vernunt verifies, sanitizes, and delivers it.
                     </p>
                   </div>
                 </div>
@@ -2984,9 +3306,11 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                 </button>
               </div>
             </form>
+            )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL 3: RENT (ASKS USER TO PROCEED WITH CURRENT PRICE OR NEGOTIATE; ZERO PERCENTAGE DISCLOSURE) */}
       {rentTarget && (

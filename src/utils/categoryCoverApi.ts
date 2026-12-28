@@ -1,6 +1,6 @@
 import { authFetch } from './adminAuthHeaders.ts';
 
-export type CategoryCoverScope = 'shop' | 'swap_rent';
+export type CategoryCoverScope = 'shop' | 'swap_rent' | 'events';
 
 export interface CategoryCoverConfig {
   scope: CategoryCoverScope;

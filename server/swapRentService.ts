@@ -116,6 +116,7 @@ export interface SwapRentListingRecord {
   rentPrice: number;
   rentPeriod: "Weekly" | "Bi-Weekly" | "Monthly";
   buyPrice?: number;
+  swapPoints?: number;
   // Optional Admin-configured per-listing shipping overrides (falls back to global Admin settings)
   swapShippingCharge?: number;
   rentShippingCharge?: number;
@@ -1173,6 +1174,7 @@ function toPublicListing(
     rentPrice: avail.availableForRent ? item.rentPrice : 0,
     rentPeriod: item.rentPeriod,
     buyPrice: avail.buyPrice,
+    swapPoints: typeof item.swapPoints === "number" && item.swapPoints > 0 ? Math.round(item.swapPoints) : undefined,
     swapShippingCharge: shipping.swapShippingCharge,
     rentShippingCharge: shipping.rentShippingCharge,
     buyShippingCharge: shipping.buyShippingCharge,
@@ -2031,6 +2033,10 @@ export function registerSwapRentRoutes(app: Express): void {
       const mrp = Math.round(Number(body.mrp));
       const rentPrice = availableForRent ? Math.round(Number(body.rentPrice)) : 0;
       const buyPrice = availableForBuy ? Math.round(Number(body.buyPrice)) : 0;
+      const swapPoints =
+        availableForSwap && Number.isFinite(Number(body.swapPoints)) && Number(body.swapPoints) > 0
+          ? Math.round(Number(body.swapPoints))
+          : undefined;
       const rentPeriod: "Weekly" | "Bi-Weekly" | "Monthly" =
         body.rentPeriod === "Weekly" || body.rentPeriod === "Bi-Weekly" ? body.rentPeriod : "Monthly";
 
@@ -2172,6 +2178,7 @@ export function registerSwapRentRoutes(app: Express): void {
         rentPrice,
         rentPeriod,
         buyPrice,
+        swapPoints,
         ownerId: caller.userId,
         ownerDisplayName,
         ownerEmail,

@@ -2263,9 +2263,9 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
   });
 
   // =========================================================================
-  // CATEGORY COVER IMAGE -> PRODUCT LINKING (SHOP & SWAP/RENT)
+  // CATEGORY COVER IMAGE -> PRODUCT LINKING (SHOP, SWAP/RENT & EVENTS)
   // =========================================================================
-  type CoverScope = 'shop' | 'swap_rent';
+  type CoverScope = 'shop' | 'swap_rent' | 'events';
   interface CategoryCoverConfigRecord {
     scope: CoverScope;
     categoryId: string;
@@ -2336,6 +2336,9 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     const trimmed = url.trim();
     if (!trimmed) return true;
     if (trimmed.startsWith('/')) return true;
+    if (/^data:image\/(?:jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) {
+      return trimmed.length <= 300000;
+    }
     try {
       const parsed = new URL(trimmed);
       return parsed.protocol === 'https:' || parsed.protocol === 'http:';
@@ -2350,12 +2353,12 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     return cleaned ? cleaned.slice(0, maxLen) : undefined;
   };
 
-  // GET /api/marketplace/category-covers?scope=shop|swap_rent
+  // GET /api/marketplace/category-covers?scope=shop|swap_rent|events
   app.get('/api/marketplace/category-covers', async (req: Request, res: Response) => {
     try {
       const rawScope = String(req.query.scope || '').trim();
       const filterScope: CoverScope | null =
-        rawScope === 'shop' || rawScope === 'swap_rent' ? rawScope : null;
+        rawScope === 'shop' || rawScope === 'swap_rent' || rawScope === 'events' ? rawScope : null;
 
       // Refresh from Firestore at most every 30s so responses stay snappy
       if (Date.now() - coversHydratedAt > 30000) {
@@ -2365,7 +2368,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
             const snap = await withCoverTimeout(db.collection('category_cover_configs').get(), 3500) as any;
             snap.forEach((doc: any) => {
               const data = doc.data();
-              if (data && (data.scope === 'shop' || data.scope === 'swap_rent') && data.categoryId) {
+              if (data && (data.scope === 'shop' || data.scope === 'swap_rent' || data.scope === 'events') && data.categoryId) {
                 const key = `${data.scope}__${data.categoryId}`;
                 const existing = categoryCoversCache[key];
                 const incomingTs = Date.parse(data.updatedAt || '') || 0;
@@ -2401,18 +2404,18 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     try {
       const scope = String(req.params.scope || '').trim() as CoverScope;
       const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
-      if (scope !== 'shop' && scope !== 'swap_rent') {
-        return res.status(400).json({ success: false, error: 'Invalid scope. Must be "shop" or "swap_rent".' });
+      if (scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
+        return res.status(400).json({ success: false, error: 'Invalid scope. Must be "shop", "swap_rent", or "events".' });
       }
       if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {
         return res.status(400).json({ success: false, error: 'Invalid categoryId.' });
       }
 
       const body = req.body || {};
-      const customBannerImage = sanitizeCoverText(body.customBannerImage, 600);
-      const linkedProductImage = sanitizeCoverText(body.linkedProductImage, 600);
+      const customBannerImage = sanitizeCoverText(body.customBannerImage, 300000);
+      const linkedProductImage = sanitizeCoverText(body.linkedProductImage, 300000);
       if (customBannerImage && !isSafeCoverUrl(customBannerImage)) {
-        return res.status(400).json({ success: false, error: 'Cover image URL must start with https://, http://, or /' });
+        return res.status(400).json({ success: false, error: 'Cover image must be a valid image URL (https://, http://, /) or uploaded JPG/PNG/WebP image.' });
       }
       if (linkedProductImage && !isSafeCoverUrl(linkedProductImage)) {
         return res.status(400).json({ success: false, error: 'Invalid product image URL.' });
@@ -2466,7 +2469,7 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
     try {
       const scope = String(req.params.scope || '').trim() as CoverScope;
       const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
-      if (scope !== 'shop' && scope !== 'swap_rent') {
+      if (scope !== 'shop' && scope !== 'swap_rent' && scope !== 'events') {
         return res.status(400).json({ success: false, error: 'Invalid scope.' });
       }
       if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {

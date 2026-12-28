@@ -182,6 +182,7 @@ export interface PublicSwapRentListing {
   rentPrice: number;
   rentPeriod: 'Weekly' | 'Bi-Weekly' | 'Monthly';
   buyPrice?: number;
+  swapPoints?: number;
   swapShippingCharge: number;
   rentShippingCharge: number;
   buyShippingCharge?: number;
@@ -522,6 +523,7 @@ export async function createSwapRentListing(payload: {
   rentPrice?: number;
   rentPeriod?: 'Weekly' | 'Bi-Weekly' | 'Monthly';
   buyPrice?: number;
+  swapPoints?: number;
   ownerId: string;
   ownerName: string;
   ownerEmail?: string;

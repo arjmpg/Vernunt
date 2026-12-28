@@ -4,7 +4,9 @@ import {
   CalendarClock,
   Camera,
   CheckCircle2,
+  Coins,
   Loader2,
+  Lock,
   Plus,
   RefreshCw,
   ScanLine,
@@ -12,6 +14,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Truck,
   Upload,
   Video,
   X,
@@ -31,6 +34,14 @@ import {
 } from '../../utils/swapRentApi';
 import { CONDITION_OPTIONS } from './SwapRentProductPage';
 import { compressImageToDataUrl } from '../../utils/imageOptimizer';
+import {
+  DEFAULT_SWAP_SHIPPING_INR,
+  POINT_VALUE_INR,
+  calculateSuggestedSwapPoints,
+  clampSwapPoints,
+  formatPts,
+  formatPtsInrHelper,
+} from '../../utils/swapPoints';
 
 interface SellerVerificationWizardProps {
   ownerId: string;
@@ -181,6 +192,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
   const [rentPrice, setRentPrice] = useState('350');
   const [rentPeriod, setRentPeriod] = useState<'Weekly' | 'Bi-Weekly' | 'Monthly'>('Monthly');
   const [buyPrice, setBuyPrice] = useState('850');
+  const [swapPointsOffsetPct, setSwapPointsOffsetPct] = useState(0); // Locked strictly between -10% and +10%
   const [description, setDescription] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [batchNumber, setBatchNumber] = useState('');
@@ -188,6 +200,23 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
 
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+
+  const swapCalc = useMemo(
+    () =>
+      calculateSuggestedSwapPoints({
+        mrp: Number(mrp) || 0,
+        condition: category === 'Consumables' ? 'Brand New / Factory Sealed' : condition,
+        category,
+        title,
+        description,
+      }),
+    [mrp, condition, category, title, description]
+  );
+
+  const selectedSwapPoints = useMemo(() => {
+    const raw = Math.round(swapCalc.suggestedPoints * (1 + swapPointsOffsetPct / 100));
+    return clampSwapPoints(raw, swapCalc);
+  }, [swapCalc, swapPointsOffsetPct]);
 
   const mainPhoto = photos[0] || null;
   const hasPhoto = Boolean(mainPhoto);
@@ -465,6 +494,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         rentPrice: availableForRent ? parsedRent : 0,
         rentPeriod,
         buyPrice: availableForBuy ? parsedBuy : 0,
+        swapPoints: effectiveSwap ? selectedSwapPoints : undefined,
         ownerId,
         ownerName,
         ownerEmail,
@@ -1180,6 +1210,78 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   </label>
                 </div>
               </div>
+
+              {/* Swap Points Valuation Card (Auto-Calculated + Locked ±10% Slider) */}
+              {availableForSwap && category !== 'Consumables' && (
+                <div className="p-4 rounded-2xl bg-[#FFFBF2] border border-amber-200/90 space-y-3 shadow-xs">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-950">
+                        <Coins className="w-4 h-4 text-amber-600" />
+                        <span>Swap Value in Points</span>
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-[10px] font-bold text-amber-900 border border-amber-200">
+                          1 pt = ₹{POINT_VALUE_INR}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/80 mt-0.5">
+                        Auto-calculated from MRP × Condition ({Math.round(swapCalc.conditionPct * 100)}%) × Demand ({swapCalc.demandMultiplier}×) ÷ ₹10
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-500 text-white text-sm font-extrabold tabular-nums shadow-xs">
+                        <Coins className="w-3.5 h-3.5" />
+                        <span>{formatPts(selectedSwapPoints)}</span>
+                      </div>
+                      <p className="text-[11px] font-semibold text-stone-600 mt-0.5 tabular-nums">
+                        {formatPtsInrHelper(selectedSwapPoints)}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Locked ±10% Range Slider */}
+                  <div className="bg-white rounded-xl border border-amber-200/80 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="inline-flex items-center gap-1 text-stone-700">
+                        <Lock className="w-3 h-3 text-teal-700" />
+                        Locked ±10% Adjustment Range
+                      </span>
+                      <span className="text-teal-800 tabular-nums">
+                        Suggested: {formatPts(swapCalc.suggestedPoints)}
+                        {swapPointsOffsetPct !== 0 && (
+                          <span className="ml-1 text-amber-700">
+                            ({swapPointsOffsetPct > 0 ? '+' : ''}{swapPointsOffsetPct}%)
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      aria-label="Adjust Swap Points within plus or minus 10 percent of suggested points"
+                      min={-10}
+                      max={10}
+                      step={1}
+                      value={swapPointsOffsetPct}
+                      onChange={(e) => setSwapPointsOffsetPct(Number(e.target.value))}
+                      className="w-full accent-amber-500 cursor-pointer"
+                    />
+                    <div className="flex items-center justify-between text-[10px] font-bold text-stone-500 tabular-nums">
+                      <span>Min: {formatPts(swapCalc.minPoints)} (-10%)</span>
+                      <span>Mid: {formatPts(swapCalc.suggestedPoints)}</span>
+                      <span>Max: {formatPts(swapCalc.maxPoints)} (+10%)</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px]">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-stone-200 text-stone-700 font-semibold">
+                      {swapCalc.demandLabel}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-teal-50 border border-teal-200 text-teal-900 font-extrabold tabular-nums">
+                      <Truck className="w-3.5 h-3.5 text-teal-700" />
+                      <span>No-Contact Shipping: ₹{DEFAULT_SWAP_SHIPPING_INR} (₹ only)</span>
+                    </span>
+                  </div>
+                </div>
+              )}
 
               {/* Editable Pre-Owned Sell Price */}
               {availableForBuy && (

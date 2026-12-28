@@ -252,13 +252,11 @@ export function buildShopSoftCategories(
   return categories.map((cat) => {
     const theme = SHOP_CATEGORY_THEME_MAP[cat.id] || DEFAULT_SHOP_THEME;
     const override = coverOverrides[cat.id];
-    const hasCustomImage = Boolean(override?.customBannerImage);
     return {
       id: cat.id,
       label: cat.name,
-      fullName: override?.customTitle || cat.name,
+      fullName: cat.name,
       description:
-        override?.customDescription ||
         cat.description ||
         'Curated, child-safe essentials verified for Vernunt families.',
       kicker: cat.ageRange || cat.ageTag || 'All Ages',
@@ -270,11 +268,10 @@ export function buildShopSoftCategories(
       ctaBg: theme.ctaBg,
       ctaText: theme.ctaText,
       bannerImage: override?.customBannerImage || theme.bannerImage,
-      bannerPosition: hasCustomImage ? 'object-center' : theme.bannerPosition,
-      isStudioSplitBanner: hasCustomImage ? false : theme.isStudioSplitBanner,
+      bannerPosition: theme.bannerPosition,
+      isStudioSplitBanner: theme.isStudioSplitBanner,
       ctaLabel:
-        override?.customCtaLabel ||
-        (override?.linkedProductId ? 'View product' : theme.ctaLabel || 'Explore now'),
+        override?.linkedProductId ? 'View product' : theme.ctaLabel || 'Explore now',
       linkedProductId: override?.linkedProductId,
       linkedProductName: override?.linkedProductName,
     };
@@ -403,16 +400,12 @@ export function buildSwapRentSoftCategories(
 ): SoftCategoryItem[] {
   return SWAP_RENT_SOFT_CATEGORIES_META.map((cat) => {
     const override = coverOverrides[cat.id];
-    const hasCustomImage = Boolean(override?.customBannerImage);
     return {
       ...cat,
-      fullName: override?.customTitle || cat.fullName,
-      description: override?.customDescription || cat.description,
       bannerImage: override?.customBannerImage || cat.bannerImage,
-      bannerPosition: hasCustomImage ? 'object-center' : cat.bannerPosition,
-      ctaLabel:
-        override?.customCtaLabel ||
-        (override?.linkedProductId ? 'View product' : cat.ctaLabel),
+      bannerPosition: cat.bannerPosition,
+      isStudioSplitBanner: cat.isStudioSplitBanner,
+      ctaLabel: override?.linkedProductId ? 'View product' : cat.ctaLabel,
       linkedProductId: override?.linkedProductId,
       linkedProductName: override?.linkedProductName,
       count: countsByCategory[cat.id] ?? 0,
@@ -592,12 +585,19 @@ export const EVENTS_SOFT_CATEGORIES_META: Array<{
 ];
 
 export function buildEventSoftCategories(
-  counts: Record<GatheringSubCategory, number>
+  counts: Record<GatheringSubCategory, number>,
+  coverOverrides: Record<string, CategoryCoverConfig> = {}
 ): SoftCategoryItem[] {
-  return EVENTS_SOFT_CATEGORIES_META.map((cat) => ({
-    ...cat,
-    count: counts[cat.id] ?? 0,
-  }));
+  return EVENTS_SOFT_CATEGORIES_META.map((cat) => {
+    const override = coverOverrides[cat.id];
+    return {
+      ...cat,
+      bannerImage: override?.customBannerImage || cat.bannerImage,
+      bannerPosition: cat.bannerPosition,
+      isStudioSplitBanner: cat.isStudioSplitBanner,
+      count: counts[cat.id] ?? 0,
+    };
+  });
 }
 
 interface EventSubcategoryDef {

@@ -3029,6 +3029,12 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             editingShopCoverItem.description
           }
           defaultCtaLabel="Explore now"
+          themeBg={editingShopCoverItem.themeBg}
+          themeAccent={editingShopCoverItem.themeAccent}
+          ctaBg={editingShopCoverItem.ctaBg}
+          ctaText={editingShopCoverItem.ctaText}
+          bannerPosition={editingShopCoverItem.bannerPosition}
+          isStudioSplitBanner={editingShopCoverItem.isStudioSplitBanner}
           currentConfig={shopCoverConfigs[editingShopCoverItem.id] || null}
           products={products.map((p) => ({
             id: p.id,

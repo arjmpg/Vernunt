@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowLeftRight,
+  BookOpen,
   CalendarClock,
   Camera,
   Check,
@@ -19,8 +20,15 @@ import {
   X,
 } from 'lucide-react';
 import type { PublicSwapRentListing, SwapRentCondition } from '../../utils/swapRentApi';
+import {
+  formatPts,
+  formatPtsInrHelper,
+  getListingSwapPoints,
+  getSwapShippingInr,
+} from '../../utils/swapPoints';
 import { getOptimizedImageUrl } from '../../utils/imageOptimizer';
 import { ProductShareControl } from '../common/ProductShareControl';
+import { SwapHowItWorksGuideModal } from './SwapHowItWorksGuideModal';
 
 export interface GroupedSwapRentProduct {
   groupKey: string;
@@ -227,10 +235,21 @@ function formatInr(amount: number): string {
   return `₹${Math.round(amount).toLocaleString('en-IN')}`;
 }
 
-export function formatSwapWorthRange(mrp: number): string {
-  const minWorth = Math.max(0, Math.round(mrp || 0));
-  if (minWorth <= 0) return 'Matching MRP item';
-  return `${formatInr(minWorth)}–${formatInr(minWorth + 500)}`;
+export function formatSwapWorthRange(
+  mrp: number,
+  listing?: Partial<PublicSwapRentListing>
+): string {
+  const safeMrp = Math.max(0, Math.round(mrp || 0));
+  if (safeMrp <= 0) return 'Swap pts';
+  const pts = getListingSwapPoints({
+    swapPoints: listing?.swapPoints,
+    mrp: safeMrp,
+    condition: listing?.condition,
+    category: listing?.category,
+    title: listing?.title,
+    description: listing?.description,
+  });
+  return formatPts(pts);
 }
 
 export function getSwapInspectionAmount(quote: PublicSwapRentListing): number {
@@ -268,6 +287,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
   const [selectedQuoteId, setSelectedQuoteId] = useState<string>(group.quotes[0]?.id || '');
   const [activePhotoIndex, setActivePhotoIndex] = useState<number>(0);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
+  const [showSwapGuide, setShowSwapGuide] = useState<boolean>(false);
 
   const visibleQuotes = useMemo(() => {
     if (conditionFilter === 'All') return group.quotes;
@@ -737,12 +757,22 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
 
                 {group.hasSwap && group.minMrp > 0 && (
                   <div>
-                    <span className="text-xs text-amber-700 font-semibold">Swap with product worth</span>
-                    <p className="text-xl sm:text-2xl font-extrabold text-amber-800 tabular-nums">
-                      {formatSwapWorthRange(group.minMrp)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-amber-700 font-semibold">Swap Price (Points)</span>
+                      <button
+                        type="button"
+                        onClick={() => setShowSwapGuide(true)}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-[10px] font-extrabold text-amber-900 transition-colors cursor-pointer"
+                      >
+                        <BookOpen className="w-3 h-3 text-amber-600" />
+                        Swap Guide
+                      </button>
+                    </div>
+                    <p className="text-xl sm:text-2xl font-extrabold text-amber-700 tabular-nums mt-0.5">
+                      {formatPts(getListingSwapPoints(group.leadQuote))}
                     </p>
                     <p className="text-xs text-stone-500 tabular-nums mt-0.5">
-                      Offer a kids item worth {formatSwapWorthRange(group.minMrp)} MRP
+                      {formatPtsInrHelper(getListingSwapPoints(group.leadQuote))} · Shipping {formatInr(getSwapShippingInr(group.leadQuote))} (₹ only)
                     </p>
                   </div>
                 )}
@@ -799,8 +829,12 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               </div>
             )}
 
-            {/* Selectable Quotes List */}
-            <div className="space-y-2.5" role="radiogroup" aria-label="Available product quotes">
+            {/* Compact Responsive Quotes Grid (2 per row on mobile, 3 per row on desktop) */}
+            <div
+              className="grid grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3"
+              role="radiogroup"
+              aria-label="Available product quotes"
+            >
               {visibleQuotes.map((quote, idx) => {
                 const isSelected = quote.id === selectedQuote.id;
                 const cond = normalizeConditionLabel(quote.condition);
@@ -809,9 +843,13 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 const quoteCanRent = isQuoteRentable(quote);
                 const quoteCanSwap = isQuoteSwappable(quote);
                 const quoteCanBuy = isQuoteBuyable(quote);
-                const quoteAvailLabel = formatAvailabilityLabel(quoteCanSwap, quoteCanRent, quoteCanBuy);
                 const isLowestQuote =
                   conditionFilter === 'All' && idx === 0 && group.quotes.length > 1;
+                const shippingAmt = quoteCanRent
+                  ? quote.rentShippingCharge
+                  : quoteCanBuy
+                  ? quote.buyShippingCharge ?? quote.rentShippingCharge
+                  : quote.swapShippingCharge;
 
                 return (
                   <div
@@ -826,126 +864,99 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                         setSelectedQuoteId(quote.id);
                       }
                     }}
-                    className={`rounded-xl border p-4 transition-all cursor-pointer ${
+                    className={`rounded-xl border p-2.5 sm:p-3 transition-all cursor-pointer flex flex-col justify-between gap-2 min-w-0 ${
                       isSelected
-                        ? 'border-stone-900 bg-stone-50/90 ring-1 ring-stone-900/15'
-                        : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/40'
+                        ? 'border-stone-900 bg-stone-50/95 ring-1 ring-stone-900/20 shadow-2xs'
+                        : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/50'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="flex items-start gap-3 min-w-0">
-                        {/* Selection Radio Indicator */}
-                        <div
-                          className={`mt-1 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
-                            isSelected
-                              ? 'border-stone-900 bg-stone-900 text-white'
-                              : 'border-stone-300 bg-white'
-                          }`}
-                        >
-                          {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+                    <div className="space-y-1.5 min-w-0">
+                      {/* Top Row: Radio + Condition Badge */}
+                      <div className="flex items-start justify-between gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <div
+                            className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                              isSelected
+                                ? 'border-stone-900 bg-stone-900 text-white'
+                                : 'border-stone-300 bg-white'
+                            }`}
+                          >
+                            {isSelected && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                          </div>
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-bold leading-tight truncate ${condStyle.badgeClass}`}
+                          >
+                            {cond}
+                          </span>
                         </div>
+                        {isLowestQuote && (
+                          <span className="text-[9px] font-extrabold text-emerald-700 shrink-0 leading-tight">
+                            Lowest
+                          </span>
+                        )}
+                      </div>
 
-                        <div className="min-w-0 space-y-1.5">
-                          {/* Price (Rent + Buy Pre-Owned) + Condition Tag + Lowest Label */}
-                          <div className="flex flex-wrap items-center gap-2">
-                            {quoteCanRent ? (
-                              <span className="text-lg font-extrabold text-stone-900 tabular-nums">
-                                {formatInr(quote.rentPrice)}
-                                <span className="text-xs font-semibold text-stone-500">
-                                  /{quote.rentPeriod}
-                                </span>
-                              </span>
-                            ) : quoteCanBuy && quote.buyPrice ? (
-                              <span className="text-lg font-extrabold text-emerald-800 tabular-nums">
-                                Buy {formatInr(quote.buyPrice)}
-                              </span>
-                            ) : (
-                              <span className="text-base font-extrabold text-amber-800 tabular-nums">
-                                Swap w/ {formatSwapWorthRange(quote.mrp)} item
-                              </span>
-                            )}
-
-                            {quoteCanRent && quoteCanBuy && quote.buyPrice && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-xs font-extrabold text-emerald-800 tabular-nums">
-                                Buy {formatInr(quote.buyPrice)}
-                              </span>
-                            )}
-
-                            {(quoteCanRent || quoteCanBuy) && quoteCanSwap && quote.mrp > 0 && (
-                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-extrabold text-amber-900 tabular-nums">
-                                Swap w/ {formatSwapWorthRange(quote.mrp)}
-                              </span>
-                            )}
-
-                            <span
-                              className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${condStyle.badgeClass}`}
-                            >
-                              {cond}
+                      {/* Primary Price + Buy / Swap Compact Pills */}
+                      <div className="space-y-1">
+                        {quoteCanRent ? (
+                          <p className="text-sm sm:text-base font-extrabold text-stone-900 tabular-nums leading-tight">
+                            {formatInr(quote.rentPrice)}
+                            <span className="text-[10px] font-semibold text-stone-500">
+                              /{quote.rentPeriod === 'Monthly' ? 'mo' : quote.rentPeriod.toLowerCase()}
                             </span>
-
-                            {isLowestQuote && (
-                              <span className="text-[11px] font-bold text-emerald-700">
-                                Lowest Quote
-                              </span>
-                            )}
-
-                            {quote.isMine && (
-                              <span className="text-[11px] font-semibold text-indigo-700">
-                                Your Listing
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Short Condition Note */}
-                          <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
-                            {quote.description}
                           </p>
+                        ) : quoteCanBuy && quote.buyPrice ? (
+                          <p className="text-sm sm:text-base font-extrabold text-emerald-800 tabular-nums leading-tight">
+                            Buy {formatInr(quote.buyPrice)}
+                          </p>
+                        ) : (
+                          <p className="text-sm sm:text-base font-extrabold text-amber-700 tabular-nums leading-tight">
+                            {formatPts(getListingSwapPoints(quote))}
+                          </p>
+                        )}
 
-                          {/* Clean Metadata Line */}
-                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-stone-500 tabular-nums">
-                            <span className="font-semibold text-stone-700">{quoteAvailLabel}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              Shipping:{' '}
-                              <strong className="text-stone-700">
-                                {(quoteCanRent
-                                  ? quote.rentShippingCharge
-                                  : quoteCanBuy
-                                  ? quote.buyShippingCharge ?? quote.rentShippingCharge
-                                  : quote.swapShippingCharge) > 0
-                                  ? formatInr(
-                                      quoteCanRent
-                                        ? quote.rentShippingCharge
-                                        : quoteCanBuy
-                                        ? quote.buyShippingCharge ?? quote.rentShippingCharge
-                                        : quote.swapShippingCharge
-                                    )
-                                  : 'Free'}
-                              </strong>
+                        <div className="flex flex-wrap gap-1">
+                          {quoteCanRent && quoteCanBuy && quote.buyPrice && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[9px] sm:text-[10px] font-extrabold text-emerald-800 tabular-nums">
+                              Buy {formatInr(quote.buyPrice)}
                             </span>
-                            <span aria-hidden="true">·</span>
-                            <span>Listed by {quote.ownerDisplayName}</span>
-                          </div>
+                          )}
+                          {(quoteCanRent || quoteCanBuy) && quoteCanSwap && quote.mrp > 0 && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[9px] sm:text-[10px] font-extrabold text-amber-900 tabular-nums">
+                              Swap {formatPts(getListingSwapPoints(quote))}
+                            </span>
+                          )}
+                          {quote.isMine && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-indigo-50 text-[9px] font-bold text-indigo-700">
+                              Yours
+                            </span>
+                          )}
                         </div>
                       </div>
 
-                      {/* View Photos Trigger per Quote */}
-                      <div className="flex items-center gap-2 sm:flex-col sm:items-end shrink-0 pl-8 sm:pl-0">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleOpenPhotosForQuote(quote, true);
-                          }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-stone-400 text-xs font-semibold text-stone-800 transition-colors cursor-pointer"
-                        >
-                          <Camera className="w-3.5 h-3.5 text-stone-600" />
-                          <span>
-                            View Photos ({quotePhotos.length})
-                          </span>
-                        </button>
+                      {/* Tiny Metadata */}
+                      <div className="text-[10px] text-stone-500 leading-snug space-y-0.5 tabular-nums">
+                        <p className="truncate font-medium text-stone-700">
+                          {quote.ownerDisplayName}
+                        </p>
+                        <p className="truncate">
+                          Ship: <strong className="text-stone-700">{shippingAmt > 0 ? formatInr(shippingAmt) : 'Free'}</strong>
+                        </p>
                       </div>
                     </div>
+
+                    {/* Compact View Photos Button */}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenPhotosForQuote(quote, true);
+                      }}
+                      className="w-full inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-white border border-stone-200 hover:border-stone-400 text-[10px] sm:text-[11px] font-bold text-stone-800 transition-colors cursor-pointer"
+                    >
+                      <Camera className="w-3 h-3 text-stone-600 shrink-0" />
+                      <span className="truncate">Photos ({quotePhotos.length})</span>
+                    </button>
                   </div>
                 );
               })}
@@ -971,13 +982,16 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                     </span>
                   )}
                   {canSwapSelected && selectedQuote.mrp > 0 && (
-                    <span className="text-base sm:text-lg font-extrabold text-amber-800 tabular-nums">
-                      {canRentSelected || canBuySelected ? '· ' : ''}Swap w/ {formatSwapWorthRange(selectedQuote.mrp)} item
+                    <span className="text-base sm:text-lg font-extrabold text-amber-700 tabular-nums">
+                      {canRentSelected || canBuySelected ? '· ' : ''}Swap {formatPts(getListingSwapPoints(selectedQuote))}{' '}
+                      <span className="text-xs font-medium text-stone-500">
+                        ({formatPtsInrHelper(getListingSwapPoints(selectedQuote))})
+                      </span>
                     </span>
                   )}
                   {!canRentSelected && !canBuySelected && !(canSwapSelected && selectedQuote.mrp > 0) && (
-                    <span className="text-xl font-extrabold text-stone-900 tabular-nums">
-                      Swap · MRP {formatInr(selectedQuote.mrp)}
+                    <span className="text-xl font-extrabold text-amber-700 tabular-nums">
+                      {formatPts(getListingSwapPoints(selectedQuote))}
                     </span>
                   )}
                   <span
@@ -1124,22 +1138,28 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                   </button>
                 )}
                 {canSwapSelected && (
-                  <button
-                    type="button"
-                    onClick={() => onSwapQuote(selectedQuote)}
-                    className={`h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      canRentSelected || canBuySelected
-                        ? 'bg-stone-100 hover:bg-stone-200 text-stone-900 border border-stone-200'
-                        : 'col-span-2 bg-stone-900 hover:bg-stone-800 text-white'
-                    } ${
-                      (canRentSelected && !canBuySelected) || (!canRentSelected && canBuySelected && onMakeBuyOffer)
-                        ? 'col-span-2'
-                        : ''
-                    }`}
-                  >
-                    <ArrowLeftRight className="w-4 h-4 shrink-0" />
-                    <span>Swap Item</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowSwapGuide(true)}
+                      className="h-11 sm:h-12 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-xl bg-[#FFFBF2] hover:bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <BookOpen className="w-4 h-4 text-amber-600 shrink-0" />
+                      <span>Swap Guide</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSwapQuote(selectedQuote)}
+                      className={`h-11 sm:h-12 sm:flex-1 inline-flex items-center justify-center gap-2 px-4 rounded-xl text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                        canRentSelected || canBuySelected
+                          ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-xs'
+                          : 'bg-rose-500 hover:bg-rose-600 text-white shadow-xs'
+                      }`}
+                    >
+                      <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                      <span>Swap Now · {formatPts(getListingSwapPoints(selectedQuote))}</span>
+                    </button>
+                  </>
                 )}
               </div>
             )}
@@ -1340,18 +1360,37 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                 </button>
               )}
               {canSwapSelected && !canRentSelected && !canBuySelected && (
-                <button
-                  type="button"
-                  onClick={() => onSwapQuote(selectedQuote)}
-                  className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-5 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  <ArrowLeftRight className="w-4 h-4 shrink-0" />
-                  <span>Swap Item</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setShowSwapGuide(true)}
+                    className="h-10 sm:h-11 inline-flex items-center justify-center gap-1 px-3 rounded-xl bg-[#FFFBF2] hover:bg-amber-50 border border-amber-300 text-amber-950 text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span>Guide</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwapQuote(selectedQuote)}
+                    className="flex-1 sm:flex-initial h-10 sm:h-11 inline-flex items-center justify-center gap-1.5 px-4 rounded-xl bg-rose-500 hover:bg-rose-600 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <ArrowLeftRight className="w-4 h-4 shrink-0" />
+                    <span>Swap Now</span>
+                  </button>
+                </>
               )}
             </div>
           </div>
         </div>
+      )}
+
+      {/* How Swap Works Guide Modal with Live Worked Examples */}
+      {showSwapGuide && (
+        <SwapHowItWorksGuideModal
+          listing={selectedQuote}
+          onClose={() => setShowSwapGuide(false)}
+          onStartSwap={!selectedQuote.isMine && canSwapSelected ? () => onSwapQuote(selectedQuote) : undefined}
+        />
       )}
     </div>
   );
