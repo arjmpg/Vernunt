@@ -1874,7 +1874,7 @@ export default function RegistrationHub({
           : VerificationStatus.PENDING;
 
       finalProfile = {
-        id: `user-${Date.now()}`,
+        id: auth.currentUser?.uid || `user-${Date.now()}`,
         parentName: parentName.trim(),
         childName: childName.trim(),
         gradeLevel: gradeLevel.trim(),
@@ -2298,13 +2298,17 @@ export default function RegistrationHub({
 
     // Immediately persist user to server backend store so Admin dashboard can review immediately
     try {
-      await fetch('/api/users/register', {
+      const regResp = await fetch('/api/users/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(finalProfile)
-      }).catch(err => console.debug('Backend user sync note:', err));
-    } catch (_syncErr) {
-      // non-blocking
+      });
+      if (!regResp.ok) {
+        const errData = await regResp.json().catch(() => ({}));
+        console.warn('Backend user register rejected:', regResp.status, errData?.error || errData);
+      }
+    } catch (err) {
+      console.debug('Backend user sync note:', err);
     }
 
     if (preferredRole === 'Event Organizer') {

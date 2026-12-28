@@ -1281,17 +1281,23 @@ export default function AdminDashboard({
         } else if (isRejected) {
           const emailSent = Boolean(backendNotifications?.email?.success);
           const smsSent = Boolean(backendNotifications?.sms?.success);
-          const noticeTag =
-            options?.sendNotification === false
-              ? ''
-              : emailSent && smsSent
-              ? ' (Rejection email & SMS sent.)'
-              : emailSent
-              ? ' (Rejection email sent.)'
-              : smsSent
-              ? ' (Rejection SMS sent.)'
-              : '';
-          showNotification('warning', `Rejected verification for ${displayName}.${noticeTag}`);
+          const emailErr = backendNotifications?.email?.error;
+          const smsErr = backendNotifications?.sms?.error;
+          let noticeTag = '';
+          if (options?.sendNotification !== false) {
+            if (emailSent && smsSent) {
+              noticeTag = ' (Rejection email & SMS sent.)';
+            } else if (emailSent) {
+              noticeTag = ' (Rejection email sent.)';
+            } else if (smsSent) {
+              noticeTag = ' (Rejection SMS sent.)';
+            } else if (emailErr || smsErr) {
+              noticeTag = ` (Saved, but notification could not be sent: ${emailErr || smsErr})`;
+            } else {
+              noticeTag = ' (Saved.)';
+            }
+          }
+          showNotification(emailSent || smsSent ? 'success' : 'warning', `Rejected verification for ${displayName}.${noticeTag}`);
         } else {
           showNotification('success', `Updated verification status for ${displayName}.`);
         }
@@ -1372,6 +1378,7 @@ export default function AdminDashboard({
 
       let backendSaved = false;
       let backendErrorMsg = '';
+      let backendNotifications: { email?: any; sms?: any } | undefined;
       try {
         const res = await authFetch('/api/users/kyc-review', {
           method: 'POST',
@@ -1401,8 +1408,12 @@ export default function AdminDashboard({
         const errData = await res.json().catch(() => ({}));
         if (res.ok && errData?.success) {
           backendSaved = true;
+          backendNotifications = errData?.notifications;
         } else {
           backendErrorMsg = errData?.error || `Server update error (${res.status})`;
+          if (res.status === 401 || res.status === 403) {
+            clearStaleAdminSession(true);
+          }
           console.warn('[Admin KYC] Save backend sync warning:', res.status, errData);
         }
       } catch (apiErr: any) {
@@ -1410,7 +1421,7 @@ export default function AdminDashboard({
       }
 
       if (!cloudSaved && !backendSaved) {
-        throw new Error(backendErrorMsg || cloudErrorMsg || 'Could not save user changes.');
+        throw new Error(backendErrorMsg || cloudErrorMsg || 'Could not save user changes. Please verify your Admin session above.');
       }
 
       applyLocalUserPatch(selectedUser.id, updatePayload, updatePayload);
@@ -1419,7 +1430,20 @@ export default function AdminDashboard({
       if (isNewlyVerified) {
         await sendApprovalNotification(updatePayload);
       } else if (isNewlyRejected) {
-        showNotification('warning', `Verification rejected for "${selectedUser.parentName}".`);
+        const emailSent = Boolean(backendNotifications?.email?.success);
+        const smsSent = Boolean(backendNotifications?.sms?.success);
+        const emailErr = backendNotifications?.email?.error;
+        const smsErr = backendNotifications?.sms?.error;
+        const noticeTag = emailSent && smsSent
+          ? ' (Rejection email & SMS sent.)'
+          : emailSent
+          ? ' (Rejection email sent.)'
+          : smsSent
+          ? ' (Rejection SMS sent.)'
+          : emailErr || smsErr
+          ? ` (Saved, but notification could not be sent: ${emailErr || smsErr})`
+          : '';
+        showNotification(emailSent || smsSent ? 'success' : 'warning', `Verification rejected for "${selectedUser.parentName}".${noticeTag}`);
       } else {
         showNotification('success', `User "${selectedUser.parentName}" was updated successfully.`);
       }

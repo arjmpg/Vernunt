@@ -1,0 +1,24 @@
+[
+  {
+    "id": "fbsms_1798422043975_mdmyw",
+    "to": "+919820543210",
+    "body": "Vernunt KYC Update: Hi Vikas Mehra, we need a quick update on your verification (Event Host application was not approved by Admin. Please review details and re-submit.). Re-upload here: https://app.vernunt.com/?tab=profile&reuploadKyc=1",
+    "type": "kyc_rejected",
+    "provider": "google_firebase",
+    "status": "queued_firebase",
+    "firestoreSynced": false,
+    "userId": "host-vikas-mehra",
+    "timestamp": "2026-12-28T01:40:43.975Z"
+  },
+  {
+    "id": "fbsms_1798422026291_xzoif",
+    "to": "+919880198765",
+    "body": "Vernunt KYC Update: Hi Kavita Rao (Director), we need a quick update on your verification (Verification rejected by Admin. Please re-upload clear, valid documents.). Re-upload here: https://app.vernunt.com/?tab=profile&reuploadKyc=1",
+    "type": "kyc_rejected",
+    "provider": "google_firebase",
+    "status": "queued_firebase",
+    "firestoreSynced": false,
+    "userId": "daycare-bright-beginnings",
+    "timestamp": "2026-12-28T01:40:26.291Z"
+  }
+]

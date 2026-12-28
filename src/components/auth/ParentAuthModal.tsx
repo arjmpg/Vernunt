@@ -3,7 +3,7 @@ import {
   X, Phone, Mail, Lock, KeyRound, ShieldCheck, 
   ArrowRight, CheckCircle2, AlertCircle, RefreshCw, Smartphone
 } from 'lucide-react';
-import { collection, query, where, getDocs, limit, doc, getDoc } from 'firebase/firestore';
+import { collection, query, where, getDocs, limit, doc, getDoc, setDoc } from 'firebase/firestore';
 import { db, auth, triggerGoogleSignIn } from '../../utils/firebase.ts';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
@@ -336,7 +336,7 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
             ? cleanEmail.split('@')[0].replace(/[._-]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
             : `Vernunt Member ${cleanPhone.slice(-4)}`;
         const newQuickProfile = {
-          id: `otp_user_${method === 'phone' ? cleanPhone : cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`,
+          id: auth.currentUser?.uid || `otp_user_${method === 'phone' ? cleanPhone : cleanEmail.replace(/[^a-z0-9]/g, '_')}_${Date.now()}`,
           parentName: fallbackName,
           childName: 'Family Member',
           childAge: 3,
@@ -350,6 +350,7 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           aadhaarVerified: false,
           kycRequiredForShopOrSwap: false,
           createdAt: new Date().toISOString(),
+          registeredAt: new Date().toISOString(),
         };
         try {
           const existingRaw = localStorage.getItem('vernunt_users_directory');
@@ -360,6 +361,15 @@ export const ParentAuthModal: React.FC<ParentAuthModalProps> = ({
           }
         } catch {
           // ignore local cache write errors
+        }
+        // Persist Quick OTP user to backend store & Firestore so they show up in Admin Dashboard
+        void fetch('/api/users/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(newQuickProfile)
+        }).catch(() => {});
+        if (auth.currentUser?.uid) {
+          void setDoc(doc(db, 'users', newQuickProfile.id), newQuickProfile, { merge: true }).catch(() => {});
         }
         onSuccessLogin(newQuickProfile);
         onClose();

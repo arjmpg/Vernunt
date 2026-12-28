@@ -2261,6 +2261,235 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
       });
     }
   });
+
+  // =========================================================================
+  // CATEGORY COVER IMAGE -> PRODUCT LINKING (SHOP & SWAP/RENT)
+  // =========================================================================
+  type CoverScope = 'shop' | 'swap_rent';
+  interface CategoryCoverConfigRecord {
+    scope: CoverScope;
+    categoryId: string;
+    linkedProductId?: string;
+    linkedProductName?: string;
+    linkedProductImage?: string;
+    linkedProductPrice?: number;
+    customBannerImage?: string;
+    customTitle?: string;
+    customDescription?: string;
+    customCtaLabel?: string;
+    updatedAt: string;
+    updatedBy?: string;
+  }
+
+  const CATEGORY_COVERS_FILE = path.resolve(process.cwd(), 'data', 'category-covers.json');
+  const getFirestoreDbForCovers = async () => {
+    if (!getFirebaseAdmin) return null;
+    try {
+      const adminInstance = await getFirebaseAdmin().catch(() => null);
+      if (!adminInstance) return null;
+      const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+      let dbId = '';
+      if (fs.existsSync(cfgPath)) {
+        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+        if (typeof cfg?.firestoreDatabaseId === 'string') dbId = cfg.firestoreDatabaseId.trim();
+      }
+      return dbId ? adminInstance.firestore(dbId) : adminInstance.firestore();
+    } catch {
+      return null;
+    }
+  };
+
+  const withCoverTimeout = <T,>(promise: Promise<T>, ms = 3500): Promise<T> =>
+    Promise.race([
+      promise,
+      new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+    ]);
+
+  const loadLocalCategoryCovers = (): Record<string, CategoryCoverConfigRecord> => {
+    try {
+      if (fs.existsSync(CATEGORY_COVERS_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(CATEGORY_COVERS_FILE, 'utf8'));
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return parsed as Record<string, CategoryCoverConfigRecord>;
+        }
+      }
+    } catch (err) {
+      console.warn('[CategoryCovers] Failed reading local file:', err);
+    }
+    return {};
+  };
+
+  const saveLocalCategoryCovers = (map: Record<string, CategoryCoverConfigRecord>): void => {
+    try {
+      const dir = path.dirname(CATEGORY_COVERS_FILE);
+      if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(CATEGORY_COVERS_FILE, JSON.stringify(map, null, 2), 'utf8');
+    } catch (err) {
+      console.warn('[CategoryCovers] Failed writing local file:', err);
+    }
+  };
+
+  const categoryCoversCache: Record<string, CategoryCoverConfigRecord> = loadLocalCategoryCovers();
+  let coversHydratedAt = 0;
+
+  const isSafeCoverUrl = (url: string): boolean => {
+    const trimmed = url.trim();
+    if (!trimmed) return true;
+    if (trimmed.startsWith('/')) return true;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  };
+
+  const sanitizeCoverText = (val: unknown, maxLen: number): string | undefined => {
+    if (typeof val !== 'string') return undefined;
+    const cleaned = val.trim();
+    return cleaned ? cleaned.slice(0, maxLen) : undefined;
+  };
+
+  // GET /api/marketplace/category-covers?scope=shop|swap_rent
+  app.get('/api/marketplace/category-covers', async (req: Request, res: Response) => {
+    try {
+      const rawScope = String(req.query.scope || '').trim();
+      const filterScope: CoverScope | null =
+        rawScope === 'shop' || rawScope === 'swap_rent' ? rawScope : null;
+
+      // Refresh from Firestore at most every 30s so responses stay snappy
+      if (Date.now() - coversHydratedAt > 30000) {
+        const db = await getFirestoreDbForCovers();
+        if (db) {
+          try {
+            const snap = await withCoverTimeout(db.collection('category_cover_configs').get(), 3500) as any;
+            snap.forEach((doc: any) => {
+              const data = doc.data();
+              if (data && (data.scope === 'shop' || data.scope === 'swap_rent') && data.categoryId) {
+                const key = `${data.scope}__${data.categoryId}`;
+                const existing = categoryCoversCache[key];
+                const incomingTs = Date.parse(data.updatedAt || '') || 0;
+                const existingTs = Date.parse(existing?.updatedAt || '') || 0;
+                if (!existing || incomingTs >= existingTs) {
+                  categoryCoversCache[key] = data as CategoryCoverConfigRecord;
+                }
+              }
+            });
+            saveLocalCategoryCovers(categoryCoversCache);
+            coversHydratedAt = Date.now();
+          } catch {
+            coversHydratedAt = Date.now();
+          }
+        }
+      }
+
+      const covers: Record<string, CategoryCoverConfigRecord> = {};
+      for (const entry of Object.values(categoryCoversCache)) {
+        if (!entry || !entry.categoryId) continue;
+        if (filterScope && entry.scope !== filterScope) continue;
+        covers[filterScope ? entry.categoryId : `${entry.scope}__${entry.categoryId}`] = entry;
+      }
+
+      return res.json({ success: true, covers });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to load category covers.' });
+    }
+  });
+
+  // PUT /api/marketplace/category-covers/:scope/:categoryId (Admin only)
+  app.put('/api/marketplace/category-covers/:scope/:categoryId', requireAdmin(), async (req: Request, res: Response) => {
+    try {
+      const scope = String(req.params.scope || '').trim() as CoverScope;
+      const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
+      if (scope !== 'shop' && scope !== 'swap_rent') {
+        return res.status(400).json({ success: false, error: 'Invalid scope. Must be "shop" or "swap_rent".' });
+      }
+      if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {
+        return res.status(400).json({ success: false, error: 'Invalid categoryId.' });
+      }
+
+      const body = req.body || {};
+      const customBannerImage = sanitizeCoverText(body.customBannerImage, 600);
+      const linkedProductImage = sanitizeCoverText(body.linkedProductImage, 600);
+      if (customBannerImage && !isSafeCoverUrl(customBannerImage)) {
+        return res.status(400).json({ success: false, error: 'Cover image URL must start with https://, http://, or /' });
+      }
+      if (linkedProductImage && !isSafeCoverUrl(linkedProductImage)) {
+        return res.status(400).json({ success: false, error: 'Invalid product image URL.' });
+      }
+
+      const authUser = (req as any).authUser;
+      const record: CategoryCoverConfigRecord = {
+        scope,
+        categoryId,
+        linkedProductId: sanitizeCoverText(body.linkedProductId, 160),
+        linkedProductName: sanitizeCoverText(body.linkedProductName, 160),
+        linkedProductImage,
+        linkedProductPrice:
+          typeof body.linkedProductPrice === 'number' && Number.isFinite(body.linkedProductPrice)
+            ? body.linkedProductPrice
+            : undefined,
+        customBannerImage,
+        customTitle: sanitizeCoverText(body.customTitle, 100),
+        customDescription: sanitizeCoverText(body.customDescription, 220),
+        customCtaLabel: sanitizeCoverText(body.customCtaLabel, 40),
+        updatedAt: new Date().toISOString(),
+        updatedBy: sanitizeCoverText(authUser?.email || authUser?.uid || 'admin', 120),
+      };
+
+      const cleanRecord = Object.fromEntries(
+        Object.entries(record).filter(([, v]) => v !== undefined)
+      ) as CategoryCoverConfigRecord;
+
+      const docKey = `${scope}__${categoryId}`;
+      categoryCoversCache[docKey] = cleanRecord;
+      saveLocalCategoryCovers(categoryCoversCache);
+
+      const db = await getFirestoreDbForCovers();
+      if (db) {
+        await withCoverTimeout(
+          db.collection('category_cover_configs').doc(docKey).set(cleanRecord),
+          4000
+        ).catch((err) => {
+          console.warn('[CategoryCovers] Firestore sync warning:', err);
+        });
+      }
+
+      return res.json({ success: true, cover: cleanRecord });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to save category cover config.' });
+    }
+  });
+
+  // DELETE /api/marketplace/category-covers/:scope/:categoryId (Admin only)
+  app.delete('/api/marketplace/category-covers/:scope/:categoryId', requireAdmin(), async (req: Request, res: Response) => {
+    try {
+      const scope = String(req.params.scope || '').trim() as CoverScope;
+      const categoryId = String(req.params.categoryId || '').trim().slice(0, 80);
+      if (scope !== 'shop' && scope !== 'swap_rent') {
+        return res.status(400).json({ success: false, error: 'Invalid scope.' });
+      }
+      if (!categoryId || !/^[a-zA-Z0-9 _-]+$/.test(categoryId)) {
+        return res.status(400).json({ success: false, error: 'Invalid categoryId.' });
+      }
+
+      const docKey = `${scope}__${categoryId}`;
+      delete categoryCoversCache[docKey];
+      saveLocalCategoryCovers(categoryCoversCache);
+
+      const db = await getFirestoreDbForCovers();
+      if (db) {
+        await withCoverTimeout(
+          db.collection('category_cover_configs').doc(docKey).delete(),
+          4000
+        ).catch(() => {});
+      }
+
+      return res.json({ success: true, deleted: docKey });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to reset category cover config.' });
+    }
+  });
 }
 
 export function getMarketplaceOrdersList() {

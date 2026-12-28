@@ -78,6 +78,16 @@ import {
 } from './SwapRentProductPage';
 import { SellerVerificationWizard } from './SellerVerificationWizard';
 import { isAdminUser } from '../../utils/authRoleHelpers';
+import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader';
+import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal';
+import { buildSwapRentSoftCategories } from '../../data/categoryThemes';
+import {
+  fetchCategoryCovers,
+  getCachedCategoryCovers,
+  resetCategoryCover,
+  saveCategoryCover,
+  type CategoryCoverConfig,
+} from '../../utils/categoryCoverApi';
 
 interface SwapRentPortalProps {
   userProfile: ChildProfile | null;
@@ -288,6 +298,21 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   const currentUserName = userProfile?.parentName || 'Vernunt Parent';
   const currentUserEmail = userProfile?.email || '';
   const currentUserPhone = userProfile?.phoneNumber || userProfile?.phone || '';
+  const [swapCategoryCounts, setSwapCategoryCounts] = useState<Record<string, number>>({});
+  const [swapCoverConfigs, setSwapCoverConfigs] = useState<Record<string, CategoryCoverConfig>>(
+    () => getCachedCategoryCovers('swap_rent')
+  );
+  const [editingSwapCoverItem, setEditingSwapCoverItem] = useState<SoftCategoryItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCategoryCovers('swap_rent').then((covers) => {
+      if (active) setSwapCoverConfigs(covers);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -304,6 +329,18 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
       ]);
       setListings(catalogRes.listings);
       setMyListings(catalogRes.myListings);
+      if (
+        categoryFilter === 'All' &&
+        modeFilter === 'all' &&
+        brandFilter === 'All' &&
+        !searchQuery.trim()
+      ) {
+        const counts: Record<string, number> = { All: catalogRes.listings.length };
+        for (const item of catalogRes.listings) {
+          counts[item.category] = (counts[item.category] || 0) + 1;
+        }
+        setSwapCategoryCounts(counts);
+      }
       if (Array.isArray(catalogRes.availableBrands) && catalogRes.availableBrands.length > 0) {
         setAvailableBrands(catalogRes.availableBrands);
       }
@@ -409,6 +446,21 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   // Group identical Brand + Product listings so e.g. 8 R for Rabbit Car Seat quotes show as ONE card
   const allProductGroups = useMemo(() => groupListingsByProduct(listings), [listings]);
+
+  const swapSoftCategories = useMemo(
+    () =>
+      buildSwapRentSoftCategories(
+        {
+          All: swapCategoryCounts.All ?? allProductGroups.length,
+          'Kids Gear': swapCategoryCounts['Kids Gear'] ?? (categoryFilter === 'Kids Gear' ? listings.length : 0),
+          Toys: swapCategoryCounts.Toys ?? (categoryFilter === 'Toys' ? listings.length : 0),
+          Books: swapCategoryCounts.Books ?? (categoryFilter === 'Books' ? listings.length : 0),
+          Consumables: swapCategoryCounts.Consumables ?? (categoryFilter === 'Consumables' ? listings.length : 0),
+        },
+        swapCoverConfigs
+      ),
+    [swapCategoryCounts, allProductGroups.length, categoryFilter, listings.length, swapCoverConfigs]
+  );
 
   const filteredAndSortedGroups = useMemo(() => {
     const filtered = allProductGroups.filter((group) => {
@@ -1090,131 +1142,192 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
 
   return (
     <div className="min-h-screen bg-[#FAFAF9] pb-28">
-      {/* Zero-Charges Free Promotional Banner */}
-      <div className="bg-gradient-to-r from-emerald-900 via-teal-800 to-emerald-900 text-white border-b border-emerald-700/60">
-        <div className="w-full px-3 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start sm:items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center shrink-0">
-              <Sparkles className="w-5 h-5 text-amber-300" />
+      {/* Soft-Tinted FirstClub-Style Header with Sub-tabs, Scrollable Circular Icon Categories & Cover Banner */}
+      <SoftCategoryNavHeader
+        categories={swapSoftCategories}
+        selectedId={categoryFilter}
+        onSelect={(catId) => {
+          setCategoryFilter(catId as 'All' | SwapRentCategory);
+          if (activeSubTab !== 'browse' || activeProductGroupKey) {
+            setActiveProductGroupKey(null);
+            setActiveSubTab('browse');
+          }
+        }}
+        onBannerCtaClick={(item) => {
+          if (item.linkedProductId) {
+            const group = allProductGroups.find(
+              (g) =>
+                g.groupKey === item.linkedProductId ||
+                g.quotes.some((q) => q.id === item.linkedProductId)
+            );
+            if (group) {
+              setActiveSubTab('browse');
+              setActiveProductGroupKey(group.groupKey);
+              subTabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              return;
+            }
+          }
+          setActiveSubTab('browse');
+          setActiveProductGroupKey(null);
+          subTabContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        showBanner={activeSubTab === 'browse' && !activeProductGroup && !searchQuery.trim()}
+        isAdmin={resolvedIsAdmin}
+        onAdminEditBanner={(item) => setEditingSwapCoverItem(item)}
+        topBar={
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* White Pill Search Input */}
+            <div className="flex-1 relative min-w-0">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  if (activeSubTab !== 'browse') setActiveSubTab('browse');
+                }}
+                placeholder="Search car seats, strollers, Montessori toys, books..."
+                className="w-full pl-10 pr-9 py-2.5 bg-white rounded-full text-xs sm:text-sm text-stone-900 placeholder:text-stone-400 outline-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)] transition focus:ring-2 focus:ring-stone-900/15 font-medium"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1 cursor-pointer"
+                  aria-label="Clear search"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
-            <div>
-              <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-300">
-                0% Seller Commission · ₹0 Listing Fee
-              </p>
-              <p className="text-sm sm:text-base font-extrabold tracking-tight text-white leading-snug">
-                Swap / Rent / Sell Pre-Owned Toys with Zero Charges — For Free!
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={openListItemModal}
-            className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 text-xs font-extrabold shadow-sm transition-colors cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            List Your Toys Free
-          </button>
-        </div>
-      </div>
 
-      {/* Editorial Top Header */}
-      <section className="bg-white border-b border-stone-200">
-        <div className="w-full px-3 sm:px-6 lg:px-8 py-8 sm:py-10">
-          <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
-            <div className="max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-700">
-                  Vernunt Circular Family Exchange
-                </p>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-[10px] font-bold text-emerald-800">
-                  <MapPin className="w-3 h-3 text-emerald-700" />
-                  Live in Bengaluru{selectedLocality?.name ? ` · ${selectedLocality.name}` : ''}
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-extrabold text-amber-900">
-                  List for Free · 0% Seller Fee
-                </span>
-              </div>
-              <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-stone-900">
-                Swap, Rent or Buy Kids Products
-              </h1>
-              <p className="mt-2.5 text-sm sm:text-base text-stone-600 leading-relaxed">
-                Vernunt-verified pre-owned car seats, strollers, Montessori toys, books, and kids products in Bengaluru. Sellers list for free with 0% commission—buyers can optionally add Vernunt physical inspection.
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={openListItemModal}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                List Free (0% Fee)
-              </button>
+            {/* Primary Circular/Pill Header Actions */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => navigateToSubTab('requests', true)}
-                className={`inline-flex items-center gap-2 px-4 py-3 rounded-xl border text-sm font-semibold transition-colors cursor-pointer ${
+                className={`relative flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 rounded-full text-xs font-bold shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition cursor-pointer ${
                   activeSubTab === 'requests'
-                    ? 'bg-indigo-600 border-indigo-600 text-white shadow-xs'
-                    : 'bg-white border-stone-300 hover:bg-stone-50 text-stone-800'
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-white/85 hover:bg-white text-stone-800'
                 }`}
+                title="My Requests"
+                aria-label="My Requests"
               >
-                <Inbox className={`w-4 h-4 ${activeSubTab === 'requests' ? 'text-white' : 'text-indigo-600'}`} />
-                My Requests
+                <Inbox className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline whitespace-nowrap">My Requests</span>
                 {actionableRequestCount > 0 && (
-                  <span className="ml-0.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-indigo-600 text-white text-[11px] font-bold tabular-nums">
+                  <span className={`text-[10px] font-bold tabular-nums ${activeSubTab === 'requests' ? 'text-white/90' : 'text-indigo-700'} sm:static absolute -top-1 -right-1 sm:bg-transparent bg-indigo-600 sm:text-current text-white rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center`}>
                     {actionableRequestCount}
                   </span>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={openListItemModal}
+                className="flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-stone-900 hover:bg-stone-800 text-white text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer whitespace-nowrap"
+                title="List your kids items free with 0% seller commission"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">List Free</span>
+              </button>
             </div>
           </div>
-
-          {/* Assurance Strip */}
-          <div className="mt-6 pt-5 border-t border-stone-200 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-stone-600">
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-stone-900 font-semibold">Free Listing · 0% Seller Charges:</strong> List toys, books, gear &amp; sealed consumables for free and keep 100% of your earnings.
-              </span>
+        }
+        subTabStrip={
+          <div className="flex items-center justify-between gap-4 border-b border-black/10 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-5 sm:gap-7">
+              {[
+                { id: 'browse', label: `Browse (${filteredAndSortedGroups.length})` },
+                { id: 'my-listings', label: `My Listings (${myListings.length})` },
+                { id: 'requests', label: `My Requests (${requests.length})` },
+              ].map((tab) => {
+                const active = activeSubTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => navigateToSubTab(tab.id as typeof activeSubTab, tab.id !== 'browse')}
+                    className={`pb-2.5 pt-1 text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                      active
+                        ? 'border-stone-900 text-stone-950 font-extrabold'
+                        : 'border-transparent text-stone-700/75 hover:text-stone-950 font-semibold'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
-            <div className="flex items-start gap-2.5">
-              <Truck className="w-4 h-4 text-stone-800 shrink-0 mt-0.5" />
-              <span>
-                <strong className="text-stone-900 font-semibold">Optional 10% Physical Inspection:</strong> Buyers can optionally add Vernunt physical quality &amp; sanitization inspection before delivery across Bengaluru.
-              </span>
-            </div>
+            <span className="hidden lg:inline-flex items-center gap-1.5 pb-2 text-[11px] font-semibold text-stone-800/80 whitespace-nowrap shrink-0">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+              0% seller fee · Bengaluru{selectedLocality?.name ? ` · ${selectedLocality.name}` : ''}
+            </span>
           </div>
+        }
+      />
 
-          {/* Sub-Tab Bar */}
-          <div className="mt-6 flex items-center gap-6 border-b border-stone-200 -mb-px overflow-x-auto no-scrollbar">
-            {[
-              { id: 'browse', label: `Browse Catalog (${filteredAndSortedGroups.length})` },
-              { id: 'my-listings', label: `My Listings (${myListings.length})` },
-              { id: 'requests', label: `My Requests (${requests.length})` },
-            ].map((tab) => {
-              const active = activeSubTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => navigateToSubTab(tab.id as typeof activeSubTab, tab.id !== 'browse')}
-                  className={`pb-3 text-sm font-semibold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
-                    active
-                      ? 'border-stone-900 text-stone-900'
-                      : 'border-transparent text-stone-500 hover:text-stone-800'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+      {/* Admin Cover Image -> Product Link Modal for Swap & Rent */}
+      {resolvedIsAdmin && editingSwapCoverItem && (
+        <CategoryCoverLinkModal
+          scope="swap_rent"
+          categoryId={editingSwapCoverItem.id}
+          categoryName={editingSwapCoverItem.label}
+          defaultBannerImage={editingSwapCoverItem.bannerImage}
+          defaultTitle={editingSwapCoverItem.fullName}
+          defaultDescription={editingSwapCoverItem.description}
+          defaultCtaLabel="Browse catalog"
+          currentConfig={swapCoverConfigs[editingSwapCoverItem.id] || null}
+          products={allProductGroups.map((g) => ({
+            id: g.groupKey,
+            name: g.title,
+            categoryLabel: `${g.category} · ${g.quotes.length} ${g.quotes.length === 1 ? 'listing' : 'listings'}`,
+            image: g.leadQuote.imageUrl,
+            priceLabel:
+              g.lowestRentPrice != null
+                ? `From ₹${Math.round(g.lowestRentPrice).toLocaleString('en-IN')}/${g.lowestRentPeriod || 'mo'}`
+                : g.lowestBuyPrice != null
+                  ? `₹${Math.round(g.lowestBuyPrice).toLocaleString('en-IN')}`
+                  : undefined,
+            priceValue: g.lowestRentPrice ?? g.lowestBuyPrice ?? undefined,
+          }))}
+          onSave={async (payload) => {
+            const res = await saveCategoryCover('swap_rent', editingSwapCoverItem.id, payload);
+            if (res.success && res.cover) {
+              setSwapCoverConfigs((prev) => ({
+                ...prev,
+                [editingSwapCoverItem.id]: res.cover!,
+              }));
+              setBannerMessage({
+                type: 'success',
+                text: res.cover.linkedProductName
+                  ? `Linked cover image to "${res.cover.linkedProductName}".`
+                  : 'Cover banner updated.',
+              });
+            }
+            return { success: res.success, error: res.error };
+          }}
+          onReset={async () => {
+            const res = await resetCategoryCover('swap_rent', editingSwapCoverItem.id);
+            if (res.success) {
+              setSwapCoverConfigs((prev) => {
+                const next = { ...prev };
+                delete next[editingSwapCoverItem.id];
+                return next;
+              });
+              setBannerMessage({
+                type: 'success',
+                text: 'Cover banner reset to default.',
+              });
+            }
+            return res;
+          }}
+          onClose={() => setEditingSwapCoverItem(null)}
+        />
+      )}
 
-      <div ref={subTabContentRef} className="w-full px-3 sm:px-6 lg:px-8 pt-6 scroll-mt-24">
+      <div ref={subTabContentRef} className="w-full px-3 sm:px-6 lg:px-8 pt-4 scroll-mt-24">
         {/* Status Toast / Feedback Banner */}
         {bannerMessage && (
           <div
@@ -1260,24 +1373,9 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               />
             ) : (
               <>
-                {/* Top Category, Mode & Search Row */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {(['All', 'Toys', 'Books', 'Consumables', 'Kids Gear'] as const).map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => setCategoryFilter(cat)}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                          categoryFilter === cat
-                            ? 'bg-stone-900 text-white'
-                            : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
-                        }`}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                    <span className="text-stone-300 mx-1 hidden sm:inline">|</span>
+                {/* Mode Quick Switcher & Compact Assurance Line (Categories & Search live in the soft top bar above) */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
                     {(
                       [
                         { id: 'all', label: 'All Modes' },
@@ -1290,11 +1388,11 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                         key={mode.id}
                         type="button"
                         onClick={() => setModeFilter(mode.id)}
-                        className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                           modeFilter === mode.id
                             ? mode.id === 'buy'
-                              ? 'bg-emerald-700 text-white'
-                              : 'bg-indigo-600 text-white'
+                              ? 'bg-emerald-700 text-white shadow-xs'
+                              : 'bg-stone-900 text-white shadow-xs'
                             : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
                         }`}
                       >
@@ -1302,17 +1400,10 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
                       </button>
                     ))}
                   </div>
-
-                  <div className="relative w-full lg:w-72">
-                    <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    <input
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Search brand, car seat, toys..."
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-stone-200 rounded-xl text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
-                    />
-                  </div>
+                  <p className="text-[11px] font-medium text-stone-500 flex items-center gap-1.5 shrink-0">
+                    <Truck className="w-3.5 h-3.5 text-stone-700 shrink-0" />
+                    <span>Optional 10% Vernunt physical inspection before delivery</span>
+                  </p>
                 </div>
 
                 {/* Filters & Sort Bar (Brand, Age, Gender, Price, Sort) */}

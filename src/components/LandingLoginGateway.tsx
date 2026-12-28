@@ -439,32 +439,45 @@ export default function LandingLoginGateway({
     setLoading(true);
     setErrorMsg('');
 
-    const cleanEmail = email.trim().toLowerCase();
-    const verifyRes = await verifyFirebaseEmailOtp(cleanEmail, code);
+    const cleanEmail = (registeredContact || email).trim().toLowerCase();
+    try {
+      const verifyRes = await verifyFirebaseEmailOtp(cleanEmail, code);
 
-    if (verifyRes.success || verifyRes.verified || (expectedEmailOtp && code === expectedEmailOtp)) {
-      setSuccessMsg('Email validated! Logging in...');
+      if (verifyRes.success || verifyRes.verified || (expectedEmailOtp && code === expectedEmailOtp)) {
+        setSuccessMsg('Email validated! Logging in...');
 
-      try {
-        // Server already verified the email OTP and issued an admin session token when applicable.
-        // Do not sign in with any hardcoded shared password.
-
-        // Fast parallel Firestore check with limit(1) and 600ms timeout race
+        // Fast parallel Firestore lookup with limit(1) and 1000ms timeout race
         const firestoreCheckPromise = (async () => {
           try {
             const q = query(collection(db, 'users'), where('email', '==', cleanEmail), limit(1));
             const querySnapshot = await getDocs(q);
-            return !querySnapshot.empty;
-          } catch (e) {
-            return false;
+            if (!querySnapshot.empty) {
+              const docData = querySnapshot.docs[0].data() as any;
+              return { exists: true, profile: docData };
+            }
+            return { exists: false, profile: null };
+          } catch {
+            return { exists: false, profile: null };
           }
         })();
 
-        const timeoutPromise = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 600));
-        const userExists = await Promise.race([firestoreCheckPromise, timeoutPromise]);
+        const timeoutPromise = new Promise<{ exists: boolean; profile: any }>((resolve) =>
+          setTimeout(() => resolve({ exists: false, profile: null }), 1000)
+        );
+        const lookup = await Promise.race([firestoreCheckPromise, timeoutPromise]);
+        const isKnownAdmin = cleanEmail === 'ardha@vernunt.com' || cleanEmail === 'arjunmpgupta@gmail.com';
+        const isKnownSpecial = isKnownAdmin || isPlayReviewerEmail(cleanEmail) || isUatParentEmail(cleanEmail);
 
-        if (userExists) {
+        if (lookup.exists || isKnownSpecial) {
           setSuccessMsg('Sign-in successful!');
+          if (onSelectGoogleAccount) {
+            onSelectGoogleAccount({
+              email: cleanEmail,
+              displayName: lookup.profile?.parentName || (isKnownAdmin ? 'Vernunt Admin' : 'Parent'),
+              photoURL: lookup.profile?.photoUrl || lookup.profile?.parentPhotoUrl,
+              role: isKnownAdmin ? 'Admin' : lookup.profile?.userRole || 'Parent'
+            });
+          }
         } else {
           setPendingVerifiedDetails({
             email: cleanEmail,
@@ -472,18 +485,14 @@ export default function LandingLoginGateway({
           });
           setShowRoleSelectModal(true);
         }
-      } catch (err: any) {
-        console.error('Email OTP error:', err);
-        setPendingVerifiedDetails({
-          email: cleanEmail,
-          phoneVerified: false
-        });
-        setShowRoleSelectModal(true);
-      } finally {
-        setLoading(false);
+      } else {
+        setErrorMsg(verifyRes.message || 'Invalid email OTP code. Please check the code and try again.');
       }
-    } else {
-      setErrorMsg('Invalid email OTP code. Please check the code and try again.');
+    } catch (err: any) {
+      console.error('Email OTP error:', err);
+      setErrorMsg(err?.message || 'Unable to verify email OTP code right now. Please try again.');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -641,7 +650,7 @@ export default function LandingLoginGateway({
   const triggerBackgroundEmailOtp = async (targetEmail?: string) => {
     setIsSendingOtp(true);
     try {
-      handleSendEmailOtp(targetEmail);
+      await handleSendEmailOtp(targetEmail);
     } catch (e) {
       console.warn('Background email OTP dispatch notice:', e);
     } finally {
@@ -685,16 +694,15 @@ export default function LandingLoginGateway({
             phone: formattedPhone,
             phoneVerified: false
           });
-          // Dispatch SMS OTP immediately for new phone verification
-          triggerBackgroundPhoneOtp(formattedPhone);
-          setInfoMsg(`📱 We sent a 6-digit SMS verification code to ${formattedPhone}. Please enter the OTP to verify.`);
+          // Dispatch SMS OTP for new phone verification (handleSendPhoneOtp reports real success or failure)
+          void triggerBackgroundPhoneOtp(formattedPhone);
         }
       } catch (err: any) {
         console.warn('Phone registration check notice:', err);
         setAuthFlowStep('registered');
         setRegisteredContact(formattedPhone);
         if (phoneMode === 'otp') {
-          triggerBackgroundPhoneOtp(formattedPhone);
+          void triggerBackgroundPhoneOtp(formattedPhone);
         }
       } finally {
         setLoading(false);
@@ -711,6 +719,9 @@ export default function LandingLoginGateway({
       if (isSystemAdmin || isPlayReviewerEmail(cleanEmail) || isUatParentEmail(cleanEmail)) {
         setAuthFlowStep('registered');
         setRegisteredContact(cleanEmail);
+        if (emailMode === 'otp') {
+          void triggerBackgroundEmailOtp(cleanEmail);
+        }
         setLoading(false);
         return;
       }
@@ -801,17 +812,30 @@ export default function LandingLoginGateway({
           try {
             const q = query(collection(db, 'users'), where('phoneNumber', 'in', [formattedPhone, rawPhone]), limit(1));
             const querySnapshot = await getDocs(q);
-            return !querySnapshot.empty;
-          } catch (e) {
-            return false;
+            if (!querySnapshot.empty) {
+              return { exists: true, profile: querySnapshot.docs[0].data() as any };
+            }
+            return { exists: false, profile: null };
+          } catch {
+            return { exists: false, profile: null };
           }
         })();
 
-        const timeoutPromise = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 600));
-        const userExists = await Promise.race([firestorePhoneQuery, timeoutPromise]);
+        const timeoutPromise = new Promise<{ exists: boolean; profile: any }>((resolve) =>
+          setTimeout(() => resolve({ exists: false, profile: null }), 1000)
+        );
+        const lookup = await Promise.race([firestorePhoneQuery, timeoutPromise]);
 
-        if (userExists) {
+        if (lookup.exists && lookup.profile) {
           setSuccessMsg('Sign-in successful! Loading your dashboard...');
+          if (onSelectGoogleAccount) {
+            onSelectGoogleAccount({
+              email: lookup.profile.email || `${rawPhone}@phone.vernunt.com`,
+              displayName: lookup.profile.parentName || `Vernunt Member ${rawPhone.slice(-4)}`,
+              photoURL: lookup.profile.photoUrl || lookup.profile.parentPhotoUrl,
+              role: lookup.profile.userRole || 'Parent'
+            });
+          }
         } else {
           setPendingVerifiedDetails({
             phone: formattedPhone,
@@ -1747,6 +1771,11 @@ export default function LandingLoginGateway({
                         setPhoneMode('otp');
                         setEmailMode('otp');
                         setErrorMsg('');
+                        if (activeTab === 'phone' && !phoneOtpSent) {
+                          void triggerBackgroundPhoneOtp(registeredContact || phoneNumber);
+                        } else if (activeTab === 'email' && !emailOtpSent) {
+                          void triggerBackgroundEmailOtp(registeredContact || email);
+                        }
                       }}
                       className={`flex-1 py-2 px-3 text-xs rounded-lg font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer select-none ${
                         (activeTab === 'phone' ? phoneMode === 'otp' : emailMode === 'otp')

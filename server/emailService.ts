@@ -1097,17 +1097,20 @@ async function syncOtpToFirestore(
       : adminInstance.firestore();
 
     const cleanEmail = email.trim().toLowerCase();
-    await db.collection('email_otps').doc(cleanEmail).set({
-      email: cleanEmail,
-      otp,
-      magicToken: magicToken || null,
-      role: role || 'Parent',
-      userName: userName || 'Parent',
-      expiresAt: Date.now() + 10 * 60 * 1000,
-      attempts: 0,
-      verified: false,
-      updatedAt: new Date().toISOString()
-    }, { merge: true });
+    await Promise.race([
+      db.collection('email_otps').doc(cleanEmail).set({
+        email: cleanEmail,
+        otp,
+        magicToken: magicToken || null,
+        role: role || 'Parent',
+        userName: userName || 'Parent',
+        expiresAt: Date.now() + 10 * 60 * 1000,
+        attempts: 0,
+        verified: false,
+        updatedAt: new Date().toISOString()
+      }, { merge: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore sync timeout')), 3000))
+    ]);
   } catch (firestoreErr: any) {
     console.warn('[EmailService] Firestore OTP sync notice:', firestoreErr?.message || firestoreErr);
   }
@@ -2441,9 +2444,9 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       const textContent = `Vernunt Verification Code: ${otpCode}\n\nHi ${targetName},\n\nYour 6-digit verification code is: ${otpCode}\n\nOr sign in directly using this one-time link:\n${signInUrl}\n\nBoth the code and link are valid for 10 minutes.\n\n- Team Vernunt (support@vernunt.com)`;
 
-      // Dispatch Email
+      // Dispatch Email (retry once on transient SMTP connection timeout)
       const runtimeInfo = getSmtpRuntimeInfo();
-      const result = await sendEmailMessage({
+      let result = await sendEmailMessage({
         to: cleanEmail,
         subject: `🔐 ${otpCode} is your Vernunt verification code`,
         type: 'otp',
@@ -2452,6 +2455,24 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         otpCode,
         adminInstance
       });
+
+      const isTransientSmtpTimeout =
+        runtimeInfo.smtpConfigured &&
+        !result.success &&
+        /timeout|econnreset|etimedout|socket closed/i.test(String(result.error || ''));
+      if (isTransientSmtpTimeout) {
+        transporter = null;
+        transporterSignature = '';
+        result = await sendEmailMessage({
+          to: cleanEmail,
+          subject: `🔐 ${otpCode} is your Vernunt verification code`,
+          type: 'otp',
+          htmlContent,
+          textContent,
+          otpCode,
+          adminInstance
+        });
+      }
 
       const actuallySentViaSmtp =
         runtimeInfo.smtpConfigured &&
@@ -2549,7 +2570,10 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
             const db = firebaseConfig.firestoreDatabaseId
               ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
               : adminInstance.firestore();
-            const snap = await db.collection('email_otps').doc(cleanEmail).get();
+            const snap: any = await Promise.race([
+              db.collection('email_otps').doc(cleanEmail).get(),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore lookup timeout')), 3000))
+            ]);
             if (snap.exists) {
               const data = snap.data();
               stored = {
@@ -2611,10 +2635,13 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
           const db = firebaseConfig.firestoreDatabaseId
             ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
             : adminInstance.firestore();
-          await db.collection('email_otps').doc(cleanEmail).update({
-            verified: true,
-            verifiedAt: new Date().toISOString()
-          });
+          await Promise.race([
+            db.collection('email_otps').doc(cleanEmail).update({
+              verified: true,
+              verifiedAt: new Date().toISOString()
+            }),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore update timeout')), 2500))
+          ]);
         }
       } catch (e) {
         console.debug('[EmailService] Firestore mark verified note:', e);

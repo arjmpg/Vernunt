@@ -74,6 +74,16 @@ import {
   type LocationContextLike,
 } from '../../utils/alphabetBookPricing.ts';
 import { ProductShareControl } from '../common/ProductShareControl.tsx';
+import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader.tsx';
+import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal.tsx';
+import { buildShopSoftCategories } from '../../data/categoryThemes.tsx';
+import {
+  fetchCategoryCovers,
+  getCachedCategoryCovers,
+  resetCategoryCover,
+  saveCategoryCover,
+  type CategoryCoverConfig,
+} from '../../utils/categoryCoverApi.ts';
 import {
   semanticRankProducts,
   fetchAiSemanticSearch,
@@ -422,6 +432,21 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [selectedSubcategory, setSelectedSubcategory] = useState<string>('all');
   const [selectedBrand, setSelectedBrand] = useState<string>('all');
   const [selectedAgeGroup, setSelectedAgeGroup] = useState<string>('all');
+  const storeContentRef = useRef<HTMLElement | null>(null);
+  const [shopCoverConfigs, setShopCoverConfigs] = useState<Record<string, CategoryCoverConfig>>(
+    () => getCachedCategoryCovers('shop')
+  );
+  const [editingShopCoverItem, setEditingShopCoverItem] = useState<SoftCategoryItem | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchCategoryCovers('shop').then((covers) => {
+      if (active) setShopCoverConfigs(covers);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const availableBrands = useMemo(() => {
     const set = new Set<string>();
@@ -2764,6 +2789,19 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
     });
   }, [localityProducts, categories, searchQuery, selectedCategory, selectedSubcategory, selectedBrand, selectedAgeGroup, sortBy, filterOnlyInStock, filterOnlyDeals, filterCertifiedSafe, filterOnlyFeatured, filterOnlyHighlighted, selectedLocality, visualSearchResult, aiSemanticMatch, semanticSearchEvaluation]);
 
+  const shopSoftCategories = useMemo(
+    () =>
+      buildShopSoftCategories(
+        categories,
+        (cat) =>
+          cat.id === 'all'
+            ? products.length
+            : products.filter((p) => isProductInCat(p, cat)).length,
+        shopCoverConfigs
+      ),
+    [categories, products, shopCoverConfigs]
+  );
+
   return (
     <div className="w-full bg-slate-50 text-slate-900 pb-4 relative" id="vernunt-store-container">
       {/* Toast */}
@@ -2774,205 +2812,199 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         </div>
       )}
 
-      {/* Streamlined Store Header: Search, Track Orders, Wishlist, Cart & Categories */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
-        <div className="w-full px-3 sm:px-5 lg:px-6 py-2.5">
-          {/* Top Row: Search Input & Controls (Track Orders, Wishlist, Cart) */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Search Input Bar + AI Visual Search Trigger */}
-            <div className="flex-1 flex items-center gap-1.5">
-              <div className="flex-1 relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="AI semantic search (e.g. teething infant gift, wooden blocks...)"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    if (visualSearchResult) setVisualSearchResult(null);
-                    setSearchQuery(e.target.value);
-                  }}
-                  className="w-full pl-9 sm:pl-10 pr-9 py-2 bg-slate-100 hover:bg-slate-100/80 focus:bg-white text-xs sm:text-sm text-slate-800 border border-slate-200 focus:border-rose-500 rounded-xl outline-hidden transition shadow-2xs font-medium"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSearchQuery('');
-                      setAiSemanticMatch(null);
+      {/* Soft-Tinted FirstClub-Style Store Header: Pill Search, Circular Actions, Scrollable Icon Categories & Cover Banner */}
+      <header className="w-full">
+        <SoftCategoryNavHeader
+          categories={shopSoftCategories}
+          selectedId={selectedCategory}
+          onSelect={(catId) => {
+            setSelectedCategory(catId);
+            setSelectedSubcategory('all');
+            setActiveView('shop');
+          }}
+          onBannerCtaClick={(item) => {
+            if (item.linkedProductId) {
+              const target = products.find(
+                (p) => p.id === item.linkedProductId || p.slug === item.linkedProductId
+              );
+              if (target) {
+                handleOpenProduct(target);
+                return;
+              }
+            }
+            setActiveView('shop');
+            storeContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          showBanner={activeView === 'shop' && !searchQuery && !visualSearchResult}
+          isAdmin={isEffectiveAdmin}
+          onAdminEditBanner={(item) => setEditingShopCoverItem(item)}
+          topBar={
+            <div className="flex items-center gap-2 sm:gap-3">
+              {/* Soft White Pill Search Bar + Visual Search Trigger */}
+              <div className="flex-1 flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <div className="flex-1 relative min-w-0">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    placeholder="Search toys, organic clothing, baby care..."
+                    value={searchQuery}
+                    onChange={(e) => {
+                      if (visualSearchResult) setVisualSearchResult(null);
+                      setSearchQuery(e.target.value);
                     }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                    title="Clear search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                    className="w-full pl-10 pr-9 py-2.5 bg-white text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 rounded-full outline-hidden shadow-[0_2px_10px_rgba(15,23,42,0.06)] transition focus:ring-2 focus:ring-slate-900/15 font-medium"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery('');
+                        setAiSemanticMatch(null);
+                      }}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                      title="Clear search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <input
+                  ref={visualSearchInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleVisualSearchFileSelect}
+                  className="hidden"
+                  aria-label="Upload toy or outfit photo for AI visual search"
+                />
+                <button
+                  type="button"
+                  onClick={() => visualSearchInputRef.current?.click()}
+                  disabled={isVisualSearching}
+                  className="shrink-0 w-10 h-10 sm:w-auto sm:px-3.5 rounded-full bg-white/90 hover:bg-white text-slate-800 text-xs font-bold shadow-[0_2px_8px_rgba(15,23,42,0.06)] flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-60"
+                  title="Upload a photo of any toy, outfit, or baby item to find matches in Vernunt Store"
+                >
+                  <Camera className={`w-4 h-4 text-slate-700 ${isVisualSearching ? 'animate-pulse' : ''}`} />
+                  <span className="hidden md:inline whitespace-nowrap">{isVisualSearching ? 'Scanning...' : 'Visual Search'}</span>
+                </button>
               </div>
 
-              <input
-                ref={visualSearchInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleVisualSearchFileSelect}
-                className="hidden"
-                aria-label="Upload toy or outfit photo for AI visual search"
-              />
-              <button
-                type="button"
-                onClick={() => visualSearchInputRef.current?.click()}
-                disabled={isVisualSearching}
-                className="shrink-0 flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-indigo-200 bg-indigo-50/70 hover:bg-indigo-100 text-indigo-900 text-xs font-bold transition cursor-pointer disabled:opacity-60"
-                title="Upload a photo of any toy, outfit, or baby item to find matches in Vernunt Store"
-              >
-                <Camera className={`w-3.5 h-3.5 text-indigo-600 ${isVisualSearching ? 'animate-pulse' : ''}`} />
-                <span className="hidden md:inline">{isVisualSearching ? 'Scanning...' : 'Visual Search'}</span>
-              </button>
-            </div>
-
-            {/* Track Orders & Wishlist */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={() => setActiveView('orders')}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  activeView === 'orders'
-                    ? 'bg-rose-50 border-rose-400 text-rose-800 shadow-xs'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-                title="Track Orders"
-              >
-                <Package className="w-3.5 h-3.5 text-rose-600" />
-                <span className="hidden sm:inline">Track Orders</span>
-                {orders.length > 0 && (
-                  <span className="bg-rose-100 text-rose-800 text-[10px] font-black px-1.5 py-0.2 rounded-full font-mono">
-                    {orders.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveView('wishlist')}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-bold transition cursor-pointer ${
-                  activeView === 'wishlist'
-                    ? 'bg-rose-50 border-rose-400 text-rose-800 shadow-xs'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-                title="View Wishlist"
-              >
-                <Heart className={`w-3.5 h-3.5 ${wishlist.length > 0 ? 'text-rose-600 fill-rose-600' : 'text-slate-500'}`} />
-                <span className="hidden sm:inline">Wishlist</span>
-                {wishlist.length > 0 && (
-                  <span className="bg-rose-100 text-rose-800 text-[10px] font-black px-1.5 py-0.2 rounded-full font-mono">
-                    {wishlist.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsCartOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl bg-gradient-to-r from-rose-700 to-rose-600 hover:from-rose-800 hover:to-rose-700 text-white text-xs font-extrabold shadow-sm transition active:scale-95 cursor-pointer"
-                title="View Cart & Checkout"
-              >
-                <ShoppingBag className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Cart</span>
-                <span className="bg-white/25 px-1.5 py-0.2 rounded-full text-[10px] font-mono">
-                  {cartItemCount}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Categories Bar */}
-        <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2">
-          <div className="w-full flex items-center gap-2 overflow-x-auto no-scrollbar scroll-smooth">
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory('all');
-                setSelectedSubcategory('all');
-                setActiveView('shop');
-              }}
-              className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer select-none ${
-                selectedCategory === 'all'
-                  ? 'bg-rose-700 text-white shadow-xs'
-                  : 'bg-white text-slate-700 border border-slate-200/80 hover:bg-slate-100'
-              }`}
-            >
-              <span>✨</span>
-              <span>All Categories</span>
-            </button>
-            {categories.filter(c => c.id !== 'all').map(cat => {
-              const isSelected = selectedCategory === cat.id;
-              const catProdCount = products.filter(p => 
-                p.category.toLowerCase() === cat.name.toLowerCase() || 
-                p.category.toLowerCase().includes(cat.id.toLowerCase()) ||
-                p.category.toLowerCase() === cat.id.toLowerCase() ||
-                (cat.id === 'kids-clothing' && (p.category.toLowerCase().includes('clothing') || p.category.toLowerCase().includes('apparel'))) ||
-                (cat.id === 'kids-jewellery' && (p.category.toLowerCase().includes('jewel') || p.category.toLowerCase().includes('jewelry'))) ||
-                (cat.id === 'baby-care' && (p.category.toLowerCase().includes('care') || p.category.toLowerCase().includes('diaper') || p.category.toLowerCase().includes('lotion') || p.category.toLowerCase().includes('soap'))) ||
-                (cat.id === 'kids-food' && (p.category.toLowerCase().includes('food') || p.category.toLowerCase().includes('nutrition')))
-              ).length;
-              return (
+              {/* Circular Icon Actions (Track Orders, Wishlist, Cart) matching Screenshot Header */}
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
-                  key={cat.id}
                   type="button"
-                  onClick={() => {
-                    setSelectedCategory(cat.id);
-                    setSelectedSubcategory('all');
-                    setActiveView('shop');
-                  }}
-                  className={`shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer select-none ${
-                    isSelected
-                      ? 'bg-rose-700 text-white shadow-xs'
-                      : 'bg-white text-slate-700 border border-slate-200/80 hover:bg-slate-100'
+                  onClick={() => setActiveView('orders')}
+                  className={`relative flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 rounded-full text-xs font-bold shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition cursor-pointer ${
+                    activeView === 'orders'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white/85 hover:bg-white text-slate-800'
                   }`}
+                  title="Track Orders"
+                  aria-label="Track Orders"
                 >
-                  <span>{cat.icon || '📦'}</span>
-                  <span>{cat.name}</span>
-                  {catProdCount > 0 && (
-                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono font-bold ${
-                      isSelected ? 'bg-rose-800 text-white' : 'bg-slate-100 text-slate-600'
-                    }`}>
-                      {catProdCount}
+                  <Package className="w-4 h-4 shrink-0" />
+                  <span className="hidden lg:inline whitespace-nowrap">Orders</span>
+                  {orders.length > 0 && (
+                    <span className={`text-[10px] font-bold font-mono tabular-nums ${activeView === 'orders' ? 'text-white/90' : 'text-rose-700'} sm:static absolute -top-1 -right-1 sm:bg-transparent bg-rose-600 sm:text-current text-white rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center`}>
+                      {orders.length}
                     </span>
                   )}
                 </button>
-              );
-            })}
 
-            {/* Brand Quick Filter Dropdown in Top Store Bar */}
-            {availableBrands.length > 0 && (
-              <div className="shrink-0 flex items-center gap-1.5 pl-2 ml-auto border-l border-slate-200">
-                <Tag className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                <select
-                  aria-label="Filter shop by brand"
-                  value={selectedBrand}
-                  onChange={(e) => {
-                    setSelectedBrand(e.target.value);
-                    setActiveView('shop');
-                    if (e.target.value !== 'all') {
-                      setCategoryViewMode('grid');
-                    }
-                  }}
-                  className="bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-rose-600 cursor-pointer"
+                <button
+                  type="button"
+                  onClick={() => setActiveView('wishlist')}
+                  className={`relative flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 rounded-full text-xs font-bold shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition cursor-pointer ${
+                    activeView === 'wishlist'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white/85 hover:bg-white text-slate-800'
+                  }`}
+                  title="View Wishlist"
+                  aria-label="View Wishlist"
                 >
-                  <option value="all">All Brands ({availableBrands.length})</option>
-                  {availableBrands.map((brand) => (
-                    <option key={brand} value={brand}>
-                      {brand}
-                    </option>
-                  ))}
-                </select>
+                  <Heart className={`w-4 h-4 shrink-0 ${wishlist.length > 0 && activeView !== 'wishlist' ? 'text-rose-600 fill-rose-600' : ''}`} />
+                  <span className="hidden lg:inline whitespace-nowrap">Wishlist</span>
+                  {wishlist.length > 0 && (
+                    <span className={`text-[10px] font-bold font-mono tabular-nums ${activeView === 'wishlist' ? 'text-white/90' : 'text-rose-700'} sm:static absolute -top-1 -right-1 sm:bg-transparent bg-rose-600 sm:text-current text-white rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center`}>
+                      {wishlist.length}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsCartOpen(true)}
+                  className="relative flex items-center justify-center gap-1.5 h-10 px-3 sm:px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer"
+                  title="View Cart & Checkout"
+                  aria-label="View Cart"
+                >
+                  <ShoppingBag className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline whitespace-nowrap">Cart</span>
+                  <span className="bg-white/20 px-1.5 py-0.5 rounded-full text-[10px] font-mono tabular-nums leading-none">
+                    {cartItemCount}
+                  </span>
+                </button>
               </div>
-            )}
-          </div>
-        </div>
+            </div>
+          }
+        />
       </header>
 
+      {/* Admin Cover Image -> Product Link Modal */}
+      {isEffectiveAdmin && editingShopCoverItem && (
+        <CategoryCoverLinkModal
+          scope="shop"
+          categoryId={editingShopCoverItem.id}
+          categoryName={editingShopCoverItem.label}
+          defaultBannerImage={editingShopCoverItem.bannerImage}
+          defaultTitle={editingShopCoverItem.label}
+          defaultDescription={
+            categories.find((c) => c.id === editingShopCoverItem.id)?.description ||
+            editingShopCoverItem.description
+          }
+          defaultCtaLabel="Explore now"
+          currentConfig={shopCoverConfigs[editingShopCoverItem.id] || null}
+          products={products.map((p) => ({
+            id: p.id,
+            name: p.name,
+            categoryLabel: p.category,
+            image: p.featuredImage || p.galleryImages?.[0],
+            priceLabel: p.price === 0 ? 'Free' : `₹${p.price.toLocaleString('en-IN')}`,
+            priceValue: p.price,
+          }))}
+          onSave={async (payload) => {
+            const res = await saveCategoryCover('shop', editingShopCoverItem.id, payload);
+            if (res.success && res.cover) {
+              setShopCoverConfigs((prev) => ({
+                ...prev,
+                [editingShopCoverItem.id]: res.cover!,
+              }));
+              showToast(
+                res.cover.linkedProductName
+                  ? `Linked cover image to ${res.cover.linkedProductName}`
+                  : 'Cover banner updated'
+              );
+            }
+            return { success: res.success, error: res.error };
+          }}
+          onReset={async () => {
+            const res = await resetCategoryCover('shop', editingShopCoverItem.id);
+            if (res.success) {
+              setShopCoverConfigs((prev) => {
+                const next = { ...prev };
+                delete next[editingShopCoverItem.id];
+                return next;
+              });
+              showToast('Cover banner reset to default');
+            }
+            return res;
+          }}
+          onClose={() => setEditingShopCoverItem(null)}
+        />
+      )}
+
       {/* Main Body */}
-      <main className="w-full px-2 sm:px-4 lg:px-6 py-6">
+      <main ref={storeContentRef} className="w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-6 scroll-mt-4">
         {/* ========================================================================= */}
         {/* VIEW 1: SHOP CATALOG                                                      */}
         {/* ========================================================================= */}
@@ -3018,56 +3050,39 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             {/* Visual CMS Admin Custom Blocks for Store Page */}
             <PageCustomBlocksSection pageId="store" isAdmin={userProfile?.userRole === 'Admin'} />
 
-            {/* Medium Size Product Categories Section */}
-            <div className="bg-white rounded-3xl p-4 sm:p-5 border border-slate-200/90 shadow-2xs space-y-3">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg">🛍️</span>
-                  <h3 className="text-sm sm:text-base font-black text-slate-900 font-serif">
-                    Explore Categories
-                  </h3>
+            {/* Brand Quick Filter (relocated cleanly below hero, replacing the removed Explore Categories grid) */}
+            {availableBrands.length > 0 && (
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-xs font-semibold text-slate-500">
+                  Showing <span className="font-bold text-slate-800 tabular-nums">{selectedCategory === 'all' ? products.length : filteredProducts.length}</span> verified products
+                  {selectedCategory !== 'all' && (
+                    <> · <span className="text-slate-700">{categories.find((c) => c.id === selectedCategory)?.name}</span></>
+                  )}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  <Tag className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <select
+                    aria-label="Filter shop by brand"
+                    value={selectedBrand}
+                    onChange={(e) => {
+                      setSelectedBrand(e.target.value);
+                      setActiveView('shop');
+                      if (e.target.value !== 'all') {
+                        setCategoryViewMode('grid');
+                      }
+                    }}
+                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-slate-900 cursor-pointer"
+                  >
+                    <option value="all">All Brands ({availableBrands.length})</option>
+                    {availableBrands.map((brand) => (
+                      <option key={brand} value={brand}>
+                        {brand}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                <span className="text-[11px] font-bold text-slate-400">
-                  {categories.length} Departments
-                </span>
               </div>
-
-              {/* Horizontal / Grid Medium Icon Cards */}
-              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2.5 sm:gap-3.5">
-                {categories.map((cat) => {
-                  const isSelected = selectedCategory === cat.id;
-                  const catProdCount = products.filter(p => isProductInCat(p, cat)).length;
-
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => {
-                        if (selectedCategory === cat.id) {
-                          setSelectedCategory('all');
-                        } else {
-                          setSelectedCategory(cat.id);
-                        }
-                      }}
-                      className={`flex flex-col items-center justify-center p-2.5 sm:p-3 rounded-2xl border transition-all duration-200 cursor-pointer text-center group ${
-                        isSelected 
-                          ? 'bg-rose-50 border-rose-300 ring-2 ring-rose-400/40 shadow-xs' 
-                          : 'bg-slate-50/70 hover:bg-slate-100/90 border-slate-200/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-white border border-slate-200/80 flex items-center justify-center text-2xl sm:text-3xl shadow-2xs group-hover:scale-105 transition">
-                        {cat.icon || '🧸'}
-                      </div>
-                      <span className={`text-[11px] sm:text-xs font-bold mt-2 leading-snug text-center break-words w-full ${
-                        isSelected ? 'text-rose-900 font-black' : 'text-slate-800'
-                      }`}>
-                        {cat.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            )}
 
             {/* Minimal & Product-Focused Easy Shipping & Pincode Bar */}
             <div className="bg-slate-900 text-white rounded-2xl p-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-md border border-slate-800">

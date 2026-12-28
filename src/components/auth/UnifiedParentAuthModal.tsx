@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { collection, query, where, getDocs, doc, setDoc, limit } from 'firebase/firestore';
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from 'firebase/auth';
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, signInAnonymously, type ConfirmationResult } from 'firebase/auth';
 import { db, auth, triggerGoogleSignIn } from '../../utils/firebase.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
@@ -53,6 +53,7 @@ export default function UnifiedParentAuthModal({
   // OTP states
   const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState('');
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
   const [expectedOtp, setExpectedOtp] = useState('');
   const [otpCountdown, setOtpCountdown] = useState(60);
 
@@ -229,6 +230,11 @@ export default function UnifiedParentAuthModal({
           'unified-auth-recaptcha',
           cleanEmail && cleanEmail.includes('@') ? cleanEmail : undefined
         );
+        if (res.confirmationResult) {
+          setConfirmationResult(res.confirmationResult);
+        } else {
+          setConfirmationResult(null);
+        }
         setOtpSent(true);
         setOtpCountdown(60);
         setInfoMessage(res.message || `📲 6-digit OTP sent to +91 ${cleanPhone}. Please enter it below.`);
@@ -272,7 +278,7 @@ export default function UnifiedParentAuthModal({
         }
       } else {
         const cleanPhoneDigits = phone.replace(/\D/g, '').slice(-10);
-        await verifyFirebaseOtp(cleanPhoneDigits, code, undefined, 'Parent');
+        await verifyFirebaseOtp(cleanPhoneDigits, code, confirmationResult, 'Parent');
       }
 
       if (accountStatus === 'registered' && registeredProfile) {
@@ -593,7 +599,17 @@ export default function UnifiedParentAuthModal({
     try {
       const cleanPhone = phone.replace(/\D/g, '').slice(-10);
       const cleanEmail = email.trim().toLowerCase();
-      const generatedId = 'parent-' + Date.now();
+      if (!auth.currentUser) {
+        try {
+          await Promise.race([
+            signInAnonymously(auth),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Auth timeout')), 2500))
+          ]);
+        } catch {
+          // Proceed with server-side persistence if anonymous auth is unavailable
+        }
+      }
+      const generatedId = auth.currentUser?.uid || ('parent-' + Date.now());
 
       let telemetry: Awaited<ReturnType<typeof captureUserTelemetry>> | null = null;
       try {
@@ -661,13 +677,17 @@ export default function UnifiedParentAuthModal({
         console.warn('Firestore user save note:', fsErr);
       }
 
-      // 2. Save to backend /api/users/register
+      // 2. Save to backend /api/users/register so Admin Dashboard sees new signups immediately
       try {
-        await fetch('/api/users/register', {
+        const regResp = await fetch('/api/users/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newProfile)
         });
+        if (!regResp.ok) {
+          const errData = await regResp.json().catch(() => ({}));
+          console.warn('Backend user register rejected:', regResp.status, errData?.error || errData);
+        }
       } catch (beErr) {
         console.debug('Backend user register note:', beErr);
       }

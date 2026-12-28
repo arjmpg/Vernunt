@@ -3409,7 +3409,7 @@ export default function App() {
               const { signInAnonymously } = await import('firebase/auth');
               await signInAnonymously(auth);
             })(),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Auth timeout')), 1500))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Auth timeout')), 2500))
           ]);
         } catch (anonErr) {
           console.debug('Anonymous auth session note:', anonErr);
@@ -3441,10 +3441,14 @@ export default function App() {
         return obj;
       };
 
+      const nowIso = new Date().toISOString();
       const profileWithId: ChildProfile = { 
         ...newProfile, 
         id: uid, 
         email: auth.currentUser?.email || newProfile.email || undefined,
+        createdAt: newProfile.createdAt || nowIso,
+        registeredAt: newProfile.registeredAt || nowIso,
+        updatedAt: nowIso,
         referralCode: autoReferralCode,
         contactViewCredits: newProfile.contactViewCredits || 0,
         referralCount: newProfile.referralCount || 0,
@@ -3500,11 +3504,15 @@ export default function App() {
 
       // Immediately persist user to backend server store so Admin dashboard can review immediately
       try {
-        fetch('/api/users/register', {
+        const regResp = await fetch('/api/users/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(cleanedData)
-        }).catch(err => console.debug('Backend user sync note:', err));
+        });
+        if (!regResp.ok) {
+          const errData = await regResp.json().catch(() => ({}));
+          console.warn('Backend user register rejected:', regResp.status, errData?.error || errData);
+        }
       } catch (_syncErr) {
         console.debug('Backend user register note:', _syncErr);
       }

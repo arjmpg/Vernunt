@@ -691,7 +691,7 @@ async function startServer() {
           emailDelivered: false,
           requiresFirebasePhoneAuth: true,
           requiresEmailFallback: true,
-          error: "SMS verification is temporarily unavailable. Please enter your Business Email to receive a verification code.",
+          error: "SMS OTP could not be delivered directly right now. Please enter your email address to receive a 6-digit verification code instead, or use Continue with Google.",
         });
       }
 
@@ -1551,15 +1551,75 @@ async function startServer() {
     }
   }
 
-  async function persistUserToFirestore(user: any): Promise<void> {
+  function stripUndefinedForFirestore(input: any): any {
+    if (Array.isArray(input)) {
+      return input
+        .filter((item) => item !== undefined)
+        .map((item) => stripUndefinedForFirestore(item));
+    }
+    if (input && typeof input === "object" && Object.prototype.toString.call(input) === "[object Object]") {
+      const out: Record<string, any> = {};
+      for (const [k, v] of Object.entries(input)) {
+        if (v !== undefined) {
+          out[k] = stripUndefinedForFirestore(v);
+        }
+      }
+      return out;
+    }
+    return input;
+  }
+
+  function getConfiguredFirestoreDatabaseId(): string | undefined {
     try {
-      if (!user || !user.id) return;
+      const configPath = path.join(process.cwd(), "firebase-applet-config.json");
+      if (fs.existsSync(configPath)) {
+        const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+        return typeof config?.firestoreDatabaseId === "string" && config.firestoreDatabaseId.trim()
+          ? config.firestoreDatabaseId.trim()
+          : undefined;
+      }
+    } catch {
+      // ignore
+    }
+    return undefined;
+  }
+
+  async function persistUserToFirestore(user: any): Promise<boolean> {
+    if (!user || !user.id) return false;
+    const cleanUser = stripUndefinedForFirestore(user);
+
+    // 1. Prefer Firebase Admin SDK so server-side registrations & Admin Email-OTP KYC decisions bypass client auth limits
+    try {
+      const adminInstance = await getFirebaseAdmin();
+      if (adminInstance) {
+        const dbId = getConfiguredFirestoreDatabaseId();
+        const adminDb = dbId
+          ? adminInstance.firestore(dbId)
+          : adminInstance.firestore();
+        await Promise.race([
+          adminDb.collection("users").doc(String(cleanUser.id)).set(cleanUser, { merge: true }),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Admin Firestore write timeout")), 4000))
+        ]);
+        console.log(`[Users Cloud Sync] User '${cleanUser.id}' saved permanently to Firestore via Admin SDK.`);
+        return true;
+      }
+    } catch (adminErr: any) {
+      console.warn(`[Users Cloud Sync] Admin SDK write fallback for '${cleanUser?.id}':`, adminErr?.message || adminErr);
+    }
+
+    // 2. Fallback to client Firestore SDK (succeeds if rules allow)
+    try {
       const dbInstance = getServerFirestore();
-      if (!dbInstance) return;
-      await clientSetDoc(clientDoc(dbInstance, "users", user.id), user, { merge: true });
-      console.log(`[Users Cloud Sync] User '${user.id}' saved permanently to Firestore cloud.`);
+      if (!dbInstance) return false;
+      await Promise.race([
+        clientSetDoc(clientDoc(dbInstance, "users", String(cleanUser.id)), cleanUser, { merge: true }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error("Client Firestore write timeout")), 3500))
+      ]);
+      console.log(`[Users Cloud Sync] User '${cleanUser.id}' saved permanently to Firestore cloud.`);
+      return true;
     } catch (err: any) {
-      console.warn(`[Users Cloud Sync] Error saving user '${user?.id}' to Firestore:`, err?.message || err);
+      console.warn(`[Users Cloud Sync] Error saving user '${cleanUser?.id}' to Firestore:`, err?.message || err);
+      return false;
     }
   }
 
@@ -1569,11 +1629,16 @@ async function startServer() {
   let cachedMergedUsersAt = 0;
   let usersRefreshInFlight: Promise<any[]> | null = null;
 
+  function invalidateMergedUsersCache() {
+    cachedMergedUsers = null;
+    cachedMergedUsersAt = 0;
+  }
+
   function saveRegisteredUsers(users: any[]) {
     try {
       fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2));
-      cachedMergedUsers = users;
-      cachedMergedUsersAt = Date.now();
+      // Invalidate merged cache so subsequent GET /api/users never drops Firestore-only records
+      invalidateMergedUsersCache();
     } catch (e) {
       console.error("[Users Storage] Error saving users:", e);
     }
@@ -1780,7 +1845,8 @@ async function startServer() {
         profile.isApprovedEventHost = false;
       }
 
-      // Enforce mandatory parent photo upload for full Parent signups (Quick OTP shop/swap users exempt)
+      // Never silently drop a real user signup from the Admin Dashboard if photo upload was skipped or interrupted;
+      // flag photoPending so Admin can review and request a photo update during KYC.
       const effectiveRole = String(profile.userRole || 'Parent').trim();
       const isQuickShopOrSwapOtp =
         profile.kycRequiredForShopOrSwap === false ||
@@ -1799,22 +1865,26 @@ async function startServer() {
           candidatePhoto.includes('images.unsplash.com/photo-1544717305') ||
           candidatePhoto.includes('images.unsplash.com/photo-1535713875002');
         if (isPlaceholderStockPhoto) {
-          return res.status(400).json({
-            success: false,
-            error: 'Parent profile photo upload is mandatory to complete signup.'
-          });
+          profile.photoPending = true;
         }
       }
 
       const isNewUserSignup =
         existingIdx === -1 &&
         !notifiedNewSignupUserIds.has(profile.id);
+      const nowIso = new Date().toISOString();
 
       let savedUser: any;
       if (existingIdx >= 0) {
         const existing = users[existingIdx];
         const existingStatus = String(existing.verificationStatus || "").toUpperCase();
-        const mergedProfile: any = { ...existing, ...profile, updatedAt: new Date().toISOString() };
+        const mergedProfile: any = {
+          ...existing,
+          ...profile,
+          createdAt: existing.createdAt || profile.createdAt || nowIso,
+          registeredAt: existing.registeredAt || profile.registeredAt || nowIso,
+          updatedAt: nowIso
+        };
         // Never allow a stale cached client sync to downgrade an already VERIFIED user back to PENDING/UNVERIFIED
         if (existingStatus === "VERIFIED") {
           mergedProfile.verificationStatus = "VERIFIED";
@@ -1833,8 +1903,9 @@ async function startServer() {
       } else {
         savedUser = {
           ...profile,
-          registeredAt: profile.registeredAt || new Date().toISOString(),
-          updatedAt: profile.updatedAt || new Date().toISOString(),
+          createdAt: profile.createdAt || nowIso,
+          registeredAt: profile.registeredAt || nowIso,
+          updatedAt: profile.updatedAt || nowIso,
           adminSignupAlertSent: true
         };
         users.unshift(savedUser);
@@ -2516,6 +2587,8 @@ async function startServer() {
           record.facialAuditRequired = false;
           record.faceVerificationStatus = "rejected";
           record.kycRejectionReason = rejectionReason || record.kycRejectionReason || "Verification rejected by Admin";
+          delete record.kycVerifiedAt;
+          delete record.adminVerifiedAt;
         } else if (nextStatus === "PENDING") {
           record.kycStatus = "pending";
         }
@@ -2587,27 +2660,44 @@ async function startServer() {
       // unless caller explicitly handles notification immediately via /api/notify-approval.
       const skipNotification = Boolean(req.body?.skipNotification);
       let notifications: { email?: any; sms?: any } | undefined;
+      const withNotifyTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 8500): Promise<T> =>
+        Promise.race([
+          promise,
+          new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))
+        ]);
       if (!skipNotification && (nextStatus === "VERIFIED" || nextStatus === "REJECTED")) {
-        const adminInstance = await getFirebaseAdmin();
+        const adminInstance = await getFirebaseAdmin().catch(() => null);
         const effectiveLoginUrl = user.hostApprovalStatus === "approved"
           ? `${loginUrl || "https://app.vernunt.com"}/host`
           : (loginUrl || "https://app.vernunt.com");
         if (nextStatus === "VERIFIED") {
           const emailRes = user.email && String(user.email).includes("@")
-            ? await sendUserKycApprovedEmail({ user, loginUrl: effectiveLoginUrl, adminInstance })
-                .catch(err => ({ success: false, error: err?.message || String(err) }))
+            ? await withNotifyTimeout(
+                sendUserKycApprovedEmail({ user, loginUrl: effectiveLoginUrl, adminInstance })
+                  .catch(err => ({ success: false, error: err?.message || String(err) })),
+                { success: false, error: "Approval email timed out." }
+              )
             : { success: false, error: "User email is missing or invalid." };
-          const smsRes = await sendUserKycApprovedSms({ user, loginUrl: effectiveLoginUrl, adminInstance })
-            .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
+          const smsRes = await withNotifyTimeout(
+            sendUserKycApprovedSms({ user, loginUrl: effectiveLoginUrl, adminInstance })
+              .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() })),
+            { success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: "Approval SMS timed out.", timestamp: new Date().toISOString() }
+          );
           notifications = { email: emailRes, sms: smsRes };
         } else {
           const effectiveReason = rejectionReason || undefined;
           const emailRes = user.email && String(user.email).includes("@")
-            ? await sendUserKycRejectedEmail({ user, adminNotes: effectiveReason, adminInstance })
-                .catch(err => ({ success: false, error: err?.message || String(err) }))
+            ? await withNotifyTimeout(
+                sendUserKycRejectedEmail({ user, adminNotes: effectiveReason, adminInstance })
+                  .catch(err => ({ success: false, error: err?.message || String(err) })),
+                { success: false, error: "Rejection email timed out." }
+              )
             : { success: false, error: "User email is missing or invalid." };
-          const smsRes = await sendUserKycRejectedSms({ user, adminNotes: effectiveReason, adminInstance })
-            .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() }));
+          const smsRes = await withNotifyTimeout(
+            sendUserKycRejectedSms({ user, adminNotes: effectiveReason, adminInstance })
+              .catch(err => ({ success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: err?.message || String(err), timestamp: new Date().toISOString() })),
+            { success: false, queued: false, status: "failed", provider: "google_firebase", to: "", body: "", logId: "", firestoreSynced: false, error: "Rejection SMS timed out.", timestamp: new Date().toISOString() }
+          );
           notifications = { email: emailRes, sms: smsRes };
         }
       }
