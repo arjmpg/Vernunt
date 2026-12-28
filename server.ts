@@ -53,7 +53,7 @@ import {
 import { generateStoreSitemapXml } from "./src/utils/googleMerchantFeed.ts";
 import { getKnowledgeArticleBySlug } from "./src/data/knowledgeBase.ts";
 import { initializeApp as initializeClientApp, getApps as getClientApps } from "firebase/app";
-import { initializeFirestore as initializeClientFirestore, collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc } from "firebase/firestore";
+import { initializeFirestore as initializeClientFirestore, collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc, enableNetwork as clientEnableNetwork, disableNetwork as clientDisableNetwork, setLogLevel as setClientFirestoreLogLevel } from "firebase/firestore";
 
 // 100% FREE OFFLINE/LOCAL ARCHITECTURE: Zero external API calls, zero billed tokens.
 // Playdates, Daycare, KYC matching, and Multilingual Voice assistance run completely on-device/locally.
@@ -1516,9 +1516,21 @@ async function startServer() {
 
   // Server-side Firestore client for permanent cloud persistence across container rebuilds/git pushes
   let serverFirestoreDb: any = null;
+  let serverFirestoreNetworkDisabled = false;
+  let activeServerFirestoreOps = 0;
+  let serverFirestoreIdleTimer: ReturnType<typeof setTimeout> | null = null;
+  let serverFirestoreLogLevelSet = false;
+  const SERVER_FIRESTORE_IDLE_CLOSE_MS = 10_000;
+
   function getServerFirestore() {
     if (serverFirestoreDb) return serverFirestoreDb;
     try {
+      if (!serverFirestoreLogLevelSet) {
+        // Suppress benign Node gRPC idle-stream disconnect warnings from @firebase/firestore;
+        // real operation errors are still caught and surfaced explicitly in catch blocks below.
+        setClientFirestoreLogLevel("error");
+        serverFirestoreLogLevelSet = true;
+      }
       const configPath = path.join(process.cwd(), "firebase-applet-config.json");
       if (fs.existsSync(configPath)) {
         const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
@@ -1532,14 +1544,50 @@ async function startServer() {
     return serverFirestoreDb;
   }
 
+  async function withServerFirestore<T>(op: (dbInstance: any) => Promise<T>): Promise<T | null> {
+    const dbInstance = getServerFirestore();
+    if (!dbInstance) return null;
+
+    if (serverFirestoreIdleTimer) {
+      clearTimeout(serverFirestoreIdleTimer);
+      serverFirestoreIdleTimer = null;
+    }
+
+    activeServerFirestoreOps += 1;
+    try {
+      if (serverFirestoreNetworkDisabled) {
+        await clientEnableNetwork(dbInstance).catch(() => {});
+        serverFirestoreNetworkDisabled = false;
+      }
+      return await op(dbInstance);
+    } finally {
+      activeServerFirestoreOps = Math.max(0, activeServerFirestoreOps - 1);
+      if (activeServerFirestoreOps === 0 && serverFirestoreDb) {
+        serverFirestoreIdleTimer = setTimeout(() => {
+          serverFirestoreIdleTimer = null;
+          if (activeServerFirestoreOps === 0 && serverFirestoreDb && !serverFirestoreNetworkDisabled) {
+            serverFirestoreNetworkDisabled = true;
+            clientDisableNetwork(serverFirestoreDb).catch(() => {
+              serverFirestoreNetworkDisabled = false;
+            });
+          }
+        }, SERVER_FIRESTORE_IDLE_CLOSE_MS);
+        if (typeof serverFirestoreIdleTimer.unref === "function") {
+          serverFirestoreIdleTimer.unref();
+        }
+      }
+    }
+  }
+
   async function syncUsersFromFirestore(): Promise<any[]> {
     try {
-      const dbInstance = getServerFirestore();
-      if (!dbInstance) return [];
-      const snap: any = await Promise.race([
-        clientGetDocs(clientCollection(dbInstance, "users")),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore sync timeout")), 3500))
-      ]);
+      const snap: any = await withServerFirestore((dbInstance) =>
+        Promise.race([
+          clientGetDocs(clientCollection(dbInstance, "users")),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Firestore sync timeout")), 3500))
+        ])
+      );
+      if (!snap) return [];
       const firestoreUsers: any[] = [];
       snap.forEach((d: any) => {
         firestoreUsers.push({ id: d.id, ...d.data() });
@@ -1609,12 +1657,13 @@ async function startServer() {
 
     // 2. Fallback to client Firestore SDK (succeeds if rules allow)
     try {
-      const dbInstance = getServerFirestore();
-      if (!dbInstance) return false;
-      await Promise.race([
-        clientSetDoc(clientDoc(dbInstance, "users", String(cleanUser.id)), cleanUser, { merge: true }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error("Client Firestore write timeout")), 3500))
-      ]);
+      const saved = await withServerFirestore((dbInstance) =>
+        Promise.race([
+          clientSetDoc(clientDoc(dbInstance, "users", String(cleanUser.id)), cleanUser, { merge: true }).then(() => true),
+          new Promise<boolean>((_, reject) => setTimeout(() => reject(new Error("Client Firestore write timeout")), 3500))
+        ])
+      );
+      if (!saved) return false;
       console.log(`[Users Cloud Sync] User '${cleanUser.id}' saved permanently to Firestore cloud.`);
       return true;
     } catch (err: any) {

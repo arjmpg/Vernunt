@@ -5,10 +5,12 @@ import {
   Bike,
   BookOpen,
   Calendar,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
   Compass,
+  Filter,
   Heart,
   Lock,
   MapPin,
@@ -256,6 +258,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
   onShowToast,
 }) => {
   const [ageFilter, setAgeFilter] = useState<AgeFilterId>('all');
+  const [showAgeFilter, setShowAgeFilter] = useState<boolean>(false);
   const [beyondTab, setBeyondTab] = useState<BeyondTabId>('events');
 
   const playmatesRef = useRef<HTMLDivElement>(null);
@@ -456,36 +459,60 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
           </div>
         </div>
 
-        {/* Interactive Age Filter Controls */}
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-1 p-1 bg-slate-200/60 rounded-xl overflow-x-auto no-scrollbar">
-            {(
-              [
-                { id: 'all', label: 'All Ages' },
-                { id: '0-3', label: '0–3 yrs' },
-                { id: '3-5', label: '3–5 yrs' },
-                { id: '5-8', label: '5–8 yrs' },
-                { id: '8+', label: '8+ yrs' },
-              ] as Array<{ id: AgeFilterId; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setAgeFilter(opt.id)}
-                className={`px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
-                  ageFilter === opt.id
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
+        {/* Collapsible Age Filter Controls (hidden by default; expands on demand) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <button
+              type="button"
+              onClick={() => setShowAgeFilter((prev) => !prev)}
+              aria-expanded={showAgeFilter}
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-extrabold text-slate-800 transition cursor-pointer"
+            >
+              <Filter className="w-3.5 h-3.5 text-slate-600" />
+              <span>Filter by Age</span>
+              {ageFilter !== 'all' && (
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold">
+                  {ageFilter}
+                </span>
+              )}
+              <ChevronDown
+                className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${
+                  showAgeFilter ? 'rotate-180' : ''
                 }`}
-              >
-                {opt.label}
-              </button>
-            ))}
+              />
+            </button>
+
+            <span className="text-xs text-slate-500">
+              Parent-verified network · Approximate distance shown for safety
+            </span>
           </div>
 
-          <span className="text-xs text-slate-500">
-            Parent-verified network · Approximate distance shown for safety
-          </span>
+          {showAgeFilter && (
+            <div className="flex items-center gap-1 p-1 bg-slate-200/60 rounded-xl overflow-x-auto no-scrollbar w-fit max-w-full">
+              {(
+                [
+                  { id: 'all', label: 'All Ages' },
+                  { id: '0-3', label: '0–3 yrs' },
+                  { id: '3-5', label: '3–5 yrs' },
+                  { id: '5-8', label: '5–8 yrs' },
+                  { id: '8+', label: '8+ yrs' },
+                ] as Array<{ id: AgeFilterId; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setAgeFilter(opt.id)}
+                  className={`px-2.5 sm:px-3.5 py-2 text-[11px] sm:text-xs font-bold rounded-lg transition whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] ${
+                    ageFilter === opt.id
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Privacy / KYC Gate Banner */}

@@ -9,6 +9,7 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
   Clock,
   CreditCard,
@@ -215,6 +216,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
   const [priceFilter, setPriceFilter] = useState<'All' | 'under-400' | '400-700' | 'above-700'>('All');
   const [sortBy, setSortBy] = useState<'quotes' | 'price-low' | 'price-high' | 'mrp-low' | 'newest'>('quotes');
   const [searchQuery, setSearchQuery] = useState('');
+  const [showSwapFilters, setShowSwapFilters] = useState(false);
   const [availableBrands, setAvailableBrands] = useState<string[]>([]);
   const [activeProductGroupKey, setActiveProductGroupKey] = useState<string | null>(() => {
     if (initialProductGroupKey) return initialProductGroupKey;
@@ -1283,7 +1285,7 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
             id: g.groupKey,
             name: g.title,
             categoryLabel: `${g.category} · ${g.quotes.length} ${g.quotes.length === 1 ? 'listing' : 'listings'}`,
-            image: g.leadQuote.imageUrl,
+            image: g.leadQuote?.imageUrl,
             priceLabel:
               g.lowestRentPrice != null
                 ? `From ₹${Math.round(g.lowestRentPrice).toLocaleString('en-IN')}/${g.lowestRentPeriod || 'mo'}`
@@ -1373,130 +1375,165 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
               />
             ) : (
               <>
-                {/* Mode Quick Switcher & Compact Assurance Line (Categories & Search live in the soft top bar above) */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                    {(
-                      [
-                        { id: 'all', label: 'All Modes' },
-                        { id: 'swap', label: 'Swap Eligible' },
-                        { id: 'rent', label: 'Available to Rent' },
-                        { id: 'buy', label: 'Buy Pre-Owned' },
-                      ] as const
-                    ).map((mode) => (
-                      <button
-                        key={mode.id}
-                        type="button"
-                        onClick={() => setModeFilter(mode.id)}
-                        className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                          modeFilter === mode.id
-                            ? mode.id === 'buy'
-                              ? 'bg-emerald-700 text-white shadow-xs'
-                              : 'bg-stone-900 text-white shadow-xs'
-                            : 'bg-white border border-stone-200 text-stone-700 hover:bg-stone-50'
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-                  <p className="text-[11px] font-medium text-stone-500 flex items-center gap-1.5 shrink-0">
-                    <Truck className="w-3.5 h-3.5 text-stone-700 shrink-0" />
-                    <span>Optional 10% Vernunt physical inspection before delivery</span>
-                  </p>
-                </div>
-
-                {/* Filters & Sort Bar (Brand, Age, Gender, Price, Sort) */}
-                <div className="bg-white border border-stone-200 rounded-2xl p-3.5 mb-6 flex flex-wrap items-center gap-2.5">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-700 pr-1">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-stone-500" />
-                    <span>Filters</span>
-                  </div>
-
-                  {/* Brand Filter */}
-                  <select
-                    aria-label="Filter by Brand"
-                    value={brandFilter}
-                    onChange={(e) => setBrandFilter(e.target.value)}
-                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
-                  >
-                    <option value="All">Brand: All</option>
-                    {availableBrands.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
-
-                  {/* Age Filter */}
-                  <select
-                    aria-label="Filter by Age"
-                    value={ageFilter}
-                    onChange={(e) => setAgeFilter(e.target.value)}
-                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
-                  >
-                    <option value="All">Age: All</option>
-                    <option value="0-2">0 - 2 yrs</option>
-                    <option value="2-5">2 - 5 yrs</option>
-                    <option value="5-8">5 - 8 yrs</option>
-                    <option value="8+">8+ yrs</option>
-                  </select>
-
-                  {/* Gender Filter */}
-                  <select
-                    aria-label="Filter by Gender"
-                    value={genderFilter}
-                    onChange={(e) => setGenderFilter(e.target.value as 'All' | SwapRentGender)}
-                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
-                  >
-                    <option value="All">Gender: All</option>
-                    <option value="Unisex">Unisex</option>
-                    <option value="Boys">Boys</option>
-                    <option value="Girls">Girls</option>
-                  </select>
-
-                  {/* Price Filter */}
-                  <select
-                    aria-label="Filter by Price"
-                    value={priceFilter}
-                    onChange={(e) =>
-                      setPriceFilter(e.target.value as 'All' | 'under-400' | '400-700' | 'above-700')
-                    }
-                    className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
-                  >
-                    <option value="All">Price: All</option>
-                    <option value="under-400">Under ₹400 / mo</option>
-                    <option value="400-700">₹400 – ₹700 / mo</option>
-                    <option value="above-700">Above ₹700 / mo</option>
-                  </select>
-
-                  {/* Sort By */}
-                  <div className="sm:ml-auto flex items-center gap-2">
-                    <select
-                      aria-label="Sort Products"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
-                      className="px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-bold text-stone-900 focus:outline-none focus:border-stone-900 cursor-pointer"
-                    >
-                      <option value="quotes">Sort: Most Quotes</option>
-                      <option value="price-low">Price: Low to High</option>
-                      <option value="price-high">Price: High to Low</option>
-                      <option value="mrp-low">MRP: Low to High</option>
-                      <option value="newest">Newest First</option>
-                    </select>
-
-                    {hasActiveFilters && (
+                {/* Collapsible Filters & Sort Bar (hidden by default; expands on demand) */}
+                {(() => {
+                  const activeSwapFilterCount =
+                    (modeFilter !== 'all' ? 1 : 0) +
+                    (brandFilter !== 'All' ? 1 : 0) +
+                    (ageFilter !== 'All' ? 1 : 0) +
+                    (genderFilter !== 'All' ? 1 : 0) +
+                    (priceFilter !== 'All' ? 1 : 0) +
+                    (sortBy !== 'quotes' ? 1 : 0);
+                  return (
+                    <div className="bg-white border border-stone-200 rounded-2xl mb-6 overflow-hidden">
                       <button
                         type="button"
-                        onClick={resetAllFilters}
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer"
+                        onClick={() => setShowSwapFilters((prev) => !prev)}
+                        aria-expanded={showSwapFilters}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-stone-50 transition cursor-pointer"
                       >
-                        <RotateCcw className="w-3 h-3" />
-                        Reset
+                        <div className="flex items-center gap-2">
+                          <SlidersHorizontal className="w-3.5 h-3.5 text-stone-700" />
+                          <span className="text-xs font-extrabold text-stone-900">Filters &amp; Sort</span>
+                          {activeSwapFilterCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-stone-900 text-white text-[10px] font-bold tabular-nums">
+                              {activeSwapFilterCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-2 text-[11px] font-medium text-stone-500">
+                          <span className="hidden sm:inline">Optional 10% Vernunt inspection</span>
+                          <ChevronDown
+                            className={`w-4 h-4 text-stone-500 transition-transform duration-200 ${
+                              showSwapFilters ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </div>
                       </button>
-                    )}
-                  </div>
-                </div>
+
+                      {showSwapFilters && (
+                        <div className="px-4 pb-4 pt-3 border-t border-stone-100 space-y-3">
+                          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                            {(
+                              [
+                                { id: 'all', label: 'All Modes' },
+                                { id: 'swap', label: 'Swap Eligible' },
+                                { id: 'rent', label: 'Available to Rent' },
+                                { id: 'buy', label: 'Buy Pre-Owned' },
+                              ] as const
+                            ).map((mode) => (
+                              <button
+                                key={mode.id}
+                                type="button"
+                                onClick={() => setModeFilter(mode.id)}
+                                className={`shrink-0 px-3.5 py-2 rounded-full text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                                  modeFilter === mode.id
+                                    ? mode.id === 'buy'
+                                      ? 'bg-emerald-700 text-white shadow-xs'
+                                      : 'bg-stone-900 text-white shadow-xs'
+                                    : 'bg-stone-50 border border-stone-200 text-stone-700 hover:bg-stone-100'
+                                }`}
+                              >
+                                {mode.label}
+                              </button>
+                            ))}
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            {/* Brand Filter */}
+                            <select
+                              aria-label="Filter by Brand"
+                              value={brandFilter}
+                              onChange={(e) => setBrandFilter(e.target.value)}
+                              className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                            >
+                              <option value="All">Brand: All</option>
+                              {availableBrands.map((b) => (
+                                <option key={b} value={b}>
+                                  {b}
+                                </option>
+                              ))}
+                            </select>
+
+                            {/* Age Filter */}
+                            <select
+                              aria-label="Filter by Age"
+                              value={ageFilter}
+                              onChange={(e) => setAgeFilter(e.target.value)}
+                              className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                            >
+                              <option value="All">Age: All</option>
+                              <option value="0-2">0 - 2 yrs</option>
+                              <option value="2-5">2 - 5 yrs</option>
+                              <option value="5-8">5 - 8 yrs</option>
+                              <option value="8+">8+ yrs</option>
+                            </select>
+
+                            {/* Gender Filter */}
+                            <select
+                              aria-label="Filter by Gender"
+                              value={genderFilter}
+                              onChange={(e) => setGenderFilter(e.target.value as 'All' | SwapRentGender)}
+                              className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                            >
+                              <option value="All">Gender: All</option>
+                              <option value="Unisex">Unisex</option>
+                              <option value="Boys">Boys</option>
+                              <option value="Girls">Girls</option>
+                            </select>
+
+                            {/* Price Filter */}
+                            <select
+                              aria-label="Filter by Price"
+                              value={priceFilter}
+                              onChange={(e) =>
+                                setPriceFilter(e.target.value as 'All' | 'under-400' | '400-700' | 'above-700')
+                              }
+                              className="px-3 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-white text-xs font-semibold text-stone-800 focus:outline-none focus:border-stone-900 cursor-pointer"
+                            >
+                              <option value="All">Price: All</option>
+                              <option value="under-400">Under ₹400 / mo</option>
+                              <option value="400-700">₹400 – ₹700 / mo</option>
+                              <option value="above-700">Above ₹700 / mo</option>
+                            </select>
+
+                            {/* Sort By */}
+                            <div className="sm:ml-auto flex items-center gap-2">
+                              <select
+                                aria-label="Sort Products"
+                                value={sortBy}
+                                onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+                                className="px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-bold text-stone-900 focus:outline-none focus:border-stone-900 cursor-pointer"
+                              >
+                                <option value="quotes">Sort: Most Quotes</option>
+                                <option value="price-low">Price: Low to High</option>
+                                <option value="price-high">Price: High to Low</option>
+                                <option value="mrp-low">MRP: Low to High</option>
+                                <option value="newest">Newest First</option>
+                              </select>
+
+                              {hasActiveFilters && (
+                                <button
+                                  type="button"
+                                  onClick={resetAllFilters}
+                                  className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-stone-200 bg-stone-50 hover:bg-stone-100 text-xs font-semibold text-stone-700 cursor-pointer"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  Reset
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] font-medium text-stone-500 flex items-center gap-1.5 sm:hidden">
+                            <Truck className="w-3.5 h-3.5 text-stone-700 shrink-0" />
+                            <span>Optional 10% Vernunt physical inspection before delivery</span>
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {loading ? (
                   <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">

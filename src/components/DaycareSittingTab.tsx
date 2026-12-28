@@ -10,7 +10,7 @@ import {
   MapPin, Clock, Calendar, ShieldCheck, Heart, Star, 
   Baby, DollarSign, Sparkles, Filter, Plus, Search, 
   CheckCircle2, ArrowRight, Eye, Phone, MessageSquare, 
-  AlertCircle, ChevronRight, Lock, Award, Users, Home,
+  AlertCircle, ChevronDown, ChevronRight, Lock, Award, Users, Home,
   Share2, Check, Radio, SlidersHorizontal, BellRing
 } from 'lucide-react';
 import CareBookingModal from './CareBookingModal.tsx';
@@ -67,6 +67,7 @@ export default function DaycareSittingTab({
   const [maxHourlyPrice, setMaxHourlyPrice] = useState<number>(500);
   const [onlyFreeCoop, setOnlyFreeCoop] = useState<boolean>(false);
   const [onlyAcceptingNow, setOnlyAcceptingNow] = useState<boolean>(false);
+  const [showFilters, setShowFilters] = useState<boolean>(false);
   
   // Modals
   const [bookingModalProvider, setBookingModalProvider] = useState<DaycarePlayhomeProfile | null>(null);
@@ -563,83 +564,107 @@ export default function DaycareSittingTab({
               </div>
             </div>
 
-            {/* Quick Filter Bar */}
-            <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
-              
-              {/* Filter Chips */}
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1">
-                  <Filter className="w-3.5 h-3.5" /> Filter:
-                </span>
+            {/* Collapsible Quick Filter Bar (hidden by default; expands on demand) */}
+            {(() => {
+              const activeDaycareFilters =
+                (selectedServiceMode !== 'All' ? 1 : 0) +
+                (selectedEntityType !== 'All' ? 1 : 0) +
+                (selectedProviderType !== 'All' ? 1 : 0) +
+                (maxDistanceKm !== 10 ? 1 : 0) +
+                (onlyFreeCoop ? 1 : 0);
+              return (
+                <div className="pt-2 border-t border-slate-100 space-y-3 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters(prev => !prev)}
+                    aria-expanded={showFilters}
+                    className="w-full flex items-center justify-between gap-3 py-1.5 text-left cursor-pointer"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Filter className="w-3.5 h-3.5 text-slate-700" />
+                      <span className="text-xs font-extrabold text-slate-900">Filters</span>
+                      {activeDaycareFilters > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
+                          {activeDaycareFilters}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-extrabold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
+                        {sortedAndFilteredProfiles.length} providers
+                      </span>
+                      <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} />
+                    </div>
+                  </button>
 
-                {/* Service Mode Filter */}
-                <select
-                  value={selectedServiceMode}
-                  onChange={(e) => setSelectedServiceMode(e.target.value as any)}
-                  className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  <option value="All">All Service Locations</option>
-                  <option value="host_at_my_home">🏡 Drop-off at Host's Space</option>
-                  <option value="visit_parents_home">🚶‍♀️ Sitter Visits Parent's Home</option>
-                </select>
+                  {showFilters && (
+                    <div className="flex flex-wrap items-center gap-2 pb-1">
+                      {/* Service Mode Filter */}
+                      <select
+                        value={selectedServiceMode}
+                        onChange={(e) => setSelectedServiceMode(e.target.value as any)}
+                        className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+                      >
+                        <option value="All">All Service Locations</option>
+                        <option value="host_at_my_home">🏡 Drop-off at Host's Space</option>
+                        <option value="visit_parents_home">🚶‍♀️ Sitter Visits Parent's Home</option>
+                      </select>
 
-                {/* Entity Type Filter */}
-                <select
-                  value={selectedEntityType}
-                  onChange={(e) => setSelectedEntityType(e.target.value as any)}
-                  className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  <option value="All">All Caregiver Types</option>
-                  <option value="individual">👤 Individual Neighbor / Sitter</option>
-                  <option value="center">🏫 Daycare &amp; Creche Center</option>
-                </select>
+                      {/* Entity Type Filter */}
+                      <select
+                        value={selectedEntityType}
+                        onChange={(e) => setSelectedEntityType(e.target.value as any)}
+                        className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+                      >
+                        <option value="All">All Caregiver Types</option>
+                        <option value="individual">👤 Individual Neighbor / Sitter</option>
+                        <option value="center">🏫 Daycare &amp; Creche Center</option>
+                      </select>
 
-                {/* Provider Type */}
-                <select
-                  value={selectedProviderType}
-                  onChange={(e) => setSelectedProviderType(e.target.value)}
-                  className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
-                >
-                  <option value="All">All Categories</option>
-                  <option value="Certified Playhome">Certified Playhomes</option>
-                  <option value="Neighbour Parent">Neighbour Parents</option>
-                  <option value="Home Daycare">Home Daycares</option>
-                  <option value="Individual Babysitter">Individual Babysitters</option>
-                </select>
+                      {/* Provider Type */}
+                      <select
+                        value={selectedProviderType}
+                        onChange={(e) => setSelectedProviderType(e.target.value)}
+                        className="px-2.5 py-1.5 bg-slate-100 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 cursor-pointer"
+                      >
+                        <option value="All">All Categories</option>
+                        <option value="Certified Playhome">Certified Playhomes</option>
+                        <option value="Neighbour Parent">Neighbour Parents</option>
+                        <option value="Home Daycare">Home Daycares</option>
+                        <option value="Individual Babysitter">Individual Babysitters</option>
+                      </select>
 
-                {/* Distance Slider */}
-                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 rounded-lg border border-slate-300">
-                  <MapPin className="w-3 h-3 text-emerald-600" />
-                  <span className="text-[11px] font-bold text-slate-700">Within {maxDistanceKm} km</span>
-                  <input
-                    type="range"
-                    min={1}
-                    max={15}
-                    value={maxDistanceKm}
-                    onChange={(e) => setMaxDistanceKm(Number(e.target.value))}
-                    className="w-16 accent-emerald-600 cursor-pointer"
-                  />
+                      {/* Distance Slider */}
+                      <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 rounded-lg border border-slate-300">
+                        <MapPin className="w-3 h-3 text-emerald-600" />
+                        <span className="text-[11px] font-bold text-slate-700">Within {maxDistanceKm} km</span>
+                        <input
+                          type="range"
+                          min={1}
+                          max={15}
+                          value={maxDistanceKm}
+                          onChange={(e) => setMaxDistanceKm(Number(e.target.value))}
+                          className="w-16 accent-emerald-600 cursor-pointer"
+                        />
+                      </div>
+
+                      {/* Free Co-op Toggle */}
+                      <button
+                        type="button"
+                        onClick={() => setOnlyFreeCoop(!onlyFreeCoop)}
+                        className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition cursor-pointer flex items-center gap-1 ${
+                          onlyFreeCoop
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
+                        }`}
+                      >
+                        🎁 Free Co-Op Only
+                      </button>
+                    </div>
+                  )}
                 </div>
-
-                {/* Free Co-op Toggle */}
-                <button
-                  type="button"
-                  onClick={() => setOnlyFreeCoop(!onlyFreeCoop)}
-                  className={`px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition cursor-pointer flex items-center gap-1 ${
-                    onlyFreeCoop
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-300'
-                  }`}
-                >
-                  🎁 Free Co-Op Only
-                </button>
-              </div>
-
-              {/* Match Counter Badge */}
-              <div className="text-[11px] font-extrabold text-slate-600 bg-slate-100 px-3 py-1 rounded-full">
-                Found <strong>{sortedAndFilteredProfiles.length}</strong> matching providers (Closest first)
-              </div>
-            </div>
+              );
+            })()}
 
           </div>
 

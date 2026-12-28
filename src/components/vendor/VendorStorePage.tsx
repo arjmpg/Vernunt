@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import {
   Store, Star, ShieldCheck, MapPin, Mail, Phone, Calendar, ArrowLeft,
   MessageSquare, ShoppingBag, Filter, CheckCircle2, RotateCcw, AlertTriangle,
-  ExternalLink, Sparkles, Truck, Heart
+  ExternalLink, Sparkles, Truck, Heart, ChevronDown
 } from 'lucide-react';
 import { VendorProfile } from '../../types/vendor.ts';
 import { StoreProduct } from '../../types/store.ts';
@@ -27,6 +27,7 @@ export const VendorStorePage: React.FC<VendorStorePageProps> = ({
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedAge, setSelectedAge] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'featured' | 'price-low' | 'price-high' | 'rating'>('featured');
+  const [showFilters, setShowFilters] = useState(false);
   const [isInquiryModalOpen, setIsInquiryModalOpen] = useState(false);
 
   // Vendor's specific products
@@ -238,61 +239,94 @@ export const VendorStorePage: React.FC<VendorStorePageProps> = ({
         {/* TAB 1: STORE PRODUCTS */}
         {activeTab === 'products' && (
           <div className="mt-6 space-y-6">
-            {/* Filter & Sort controls */}
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-2xs">
-              {/* Category Pills */}
-              <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
-                <button
-                  onClick={() => setCategoryFilter('all')}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition ${
-                    categoryFilter === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  All ({vendorProducts.length})
-                </button>
-                {vendorCategories.map(cat => (
+            {/* Collapsible Filter & Sort controls (hidden by default; expands on demand) */}
+            {(() => {
+              const activeVendorFilters =
+                (categoryFilter !== 'all' ? 1 : 0) +
+                (selectedAge !== 'all' ? 1 : 0) +
+                (sortBy !== 'featured' ? 1 : 0);
+              return (
+                <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
                   <button
-                    key={cat}
-                    onClick={() => setCategoryFilter(cat)}
-                    className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition ${
-                      categoryFilter === cat
-                        ? 'bg-teal-700 text-white'
-                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                    }`}
+                    type="button"
+                    onClick={() => setShowFilters(prev => !prev)}
+                    aria-expanded={showFilters}
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition cursor-pointer"
                   >
-                    {cat}
+                    <div className="flex items-center gap-2">
+                      <Filter className="w-3.5 h-3.5 text-slate-700" />
+                      <span className="text-xs font-extrabold text-slate-900">Filters &amp; Sort</span>
+                      {activeVendorFilters > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
+                          {activeVendorFilters}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                      <span className="tabular-nums">{filteredProducts.length} products</span>
+                      <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showFilters ? 'rotate-180' : ''}`} />
+                    </div>
                   </button>
-                ))}
-              </div>
 
-              {/* Age & Sort Select */}
-              <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-                <select
-                  value={selectedAge}
-                  onChange={e => setSelectedAge(e.target.value)}
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg text-slate-700 bg-white"
-                >
-                  <option value="all">All Age Groups</option>
-                  <option value="0-12m">0 - 12 Months</option>
-                  <option value="1-3y">1 - 3 Years</option>
-                  <option value="3-6y">3 - 6 Years</option>
-                  <option value="6-10y">6 - 10 Years</option>
-                </select>
+                  {showFilters && (
+                    <div className="px-4 pb-3.5 pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
+                      {/* Category Pills */}
+                      <div className="flex items-center gap-1.5 overflow-x-auto w-full sm:w-auto pb-1 sm:pb-0">
+                        <button
+                          onClick={() => setCategoryFilter('all')}
+                          className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
+                            categoryFilter === 'all'
+                              ? 'bg-slate-900 text-white'
+                              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                          }`}
+                        >
+                          All ({vendorProducts.length})
+                        </button>
+                        {vendorCategories.map(cat => (
+                          <button
+                            key={cat}
+                            onClick={() => setCategoryFilter(cat)}
+                            className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition cursor-pointer ${
+                              categoryFilter === cat
+                                ? 'bg-teal-700 text-white'
+                                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            }`}
+                          >
+                            {cat}
+                          </button>
+                        ))}
+                      </div>
 
-                <select
-                  value={sortBy}
-                  onChange={e => setSortBy(e.target.value as any)}
-                  className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg text-slate-700 bg-white"
-                >
-                  <option value="featured">Featured First</option>
-                  <option value="price-low">Price: Low to High</option>
-                  <option value="price-high">Price: High to Low</option>
-                  <option value="rating">Highest Rated</option>
-                </select>
-              </div>
-            </div>
+                      {/* Age & Sort Select */}
+                      <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                        <select
+                          value={selectedAge}
+                          onChange={e => setSelectedAge(e.target.value)}
+                          className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg text-slate-700 bg-white cursor-pointer"
+                        >
+                          <option value="all">All Age Groups</option>
+                          <option value="0-12m">0 - 12 Months</option>
+                          <option value="1-3y">1 - 3 Years</option>
+                          <option value="3-6y">3 - 6 Years</option>
+                          <option value="6-10y">6 - 10 Years</option>
+                        </select>
+
+                        <select
+                          value={sortBy}
+                          onChange={e => setSortBy(e.target.value as any)}
+                          className="px-2.5 py-1 text-xs border border-slate-300 rounded-lg text-slate-700 bg-white cursor-pointer"
+                        >
+                          <option value="featured">Featured First</option>
+                          <option value="price-low">Price: Low to High</option>
+                          <option value="price-high">Price: High to Low</option>
+                          <option value="rating">Highest Rated</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Products Grid */}
             {filteredProducts.length === 0 ? (

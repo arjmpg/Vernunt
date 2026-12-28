@@ -10,7 +10,7 @@ import { getHaversineDistance, openDeviceNavigation } from '../../utils/distance
 import { 
   Search, MapPin, Navigation, Calendar, Clock, Users, Plus, 
   Sparkles, ExternalLink, Share2, Check, X, ShieldCheck, 
-  ChevronRight, Heart, MessageSquare, AlertCircle, Info,
+  ChevronDown, ChevronRight, Heart, MessageSquare, AlertCircle, Info,
   Filter, Layers, ArrowUpDown, Trees, Footprints, Baby,
   CheckCircle2, Crosshair, Radio, LocateFixed, LogOut, Compass,
   School, Star, Copy
@@ -79,6 +79,7 @@ export default function BangaloreParksHub({
   const [spaceCategoryFilter, setSpaceCategoryFilter] = useState<'all' | 'parks_playgrounds' | 'community_centers' | 'indoor_paid' | 'creches'>('all');
   const [crecheSearchQuery, setCrecheSearchQuery] = useState('');
   const [crecheFilter, setCrecheFilter] = useState<'all' | 'statutory' | 'accepting'>('all');
+  const [showParkFilters, setShowParkFilters] = useState(false);
 
   // Geolocation state for parent device (refined on mount and on refresh)
   const [deviceLat, setDeviceLat] = useState<number>(userLat);
@@ -1363,8 +1364,27 @@ export default function BangaloreParksHub({
           </button>
         </div>
 
-        {/* Amenity Filter & Proximity / Sorting Dropdowns */}
-        <div className="flex items-center gap-2 flex-wrap">
+        {/* Collapsible Filters & Sort Toggle */}
+        <button
+          type="button"
+          onClick={() => setShowParkFilters(prev => !prev)}
+          aria-expanded={showParkFilters}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-extrabold text-slate-800 shadow-2xs transition cursor-pointer"
+        >
+          <Filter className="w-3.5 h-3.5 text-emerald-700" />
+          <span>Filters &amp; Sort</span>
+          {((amenityFilter !== 'all' ? 1 : 0) + (selectedZone !== 'All' ? 1 : 0) + (selectedFacilities.length > 0 ? 1 : 0) + (sortBy !== 'distance' ? 1 : 0)) > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
+              {(amenityFilter !== 'all' ? 1 : 0) + (selectedZone !== 'All' ? 1 : 0) + (selectedFacilities.length > 0 ? 1 : 0) + (sortBy !== 'distance' ? 1 : 0)}
+            </span>
+          )}
+          <ChevronDown className={`w-3.5 h-3.5 text-slate-500 transition-transform duration-200 ${showParkFilters ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {/* Expanded Amenity Filter & Proximity / Sorting Dropdowns (hidden by default) */}
+      {showParkFilters && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center gap-2 flex-wrap shadow-2xs">
           {/* Amenity Filter Dropdown */}
           <div className="flex items-center gap-1.5">
             <Filter className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
@@ -1399,7 +1419,7 @@ export default function BangaloreParksHub({
             </select>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main Tab 1: All Parks Directory & Search */}
       {activeTab === 'all_parks' && (
@@ -1427,141 +1447,145 @@ export default function BangaloreParksHub({
               </div>
             </div>
 
-            {/* Amenity Filter Buttons: 'Verified', 'Accessible', 'Has Cafeteria' */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 border-t border-slate-100">
-              <span className="text-xs font-black text-slate-700 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
-                <Filter className="w-3.5 h-3.5 text-emerald-600" />
-                Amenity Filter:
-              </span>
-              <button
-                type="button"
-                onClick={() => setAmenityFilter('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
-                  amenityFilter === 'all'
-                    ? 'bg-slate-900 text-white shadow-xs'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                }`}
-              >
-                <span>All Parks</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAmenityFilter(prev => prev === 'verified' ? 'all' : 'verified')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
-                  amenityFilter === 'verified'
-                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs ring-2 ring-emerald-500/20'
-                    : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5 text-current" />
-                <span>Verified</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  amenityFilter === 'verified' ? 'bg-white text-emerald-900' : 'bg-emerald-200 text-emerald-950'
-                }`}>
-                  {amenityCounts.verified}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAmenityFilter(prev => prev === 'accessible' ? 'all' : 'accessible')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
-                  amenityFilter === 'accessible'
-                    ? 'bg-blue-700 text-white border-blue-700 shadow-xs ring-2 ring-blue-500/20'
-                    : 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100'
-                }`}
-              >
-                <span>♿ Accessible</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  amenityFilter === 'accessible' ? 'bg-white text-blue-900' : 'bg-blue-200 text-blue-950'
-                }`}>
-                  {amenityCounts.accessible}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setAmenityFilter(prev => prev === 'cafeteria' ? 'all' : 'cafeteria')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
-                  amenityFilter === 'cafeteria'
-                    ? 'bg-amber-600 text-white border-amber-600 shadow-xs ring-2 ring-amber-500/20'
-                    : 'bg-amber-50 text-amber-950 border-amber-300 hover:bg-amber-100'
-                }`}
-              >
-                <span>☕ Has Cafeteria</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                  amenityFilter === 'cafeteria' ? 'bg-white text-amber-950' : 'bg-amber-200 text-amber-950'
-                }`}>
-                  {amenityCounts.cafeteria}
-                </span>
-              </button>
-
-              {amenityFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => setAmenityFilter('all')}
-                  className="text-xs font-bold text-rose-600 hover:underline shrink-0 ml-1 cursor-pointer"
-                >
-                  Clear Filter
-                </button>
-              )}
-            </div>
-
-            {/* Zone Filter Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-                Zone:
-              </span>
-              {BANGALORE_PARK_ZONES.map((zone) => (
-                <button
-                  key={zone}
-                  onClick={() => setSelectedZone(zone)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer ${
-                    selectedZone === zone
-                      ? 'bg-slate-900 text-white shadow-xs'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                  }`}
-                >
-                  {zone === 'All' ? '🌐 All Bangalore' : zone}
-                </button>
-              ))}
-            </div>
-
-            {/* Facility Filter Chips */}
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
-              <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
-                Facilities:
-              </span>
-              {PARK_FACILITY_OPTIONS.slice(0, 8).map((facility) => {
-                const isSelected = selectedFacilities.includes(facility);
-                return (
+            {showParkFilters && (
+              <>
+                {/* Amenity Filter Buttons: 'Verified', 'Accessible', 'Has Cafeteria' */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1 border-t border-slate-100">
+                  <span className="text-xs font-black text-slate-700 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+                    <Filter className="w-3.5 h-3.5 text-emerald-600" />
+                    Amenity Filter:
+                  </span>
                   <button
-                    key={facility}
-                    onClick={() => {
-                      setSelectedFacilities(prev => 
-                        isSelected ? prev.filter(f => f !== facility) : [...prev, facility]
-                      );
-                    }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer border ${
-                      isSelected
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-400'
-                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                    type="button"
+                    onClick={() => setAmenityFilter('all')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 ${
+                      amenityFilter === 'all'
+                        ? 'bg-slate-900 text-white shadow-xs'
+                        : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
                     }`}
                   >
-                    {facility}
+                    <span>All Parks</span>
                   </button>
-                );
-              })}
-              {selectedFacilities.length > 0 && (
-                <button
-                  onClick={() => setSelectedFacilities([])}
-                  className="text-[11px] font-bold text-rose-600 hover:underline shrink-0 ml-2"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setAmenityFilter(prev => prev === 'verified' ? 'all' : 'verified')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
+                      amenityFilter === 'verified'
+                        ? 'bg-emerald-700 text-white border-emerald-700 shadow-xs ring-2 ring-emerald-500/20'
+                        : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 text-current" />
+                    <span>Verified</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      amenityFilter === 'verified' ? 'bg-white text-emerald-900' : 'bg-emerald-200 text-emerald-950'
+                    }`}>
+                      {amenityCounts.verified}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAmenityFilter(prev => prev === 'accessible' ? 'all' : 'accessible')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
+                      amenityFilter === 'accessible'
+                        ? 'bg-blue-700 text-white border-blue-700 shadow-xs ring-2 ring-blue-500/20'
+                        : 'bg-blue-50 text-blue-900 border-blue-300 hover:bg-blue-100'
+                    }`}
+                  >
+                    <span>♿ Accessible</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      amenityFilter === 'accessible' ? 'bg-white text-blue-900' : 'bg-blue-200 text-blue-950'
+                    }`}>
+                      {amenityCounts.accessible}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setAmenityFilter(prev => prev === 'cafeteria' ? 'all' : 'cafeteria')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer flex items-center gap-1.5 border ${
+                      amenityFilter === 'cafeteria'
+                        ? 'bg-amber-600 text-white border-amber-600 shadow-xs ring-2 ring-amber-500/20'
+                        : 'bg-amber-50 text-amber-950 border-amber-300 hover:bg-amber-100'
+                    }`}
+                  >
+                    <span>☕ Has Cafeteria</span>
+                    <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      amenityFilter === 'cafeteria' ? 'bg-white text-amber-950' : 'bg-amber-200 text-amber-950'
+                    }`}>
+                      {amenityCounts.cafeteria}
+                    </span>
+                  </button>
+
+                  {amenityFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setAmenityFilter('all')}
+                      className="text-xs font-bold text-rose-600 hover:underline shrink-0 ml-1 cursor-pointer"
+                    >
+                      Clear Filter
+                    </button>
+                  )}
+                </div>
+
+                {/* Zone Filter Chips */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+                    Zone:
+                  </span>
+                  {BANGALORE_PARK_ZONES.map((zone) => (
+                    <button
+                      key={zone}
+                      onClick={() => setSelectedZone(zone)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer ${
+                        selectedZone === zone
+                          ? 'bg-slate-900 text-white shadow-xs'
+                          : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {zone === 'All' ? '🌐 All Bangalore' : zone}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Facility Filter Chips */}
+                <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pt-1">
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1">
+                    Facilities:
+                  </span>
+                  {PARK_FACILITY_OPTIONS.slice(0, 8).map((facility) => {
+                    const isSelected = selectedFacilities.includes(facility);
+                    return (
+                      <button
+                        key={facility}
+                        onClick={() => {
+                          setSelectedFacilities(prev => 
+                            isSelected ? prev.filter(f => f !== facility) : [...prev, facility]
+                          );
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold whitespace-nowrap transition cursor-pointer border ${
+                          isSelected
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-400'
+                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                        }`}
+                      >
+                        {facility}
+                      </button>
+                    );
+                  })}
+                  {selectedFacilities.length > 0 && (
+                    <button
+                      onClick={() => setSelectedFacilities([])}
+                      className="text-[11px] font-bold text-rose-600 hover:underline shrink-0 ml-2"
+                    >
+                      Reset
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
 
           {/* Admin Pending Parks Review Alert Banner */}

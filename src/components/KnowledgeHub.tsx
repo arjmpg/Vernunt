@@ -21,6 +21,7 @@ import {
   HelpCircle, 
   Lightbulb, 
   AlertTriangle, 
+  ChevronDown,
   ChevronRight, 
   Tag, 
   Filter, 
@@ -57,6 +58,7 @@ export function KnowledgeHub({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [selectedAgeGroup, setSelectedAgeGroup] = useState<string>('All');
+  const [showAgeFilters, setShowAgeFilters] = useState<boolean>(false);
   const [selectedArticleSlug, setSelectedArticleSlug] = useState<string | null>(initialSlug || null);
 
   // Sync initialSlug when prop changes
@@ -754,34 +756,52 @@ export function KnowledgeHub({
         })}
       </div>
 
-      {/* Age Group Filter Row */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs font-extrabold text-slate-500 uppercase tracking-wider mr-2 flex items-center gap-1">
-            <Filter className="w-3.5 h-3.5 text-rose-700" /> Filter Age:
-          </span>
-          {['All', '0-12 Months', '1-3 Years', '4-6 Years', '7-10 Years', '11-14 Years'].map(age => (
-            <button
-              key={age}
-              type="button"
-              onClick={() => {
-                setSelectedAgeGroup(age);
-                setCurrentPage(1);
-              }}
-              className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition cursor-pointer ${
-                selectedAgeGroup === age
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-              }`}
-            >
-              {age === 'All' ? 'All Stages' : age}
-            </button>
-          ))}
-        </div>
+      {/* Collapsible Age Group Filter Row (hidden by default; expands on demand) */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowAgeFilters(prev => !prev)}
+          aria-expanded={showAgeFilters}
+          className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition cursor-pointer"
+        >
+          <div className="flex items-center gap-2">
+            <Filter className="w-3.5 h-3.5 text-rose-700" />
+            <span className="text-xs font-extrabold text-slate-900">Filter by Age</span>
+            {selectedAgeGroup !== 'All' && (
+              <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold">
+                {selectedAgeGroup}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
+            <span>
+              <span className="text-rose-700 font-mono font-black">{filteredArticles.length}</span> guides
+            </span>
+            <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showAgeFilters ? 'rotate-180' : ''}`} />
+          </div>
+        </button>
 
-        <div className="text-xs font-bold text-slate-500">
-          Showing <span className="text-rose-700 font-mono font-black">{filteredArticles.length}</span> matching guides
-        </div>
+        {showAgeFilters && (
+          <div className="px-4 pb-4 pt-3 border-t border-slate-100 flex flex-wrap items-center gap-1.5">
+            {['All', '0-12 Months', '1-3 Years', '4-6 Years', '7-10 Years', '11-14 Years'].map(age => (
+              <button
+                key={age}
+                type="button"
+                onClick={() => {
+                  setSelectedAgeGroup(age);
+                  setCurrentPage(1);
+                }}
+                className={`text-xs font-bold px-3 py-1.5 rounded-xl border transition cursor-pointer ${
+                  selectedAgeGroup === age
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                }`}
+              >
+                {age === 'All' ? 'All Stages' : age}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Flagship Spotlight Articles (When no search query is active) */}

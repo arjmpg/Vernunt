@@ -76,6 +76,7 @@ import {
 import { ProductShareControl } from '../common/ProductShareControl.tsx';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader.tsx';
 import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal.tsx';
+import { SubcategoryGrid } from './SubcategoryGrid.tsx';
 import { buildShopSoftCategories } from '../../data/categoryThemes.tsx';
 import {
   fetchCategoryCovers,
@@ -464,7 +465,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
   const [filterCertifiedSafe, setFilterCertifiedSafe] = useState<boolean>(false);
   const [storeLayoutMode, setStoreLayoutMode] = useState<'showcase' | 'grid' | 'categories'>('showcase');
   const [categoryViewMode, setCategoryViewMode] = useState<'carousel' | 'grid'>('carousel');
-  const [categoryCarouselSubcategories, setCategoryCarouselSubcategories] = useState<Record<string, string>>({});
+  const [showStoreFilters, setShowStoreFilters] = useState<boolean>(false);
 
   // Admin Showcase & Carousel Management State
   const isAdminUser = userProfile?.userRole === 'Admin' || userProfile?.userRole === 'Specialist' || (userProfile as any)?.isAdmin === true;
@@ -3003,6 +3004,33 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
         />
       )}
 
+      {/* Subcategories displayed exclusively under the top navigation bar (matching attached pastel 3-column layout) */}
+      {activeView === 'shop' &&
+        selectedCategory !== 'all' &&
+        !searchQuery &&
+        !visualSearchResult &&
+        (() => {
+          const activeCatObj = categories.find((c) => c.id === selectedCategory);
+          if (!activeCatObj?.subcategories || activeCatObj.subcategories.length === 0) {
+            return null;
+          }
+          const catProducts = products.filter((p) => isProductInCat(p, activeCatObj));
+          return (
+            <SubcategoryGrid
+              title="Shop By Category"
+              subcategories={activeCatObj.subcategories}
+              selectedSubcategory={selectedSubcategory}
+              categoryProducts={catProducts}
+              onSelectSubcategory={(sub) => {
+                setSelectedSubcategory(sub);
+                if (sub !== 'all') {
+                  storeContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
+              }}
+            />
+          );
+        })()}
+
       {/* Main Body */}
       <main ref={storeContentRef} className="w-full px-3 sm:px-5 lg:px-6 py-4 sm:py-6 scroll-mt-4">
         {/* ========================================================================= */}
@@ -3049,40 +3077,6 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
 
             {/* Visual CMS Admin Custom Blocks for Store Page */}
             <PageCustomBlocksSection pageId="store" isAdmin={userProfile?.userRole === 'Admin'} />
-
-            {/* Brand Quick Filter (relocated cleanly below hero, replacing the removed Explore Categories grid) */}
-            {availableBrands.length > 0 && (
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <p className="text-xs font-semibold text-slate-500">
-                  Showing <span className="font-bold text-slate-800 tabular-nums">{selectedCategory === 'all' ? products.length : filteredProducts.length}</span> verified products
-                  {selectedCategory !== 'all' && (
-                    <> · <span className="text-slate-700">{categories.find((c) => c.id === selectedCategory)?.name}</span></>
-                  )}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <select
-                    aria-label="Filter shop by brand"
-                    value={selectedBrand}
-                    onChange={(e) => {
-                      setSelectedBrand(e.target.value);
-                      setActiveView('shop');
-                      if (e.target.value !== 'all') {
-                        setCategoryViewMode('grid');
-                      }
-                    }}
-                    className="bg-white border border-slate-200 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-700 focus:outline-none focus:border-slate-900 cursor-pointer"
-                  >
-                    <option value="all">All Brands ({availableBrands.length})</option>
-                    {availableBrands.map((brand) => (
-                      <option key={brand} value={brand}>
-                        {brand}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
 
             {/* Minimal & Product-Focused Easy Shipping & Pincode Bar */}
             <div className="bg-slate-900 text-white rounded-2xl p-3 sm:px-5 flex flex-wrap items-center justify-between gap-3 shadow-md border border-slate-800">
@@ -3328,14 +3322,14 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   onToggleHighlighted={handleToggleProductHighlighted}
                 />
 
-                {/* 4. Carousels for Each Category Department with Subcategories */}
+                {/* 4. Carousels for Each Category Department */}
                 <div className="pt-4 border-t border-slate-200/80 space-y-8">
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="font-black text-base sm:text-lg text-slate-900 flex items-center gap-2">
                         <span>🏷️ Explore By Category</span>
                       </h4>
-                      <p className="text-xs text-slate-500">Horizontal quick-browse through all developmental departments and subcategories</p>
+                      <p className="text-xs text-slate-500">Horizontal quick-browse through all developmental departments</p>
                     </div>
                     <button
                       type="button"
@@ -3349,20 +3343,13 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                   {categories.filter(c => c.id !== 'all').map(cat => {
                     const catProds = products.filter(p => isProductInCat(p, cat));
                     if (catProds.length === 0) return null;
-                    const activeSub = categoryCarouselSubcategories[cat.id] || 'all';
-                    const filteredBySub = activeSub === 'all'
-                      ? catProds
-                      : catProds.filter(p => 
-                          (p.subcategory && p.subcategory.toLowerCase() === activeSub.toLowerCase()) || 
-                          (p.tags && p.tags.some(t => t.toLowerCase() === activeSub.toLowerCase()))
-                        );
                     return (
                       <ProductCarouselSection
                         key={cat.id}
                         icon={<span>{cat.icon || '📦'}</span>}
                         title={cat.name}
                         badgeText={cat.ageRange ? `Ages ${cat.ageRange}` : undefined}
-                        products={filteredBySub.length > 0 ? filteredBySub : catProds}
+                        products={catProds}
                         cart={cart}
                         wishlist={wishlist}
                         onOpenProduct={handleOpenProduct}
@@ -3371,14 +3358,9 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                         onToggleWishlist={handleToggleWishlist}
                         onSeeAll={() => {
                           setSelectedCategory(cat.id);
-                          setSelectedSubcategory(activeSub);
+                          setSelectedSubcategory('all');
                           setCategoryViewMode('carousel');
                           setStoreLayoutMode('grid');
-                        }}
-                        subcategories={cat.subcategories}
-                        selectedSubcategory={activeSub}
-                        onSelectSubcategory={(sub) => {
-                          setCategoryCarouselSubcategories(prev => ({ ...prev, [cat.id]: sub }));
                         }}
                         badgeType="auto"
                         isAdmin={isEffectiveAdmin}
@@ -3470,32 +3452,6 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                               {cat.description}
                             </p>
                           </div>
-
-                          {/* Subcategories tags */}
-                          {cat.subcategories && cat.subcategories.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pt-1">
-                              {cat.subcategories.slice(0, 4).map(sub => (
-                                <button
-                                  key={sub}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedCategory(cat.id);
-                                    setSelectedSubcategory(sub);
-                                    setStoreLayoutMode('grid');
-                                  }}
-                                  className="text-[10px] bg-slate-100 hover:bg-rose-100 hover:text-rose-800 text-slate-700 font-bold px-2 py-0.5 rounded-md transition cursor-pointer"
-                                >
-                                  {sub === 'Boy' ? '👦 Boy' : sub === 'Girl' ? '👧 Girl' : sub}
-                                </button>
-                              ))}
-                              {cat.subcategories.length > 4 && (
-                                <span className="text-[10px] bg-slate-50 text-slate-400 font-bold px-1.5 py-0.5 rounded-md">
-                                  +{cat.subcategories.length - 4} more
-                                </span>
-                              )}
-                            </div>
-                          )}
                         </div>
 
                         <div className="pt-4 mt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-rose-700 group-hover:translate-x-0.5 transition">
@@ -3509,279 +3465,172 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
               </div>
             ) : (
               /* CATEGORY PRODUCT GRID VIEW: When a specific category is selected or search is active */
-              <div className="space-y-6 animate-fade-in">
-                {/* Category Header & Breadcrumbs */}
-                <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    {/* Breadcrumbs & Back Button */}
-                    <div className="flex items-center gap-2">
+              <div className="space-y-4 animate-fade-in">
+                {/* Collapsible Filter Bar (hidden by default; expands on demand) */}
+                {(() => {
+                  const activeFilterCount =
+                    (selectedBrand !== 'all' ? 1 : 0) +
+                    (selectedAgeGroup !== 'all' ? 1 : 0) +
+                    (filterOnlyDeals ? 1 : 0) +
+                    (filterCertifiedSafe ? 1 : 0) +
+                    (filterOnlyInStock ? 1 : 0) +
+                    (sortBy !== 'featured' ? 1 : 0);
+                  return (
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-2xs overflow-hidden">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSelectedCategory('all');
-                          setSelectedSubcategory('all');
-                          setSearchQuery('');
-                        }}
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 transition cursor-pointer"
+                        onClick={() => setShowStoreFilters((prev) => !prev)}
+                        aria-expanded={showStoreFilters}
+                        className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 transition cursor-pointer"
                       >
-                        <span>← All Categories</span>
-                      </button>
-                      <span className="text-slate-300">/</span>
-                      <span className="text-xs font-bold text-rose-700">
-                        {categories.find(c => c.id === selectedCategory)?.name || (searchQuery ? `Search: "${searchQuery}"` : 'Catalog')}
-                      </span>
-                    </div>
-
-                    <span className="text-xs text-slate-500 font-semibold">
-                      Showing <strong className="text-slate-900">{filteredProducts.length}</strong> verified products
-                    </span>
-                  </div>
-
-                  {/* Category Details Banner */}
-                  {(() => {
-                    const currentCat = categories.find(c => c.id === selectedCategory);
-                    if (currentCat) {
-                      return (
-                        <div className="pt-2 border-t border-slate-100 space-y-3">
-                          <div className="flex items-center gap-3">
-                            <span className="text-3xl">{currentCat.icon}</span>
-                            <div>
-                              <h2 className="text-xl font-black text-slate-900">{currentCat.name}</h2>
-                              <p className="text-xs text-slate-600">{currentCat.description}</p>
-                            </div>
-                            <span className="ml-auto text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200 px-2.5 py-1 rounded-full hidden sm:inline">
-                              Age Group: {currentCat.ageRange}
+                        <div className="flex items-center gap-2">
+                          <Filter className="w-3.5 h-3.5 text-slate-700" />
+                          <span className="text-xs font-extrabold text-slate-900">Filters &amp; Sort</span>
+                          {activeFilterCount > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
+                              {activeFilterCount}
                             </span>
-                          </div>
-
-                          {/* Dedicated Boy & Girl Collection Selector for Kids Clothing */}
-                          {currentCat.id === 'kids-clothing' && (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                              <button
-                                type="button"
-                                onClick={() => setSelectedSubcategory(selectedSubcategory.toLowerCase() === 'boy' ? 'all' : 'Boy')}
-                                className={`p-3.5 rounded-xl border transition-all flex items-center justify-between cursor-pointer text-left ${
-                                  selectedSubcategory.toLowerCase() === 'boy'
-                                    ? 'bg-blue-50/90 border-blue-500 shadow-xs ring-2 ring-blue-200'
-                                    : 'bg-white border-slate-200 hover:border-blue-300 hover:bg-blue-50/40'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-xl bg-blue-100 flex items-center justify-center text-2xl shrink-0">
-                                    👦
-                                  </div>
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-black text-sm text-slate-900">Boy Collection</span>
-                                      {selectedSubcategory.toLowerCase() === 'boy' && (
-                                        <span className="text-[10px] font-bold bg-blue-600 text-white px-2 py-0.5 rounded-full">Showing</span>
-                                      )}
-                                    </div>
-                                    <p className="text-xs text-slate-500">T-shirts, festive kurta sets, hoodies & shorts</p>
-                                  </div>
-                                </div>
-                                <span className="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-blue-100/70 text-blue-800 shrink-0 ml-2">
-                                  {products.filter(p => (p.category.toLowerCase().includes('clothing') || p.category.toLowerCase().includes('kids clothing')) && p.subcategory?.toLowerCase() === 'boy').length} Items
-                                </span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => setSelectedSubcategory(selectedSubcategory.toLowerCase() === 'girl' ? 'all' : 'Girl')}
-                                className={`p-3.5 rounded-xl border transition-all flex items-center justify-between cursor-pointer text-left ${
-                                  selectedSubcategory.toLowerCase() === 'girl'
-                                    ? 'bg-rose-50/90 border-rose-500 shadow-xs ring-2 ring-rose-200'
-                                    : 'bg-white border-slate-200 hover:border-rose-300 hover:bg-rose-50/40'
-                                }`}
-                              >
-                                <div className="flex items-center gap-3">
-                                  <div className="w-10 h-10 rounded-xl bg-rose-100 flex items-center justify-center text-2xl shrink-0">
-                                    👧
-                                  </div>
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <span className="font-black text-sm text-slate-900">Girl Collection</span>
-                                      {selectedSubcategory.toLowerCase() === 'girl' && (
-                                        <span className="text-[10px] font-bold bg-rose-600 text-white px-2 py-0.5 rounded-full">Showing</span>
-                                      )}
-                                    </div>
-                                    <p className="text-xs text-slate-500">Twirl dresses, anarkalis, dungarees & sets</p>
-                                  </div>
-                                </div>
-                                <span className="text-xs font-mono font-bold px-2 py-1 rounded-lg bg-rose-100/70 text-rose-800 shrink-0 ml-2">
-                                  {products.filter(p => (p.category.toLowerCase().includes('clothing') || p.category.toLowerCase().includes('kids clothing')) && p.subcategory?.toLowerCase() === 'girl').length} Items
-                                </span>
-                              </button>
-                            </div>
                           )}
+                        </div>
+                        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                          <span className="tabular-nums">{filteredProducts.length} products</span>
+                          <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showStoreFilters ? 'rotate-180' : ''}`} />
+                        </div>
+                      </button>
 
-                          {/* Subcategory Filter Pills */}
-                          {currentCat.subcategories && currentCat.subcategories.length > 0 && (
-                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1">
-                              <span className="text-[11px] font-bold text-slate-500 mr-1 shrink-0">Subcategory:</span>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedSubcategory('all')}
-                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                                  selectedSubcategory === 'all'
-                                    ? 'bg-rose-700 text-white shadow-2xs'
-                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                                }`}
-                              >
-                                All Subcategories
-                              </button>
-                              {currentCat.subcategories.map(sub => (
+                      {showStoreFilters && (
+                        <div className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            {/* Age Filter Pills */}
+                            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                              <span className="text-[11px] font-bold text-slate-500 mr-1 flex items-center gap-1">
+                                <Filter className="w-3 h-3" /> Age:
+                              </span>
+                              {[
+                                { id: 'all', label: 'All Ages' },
+                                { id: '0-12m', label: '0-12 Months' },
+                                { id: '1-3y', label: '1-3 Years' },
+                                { id: '3-6y', label: '3-6 Years' },
+                                { id: '6-10y', label: '6-10 Years' },
+                                { id: '10-14y', label: '10-14 Years' }
+                              ].map(age => (
                                 <button
-                                  key={sub}
+                                  key={age.id}
                                   type="button"
-                                  onClick={() => setSelectedSubcategory(sub)}
+                                  onClick={() => setSelectedAgeGroup(age.id)}
                                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                                    selectedSubcategory.toLowerCase() === sub.toLowerCase()
-                                      ? 'bg-rose-700 text-white shadow-2xs'
+                                    selectedAgeGroup === age.id
+                                      ? 'bg-slate-900 text-white shadow-2xs'
                                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                   }`}
                                 >
-                                  {sub === 'Boy' ? '👦 Boy' : sub === 'Girl' ? '👧 Girl' : sub}
+                                  {age.label}
                                 </button>
                               ))}
                             </div>
-                          )}
-                        </div>
-                      );
-                    }
-                    return null;
-                  })()}
-                </div>
 
-                {/* Filter Bar: Age Groups & Sorting */}
-                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    {/* Age Filter Pills */}
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                      <span className="text-[11px] font-bold text-slate-500 mr-1 flex items-center gap-1">
-                        <Filter className="w-3 h-3" /> Age:
-                      </span>
-                      {[
-                        { id: 'all', label: 'All Ages' },
-                        { id: '0-12m', label: '0-12 Months' },
-                        { id: '1-3y', label: '1-3 Years' },
-                        { id: '3-6y', label: '3-6 Years' },
-                        { id: '6-10y', label: '6-10 Years' },
-                        { id: '10-14y', label: '10-14 Years' }
-                      ].map(age => (
-                        <button
-                          key={age.id}
-                          type="button"
-                          onClick={() => setSelectedAgeGroup(age.id)}
-                          className={`px-2.5 py-1 rounded-lg text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                            selectedAgeGroup === age.id
-                              ? 'bg-slate-900 text-white shadow-2xs'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                          }`}
-                        >
-                          {age.label}
-                        </button>
-                      ))}
-                    </div>
+                            {/* Brand Filter + Sort Dropdown */}
+                            <div className="flex flex-wrap items-center gap-2 ml-auto">
+                              {availableBrands.length > 0 && (
+                                <div className="flex items-center gap-1.5">
+                                  <label className="text-[11px] text-slate-500 font-bold">Brand:</label>
+                                  <select
+                                    aria-label="Filter products by brand"
+                                    value={selectedBrand}
+                                    onChange={(e) => setSelectedBrand(e.target.value)}
+                                    className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-hidden focus:border-rose-500 cursor-pointer"
+                                  >
+                                    <option value="all">All Brands</option>
+                                    {availableBrands.map((brand) => (
+                                      <option key={brand} value={brand}>
+                                        {brand}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                              )}
+                              <label className="text-[11px] text-slate-500 font-bold hidden sm:inline">Sort By:</label>
+                              <select
+                                value={sortBy}
+                                onChange={(e) => {
+                                  const nextSort = e.target.value as any;
+                                  setSortBy(nextSort);
+                                  if (nextSort === 'price-low') {
+                                    trackParentAccountAction(userProfile, { type: 'sort_price_low' });
+                                  }
+                                }}
+                                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-hidden focus:border-rose-500 cursor-pointer"
+                              >
+                                <option value="featured">✨ Featured First</option>
+                                <option value="bestselling">🔥 Best Sellers</option>
+                                <option value="rating">⭐ Highest Rated</option>
+                                <option value="price-low">💰 Price: Low to High</option>
+                                <option value="price-high">💎 Price: High to Low</option>
+                              </select>
+                            </div>
+                          </div>
 
-                    {/* Brand Filter + Sort Dropdown */}
-                    <div className="flex flex-wrap items-center gap-2 ml-auto">
-                      {availableBrands.length > 0 && (
-                        <div className="flex items-center gap-1.5">
-                          <label className="text-[11px] text-slate-500 font-bold">Brand:</label>
-                          <select
-                            aria-label="Filter products by brand"
-                            value={selectedBrand}
-                            onChange={(e) => setSelectedBrand(e.target.value)}
-                            className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-hidden focus:border-rose-500 cursor-pointer"
-                          >
-                            <option value="all">All Brands</option>
-                            {availableBrands.map((brand) => (
-                              <option key={brand} value={brand}>
-                                {brand}
-                              </option>
-                            ))}
-                          </select>
+                          {/* Quick Feature Filter Badges */}
+                          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFilterOnlyDeals(prev => !prev);
+                                trackParentAccountAction(userProfile, { type: 'deals_click' });
+                              }}
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                                filterOnlyDeals ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <span>⚡ On Sale / Deals</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setFilterCertifiedSafe(prev => !prev)}
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                                filterCertifiedSafe ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <ShieldCheck className="w-3 h-3 text-emerald-600" />
+                              <span>100% Non-Toxic / Organic Certified</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => setFilterOnlyInStock(prev => !prev)}
+                              className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
+                                filterOnlyInStock ? 'bg-blue-100 text-blue-900 border-blue-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                              }`}
+                            >
+                              <Check className="w-3 h-3 text-blue-600" />
+                              <span>In Stock Only</span>
+                            </button>
+
+                            {(searchQuery || selectedCategory !== 'all' || selectedSubcategory !== 'all' || selectedBrand !== 'all' || selectedAgeGroup !== 'all' || filterOnlyDeals || filterCertifiedSafe || filterOnlyInStock) && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSearchQuery('');
+                                  setSelectedCategory('all');
+                                  setSelectedSubcategory('all');
+                                  setSelectedBrand('all');
+                                  setSelectedAgeGroup('all');
+                                  setFilterOnlyDeals(false);
+                                  setFilterCertifiedSafe(false);
+                                  setFilterOnlyInStock(false);
+                                }}
+                                className="text-rose-700 hover:underline text-[11px] font-bold ml-auto cursor-pointer"
+                              >
+                                Reset All Filters
+                              </button>
+                            )}
+                          </div>
                         </div>
                       )}
-                      <label className="text-[11px] text-slate-500 font-bold hidden sm:inline">Sort By:</label>
-                      <select
-                        value={sortBy}
-                        onChange={(e) => {
-                          const nextSort = e.target.value as any;
-                          setSortBy(nextSort);
-                          if (nextSort === 'price-low') {
-                            trackParentAccountAction(userProfile, { type: 'sort_price_low' });
-                          }
-                        }}
-                        className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 font-bold text-slate-700 outline-hidden focus:border-rose-500 cursor-pointer"
-                      >
-                        <option value="featured">✨ Featured First</option>
-                        <option value="bestselling">🔥 Best Sellers</option>
-                        <option value="rating">⭐ Highest Rated</option>
-                        <option value="price-low">💰 Price: Low to High</option>
-                        <option value="price-high">💎 Price: High to Low</option>
-                      </select>
                     </div>
-                  </div>
-
-                  {/* Quick Feature Filter Badges */}
-                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 text-xs">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setFilterOnlyDeals(prev => !prev);
-                        trackParentAccountAction(userProfile, { type: 'deals_click' });
-                      }}
-                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                        filterOnlyDeals ? 'bg-amber-100 text-amber-900 border-amber-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <span>⚡ On Sale / Deals</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setFilterCertifiedSafe(prev => !prev)}
-                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                        filterCertifiedSafe ? 'bg-emerald-100 text-emerald-900 border-emerald-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                      <span>100% Non-Toxic / Organic Certified</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setFilterOnlyInStock(prev => !prev)}
-                      className={`px-2.5 py-1 rounded-full border text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
-                        filterOnlyInStock ? 'bg-blue-100 text-blue-900 border-blue-300' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      <Check className="w-3 h-3 text-blue-600" />
-                      <span>In Stock Only</span>
-                    </button>
-
-                    {(searchQuery || selectedCategory !== 'all' || selectedSubcategory !== 'all' || selectedBrand !== 'all' || selectedAgeGroup !== 'all' || filterOnlyDeals || filterCertifiedSafe || filterOnlyInStock) && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery('');
-                          setSelectedCategory('all');
-                          setSelectedSubcategory('all');
-                          setSelectedBrand('all');
-                          setSelectedAgeGroup('all');
-                          setFilterOnlyDeals(false);
-                          setFilterCertifiedSafe(false);
-                          setFilterOnlyInStock(false);
-                        }}
-                        className="text-rose-700 hover:underline text-[11px] font-bold ml-auto cursor-pointer"
-                      >
-                        Reset All Filters
-                      </button>
-                    )}
-                  </div>
-                </div>
+                  );
+                })()}
 
             {/* Products Layout: Carousel Showcase vs Grid View */}
             <div>
@@ -3947,51 +3796,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                     />
                   )}
 
-                  {/* 4. Subcategory Carousels (e.g. Boy / Girl or subcategories of the category) */}
-                  {(() => {
-                    const activeCatObj = categories.find(c => c.id === selectedCategory);
-                    if (!activeCatObj?.subcategories || activeCatObj.subcategories.length === 0) return null;
-                    return (
-                      <div className="pt-4 border-t border-slate-200/80 space-y-6">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-black text-sm sm:text-base text-slate-800 flex items-center gap-2">
-                            <span>📑 Subcategory Collections</span>
-                          </h4>
-                          <span className="text-xs text-slate-500">Horizontal quick-browse by collection</span>
-                        </div>
-                        {activeCatObj.subcategories.map(sub => {
-                          const subProducts = categoryAllProducts.filter(p => 
-                            (p.subcategory && p.subcategory.toLowerCase() === sub.toLowerCase()) ||
-                            (p.tags && p.tags.some(t => t.toLowerCase() === sub.toLowerCase()))
-                          );
-                          if (subProducts.length === 0) return null;
-                          return (
-                            <ProductCarouselSection
-                              key={sub}
-                              icon={<span>{sub === 'Boy' ? '👦' : sub === 'Girl' ? '👧' : '🏷️'}</span>}
-                              title={`${sub} Collection`}
-                              badgeText={`${subProducts.length} items`}
-                              products={subProducts}
-                              cart={cart}
-                              wishlist={wishlist}
-                              onOpenProduct={handleOpenProduct}
-                              onAddToCart={(p) => handleAddToCart(p, 1, {}, true)}
-                              onUpdateQuantity={handleUpdateQuantity}
-                              onToggleWishlist={handleToggleWishlist}
-                              onSeeAll={() => {
-                                setSelectedSubcategory(sub);
-                                setCategoryViewMode('grid');
-                              }}
-                              badgeType="auto"
-                              isAdmin={isEffectiveAdmin}
-                              onToggleFeatured={handleToggleProductFeatured}
-                              onToggleHighlighted={handleToggleProductHighlighted}
-                            />
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
+
 
                   {/* 5. All Category Products Quick-Browse Carousel */}
                   <div className="pt-4 border-t border-slate-200/80">

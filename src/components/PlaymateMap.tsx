@@ -5,7 +5,7 @@ import {
   Users, X, Check, ExternalLink, BookOpen, Trophy, 
   Palette, Layers, Share2, Zap, RotateCcw, 
   Maximize2, Minimize2, Eye, EyeOff, Filter, Activity, Flame,
-  ZoomIn, ZoomOut, ShieldCheck
+  ZoomIn, ZoomOut, ShieldCheck, ChevronDown
 } from 'lucide-react';
 import { getHaversineDistance } from '../utils/distance.ts';
 import { getSafeChildAreaName } from '../utils/childSafetyFilter.ts';
@@ -100,6 +100,7 @@ export default function PlaymateMap({
   // In-map inspection details modal for a single event
   const [inspectedEvent, setInspectedEvent] = useState<CommunityEvent | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<boolean>(false);
+  const [showMapFilters, setShowMapFilters] = useState<boolean>(false);
 
   // Radius values in percentage for clustering
   const clusterRadiusValue = useMemo(() => {
@@ -451,93 +452,113 @@ export default function PlaymateMap({
         </div>
       </div>
 
-      {/* Dynamic Cluster Configuration & Sub-Filters Bar */}
-      <div id="clustering-controls-bar" className="flex flex-wrap items-center justify-between gap-2.5 p-2.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs">
-        
-        {/* Left: Category Filters */}
-        {showEventsOverlay && (
-          <div id="events-overlay-filters" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
-            <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
-              <Filter className="w-3 h-3 text-slate-500" />
-              <span>Filter:</span>
-            </span>
-            {[
-              { id: 'All', label: `All (${events.length})` },
-              { id: 'Class', label: 'Classes' },
-              { id: 'Activity', label: 'Sports & Active' },
-              { id: 'Competition', label: 'Competitions' },
-              { id: 'Event', label: 'Gatherings' }
-            ].map((cat) => (
-              <button
-                key={cat.id}
-                id={`filter-overlay-cat-${cat.id}`}
-                type="button"
-                onClick={() => setSelectedCategoryFilter(cat.id)}
-                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition cursor-pointer ${
-                  selectedCategoryFilter === cat.id
-                    ? 'bg-rose-700 text-white shadow-xs'
-                    : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Right: Clustering Precision & Concurrent Filter */}
-        {isClusteringEnabled && (
-          <div className="flex items-center gap-2 flex-wrap ml-auto">
-            
-            {/* Concurrent High-Density Filter Toggle */}
-            <button
-              type="button"
-              id="btn-filter-concurrent-clusters"
-              onClick={() => setOnlyConcurrentFilter(!onlyConcurrentFilter)}
-              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
-                onlyConcurrentFilter
-                  ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
-                  : 'bg-white hover:bg-amber-50 text-amber-900 border-amber-200'
-              }`}
-              title="Filter to show only clusters with multiple simultaneous playgroups"
-            >
-              <Zap className="w-3 h-3 text-amber-300" />
-              <span>Concurrent Playgroups</span>
-              <span className="text-[9px] bg-black/20 px-1.5 py-0.2 rounded-full font-black">
-                {totalConcurrentClustersCount}
+      {/* Collapsible Dynamic Cluster Configuration & Sub-Filters Bar */}
+      <div id="clustering-controls-bar" className="bg-slate-50 border border-slate-200/80 rounded-2xl text-xs overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowMapFilters(prev => !prev)}
+          aria-expanded={showMapFilters}
+          className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100 transition cursor-pointer"
+        >
+          <span className="inline-flex items-center gap-1.5 font-extrabold text-slate-800">
+            <Filter className="w-3.5 h-3.5 text-slate-600" />
+            <span>Map Filters</span>
+            {((selectedCategoryFilter !== 'All' ? 1 : 0) + (onlyConcurrentFilter ? 1 : 0)) > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums">
+                {(selectedCategoryFilter !== 'All' ? 1 : 0) + (onlyConcurrentFilter ? 1 : 0)}
               </span>
-            </button>
+            )}
+          </span>
+          <ChevronDown className={`w-4 h-4 text-slate-500 transition-transform duration-200 ${showMapFilters ? 'rotate-180' : ''}`} />
+        </button>
 
-            {/* Density Clustering Radius Presets */}
-            <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
-              <span className="text-slate-400 px-1.5">Cluster Radius:</span>
-              {(['tight', 'balanced', 'wide'] as const).map(radius => (
+        {showMapFilters && (
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-2.5 pb-2.5 pt-2 border-t border-slate-200/70">
+            {/* Left: Category Filters */}
+            {showEventsOverlay && (
+              <div id="events-overlay-filters" className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider shrink-0 mr-1 flex items-center gap-1">
+                  <Filter className="w-3 h-3 text-slate-500" />
+                  <span>Filter:</span>
+                </span>
+                {[
+                  { id: 'All', label: `All (${events.length})` },
+                  { id: 'Class', label: 'Classes' },
+                  { id: 'Activity', label: 'Sports & Active' },
+                  { id: 'Competition', label: 'Competitions' },
+                  { id: 'Event', label: 'Gatherings' }
+                ].map((cat) => (
+                  <button
+                    key={cat.id}
+                    id={`filter-overlay-cat-${cat.id}`}
+                    type="button"
+                    onClick={() => setSelectedCategoryFilter(cat.id)}
+                    className={`px-2.5 py-1 rounded-lg font-bold text-[11px] whitespace-nowrap transition cursor-pointer ${
+                      selectedCategoryFilter === cat.id
+                        ? 'bg-rose-700 text-white shadow-xs'
+                        : 'bg-white hover:bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {cat.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Right: Clustering Precision & Concurrent Filter */}
+            {isClusteringEnabled && (
+              <div className="flex items-center gap-2 flex-wrap ml-auto">
+                {/* Concurrent High-Density Filter Toggle */}
                 <button
-                  key={radius}
                   type="button"
-                  onClick={() => setClusterDensityRadius(radius)}
-                  className={`px-2 py-0.5 rounded-md uppercase transition cursor-pointer ${
-                    clusterDensityRadius === radius
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-500 hover:text-slate-900'
+                  id="btn-filter-concurrent-clusters"
+                  onClick={() => setOnlyConcurrentFilter(!onlyConcurrentFilter)}
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 transition cursor-pointer border ${
+                    onlyConcurrentFilter
+                      ? 'bg-amber-500 text-white border-amber-600 shadow-xs'
+                      : 'bg-white hover:bg-amber-50 text-amber-900 border-amber-200'
                   }`}
+                  title="Filter to show only clusters with multiple simultaneous playgroups"
                 >
-                  {radius}
+                  <Zap className="w-3 h-3 text-amber-300" />
+                  <span>Concurrent Playgroups</span>
+                  <span className="text-[9px] bg-black/20 px-1.5 py-0.2 rounded-full font-black">
+                    {totalConcurrentClustersCount}
+                  </span>
                 </button>
-              ))}
-            </div>
 
-            {/* Reset Spiderfy if active */}
-            {spiderfiedClusterId && (
-              <button
-                type="button"
-                id="btn-collapse-spiderfy"
-                onClick={() => setSpiderfiedClusterId(null)}
-                className="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white font-bold text-[10px] rounded-lg transition flex items-center gap-1 cursor-pointer"
-              >
-                <Minimize2 className="w-3 h-3" />
-                <span>Collapse Spiderfy</span>
-              </button>
+                {/* Density Clustering Radius Presets */}
+                <div className="flex items-center gap-1 bg-white p-0.5 rounded-lg border border-slate-200 text-[10px] font-bold">
+                  <span className="text-slate-400 px-1.5">Cluster Radius:</span>
+                  {(['tight', 'balanced', 'wide'] as const).map(radius => (
+                    <button
+                      key={radius}
+                      type="button"
+                      onClick={() => setClusterDensityRadius(radius)}
+                      className={`px-2 py-0.5 rounded-md uppercase transition cursor-pointer ${
+                        clusterDensityRadius === radius
+                          ? 'bg-slate-900 text-white'
+                          : 'text-slate-500 hover:text-slate-900'
+                      }`}
+                    >
+                      {radius}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Reset Spiderfy if active */}
+                {spiderfiedClusterId && (
+                  <button
+                    type="button"
+                    id="btn-collapse-spiderfy"
+                    onClick={() => setSpiderfiedClusterId(null)}
+                    className="px-2 py-1 bg-slate-800 hover:bg-slate-900 text-white font-bold text-[10px] rounded-lg transition flex items-center gap-1 cursor-pointer"
+                  >
+                    <Minimize2 className="w-3 h-3" />
+                    <span>Collapse Spiderfy</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
         )}
