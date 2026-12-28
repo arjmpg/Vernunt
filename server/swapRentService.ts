@@ -33,6 +33,15 @@ import {
   type Stage2VerificationCertificate,
   type VerificationCategory,
 } from "./hybridVerificationService.ts";
+import {
+  buildYouTubeEmbedUrl,
+  extractYouTubeVideoId,
+  isValidYouTubeVideoId,
+  isYouTubeUploadConfigured,
+  updateYouTubeVideoMetadata,
+  uploadVideoFileToYouTube,
+  type YouTubeListingVideoMeta,
+} from "./youtubeUploadService.ts";
 
 export type SwapRentCategory = "Kids Gear" | "Toys" | "Books" | "Consumables";
 export type SwapRentListingMode =
@@ -108,6 +117,8 @@ export interface SwapRentListingRecord {
   imageUrl: string;
   additionalImages?: string[];
   videoUrl?: string;
+  videoProvider?: "youtube" | "local";
+  youtubeVideoId?: string;
   mrp: number;
   listingMode: SwapRentListingMode;
   availableForSwap?: boolean;
@@ -568,15 +579,19 @@ function validateSafeVideoUrl(videoUrl: unknown): string | undefined {
   if (/^\/uploads\/swap-rent\/vid_[A-Za-z0-9._-]+\.(mp4|webm)$/i.test(trimmed)) {
     return trimmed;
   }
+  const ytId = extractYouTubeVideoId(trimmed);
+  if (ytId) {
+    return buildYouTubeEmbedUrl(ytId);
+  }
   return undefined;
 }
 
-async function compressAndSaveVideo(dataUrl: string): Promise<{
-  videoUrl: string;
+function parseVideoDataUrl(dataUrl: string): {
+  mime: string;
+  inputExt: string;
+  buffer: Buffer;
   originalBytes: number;
-  compressedBytes: number;
-  savingsPercent: number;
-}> {
+} {
   const match = /^data:(video\/(?:mp4|webm|quicktime|3gpp|x-m4v|mpeg));base64,([A-Za-z0-9+/=\s]+)$/i.exec(
     dataUrl.trim()
   );
@@ -596,6 +611,67 @@ async function compressAndSaveVideo(dataUrl: string): Promise<{
   if (originalBytes > MAX_RAW_VIDEO_BYTES) {
     throw new Error("Video is too large. Please pick a short clip under 35 MB.");
   }
+  return { mime, inputExt, buffer, originalBytes };
+}
+
+async function processAndSaveVideoUpload(
+  dataUrl: string,
+  meta: YouTubeListingVideoMeta
+): Promise<{
+  videoUrl: string;
+  videoProvider: "youtube" | "local";
+  youtubeVideoId?: string;
+  originalBytes: number;
+  compressedBytes: number;
+  savingsPercent: number;
+}> {
+  if (isYouTubeUploadConfigured()) {
+    const parsed = parseVideoDataUrl(dataUrl);
+    const uid = `${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
+    const tmpUploadPath = path.join(os.tmpdir(), `vernunt_yt_in_${uid}.${parsed.inputExt}`);
+    try {
+      fs.writeFileSync(tmpUploadPath, parsed.buffer);
+      const uploaded = await uploadVideoFileToYouTube({
+        filePath: tmpUploadPath,
+        mimeType: parsed.mime,
+        meta,
+      });
+      return {
+        videoUrl: uploaded.embedUrl,
+        videoProvider: "youtube",
+        youtubeVideoId: uploaded.videoId,
+        originalBytes: parsed.originalBytes,
+        compressedBytes: 0,
+        savingsPercent: 100,
+      };
+    } catch (ytErr) {
+      console.error(
+        "[SwapRent] External video publish failed, falling back to local storage:",
+        ytErr instanceof Error ? ytErr.message : ytErr
+      );
+    } finally {
+      try {
+        if (fs.existsSync(tmpUploadPath)) fs.unlinkSync(tmpUploadPath);
+      } catch {
+        // ignore temp cleanup failure
+      }
+    }
+  }
+
+  const local = await compressAndSaveVideo(dataUrl);
+  return {
+    ...local,
+    videoProvider: "local",
+  };
+}
+
+async function compressAndSaveVideo(dataUrl: string): Promise<{
+  videoUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
+  savingsPercent: number;
+}> {
+  const { mime, inputExt, buffer, originalBytes } = parseVideoDataUrl(dataUrl);
 
   ensureDirs();
   const uid = `${Date.now()}_${crypto.randomBytes(6).toString("hex")}`;
@@ -1166,6 +1242,8 @@ function toPublicListing(
     imageUrl: item.imageUrl,
     additionalImages: Array.isArray(item.additionalImages) ? item.additionalImages : [],
     videoUrl: item.videoUrl || undefined,
+    videoProvider: item.videoProvider || (item.videoUrl && extractYouTubeVideoId(item.videoUrl) ? "youtube" : item.videoUrl ? "local" : undefined),
+    youtubeVideoId: item.youtubeVideoId || (item.videoUrl ? extractYouTubeVideoId(item.videoUrl) || undefined : undefined),
     mrp: item.mrp,
     listingMode: avail.listingMode,
     availableForSwap: avail.availableForSwap,
@@ -1813,21 +1891,36 @@ export function registerSwapRentRoutes(app: Express): void {
     return res.sendFile(resolved);
   });
 
-  // Upload & compress optional product video (NEVER sent to Gemini AI photo scan)
+  // Upload & process optional product video (NEVER sent to Gemini AI photo scan)
   app.post("/api/swap-rent/upload-video", async (req: Request, res: Response) => {
     try {
-      const dataUrl = typeof req.body?.dataUrl === "string" ? req.body.dataUrl : "";
+      const body = req.body || {};
+      const dataUrl = typeof body.dataUrl === "string" ? body.dataUrl : "";
       if (!dataUrl) {
         return res.status(400).json({ success: false, error: "Please select a video file to upload." });
       }
-      const compressed = await compressAndSaveVideo(dataUrl);
+      const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+      const reqHost = req.get("host") || "";
+      const fallbackOrigin = reqHost ? `${forwardedProto === "http" ? "http" : "https"}://${reqHost}` : undefined;
+      const meta: YouTubeListingVideoMeta = {
+        title: sanitizeText(body.title, 120),
+        description: sanitizeText(body.description, 1500),
+        category: sanitizeText(body.category, 60),
+        condition: sanitizeText(body.condition, 60),
+        mrp: Number.isFinite(Number(body.mrp)) ? Number(body.mrp) : undefined,
+        buyPrice: Number.isFinite(Number(body.buyPrice)) ? Number(body.buyPrice) : undefined,
+        rentPrice: Number.isFinite(Number(body.rentPrice)) ? Number(body.rentPrice) : undefined,
+        rentPeriod: sanitizeText(body.rentPeriod, 20) || undefined,
+        baseUrl: process.env.APP_URL?.trim() || fallbackOrigin,
+      };
+      const processed = await processAndSaveVideoUpload(dataUrl, meta);
       return res.json({
         success: true,
-        ...compressed,
+        ...processed,
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not compress and upload video.";
-      console.warn("[SwapRent] Video upload/compression warning:", message);
+      const message = err instanceof Error ? err.message : "Could not process and upload video.";
+      console.warn("[SwapRent] Video upload warning:", message);
       return res.status(400).json({
         success: false,
         error: message,
@@ -2119,16 +2212,16 @@ export function registerSwapRentRoutes(app: Express): void {
         });
       }
 
-      // Optional up to 2 additional photos (1 mandatory main + up to 2 optional = 3 max, each max 2 MB)
+      // Optional up to 3 additional photos (1 mandatory main + up to 3 optional = 4 max, each max 2 MB)
       const savedAdditionalImages: string[] = [];
       if (Array.isArray(body.additionalImageDataUrls)) {
         const extraInputs = body.additionalImageDataUrls.filter(
           (val: unknown) => typeof val === "string" && val.trim().length > 0
         );
-        if (extraInputs.length > 2) {
+        if (extraInputs.length > 3) {
           return res.status(400).json({
             success: false,
-            error: "You can upload up to 2 additional photos besides the main photo (3 photos max).",
+            error: "You can upload up to 3 additional photos besides the main photo (4 photos max).",
           });
         }
         for (const extraRaw of extraInputs) {
@@ -2143,8 +2236,16 @@ export function registerSwapRentRoutes(app: Express): void {
         }
       }
 
-      // Optional single pre-compressed product video
+      // Optional single product video (remote stream or local compressed clip)
       const savedVideoUrl = validateSafeVideoUrl(body.videoUrl);
+      const extractedYtId = savedVideoUrl ? extractYouTubeVideoId(savedVideoUrl) : null;
+      const bodyYtId = isValidYouTubeVideoId(body.youtubeVideoId) ? body.youtubeVideoId.trim() : null;
+      const savedYoutubeVideoId = extractedYtId && (!bodyYtId || bodyYtId === extractedYtId) ? extractedYtId : undefined;
+      const savedVideoProvider: "youtube" | "local" | undefined = savedVideoUrl
+        ? savedYoutubeVideoId
+          ? "youtube"
+          : "local"
+        : undefined;
 
       const listings = seedListingsIfEmpty();
       const now = new Date().toISOString();
@@ -2170,6 +2271,8 @@ export function registerSwapRentRoutes(app: Express): void {
         imageUrl: savedImageUrl,
         additionalImages: savedAdditionalImages,
         videoUrl: savedVideoUrl,
+        videoProvider: savedVideoProvider,
+        youtubeVideoId: savedYoutubeVideoId,
         mrp,
         listingMode,
         availableForSwap,
@@ -2208,6 +2311,28 @@ export function registerSwapRentRoutes(app: Express): void {
 
       listings.unshift(newRecord);
       writeJson(LISTINGS_FILE, listings);
+
+      // Update channel video description with exact listing checkout link in background
+      if (savedYoutubeVideoId && isYouTubeUploadConfigured()) {
+        const forwardedProto = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim();
+        const reqHost = req.get("host") || "";
+        const fallbackOrigin = reqHost ? `${forwardedProto === "http" ? "http" : "https"}://${reqHost}` : undefined;
+        void updateYouTubeVideoMetadata({
+          videoId: savedYoutubeVideoId,
+          meta: {
+            title: newRecord.title,
+            description: newRecord.description,
+            category: newRecord.category,
+            condition: newRecord.condition,
+            mrp: newRecord.mrp,
+            buyPrice: newRecord.buyPrice,
+            rentPrice: newRecord.rentPrice,
+            rentPeriod: newRecord.rentPeriod,
+            listingId: newRecord.id,
+            baseUrl: process.env.APP_URL?.trim() || fallbackOrigin,
+          },
+        });
+      }
 
       // Notify Vernunt Team + Owner via Email & SMS
       await dispatchDualSmsAndEmail({

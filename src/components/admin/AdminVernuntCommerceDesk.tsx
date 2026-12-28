@@ -1197,7 +1197,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                     const res = await syncAllProductsToFirestore(products);
                     alert(
                       res.failed === 0
-                        ? `Synced all ${res.synced} products permanently to Firestore cloud!`
+                        ? `Synced all ${res.synced} products permanently to the cloud!`
                         : `Synced ${res.synced}/${res.total} products (${res.failed} failed: ${res.error || 'check Admin login'}).`
                     );
                   } finally {
@@ -1205,7 +1205,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                   }
                 }}
                 className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold transition cursor-pointer whitespace-nowrap"
-                title="Persist all current catalog products to Firestore so they never disappear after republish or GitHub push"
+                title="Persist all current catalog products to the cloud so they never disappear after republish or GitHub push"
               >
                 {isSyncingLive ? 'Syncing Cloud...' : 'Sync All to Cloud'}
               </button>

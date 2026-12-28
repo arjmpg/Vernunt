@@ -1109,7 +1109,7 @@ async function syncOtpToFirestore(
         verified: false,
         updatedAt: new Date().toISOString()
       }, { merge: true }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore sync timeout')), 3000))
+      new Promise((_, reject) => setTimeout(() => reject(new Error('OTP cloud sync timeout')), 3000))
     ]);
   } catch (firestoreErr: any) {
     console.warn('[EmailService] Firestore OTP sync notice:', firestoreErr?.message || firestoreErr);
@@ -2572,7 +2572,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
               : adminInstance.firestore();
             const snap: any = await Promise.race([
               db.collection('email_otps').doc(cleanEmail).get(),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore lookup timeout')), 3000))
+              new Promise((_, reject) => setTimeout(() => reject(new Error('OTP cloud lookup timeout')), 3000))
             ]);
             if (snap.exists) {
               const data = snap.data();
@@ -2640,7 +2640,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
               verified: true,
               verifiedAt: new Date().toISOString()
             }),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('OTP Firestore update timeout')), 2500))
+            new Promise((_, reject) => setTimeout(() => reject(new Error('OTP cloud update timeout')), 2500))
           ]);
         }
       } catch (e) {

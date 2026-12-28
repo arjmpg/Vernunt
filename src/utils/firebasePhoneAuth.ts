@@ -204,7 +204,7 @@ export async function sendFirebaseOtp(
   } else if (code === 'auth/operation-not-allowed') {
     friendlyMessage = 'SMS OTP verification is not enabled for this region/project yet. Please switch to Email OTP or Google Sign-In.';
   } else if (code === 'auth/billing-not-enabled') {
-    friendlyMessage = 'SMS delivery requires Firebase Blaze billing quota. Please switch to Email OTP or Google Sign-In.';
+    friendlyMessage = 'SMS delivery is temporarily unavailable. Please switch to Email OTP or Google Sign-In.';
   } else if (code === 'auth/captcha-check-failed' || code === 'auth/invalid-app-credential' || code === 'auth/missing-app-credential') {
     friendlyMessage = 'SMS security check (reCAPTCHA) could not complete on this browser/webview. Please retry or use Email OTP / Google Sign-In.';
   } else if (code === 'auth/too-many-requests') {

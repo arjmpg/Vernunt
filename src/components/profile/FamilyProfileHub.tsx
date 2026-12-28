@@ -227,7 +227,7 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
         }
       } catch {
         fbSyncNote =
-          ' Your in-app password is updated; if you also use Firebase email/password sign-in, use "Forgot password?" on that login screen to sync it.';
+          ' Your in-app password is updated; if you also use email/password sign-in, use "Forgot password?" on that login screen to sync it.';
       }
 
       setHasExistingPassword(true);

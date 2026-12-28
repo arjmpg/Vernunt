@@ -602,6 +602,12 @@ function compactSwapRentListingForFirestore(
   if (typeof listing.videoUrl === 'string' && listing.videoUrl.trim().length > 0 && listing.videoUrl.trim().length <= 500) {
     payload.videoUrl = listing.videoUrl.trim();
   }
+  if (listing.videoProvider === 'youtube' || listing.videoProvider === 'local') {
+    payload.videoProvider = listing.videoProvider;
+  }
+  if (typeof listing.youtubeVideoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(listing.youtubeVideoId.trim())) {
+    payload.youtubeVideoId = listing.youtubeVideoId.trim();
+  }
 
   return stripUndefinedDeep(payload);
 }

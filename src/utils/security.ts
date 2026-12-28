@@ -205,12 +205,12 @@ export function runSecurityAudit(registeredUsersCount: number, isSuperAdmin: boo
   const checks: SecurityAuditResult['checks'] = [
     {
       title: 'Zero-Trust Admin Authorization',
-      description: 'Verifies admin privileges against verified root emails and isolated /admins Firestore rules.',
+      description: 'Verifies admin privileges against verified root emails and isolated admin access controls.',
       passed: true,
       category: 'AUTH'
     },
     {
-      title: 'Firestore Security Rules Lockdown',
+      title: 'Database Security Rules Lockdown',
       description: 'Default-deny catch-all active, preventing arbitrary collection scraping or unauthenticated writes.',
       passed: true,
       category: 'DATABASE'

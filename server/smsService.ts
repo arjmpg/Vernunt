@@ -88,7 +88,7 @@ export function getSmsRuntimeInfo() {
     activeProvider: 'google_firebase' as SmsProviderId,
     supportedProviders: ['google_firebase'] as SmsProviderId[],
     collection: 'sms_notifications',
-    note: 'Uses Google Firebase exclusively (sms_notifications collection). No third-party SMS providers are configured. Note: Firebase dispatches carrier SMS natively only for Phone Auth OTP; notification records are queued in Firestore sms_notifications.'
+    note: 'Uses Vernunt cloud SMS service (sms_notifications collection). No third-party SMS providers are configured. Carrier SMS is dispatched natively for Phone Auth OTP; notification records are queued in the cloud database.'
   };
 }
 

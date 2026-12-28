@@ -744,10 +744,10 @@ export const HOME_SOFT_CATEGORIES_META: Array<{
   {
     id: 'playtime',
     label: 'Playtime',
-    fullName: 'Playmates, Parks & Circles',
+    fullName: 'Find Playmates & Parks',
     description:
-      'Connect with age-matched kids nearby, explore 140+ verified neighborhood parks, and join weekend parent circles.',
-    kicker: 'Real-world friendships',
+      'Find nearby kids to play with, pick a local park, or plan a simple playdate together.',
+    kicker: 'Playmates · Parks · Plans',
     themeBg: '#DAF0E0',
     themeBorder: 'rgba(29, 75, 50, 0.12)',
     themeAccent: '#1D4B32',
@@ -798,7 +798,7 @@ export const HOME_SOFT_CATEGORIES_META: Array<{
     label: 'Swap/Rent',
     fullName: 'Swap, Rent or Buy Pre-Owned',
     description:
-      'Trade toys & gear using Swap Points (1 pt = ₹10), rent monthly, or buy verified pre-owned items with 0% seller fee.',
+      'Trade using Swap Points (1 pt = ₹10), rent monthly, or buy verified pre-owned items with 0% seller fee.',
     kicker: 'Bengaluru Circular Exchange',
     themeBg: '#E8E3FA',
     themeBorder: 'rgba(55, 43, 107, 0.12)',
@@ -840,11 +840,10 @@ export const HOME_SUBCATEGORIES_BY_TAB: Record<HomeSoftCategoryId, SoftSubcatego
     { id: 'home-stories', label: 'Stories', fullName: 'Parent Growth Stories', icon: <Heart className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
   ],
   playtime: [
-    { id: 'home-playmates', label: 'Playmates', fullName: 'Nearby Verified Playmates', icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'home-parks', label: 'Parks', fullName: 'Verified Local Parks', icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'home-activities', label: 'Activities', fullName: 'Outdoor & Creative Play', icon: <MapPin className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'home-circles', label: 'Play Circles', fullName: 'Weekend Parent Groups', icon: <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'home-stories', label: 'Stories', fullName: 'Parent Growth Stories', icon: <Heart className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-playmates', label: 'Playmates', fullName: 'Find Kids Nearby', icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-parks', label: 'Parks', fullName: 'Find a Local Park', icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-planner', label: 'Plan Date', fullName: 'Pick a Day & Place', icon: <CalendarClock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+    { id: 'home-circles', label: 'Groups', fullName: 'Weekend Parent Groups', icon: <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
   ],
   events: [
     { id: 'nav-events-all', label: 'All Events', fullName: 'All Gatherings', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
@@ -867,8 +866,6 @@ export const HOME_SUBCATEGORIES_BY_TAB: Record<HomeSoftCategoryId, SoftSubcatego
     { id: 'nav-swap-points', label: 'Swap Points', fullName: 'Swap Using Points', icon: <Coins className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
     { id: 'nav-swap-rent', label: 'Rent', fullName: 'Monthly Rentals', icon: <CalendarClock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
     { id: 'nav-swap-buy', label: 'Buy Used', fullName: 'Buy Pre-Owned', icon: <ShoppingBag className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'nav-swap-gear', label: 'Kids Gear', fullName: 'Car Seats, Strollers & Bikes', icon: <Bike className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
-    { id: 'nav-swap-books', label: 'Books', fullName: 'Books to Swap & Read', icon: <BookOpen className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
   ],
 };
 
@@ -877,4 +874,79 @@ export function buildHomeSubcategoryItems(
 ): SoftSubcategoryItem[] {
   return HOME_SUBCATEGORIES_BY_TAB[activeTab] || HOME_SUBCATEGORIES_BY_TAB.all;
 }
+
+export type PlaytimeSoftTabId = 'playmates' | 'parks' | 'planner';
+
+export const PLAYTIME_SOFT_CATEGORIES_META: Array<Omit<SoftCategoryItem, 'count'>> = [
+  {
+    id: 'playmates',
+    label: 'Playmates',
+    fullName: 'Find Playmates Nearby',
+    description:
+      'Pick an age group below to see verified families close to you, then say hi to arrange a safe playdate.',
+    kicker: 'Verified parents nearby',
+    themeBg: '#DAF0E0',
+    themeBorder: 'rgba(29, 75, 50, 0.12)',
+    themeAccent: '#1D4B32',
+    ctaBg: '#1D4B32',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsAll,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Browse kids',
+  },
+  {
+    id: 'parks',
+    label: 'Parks',
+    fullName: 'Find a Park to Meet',
+    description:
+      'Browse family-friendly parks close to you, check who is visiting, and pick a safe spot to meet.',
+    kicker: '140+ Bengaluru parks',
+    themeBg: '#D8F0EA',
+    themeBorder: 'rgba(23, 75, 66, 0.12)',
+    themeAccent: '#174B42',
+    ctaBg: '#174B42',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsActivities,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'See parks',
+  },
+  {
+    id: 'planner',
+    label: 'Plan Playdate',
+    fullName: 'Plan a Playdate Together',
+    description:
+      'Choose a day, time, and spot to invite friends. You can also split paid venue costs if you like.',
+    kicker: 'Simple group plans',
+    themeBg: '#FCEFD8',
+    themeBorder: 'rgba(94, 58, 18, 0.12)',
+    themeAccent: '#5E3A12',
+    ctaBg: '#5E3A12',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsShortTerm,
+    bannerPosition: 'object-[70%_center]',
+    icon: <CalendarClock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Start a plan',
+  },
+];
+
+export function buildPlaytimeSoftCategories(
+  counts?: Partial<Record<PlaytimeSoftTabId, number>>
+): SoftCategoryItem[] {
+  return PLAYTIME_SOFT_CATEGORIES_META.map((cat) => ({
+    ...cat,
+    count: counts?.[cat.id as PlaytimeSoftTabId],
+  }));
+}
+
+export const PLAYTIME_QUICK_FILTER_SUBCATEGORIES: SoftSubcategoryItem[] = [
+  { id: 'all', label: 'Everyone', fullName: 'Show all nearby kids', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  { id: 'closest', label: 'Closest', fullName: 'Within 1 km of you', icon: <MapPin className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  { id: 'Toddler', label: '0–2 yrs', fullName: 'Babies & toddlers', icon: <Baby className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  { id: 'Preschool', label: '3–4 yrs', fullName: 'Preschool kids', icon: <Puzzle className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  { id: 'Kindergarten', label: '5–6 yrs', fullName: 'Kindergarten kids', icon: <Palette className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+  { id: 'SchoolAge', label: '7+ yrs', fullName: 'School-age kids', icon: <Trophy className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} /> },
+];
+
 

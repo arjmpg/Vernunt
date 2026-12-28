@@ -19,7 +19,11 @@ import {
   Truck,
   X,
 } from 'lucide-react';
-import type { PublicSwapRentListing, SwapRentCondition } from '../../utils/swapRentApi';
+import {
+  extractSafeVideoEmbedUrl,
+  type PublicSwapRentListing,
+  type SwapRentCondition,
+} from '../../utils/swapRentApi';
 import {
   formatPts,
   formatPtsInrHelper,
@@ -410,16 +414,32 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
         <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-4">
           <div className="bg-white rounded-2xl border border-stone-200 overflow-hidden">
             <div className="relative aspect-[4/3] min-h-[240px] bg-stone-100 overflow-hidden group">
-              {isVideoActive && selectedVideoUrl ? (
-                <video
-                  key={selectedVideoUrl}
-                  src={selectedVideoUrl}
-                  controls
-                  playsInline
-                  preload="metadata"
-                  className="w-full h-full object-contain bg-stone-950"
-                />
-              ) : (
+              {isVideoActive && selectedVideoUrl ? (() => {
+                const embedStreamUrl = extractSafeVideoEmbedUrl(selectedVideoUrl);
+                if (embedStreamUrl) {
+                  return (
+                    <iframe
+                      key={embedStreamUrl}
+                      src={embedStreamUrl}
+                      title={`${group.brand} ${group.title} video`}
+                      className="w-full h-full border-0 bg-stone-950 relative z-0"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      referrerPolicy="strict-origin-when-cross-origin"
+                    />
+                  );
+                }
+                return (
+                  <video
+                    key={selectedVideoUrl}
+                    src={selectedVideoUrl}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-full object-contain bg-stone-950"
+                  />
+                );
+              })() : (
                 <img
                   src={getOptimizedImageUrl(currentPhoto, 900, 82)}
                   alt={`${group.brand} ${group.title} - Quote photo ${activePhotoIndex + 1}`}
@@ -438,13 +458,13 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               )}
 
               {/* Vernunt Verified Marker */}
-              <div className="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-emerald-200 text-[11px] font-bold text-emerald-800 inline-flex items-center gap-1.5 pointer-events-none">
+              <div className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md bg-white/95 backdrop-blur-sm border border-emerald-200 text-[11px] font-bold text-emerald-800 inline-flex items-center gap-1.5 pointer-events-none">
                 <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
                 Vernunt Verified
               </div>
 
               {/* Media Counter + Fullscreen Zoom */}
-              <div className="absolute top-3 right-3 flex items-center gap-1.5">
+              <div className="absolute top-3 right-3 z-10 flex items-center gap-1.5">
                 <span className="px-2.5 py-1 rounded-md bg-stone-900/75 text-white text-[11px] font-semibold tabular-nums">
                   {activePhotoIndex + 1} / {Math.max(totalMediaCount, 1)}
                 </span>
@@ -471,7 +491,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                         prev === 0 ? totalMediaCount - 1 : prev - 1
                       )
                     }
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
                     aria-label="Previous media"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -483,7 +503,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
                         prev === totalMediaCount - 1 ? 0 : prev + 1
                       )
                     }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full bg-white/90 hover:bg-white text-stone-800 border border-stone-200 shadow-sm flex items-center justify-center cursor-pointer"
                     aria-label="Next media"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -514,7 +534,7 @@ export const SwapRentProductPage: React.FC<SwapRentProductPageProps> = ({
               </div>
 
               {totalMediaCount > 1 && (
-                <div className="grid grid-cols-4 gap-2">
+                <div className="grid grid-cols-5 gap-2">
                   {selectedPhotos.map((photoUrl, idx) => (
                     <button
                       key={`${selectedQuote.id}-gallery-${idx}`}

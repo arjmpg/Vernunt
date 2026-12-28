@@ -1081,14 +1081,14 @@ export default function AdminDashboard({
           console.warn('[Admin KYC] Firebase sms_notifications client write skipped/pending');
         }
       }
-      const msg = data?.message || `Email: ${data?.dispatched?.email?.status || 'unknown'} • Firebase SMS: ${smsData?.status || 'unknown'}`;
+      const msg = data?.message || `Email: ${data?.dispatched?.email?.status || 'unknown'} • SMS: ${smsData?.status || 'unknown'}`;
 
       if (emailOk && smsQueued) {
         showNotification('success', `✓ ${msg}`);
       } else if (emailOk || smsQueued) {
         showNotification('warning', `Partial notification — ${msg}`);
       } else {
-        showNotification('error', `Could not send Email or queue Firebase SMS — ${msg}`);
+        showNotification('error', `Could not send Email or queue SMS — ${msg}`);
       }
       return { emailOk, smsOk: smsQueued, message: msg };
     } catch (notifyErr: any) {
@@ -1852,7 +1852,7 @@ export default function AdminDashboard({
     try {
       await updateDoc(doc(db, 'users', userProfile.id), { phoneNumber: adminPhone });
       userProfile.phoneNumber = adminPhone;
-      showNotification('success', 'Administrator primary contact number updated in Firestore.');
+      showNotification('success', 'Administrator primary contact number updated successfully.');
     } catch (err: any) {
       showNotification('error', `Failed saving phone: ${err.message}`);
     } finally {
@@ -3730,7 +3730,7 @@ export default function AdminDashboard({
                       onClick={() => fetchServerUsers()}
                       disabled={isRefreshingUsers}
                       className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-[#8c8f94] text-[#2c3338] rounded-xs text-xs font-semibold cursor-pointer flex items-center gap-1 shadow-2xs"
-                      title="Sync latest KYC submissions from server and Firestore"
+                      title="Sync latest KYC submissions from cloud records"
                     >
                       <RefreshCw className={`w-3 h-3 ${isRefreshingUsers ? 'animate-spin text-amber-600' : ''}`} />
                       <span>{isRefreshingUsers ? 'Syncing...' : '↻ Refresh Queue'}</span>
@@ -3989,7 +3989,7 @@ export default function AdminDashboard({
                         </div>
                         <div className="space-y-1">
                           <span className="font-bold text-[#1d2327] block flex items-center gap-1">
-                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Firestore Security
+                            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" /> Database Security
                           </span>
                           <span className="text-[11px] text-emerald-600 font-bold block">100% Rules Enforced</span>
                         </div>
@@ -4119,7 +4119,7 @@ export default function AdminDashboard({
                           </span>
                         </div>
                         <div className="flex justify-between py-1 border-b border-[#f0f0f1]">
-                          <span>Firestore Database Sync:</span>
+                          <span>Cloud Database Sync:</span>
                           <span className="text-emerald-600 font-bold">CONNECTED</span>
                         </div>
                         <div className="flex justify-between py-1">
@@ -7525,8 +7525,8 @@ export default function AdminDashboard({
                   <p className="text-[11px] text-[#646970]">
                     Sender: <span className="font-mono font-semibold">support@vernunt.com</span> • Delivery Engine:{' '}
                     {smtpConfigured
-                      ? 'Direct SMTP active + Firestore Trigger Email (`mail` collection).'
-                      : 'Firestore Trigger Email queue (`mail` collection) active.'}
+                      ? 'Direct SMTP active + Cloud Email Queue.'
+                      : 'Cloud Email Queue active.'}
                   </p>
                 </div>
 

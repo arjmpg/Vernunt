@@ -4,7 +4,7 @@ import {
   SlidersHorizontal, ChevronDown, Search, RotateCcw, 
   Clock, UserCheck, Bookmark, Sparkles, Navigation,
   ShieldCheck, Users, HeartHandshake, Baby, School, Trophy,
-  Trees, Brain, Trash2, Lock, Copy, Check, Share2
+  Trash2, Lock, Copy, Check, Share2
 } from 'lucide-react';
 import PlaymateCarouselSection from './PlaymateCarouselSection.tsx';
 import { getHaversineDistance } from '../utils/distance.ts';
@@ -14,7 +14,6 @@ import {
   setParentMlOptIn,
   resetParentMlModel,
   getCollaborativePlaymatePicks,
-  getLearnedTopInterests,
   syncParentMlWithServer,
   ParentMlModelState
 } from '../utils/parentMlEngine.ts';
@@ -82,7 +81,7 @@ export default function PlaymateCarouselDashboard({
   onSelectPlaymate,
   onQuickChat,
   onToggleSave,
-  onNavigateToParks,
+  onNavigateToParks: _onNavigateToParks,
   isReferralPreviewMode = false,
   onRequestKycUnlock,
 
@@ -132,9 +131,8 @@ export default function PlaymateCarouselDashboard({
     `Join me on Vernunt! Since I'm a KYC-verified parent, you can preview nearby Playmates profiles right after signing up via my link: ${referralShare.url}`
   )}`;
 
-  // Parent-Only ML Model State (GDPR-K & DPDP Act 2023 Sec. 9 compliant)
+  // Parent-Only Smart Suggestions State (OFF by default for privacy)
   const [mlState, setMlState] = useState<ParentMlModelState>(() => getParentMlState(userProfile?.id));
-  const [showMlInspector, setShowMlInspector] = useState<boolean>(false);
   const [isTogglingMl, setIsTogglingMl] = useState<boolean>(false);
 
   useEffect(() => {
@@ -169,8 +167,6 @@ export default function PlaymateCarouselDashboard({
     const fresh = await resetParentMlModel(userProfile.id);
     setMlState(fresh);
   };
-
-  const topLearnedInterests = useMemo(() => getLearnedTopInterests(mlState, 4), [mlState]);
 
   const collaborativePicks = useMemo(() => {
     if (!mlState.mlPersonalizationOptIn) return [];
@@ -361,34 +357,34 @@ export default function PlaymateCarouselDashboard({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h4 className="text-sm sm:text-base font-black text-rose-950 font-serif">
-                  Match Criteria &amp; Proximity Filters
+                <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                  More filters
                 </h4>
                 {hasActiveFilters && (
-                  <span className="text-[9px] font-black uppercase tracking-wider text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full font-mono">
-                    Filtered
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    Active
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 font-medium">
-                {showFilterHub 
-                  ? 'Click to collapse filter controls' 
-                  : 'Click to filter playmates by radius, age group, play style, language & hobbies'}
+              <p className="text-xs text-slate-500">
+                {showFilterHub
+                  ? 'Tap to hide filters'
+                  : 'Distance, language, play style, and interests'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             {hasActiveFilters && (
-              <span className="hidden sm:inline-block text-[10.5px] font-extrabold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">
-                Radius: {maxDistanceKm >= 1000 ? 'Any' : `${maxDistanceKm} km`}
+              <span className="hidden sm:inline-block text-xs text-slate-500">
+                {maxDistanceKm >= 1000 ? 'Any distance' : `Within ${maxDistanceKm} km`}
               </span>
             )}
-            <span className="text-[10.5px] font-black bg-rose-700 text-white px-3 py-1 rounded-full shadow-xs">
-              {filteredPlaymates.length} Compatible Matches
+            <span className="text-xs font-semibold text-emerald-800 whitespace-nowrap">
+              {filteredPlaymates.length} nearby
             </span>
             <div className="w-7 h-7 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
-              <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${showFilterHub ? 'rotate-180' : ''}`} />
+              <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${showFilterHub ? 'rotate-180' : ''}`} />
             </div>
           </div>
         </button>
@@ -745,167 +741,47 @@ export default function PlaymateCarouselDashboard({
         </div>
       ) : (
         /* Carousel Rails View (BookMyShow / Events style) */
-        <div id="playmates-carousel-container" className="space-y-10 sm:space-y-12">
-          {/* 🌳 Bangalore Parks & Playtime Connect Banner */}
-          <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-emerald-950 via-teal-900 to-slate-900 p-5 sm:p-7 text-white shadow-md border border-emerald-800/40">
-            <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px] uppercase tracking-wider border border-emerald-400/30">
-                  <Trees className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Playmate Sub-Category • Bangalore Parks &amp; Play</span>
-                </div>
-                <h3 className="text-lg sm:text-xl font-black font-serif tracking-tight leading-tight">
-                  Heading to a park? Discover who&apos;s playing or invite nearby kids!
-                </h3>
-                <p className="text-xs text-emerald-100/90 leading-relaxed">
-                  Explore 140+ parks across Bangalore. Filter by date &amp; time slots (morning, sunset, weekend) to see other verified parents with kids, or broadcast your park visit so friends can join for swings, sandpit, and tag.
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                <button
-                  type="button"
-                  onClick={onNavigateToParks}
-                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs shadow-md transition cursor-pointer flex items-center gap-1.5 active:scale-95"
-                >
-                  <Trees className="w-4 h-4 text-slate-950" />
-                  <span>Switch to Parks &amp; Play Sub-Category →</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* 🧠 Parent-Only AI & ML Adaptive Matching Banner (COPPA, GDPR-K, DPDP Act 2023 Compliant) */}
-          <div id="parent-ml-insights-banner" className="rounded-3xl bg-white border border-indigo-200/80 shadow-xs p-5 sm:p-6 space-y-4">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[10px] font-black uppercase tracking-wider">
-                    <Brain className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Parent-Account Only ML Matching</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
-                    <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                    <span>Zero Child Data Used • DPDP Sec. 9 &amp; COPPA Safe</span>
-                  </span>
-                </div>
-                <h3 className="text-base sm:text-lg font-black text-slate-900 font-serif">
-                  {mlState.mlPersonalizationOptIn
-                    ? `Adaptive Compatibility Active • Est. Model Accuracy ${mlState.estimatedAccuracy}%`
-                    : 'Optional Parent-Only ML Personalization (Default OFF for High Privacy)'}
-                </h3>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {mlState.mlPersonalizationOptIn
-                    ? `Learns strictly from your adult account's search filters, bio tone NLP, and post-playdate ratings (${mlState.trainingSamples} training updates). Never tracks or profiles children.`
-                    : 'Under GDPR-K & India DPDP Act 2023, automated profiling is switched OFF by default. Enable strictly on your adult parent account to get adaptive playdate predictions, NLP vibe matching, and collaborative recommendations.'}
-                </p>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  id="btn-toggle-parent-ml-optin"
-                  disabled={isTogglingMl}
-                  onClick={handleToggleParentMlOptIn}
-                  className={`px-4 py-2 rounded-xl text-xs font-black transition cursor-pointer flex items-center gap-1.5 shadow-2xs ${
-                    mlState.mlPersonalizationOptIn
-                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                      : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-                  }`}
-                >
-                  {mlState.mlPersonalizationOptIn ? (
-                    <>
-                      <ShieldCheck className="w-4 h-4" />
-                      <span>Parent ML ON (Click to Pause)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Brain className="w-4 h-4" />
-                      <span>Enable Parent-Only ML</span>
-                    </>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowMlInspector(prev => !prev)}
-                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 transition cursor-pointer"
-                >
-                  {showMlInspector ? 'Hide Learned Weights' : 'Inspect ML Weights'}
-                </button>
-              </div>
+        <div id="playmates-carousel-container" className="space-y-8 sm:space-y-10">
+          {/* Quiet Smart Suggestions Toggle (off by default, plain language) */}
+          <div
+            id="parent-ml-insights-banner"
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200/80"
+          >
+            <div className="min-w-0">
+              <p className="text-xs sm:text-[13px] font-semibold text-slate-900">
+                Smart match suggestions {mlState.mlPersonalizationOptIn ? '· On' : '· Off'}
+              </p>
+              <p className="text-[11px] text-slate-600">
+                Optional. Uses only your searches and preferences to suggest closer matches. No child data is tracked.
+              </p>
             </div>
 
-            {showMlInspector && (
-              <div className="pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs animate-fadeIn">
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
-                    Logistic Regression SGD Weights
-                  </span>
-                  <div className="grid grid-cols-2 gap-1.5 font-mono text-[11px]">
-                    <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
-                      <span className="text-slate-500">Proximity</span>
-                      <span className="font-bold text-slate-900">{mlState.weights.proximity.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
-                      <span className="text-slate-500">Interests</span>
-                      <span className="font-bold text-slate-900">{mlState.weights.interests.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
-                      <span className="text-slate-500">NLP Tone</span>
-                      <span className="font-bold text-slate-900">{mlState.weights.nlpTone.toFixed(2)}</span>
-                    </div>
-                    <div className="flex justify-between bg-white px-2 py-1 rounded border border-slate-100">
-                      <span className="text-slate-500">Collab</span>
-                      <span className="font-bold text-slate-900">{mlState.weights.collaborative.toFixed(2)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80 space-y-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 block">
-                    Learned Parent Affinity Signals
-                  </span>
-                  {topLearnedInterests.length > 0 ? (
-                    <div className="flex flex-wrap gap-1.5">
-                      {topLearnedInterests.map(item => (
-                        <span key={item.tag} className="px-2 py-0.5 rounded-md bg-white border border-indigo-200 text-indigo-800 text-[10px] font-bold">
-                          {item.tag} (+{item.weight})
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-500">
-                      {mlState.mlPersonalizationOptIn
-                        ? 'Interact with profiles, swipes, or filters to train adult-only hobby affinities.'
-                        : 'Enable Parent ML opt-in to start learning parent preferences.'}
-                    </p>
-                  )}
-                  <p className="text-[10px] text-slate-500 font-mono">
-                    Epoch {mlState.epoch} • Loss {mlState.rollingLogLoss} • Radius {mlState.preferredMaxRadiusKm}km
-                  </p>
-                </div>
-
-                <div className="bg-rose-50/50 rounded-2xl p-3.5 border border-rose-200/80 flex flex-col justify-between space-y-2">
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-rose-800 flex items-center gap-1">
-                      <Lock className="w-3 h-3" /> Child Data Firewall Verified
-                    </span>
-                    <p className="text-[11px] text-slate-600 leading-snug">
-                      Zero minor names, birthdates, or child behavioral events are stored in ML weights. Erase anytime under DPDP Sec. 12.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleResetMlWeights}
-                    className="w-full py-1.5 px-3 rounded-xl bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Erase &amp; Reset ML Model</span>
-                  </button>
-                </div>
-              </div>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="btn-toggle-parent-ml-optin"
+                disabled={isTogglingMl}
+                onClick={handleToggleParentMlOptIn}
+                className={`px-3.5 py-2 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
+                  mlState.mlPersonalizationOptIn
+                    ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                    : 'bg-white hover:bg-slate-100 text-slate-900 border border-slate-300'
+                }`}
+              >
+                {mlState.mlPersonalizationOptIn ? 'Turn off' : 'Turn on'}
+              </button>
+              {mlState.mlPersonalizationOptIn && (
+                <button
+                  type="button"
+                  onClick={handleResetMlWeights}
+                  className="px-2.5 py-2 rounded-xl text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer flex items-center gap-1 whitespace-nowrap"
+                  title="Reset saved preferences"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Reset</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* ✨ Serendipitous Collaborative Filtering Picks (Only when Parent ML Opt-In is ON) */}

@@ -312,7 +312,7 @@ export async function getOrCreateDriveBackupFolder(accessToken: string): Promise
       body: JSON.stringify({
         name: BACKUP_FOLDER_NAME,
         mimeType: 'application/vnd.google-apps.folder',
-        description: 'Official backup archive directory for Vernunt Playdates platform data & Firestore collections.'
+        description: 'Official backup archive directory for Vernunt Playdates platform data & cloud database records.'
       })
     });
 

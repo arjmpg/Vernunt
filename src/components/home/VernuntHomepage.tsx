@@ -49,6 +49,7 @@ export interface VernuntHomepageProps {
   onOpenEvents?: (eventIdOrCategory?: string) => void;
   onOpenPlaymates?: (playmateId?: string) => void;
   onOpenParks?: () => void;
+  onOpenPlanner?: () => void;
   onOpenCreches?: () => void;
   onOpenGroups?: () => void;
   onOpenTracker?: () => void;
@@ -136,6 +137,7 @@ export default function VernuntHomepage({
   onOpenEvents,
   onOpenPlaymates,
   onOpenParks,
+  onOpenPlanner,
   onOpenCreches,
   onOpenGroups,
   onOpenTracker: _onOpenTracker,
@@ -673,6 +675,10 @@ export default function VernuntHomepage({
       case 'home-parks':
         if (!scrollToHomeSection('section-play-parks')) onOpenParks?.();
         break;
+      case 'home-planner':
+        if (onOpenPlanner) onOpenPlanner();
+        else onOpenPlaymates?.();
+        break;
       case 'home-activities':
         if (!scrollToHomeSection('section-play-activities')) onOpenParks?.();
         break;
@@ -723,8 +729,6 @@ export default function VernuntHomepage({
       case 'nav-swap-points':
       case 'nav-swap-rent':
       case 'nav-swap-buy':
-      case 'nav-swap-gear':
-      case 'nav-swap-books':
         onOpenSwapRent?.();
         break;
       default:

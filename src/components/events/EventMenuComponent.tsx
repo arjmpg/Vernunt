@@ -357,7 +357,7 @@ export default function EventMenuComponent({
             <div 
               id={`badge-menu-synced-${eventId}`} 
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold shadow-2xs"
-              title="Cart selections are synchronized with Firestore."
+              title="Cart selections are synchronized with the cloud."
             >
               <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
               <span>Cloud Synced</span>
@@ -390,7 +390,7 @@ export default function EventMenuComponent({
             </div>
             <p className="text-[11px] text-amber-900/85 mt-0.5 leading-relaxed font-medium">
               {syncStatus === 'offline'
-                ? 'Your menu selections are safely stored in offline memory. Service Worker background sync will automatically upload them to Firestore as soon as your network connection returns.'
+                ? 'Your menu selections are safely stored in offline memory. Service Worker background sync will automatically upload them to the cloud as soon as your network connection returns.'
                 : 'Selections are saved locally. Service Worker background sync is uploading your refreshment items to the cloud server.'}
             </p>
           </div>

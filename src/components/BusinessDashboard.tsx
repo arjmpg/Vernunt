@@ -197,7 +197,7 @@ export default function BusinessDashboard({
       triggerToast(`Approved & verified profile for ${parentName}!`);
     } catch (err) {
       console.error(err);
-      triggerToast(`Error: unable to write update to Firestore schema`);
+      triggerToast(`Error: unable to save profile update`);
     }
   };
 
@@ -256,7 +256,7 @@ export default function BusinessDashboard({
       triggerToast('Successfully modified profile with complete admin privileges!');
     } catch (err) {
       console.error(err);
-      triggerToast('Firestore updates rejected: Validation mismatch');
+      triggerToast('Update rejected: Validation mismatch');
     }
   };
 

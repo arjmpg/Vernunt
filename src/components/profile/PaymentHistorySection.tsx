@@ -242,7 +242,7 @@ export function PaymentHistorySection({
               </h2>
             </div>
             <p className="text-xs text-slate-300 max-w-xl">
-              Official transaction ledger for all kids products, class bookings, and passes recorded in Firestore.
+              Official transaction ledger for all kids products, class bookings, and passes recorded securely in your Vernunt account.
             </p>
           </div>
 
@@ -253,7 +253,7 @@ export function PaymentHistorySection({
             className="self-start sm:self-auto px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>{loading ? 'Syncing...' : 'Sync Firestore'}</span>
+            <span>{loading ? 'Syncing...' : 'Refresh History'}</span>
           </button>
         </div>
 
@@ -342,7 +342,7 @@ export function PaymentHistorySection({
       {loading && (
         <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 space-y-3">
           <RefreshCw className="w-8 h-8 text-rose-600 animate-spin mx-auto" />
-          <p className="text-xs font-bold text-slate-600">Loading payment records from Firestore database...</p>
+          <p className="text-xs font-bold text-slate-600">Loading payment records from your account...</p>
         </div>
       )}
 
@@ -357,7 +357,7 @@ export function PaymentHistorySection({
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
               {searchTerm 
                 ? 'No payments matching your search criteria.' 
-                : 'Purchases processed through the store will be logged into Firestore and displayed here.'}
+                : 'Purchases processed through the store will be saved securely and displayed here.'}
             </p>
           </div>
           {onNavigateToStore && (

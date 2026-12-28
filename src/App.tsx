@@ -106,6 +106,12 @@ import { checkAndCompleteEmailLinkSignIn, dispatchEmailNotification } from './ut
 // Vernunt Carousel Dashboard, Groups, Tracker, Community & Security features
 import PlaymateCarouselDashboard from './components/PlaymateCarouselDashboard.tsx';
 import VernuntHomepage, { POPULAR_LOCALITIES } from './components/home/VernuntHomepage.tsx';
+import { SoftCategoryNavHeader } from './components/common/SoftCategoryNavHeader.tsx';
+import {
+  buildPlaytimeSoftCategories,
+  PLAYTIME_QUICK_FILTER_SUBCATEGORIES,
+  type PlaytimeSoftTabId,
+} from './data/categoryThemes.tsx';
 import {
   autoDetectUserLocality,
   saveLocalityPreference,
@@ -152,7 +158,8 @@ import {
   Bell, BellRing, X, Radio, Gift, Menu, Zap, ShoppingBag, UserCheck, Bookmark, Clock,
   Smartphone, EyeOff, Lock, BookOpen, Share2, QrCode, ScanLine, Baby, ArrowRight, Loader2,
   Fingerprint, Download, Apple, Coins, Compass, Wallet, Plus, Globe, Trees, Home, Key, ChevronDown,
-  Copy, MessageCircle, Twitter, Facebook, Linkedin, Instagram, Send, Mail, School, ArrowLeftRight
+  Copy, MessageCircle, Twitter, Facebook, Linkedin, Instagram, Send, Mail, School, ArrowLeftRight,
+  CheckCircle2
 } from 'lucide-react';
 import { getHaversineDistance, getProximityBadge } from './utils/distance.ts';
 import { calculateTrustScore } from './utils/trustScore.ts';
@@ -3549,7 +3556,7 @@ export default function App() {
       try {
         await Promise.race([
           setDoc(doc(db, 'users', uid), cleanedData, { merge: true }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Firestore timeout')), 2500))
+          new Promise((_, reject) => setTimeout(() => reject(new Error('Cloud sync timeout')), 2500))
         ]);
         console.log('✅ User registration successfully persisted to Firestore:', uid);
       } catch (err) {
@@ -4645,6 +4652,11 @@ export default function App() {
                   setPlaymateSubCategory('parks');
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
+                onOpenPlanner={() => {
+                  setActiveTab('radar');
+                  setPlaymateSubCategory('planner');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
                 onOpenCreches={
                   ENABLE_CRECHES_UI
                     ? () => {
@@ -4716,151 +4728,121 @@ export default function App() {
               />
             )}
 
-            {/* Tab: Playtime Connect (with 3 medium category boxes: "Nearby Playmates", "Parks & Play", and "Playtime Planner") */}
+            {/* Tab: Playtime (Unified SoftCategoryNavHeader matching Home, Events, Shop & Swap/Rent) */}
             {(activeTab === 'radar' || activeTab === 'parks') && (
-              <div id="radar-dashboard-section" className="w-full space-y-6">
-                {/* 3 Medium-Sized Category Boxes at the Top */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 sm:gap-4">
-                  {/* Category 1: Nearby Playmates */}
-                  <button
-                    type="button"
-                    id="btn-subcat-nearby-playmates"
-                    onClick={() => {
-                      setPlaymateSubCategory('playmates');
-                      if (activeTab === 'parks') setActiveTab('radar');
-                      if (!userProfile) {
-                        setTimeout(() => {
-                          const el = document.getElementById('playtime-auth-gate');
-                          if (el) {
-                            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                          }
-                        }, 120);
-                        setShowParentAuthModal(true);
-                      }
-                    }}
-                    className={`relative p-4 sm:p-5 rounded-2xl border-2 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between shadow-xs hover:shadow-md ${
-                      playmateSubCategory === 'playmates' && activeTab !== 'parks'
-                        ? 'border-indigo-600 bg-indigo-50/70 ring-2 ring-indigo-500/20'
-                        : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl transition-colors ${
-                        playmateSubCategory === 'playmates' && activeTab !== 'parks'
-                          ? 'bg-indigo-600 text-white shadow-xs'
-                          : 'bg-indigo-100 text-indigo-700'
-                      }`}>
-                        <Navigation className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </div>
-                      <span className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                        playmateSubCategory === 'playmates' && activeTab !== 'parks'
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-indigo-100 text-indigo-800'
-                      }`}>
-                        {filteredPlaymates.length} Verified
-                      </span>
-                    </div>
-                    <div className="mt-3">
-                      <h3 className={`text-base font-black transition-colors ${
-                        playmateSubCategory === 'playmates' && activeTab !== 'parks' ? 'text-indigo-950 font-serif' : 'text-slate-900'
-                      }`}>
-                        Nearby Playmates
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        Verified neighborhood kids by age, radius &amp; shared play interests with privacy.
-                      </p>
-                    </div>
-                  </button>
+              <div id="radar-dashboard-section" className="w-full space-y-5">
+                {(() => {
+                  const activePlaytimeTab: PlaytimeSoftTabId =
+                    activeTab === 'parks' || playmateSubCategory === 'parks'
+                      ? 'parks'
+                      : playmateSubCategory === 'planner'
+                      ? 'planner'
+                      : 'playmates';
 
-                  {/* Category 2: Parks & Play */}
-                  <button
-                    type="button"
-                    id="btn-subcat-parks-play"
-                    onClick={() => {
-                      setPlaymateSubCategory('parks');
-                      if (activeTab === 'parks') setActiveTab('radar');
-                    }}
-                    className={`relative p-4 sm:p-5 rounded-2xl border-2 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between shadow-xs hover:shadow-md ${
-                      playmateSubCategory === 'parks' || activeTab === 'parks'
-                        ? 'border-emerald-600 bg-emerald-50/70 ring-2 ring-emerald-500/20'
-                        : 'border-slate-200 bg-white hover:border-emerald-300 hover:bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl transition-colors ${
-                        playmateSubCategory === 'parks' || activeTab === 'parks'
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'bg-emerald-100 text-emerald-700'
-                      }`}>
-                        <Trees className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </div>
-                      <span className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                        playmateSubCategory === 'parks' || activeTab === 'parks'
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-emerald-100 text-emerald-800'
-                      }`}>
-                        {ENABLE_CRECHES_UI ? '140+ Parks & Crèches' : '140+ Verified Parks'}
-                      </span>
-                    </div>
-                    <div className="mt-3">
-                      <h3 className={`text-base font-black transition-colors ${
-                        playmateSubCategory === 'parks' || activeTab === 'parks' ? 'text-emerald-950 font-serif' : 'text-slate-900'
-                      }`}>
-                        {ENABLE_CRECHES_UI ? 'Parks, Play & Crèches' : 'Bangalore Parks & Play'}
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        {ENABLE_CRECHES_UI
-                          ? 'Bangalore parks, play spaces & nearby verified crèches sorted closest to your GPS location.'
-                          : 'Bangalore parks & play spaces sorted closest to your GPS location.'}
-                      </p>
-                    </div>
-                  </button>
+                  const activeQuickFilterId =
+                    maxDistanceKm <= 1.0 && filterAgeGroup === 'All'
+                      ? 'closest'
+                      : filterAgeGroup === 'All'
+                      ? 'all'
+                      : filterAgeGroup;
 
-                  {/* Category 3: Playtime Planner */}
-                  <button
-                    type="button"
-                    id="btn-subcat-planner"
-                    onClick={() => {
-                      setPlaymateSubCategory('planner');
-                      if (activeTab === 'parks') setActiveTab('radar');
-                      if (!userProfile) {
-                        setShowParentAuthModal(true);
+                  const playtimeSoftCats = buildPlaytimeSoftCategories({
+                    playmates: filteredPlaymates.length || undefined,
+                  });
+
+                  const handlePlaytimeTabSelect = (id: string) => {
+                    const nextTab = id as PlaytimeSoftTabId;
+                    setPlaymateSubCategory(nextTab);
+                    if (activeTab === 'parks') setActiveTab('radar');
+                    if (nextTab === 'playmates' && !userProfile) {
+                      setTimeout(() => {
+                        const el = document.getElementById('playtime-auth-gate');
+                        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 120);
+                    }
+                  };
+
+                  const handlePlaytimeQuickFilter = (subId: string) => {
+                    if (subId === 'all') {
+                      setFilterAgeGroup('All');
+                      setMaxDistanceKm(5.0);
+                    } else if (subId === 'closest') {
+                      setFilterAgeGroup('All');
+                      setMaxDistanceKm(1.0);
+                    } else {
+                      setFilterAgeGroup(subId);
+                      if (maxDistanceKm < 3.0) setMaxDistanceKm(5.0);
+                    }
+                    document.getElementById('playtime-tab-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  };
+
+                  return (
+                    <SoftCategoryNavHeader
+                      topBar={
+                        <div className="flex items-center gap-2 sm:gap-3">
+                          <div className="relative flex-1 min-w-0">
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                            <input
+                              type="text"
+                              value={filterSearchQuery}
+                              onChange={(e) => {
+                                setFilterSearchQuery(e.target.value);
+                                if (activePlaytimeTab !== 'playmates') {
+                                  setPlaymateSubCategory('playmates');
+                                  if (activeTab === 'parks') setActiveTab('radar');
+                                }
+                              }}
+                              placeholder="Search kids by name, area, or interest..."
+                              aria-label="Search playmates"
+                              className="w-full pl-10 pr-9 py-2.5 bg-white rounded-full text-xs sm:text-sm text-slate-900 placeholder:text-slate-400 outline-none shadow-[0_2px_10px_rgba(15,23,42,0.06)] transition focus:ring-2 focus:ring-emerald-900/15"
+                            />
+                            {filterSearchQuery && (
+                              <button
+                                type="button"
+                                onClick={() => setFilterSearchQuery('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                                aria-label="Clear search"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handlePlaytimeTabSelect(activePlaytimeTab === 'planner' ? 'playmates' : 'planner')}
+                            className="inline-flex items-center justify-center gap-1.5 h-10 px-3.5 sm:px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shadow-xs transition whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {activePlaytimeTab === 'planner' ? (
+                              <>
+                                <Users className="w-3.5 h-3.5 shrink-0" />
+                                <span>Playmates</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3.5 h-3.5 shrink-0" />
+                                <span>Plan Date</span>
+                              </>
+                            )}
+                          </button>
+                        </div>
                       }
-                    }}
-                    className={`relative p-4 sm:p-5 rounded-2xl border-2 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between shadow-xs hover:shadow-md ${
-                      playmateSubCategory === 'planner'
-                        ? 'border-amber-600 bg-amber-50/70 ring-2 ring-amber-500/20'
-                        : 'border-slate-200 bg-white hover:border-amber-300 hover:bg-slate-50/70'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center text-xl transition-colors ${
-                        playmateSubCategory === 'planner'
-                          ? 'bg-amber-600 text-white shadow-xs'
-                          : 'bg-amber-100 text-amber-700'
-                      }`}>
-                        <CalendarRange className="w-5 h-5 sm:w-6 sm:h-6" />
-                      </div>
-                      <span className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-1 rounded-full ${
-                        playmateSubCategory === 'planner'
-                          ? 'bg-amber-600 text-white'
-                          : 'bg-amber-100 text-amber-800'
-                      }`}>
-                        Split Venue Costs
-                      </span>
-                    </div>
-                    <div className="mt-3">
-                      <h3 className={`text-base font-black transition-colors ${
-                        playmateSubCategory === 'planner' ? 'text-amber-950 font-serif' : 'text-slate-900'
-                      }`}>
-                        Playtime Planner
-                      </h3>
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2 leading-relaxed">
-                        Schedule group playtimes, split hourly venue costs (₹300/hr) with 15-min auto-lock.
-                      </p>
-                    </div>
-                  </button>
-                </div>
+                      categories={playtimeSoftCats}
+                      selectedId={activePlaytimeTab}
+                      onSelect={handlePlaytimeTabSelect}
+                      subcategories={activePlaytimeTab === 'playmates' ? PLAYTIME_QUICK_FILTER_SUBCATEGORIES : undefined}
+                      selectedSubcategoryId={activeQuickFilterId}
+                      onSelectSubcategory={handlePlaytimeQuickFilter}
+                      showSubcategoriesRow={activePlaytimeTab === 'playmates'}
+                      subcategoryAriaLabel="Quick age and distance filters"
+                      showBanner={!filterSearchQuery.trim()}
+                      onBannerCtaClick={() => {
+                        document.getElementById('playtime-tab-content')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    />
+                  );
+                })()}
+
+                <div id="playtime-tab-content" className="px-3 sm:px-6 lg:px-8 space-y-6 scroll-mt-20">
 
                 {/* Sub-Category 1: Nearby Playmates Carousel (Full for KYC-verified, locked preview for referral-invited, blocked gate for direct unverified) */}
                 {playmateSubCategory === 'playmates' && activeTab !== 'parks' && userProfile && (() => {
@@ -5059,6 +5041,7 @@ export default function App() {
                     />
                   </div>
                 )}
+                </div>
               </div>
             )}
 

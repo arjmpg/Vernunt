@@ -134,24 +134,9 @@ export async function triggerGoogleSignIn() {
       errorMessage.includes('unauthorized domain') ||
       errorMessage.includes('auth/unauthorized-domain')
     ) {
-      const detailedDiagnostic = `
-🚨 FIREBASE AUTHENTICATION: UNAUTHORIZED DOMAIN DETECTED 🚨
-------------------------------------------------------------------
-The current domain "${currentDomain}" has not been added to your Authorized Domains in Firebase Authentication.
-
-TO FIX IN 1 MINUTE:
-1. Open the Firebase Console (https://console.firebase.google.com).
-2. Select your project: "${firebaseConfig.projectId}".
-3. Go to "Authentication" in the left sidebar menu -> Click the "Settings" tab at the top.
-4. In the left sub-menu, click "Authorized Domains".
-5. Click "Add domain" and enter:
-   👉   ${currentDomain}
-6. Also make sure "app.vernunt.com" and "vernunt.com" are listed.
-7. Click "Add" to save.
-------------------------------------------------------------------
-`;
+      const detailedDiagnostic = `Sign-In domain not authorized: "${currentDomain}".`;
       console.error(detailedDiagnostic);
-      const domainErr = new Error(`Domain "${currentDomain}" is not in Firebase Authorized Domains. Add "${currentDomain}" to Firebase Console -> Authentication -> Settings -> Authorized Domains.`);
+      const domainErr = new Error(`Google Sign-In is not currently authorized on "${currentDomain}". Please try Email OTP, Phone OTP, or contact support.`);
       (domainErr as any).code = 'auth/unauthorized-domain';
       (domainErr as any).diagnostic = detailedDiagnostic;
       throw domainErr;
@@ -159,19 +144,9 @@ TO FIX IN 1 MINUTE:
 
     // Handle standard initialization/operation-not-allowed mismatch errors
     if (errorCode === 'auth/operation-not-allowed' || errorMessage.includes('operation-not-allowed')) {
-      const providerDiagnostic = `
-🚨 FIREBASE AUTHENTICATION: GOOGLE PROVIDER NOT ENABLED 🚨
-------------------------------------------------------------------
-Google Sign-In is not enabled in your Firebase Project configuration.
-
-TO FIX:
-1. Open Firebase Console -> "Authentication" -> "Sign-in method" tab.
-2. Click on "Google" under Sign-in providers.
-3. Toggle "Enable", configure project support email, and click Save.
-------------------------------------------------------------------
-`;
+      const providerDiagnostic = 'Google Sign-In provider is not enabled.';
       console.error(providerDiagnostic);
-      const opErr = new Error('Google Sign-In is not enabled in your Firebase Project Console. Please enable "Google" under Authentication -> Sign-in method.');
+      const opErr = new Error('Google Sign-In is not enabled right now. Please use Email OTP or Phone OTP instead.');
       (opErr as any).code = 'auth/operation-not-allowed';
       throw opErr;
     }

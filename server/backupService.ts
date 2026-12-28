@@ -738,7 +738,7 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
       );
 
       console.log(
-        `[Backup Service] Daily full-app backup ready: ${fileName} (${codebaseBundle.manifest.totalFiles} files, ${totalDocs} Firestore docs, ${purgedLocalFiles.length} local expired pruned).`
+        `[Backup Service] Daily full-app backup ready: ${fileName} (${codebaseBundle.manifest.totalFiles} files, ${totalDocs} cloud DB docs, ${purgedLocalFiles.length} local expired pruned).`
       );
       return {
         success: true,

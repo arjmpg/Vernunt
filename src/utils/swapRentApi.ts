@@ -174,6 +174,8 @@ export interface PublicSwapRentListing {
   imageUrl: string;
   additionalImages?: string[];
   videoUrl?: string;
+  videoProvider?: 'youtube' | 'local';
+  youtubeVideoId?: string;
   mrp: number;
   listingMode: SwapRentListingMode;
   availableForSwap?: boolean;
@@ -396,14 +398,41 @@ export async function runAiPreScreen(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       ...payload,
-      photos: imageOnlyPhotos.slice(0, 3),
+      photos: imageOnlyPhotos.slice(0, 4),
     }),
   });
   return parseJsonSafe<{ result: Stage1PreScreenResult }>(res);
 }
 
-export async function uploadAndCompressSwapRentVideo(file: File): Promise<{
+const SAFE_EMBED_URL_RE =
+  /^https:\/\/www\.youtube-nocookie\.com\/embed\/([A-Za-z0-9_-]{11})(?:\?[^#\s]*)?$/;
+
+export function extractSafeVideoEmbedUrl(videoUrl?: string | null): string | null {
+  if (typeof videoUrl !== 'string') return null;
+  const trimmed = videoUrl.trim();
+  const match = SAFE_EMBED_URL_RE.exec(trimmed);
+  if (!match) return null;
+  return `https://www.youtube-nocookie.com/embed/${match[1]}?rel=0&modestbranding=1`;
+}
+
+export interface SwapRentVideoUploadMeta {
+  title?: string;
+  description?: string;
+  category?: string;
+  condition?: string;
+  mrp?: number;
+  buyPrice?: number;
+  rentPrice?: number;
+  rentPeriod?: string;
+}
+
+export async function uploadAndCompressSwapRentVideo(
+  file: File,
+  metadata?: SwapRentVideoUploadMeta
+): Promise<{
   videoUrl: string;
+  videoProvider?: 'youtube' | 'local';
+  youtubeVideoId?: string;
   originalBytes: number;
   compressedBytes: number;
   savingsPercent: number;
@@ -429,10 +458,16 @@ export async function uploadAndCompressSwapRentVideo(file: File): Promise<{
   const res = await authFetch('/api/swap-rent/upload-video', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ dataUrl, fileName: file.name }),
+    body: JSON.stringify({
+      dataUrl,
+      fileName: file.name,
+      ...(metadata || {}),
+    }),
   });
   return parseJsonSafe<{
     videoUrl: string;
+    videoProvider?: 'youtube' | 'local';
+    youtubeVideoId?: string;
     originalBytes: number;
     compressedBytes: number;
     savingsPercent: number;
@@ -515,6 +550,8 @@ export async function createSwapRentListing(payload: {
   imageDataUrl: string;
   additionalImageDataUrls?: string[];
   videoUrl?: string;
+  videoProvider?: 'youtube' | 'local';
+  youtubeVideoId?: string;
   mrp: number;
   listingMode?: SwapRentListingMode;
   availableForSwap?: boolean;

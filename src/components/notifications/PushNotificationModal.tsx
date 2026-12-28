@@ -252,7 +252,7 @@ export default function PushNotificationModal({
                 {isLoading ? (
                   <>
                     <RefreshCw className="w-4 h-4 animate-spin" />
-                    Connecting to Vernuntbase Cloud Messaging...
+                    Connecting to Vernunt Push Service...
                   </>
                 ) : (
                   <>
@@ -265,7 +265,7 @@ export default function PushNotificationModal({
               <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 text-xs text-slate-500">
                 <span className="flex items-center gap-1.5 text-emerald-700 font-medium">
                   <Check className="w-3.5 h-3.5 text-emerald-600" />
-                  FCM Token is active & syncing with backend
+                  Push alerts are active &amp; synced with your account
                 </span>
                 {token && (
                   <button
@@ -420,7 +420,7 @@ export default function PushNotificationModal({
         <div className="p-4 border-t border-slate-100 bg-slate-50 rounded-b-3xl flex items-center justify-between">
           <div className="flex items-center gap-1.5 text-xs text-slate-500">
             <Shield className="w-3.5 h-3.5 text-emerald-600" />
-            End-to-End Encrypted via Vernuntbase Cloud Messaging
+            End-to-End Encrypted via Vernunt Secure Messaging
           </div>
           <button
             onClick={onClose}

@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  BookOpen,
   CalendarClock,
   Camera,
   CheckCircle2,
   Coins,
+  Lightbulb,
   Loader2,
   Lock,
   Plus,
@@ -14,6 +16,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Sun,
   Truck,
   Upload,
   Video,
@@ -22,6 +25,7 @@ import {
 } from 'lucide-react';
 import {
   createSwapRentListing,
+  extractSafeVideoEmbedUrl,
   runAiPreScreen,
   uploadAndCompressSwapRentVideo,
   type EcdAgeBracket,
@@ -79,7 +83,33 @@ const POPULAR_BRANDS = [
 ];
 
 const ECD_BRACKETS: EcdAgeBracket[] = ['0–12m', '1–3y', '3–5y', '5+y'];
-const MAX_TOTAL_PHOTOS = 3; // 1 mandatory main + up to 2 optional extra photos
+const MAX_TOTAL_PHOTOS = 4; // 1 mandatory main + up to 3 directional extra photos
+const PHOTO_SLOTS = [
+  {
+    slot: 'main',
+    label: 'Main (Front)',
+    shortLabel: 'Main · Front',
+    tip: 'Stand directly in front and fit the entire product clearly inside the frame.',
+  },
+  {
+    slot: 'back',
+    label: 'Back View',
+    shortLabel: 'Back View',
+    tip: 'Flip the item around so buyers can inspect the back panel, straps, or screws.',
+  },
+  {
+    slot: 'side',
+    label: 'Side View',
+    shortLabel: 'Side View',
+    tip: 'Capture the side profile to show depth, wheels, edges, or thickness.',
+  },
+  {
+    slot: 'closeup',
+    label: 'Close-Up',
+    shortLabel: 'Close-Up',
+    tip: 'Zoom in on brand logo, controls, fabric texture, or any minor wear marks.',
+  },
+] as const;
 const ADMIN_SWAP_SCAN_KEY = 'vernunt_admin_photo_scan_swap';
 
 function formatFileSize(bytes: number): string {
@@ -128,15 +158,19 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
   onClose,
   onCreated,
 }) => {
-  // Photos (1 mandatory main + up to 2 optional extra photos) + 1 optional compressed video (never scanned)
+  // Photos (1 mandatory main + up to 3 directional extra photos) + 1 optional short video (never scanned)
   const [photos, setPhotos] = useState<UploadedPhotoItem[]>([]);
+  const [photoGuideOpen, setPhotoGuideOpen] = useState(false);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const extraInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingSlotRef = useRef<{ slot: string; label: string } | null>(null);
   const expiryInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
 
   const [videoUrl, setVideoUrl] = useState<string>('');
+  const [videoProvider, setVideoProvider] = useState<'youtube' | 'local' | undefined>(undefined);
+  const [youtubeVideoId, setYoutubeVideoId] = useState<string | undefined>(undefined);
   const [videoMeta, setVideoMeta] = useState<{
     originalBytes: number;
     compressedBytes: number;
@@ -318,10 +352,11 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         const mainItem: UploadedPhotoItem = {
           id: `main-${Date.now()}`,
           slot: 'main',
-          label: 'Main Product Photo',
+          label: 'Main (Front)',
           dataUrl,
         };
-        updated = photos.length === 0 ? [mainItem] : [mainItem, ...photos.slice(1)];
+        const others = photos.filter((p) => p.slot !== 'main');
+        updated = [mainItem, ...others].slice(0, MAX_TOTAL_PHOTOS);
       } else if (options.slot === 'expiry_label') {
         const withoutOldExpiry = photos.filter((p) => p.slot !== 'expiry_label');
         const nextItem: UploadedPhotoItem = {
@@ -332,17 +367,38 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         };
         updated = [...withoutOldExpiry, nextItem].slice(0, MAX_TOTAL_PHOTOS);
       } else {
-        if (photos.length >= MAX_TOTAL_PHOTOS) return;
-        const idx = photos.length;
-        updated = [
-          ...photos,
-          {
-            id: `extra-${Date.now()}-${idx}`,
-            slot: options.slot || `extra_${idx}`,
-            label: options.label || `Extra Angle ${idx}`,
+        const requestedSlot = options.slot || pendingSlotRef.current?.slot || '';
+        const requestedLabel = options.label || pendingSlotRef.current?.label || '';
+        pendingSlotRef.current = null;
+        if (requestedSlot) {
+          const nextItem: UploadedPhotoItem = {
+            id: `${requestedSlot}-${Date.now()}`,
+            slot: requestedSlot,
+            label: requestedLabel || requestedSlot,
             dataUrl,
-          },
-        ];
+          };
+          const existingIdx = photos.findIndex((p) => p.slot === requestedSlot);
+          if (existingIdx >= 0) {
+            updated = [...photos];
+            updated[existingIdx] = nextItem;
+          } else {
+            updated = [...photos, nextItem].slice(0, MAX_TOTAL_PHOTOS);
+          }
+        } else {
+          if (photos.length >= MAX_TOTAL_PHOTOS) return;
+          const nextOpen =
+            PHOTO_SLOTS.slice(1).find((s) => !photos.some((p) => p.slot === s.slot)) ||
+            PHOTO_SLOTS[Math.min(photos.length, PHOTO_SLOTS.length - 1)];
+          updated = [
+            ...photos,
+            {
+              id: `${nextOpen.slot}-${Date.now()}`,
+              slot: nextOpen.slot,
+              label: nextOpen.label,
+              dataUrl,
+            },
+          ];
+        }
       }
 
       setPhotos(updated);
@@ -355,6 +411,11 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
     }
   };
 
+  const handleOpenSlotPicker = (slot: string, label: string) => {
+    pendingSlotRef.current = { slot, label };
+    extraInputRef.current?.click();
+  };
+
   const handlePickVideo = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -362,8 +423,19 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
     setVideoError('');
     setVideoUploading(true);
     try {
-      const res = await uploadAndCompressSwapRentVideo(file);
+      const res = await uploadAndCompressSwapRentVideo(file, {
+        title: title.trim() || undefined,
+        description: description.trim() || undefined,
+        category,
+        condition,
+        mrp: Number(mrp) || undefined,
+        buyPrice: availableForBuy ? Number(buyPrice) || undefined : undefined,
+        rentPrice: availableForRent ? Number(rentPrice) || undefined : undefined,
+        rentPeriod: availableForRent ? rentPeriod : undefined,
+      });
       setVideoUrl(res.videoUrl);
+      setVideoProvider(res.videoProvider);
+      setYoutubeVideoId(res.youtubeVideoId);
       setVideoMeta({
         originalBytes: res.originalBytes,
         compressedBytes: res.compressedBytes,
@@ -371,7 +443,7 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
       });
     } catch (err) {
       setVideoError(
-        err instanceof Error ? err.message : 'Could not compress or upload this video. Please try another clip.'
+        err instanceof Error ? err.message : 'Could not upload this video. Please try another clip.'
       );
     } finally {
       setVideoUploading(false);
@@ -487,6 +559,8 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
         imageDataUrl: mainPhoto.dataUrl,
         additionalImageDataUrls: restPhotos.map((p) => p.dataUrl),
         videoUrl: videoUrl || undefined,
+        videoProvider: videoUrl ? videoProvider : undefined,
+        youtubeVideoId: videoUrl ? youtubeVideoId : undefined,
         mrp: parsedMrp,
         availableForSwap: effectiveSwap,
         availableForRent,
@@ -628,21 +702,32 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
 
           {/* STEP 1: PHOTO-FIRST CAPTURE / UPLOAD */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-                1. Product Photos (1 Mandatory, up to 2 Optional) *
+                1. Product Photos (Main + 3 Angles) *
               </span>
-              {hasPhoto && photoScanActive && (
+              <div className="flex items-center gap-2">
                 <button
+                  id="btn-swap-photo-guide"
                   type="button"
-                  disabled={aiLoading}
-                  onClick={() => void runAutoDetect(photos)}
-                  className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 disabled:opacity-50 cursor-pointer"
+                  onClick={() => setPhotoGuideOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[11px] font-bold text-indigo-800 cursor-pointer transition"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
-                  {aiLoading ? 'Detecting...' : 'Re-detect from photo'}
+                  <BookOpen className="w-3.5 h-3.5" />
+                  Photo Guide
                 </button>
-              )}
+                {hasPhoto && photoScanActive && (
+                  <button
+                    type="button"
+                    disabled={aiLoading}
+                    onClick={() => void runAutoDetect(photos)}
+                    className="inline-flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 hover:text-indigo-900 disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${aiLoading ? 'animate-spin' : ''}`} />
+                    {aiLoading ? 'Detecting...' : 'Re-detect'}
+                  </button>
+                )}
+              </div>
             </div>
 
             {!mainPhoto ? (
@@ -652,10 +737,10 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                 </div>
                 <div className="space-y-1">
                   <p className="text-sm sm:text-base font-extrabold text-stone-900">
-                    Start with a photo of your product
+                    Start with a clear front photo of your product
                   </p>
                   <p className="text-xs text-stone-600 max-w-md mx-auto">
-                    We will automatically detect the product, category, brand, age group, condition, write the description, and estimate a fair used price.
+                    Add a main front photo plus 3 more angles (back, side &amp; close-up) so parents can check every side clearly before swapping, renting, or buying.
                   </p>
                 </div>
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
@@ -677,90 +762,112 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                   </button>
                 </div>
                 <p className="text-[11px] text-stone-500">
-                  JPG, PNG or WebP · 1 mandatory photo + up to 2 optional photos + 1 optional video
+                  JPG, PNG or WebP · Main photo + 3 angle photos · Plus a short video recommended
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-2.5">
-                {photos.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    className={`relative rounded-xl overflow-hidden border-2 aspect-[4/3] bg-stone-100 ${
-                      idx === 0 ? 'border-emerald-500' : 'border-stone-200'
-                    }`}
-                  >
-                    <img
-                      src={item.dataUrl}
-                      alt={item.label}
-                      className="w-full h-full object-cover"
-                    />
-                    <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-stone-950/75 text-white text-[10px] font-bold">
-                      {idx === 0 ? 'Main Photo' : item.slot === 'expiry_label' ? 'Expiry OCR' : `Photo ${idx + 1}`}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemovePhoto(item.id)}
-                      className="absolute top-1.5 right-1.5 p-1 rounded-full bg-stone-950/75 hover:bg-stone-950 text-white cursor-pointer"
-                      aria-label={`Remove ${item.label}`}
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                    {idx === 0 && (
-                      <button
-                        type="button"
-                        onClick={() => galleryInputRef.current?.click()}
-                        className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-white/95 text-[10px] font-bold text-stone-900 shadow-2xs cursor-pointer"
-                      >
-                        Replace
-                      </button>
-                    )}
-                  </div>
-                ))}
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {PHOTO_SLOTS.map((slotDef, idx) => {
+                    const photoForSlot =
+                      idx === 0
+                        ? photos[0]
+                        : photos.find((p) => p.slot === slotDef.slot) ||
+                          (idx === 3 ? photos.find((p) => p.slot === 'expiry_label') : undefined);
 
-                {photos.length < MAX_TOTAL_PHOTOS && (
-                  <button
-                    type="button"
-                    onClick={() => extraInputRef.current?.click()}
-                    className="rounded-xl border-2 border-dashed border-stone-300 hover:border-indigo-400 bg-stone-50 hover:bg-indigo-50/40 aspect-[4/3] flex flex-col items-center justify-center gap-1 text-stone-600 hover:text-indigo-700 transition cursor-pointer"
-                  >
-                    <Plus className="w-5 h-5" />
-                    <span className="text-[11px] font-bold">Add Photo</span>
-                    <span className="text-[10px] text-stone-400">
-                      Optional ({MAX_TOTAL_PHOTOS - photos.length} left)
-                    </span>
-                  </button>
-                )}
+                    if (photoForSlot) {
+                      return (
+                        <div
+                          key={photoForSlot.id}
+                          className={`relative rounded-xl overflow-hidden border-2 aspect-[4/3] bg-stone-100 ${
+                            idx === 0 ? 'border-emerald-500' : 'border-stone-200'
+                          }`}
+                        >
+                          <img
+                            src={photoForSlot.dataUrl}
+                            alt={photoForSlot.label}
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-stone-950/75 text-white text-[10px] font-bold">
+                            {photoForSlot.slot === 'expiry_label' ? 'Expiry OCR' : slotDef.shortLabel}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePhoto(photoForSlot.id)}
+                            className="absolute top-1.5 right-1.5 p-1 rounded-full bg-stone-950/75 hover:bg-stone-950 text-white cursor-pointer"
+                            aria-label={`Remove ${photoForSlot.label}`}
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              idx === 0
+                                ? galleryInputRef.current?.click()
+                                : handleOpenSlotPicker(slotDef.slot, slotDef.label)
+                            }
+                            className="absolute bottom-1.5 right-1.5 px-2 py-0.5 rounded bg-white/95 text-[10px] font-bold text-stone-900 shadow-2xs cursor-pointer"
+                          >
+                            Replace
+                          </button>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <button
+                        key={slotDef.slot}
+                        type="button"
+                        onClick={() => handleOpenSlotPicker(slotDef.slot, slotDef.label)}
+                        className="rounded-xl border-2 border-dashed border-stone-300 hover:border-indigo-400 bg-stone-50 hover:bg-indigo-50/40 aspect-[4/3] flex flex-col items-center justify-center gap-1 px-2 text-center text-stone-600 hover:text-indigo-700 transition cursor-pointer"
+                      >
+                        <Plus className="w-4 h-4" />
+                        <span className="text-[11px] font-bold leading-tight">{slotDef.shortLabel}</span>
+                        <span className="text-[9.5px] text-stone-400">Add angle</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-stone-500">
+                  {photos.length < MAX_TOTAL_PHOTOS
+                    ? `${photos.length} of 4 photos added — adding all 4 directions helps parents trust and choose your item faster.`
+                    : 'All 4 photo angles added! Parents can inspect every side clearly.'}
+                </p>
               </div>
             )}
 
-            {/* Optional 1 Product Video Slot (Auto-compressed, NEVER sent to AI photo scan) */}
-            <div className="p-3 rounded-xl border border-stone-200 bg-stone-50/80 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5">
-                  <Video className="w-4 h-4 text-indigo-600 shrink-0" />
-                  <span className="text-xs font-bold text-stone-800">
-                    Optional Product Video (max 1)
-                  </span>
-                  <span className="text-[10px] font-medium text-stone-500">
-                    · Auto-compressed · Not scanned by AI
-                  </span>
+            {/* Short Product Video Slot (Encouraged — NEVER mention external video hosting in UI) */}
+            <div className="p-3.5 rounded-xl border border-indigo-200/80 bg-indigo-50/35 space-y-2.5">
+              <div className="flex flex-wrap items-start sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                    <Video className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-stone-900">
+                      Add a Short Product Video (Recommended)
+                    </p>
+                    <p className="text-[11px] text-stone-600">
+                      Record a quick 15–30 second walk-around showing all sides and working parts. Listings with videos get faster responses.
+                    </p>
+                  </div>
                 </div>
                 {!videoUrl && !videoUploading && (
                   <button
                     type="button"
                     onClick={() => videoInputRef.current?.click()}
-                    className="px-3 py-1.5 rounded-lg bg-white hover:bg-stone-100 border border-stone-300 text-[11px] font-bold text-stone-800 inline-flex items-center gap-1.5 cursor-pointer"
+                    className="shrink-0 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-[11px] font-bold text-white inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
                   >
-                    <Upload className="w-3.5 h-3.5 text-indigo-600" />
-                    Upload Video
+                    <Upload className="w-3.5 h-3.5" />
+                    Add Video
                   </button>
                 )}
               </div>
 
               {videoUploading && (
-                <div className="flex items-center gap-2 text-xs text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+                <div className="flex items-center gap-2 text-xs text-indigo-800 bg-white border border-indigo-200 rounded-lg px-3 py-2">
                   <Loader2 className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
-                  <span>Compressing video to low size &amp; good quality...</span>
+                  <span>Uploading and preparing your product video for smooth playback...</span>
                 </div>
               )}
 
@@ -771,49 +878,68 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
                 </div>
               )}
 
-              {videoUrl && !videoUploading && (
-                <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white border border-stone-200 rounded-xl p-2.5">
-                  <video
-                    src={videoUrl}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="w-full sm:w-44 aspect-video rounded-lg bg-stone-950 object-contain shrink-0"
-                  />
-                  <div className="flex-1 min-w-0 space-y-1 text-xs">
-                    <p className="font-bold text-stone-900">Compressed Video Ready</p>
-                    {videoMeta && (
-                      <p className="text-[11px] text-emerald-700 font-semibold">
-                        {formatFileSize(videoMeta.originalBytes)} → {formatFileSize(videoMeta.compressedBytes)}
-                        {videoMeta.savingsPercent > 0 ? ` (saved ${videoMeta.savingsPercent}%)` : ''}
-                      </p>
+              {videoUrl && !videoUploading && (() => {
+                const embedPreviewUrl = extractSafeVideoEmbedUrl(videoUrl);
+                return (
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 bg-white border border-stone-200 rounded-xl p-2.5">
+                    {embedPreviewUrl ? (
+                      <iframe
+                        src={embedPreviewUrl}
+                        title="Product video preview"
+                        className="w-full sm:w-48 aspect-video rounded-lg bg-stone-950 shrink-0 border-0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        referrerPolicy="strict-origin-when-cross-origin"
+                      />
+                    ) : (
+                      <video
+                        src={videoUrl}
+                        controls
+                        playsInline
+                        preload="metadata"
+                        className="w-full sm:w-48 aspect-video rounded-lg bg-stone-950 object-contain shrink-0"
+                      />
                     )}
-                    <p className="text-[10px] text-stone-500">
-                      Only photos are scanned by AI. This video will play on your listing page.
-                    </p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => videoInputRef.current?.click()}
-                        className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-[11px] font-bold text-stone-800 cursor-pointer"
-                      >
-                        Replace Video
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setVideoUrl('');
-                          setVideoMeta(null);
-                          setVideoError('');
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700 cursor-pointer"
-                      >
-                        Remove Video
-                      </button>
+                    <div className="flex-1 min-w-0 space-y-1 text-xs">
+                      <p className="font-bold text-stone-900 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        Product Video Ready
+                      </p>
+                      {videoMeta && videoMeta.compressedBytes > 0 && (
+                        <p className="text-[11px] text-emerald-700 font-semibold">
+                          {formatFileSize(videoMeta.originalBytes)} → {formatFileSize(videoMeta.compressedBytes)}
+                          {videoMeta.savingsPercent > 0 ? ` (saved ${videoMeta.savingsPercent}%)` : ''}
+                        </p>
+                      )}
+                      <p className="text-[10.5px] text-stone-500">
+                        Your video will stream right inside your product listing page for interested parents.
+                      </p>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => videoInputRef.current?.click()}
+                          className="px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-stone-200 text-[11px] font-bold text-stone-800 cursor-pointer"
+                        >
+                          Replace Video
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setVideoUrl('');
+                            setVideoProvider(undefined);
+                            setYoutubeVideoId(undefined);
+                            setVideoMeta(null);
+                            setVideoError('');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-[11px] font-bold text-rose-700 cursor-pointer"
+                        >
+                          Remove Video
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
 
             {/* Auto-Detect Progress Banner */}
@@ -1404,6 +1530,125 @@ export const SellerVerificationWizard: React.FC<SellerVerificationWizardProps> =
           </div>
         </form>
       </div>
+
+      {/* Photo & Video Capture Guide Modal */}
+      {photoGuideOpen && (
+        <div
+          className="fixed inset-0 z-[120] bg-stone-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="swap-photo-guide-title"
+          onClick={() => setPhotoGuideOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-stone-200 overflow-hidden max-h-[90vh] flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-stone-100 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-700">
+                  <Camera className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h3 id="swap-photo-guide-title" className="text-sm font-extrabold text-stone-900">
+                    How to Click Great Product Photos
+                  </h3>
+                  <p className="text-[11px] text-stone-500">
+                    Clear photos from all 4 sides help your item swap, rent, or sell faster
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPhotoGuideOpen(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-stone-700 hover:bg-stone-100 cursor-pointer"
+                aria-label="Close photo guide"
+              >
+                <X className="w-4.5 h-4.5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs text-stone-700">
+              {/* 4 Required/Recommended Directional Angles */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-stone-500">
+                  4 Angles to Capture
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {PHOTO_SLOTS.map((slotDef, index) => (
+                    <div
+                      key={slotDef.slot}
+                      className="rounded-xl border border-stone-200 bg-stone-50/70 p-3 space-y-1"
+                    >
+                      <p className="font-extrabold text-stone-900 flex items-center gap-1.5">
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded-md bg-stone-900 text-white text-[10px] font-bold">
+                          {index + 1}
+                        </span>
+                        {slotDef.label}
+                        {index === 0 && (
+                          <span className="ml-auto text-[10px] font-bold text-emerald-700">Required</span>
+                        )}
+                      </p>
+                      <p className="text-[11px] text-stone-600 leading-relaxed">{slotDef.tip}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Lighting & Framing Tips */}
+              <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3.5 space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
+                  <Sun className="w-3.5 h-3.5" />
+                  Quick Photo Tips
+                </p>
+                <ul className="space-y-1.5 text-[11px] text-amber-950/90">
+                  <li className="flex items-start gap-2">
+                    <Lightbulb className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+                    <span>Shoot near a window in bright daylight and avoid strong flash glare.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-700" />
+                    <span>Use a clean floor, table, or plain wall so the item stands out clearly.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-700" />
+                    <span>Keep the full product inside the frame — wipe your camera lens first.</span>
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-700" />
+                    <span>Show any scratches, missing pieces, or expiry labels honestly to avoid disputes.</span>
+                  </li>
+                </ul>
+              </div>
+
+              {/* Short Video Tip */}
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3.5 flex items-start gap-2.5">
+                <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                  <Video className="w-3.5 h-3.5" />
+                </div>
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-extrabold text-indigo-950">
+                    Bonus: Add a 15–30 Second Video
+                  </p>
+                  <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+                    Slowly walk around the product, turn on lights/sounds or fold/unfold parts so parents can see its real working condition right on the listing page.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-stone-100 bg-stone-50 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPhotoGuideOpen(false)}
+                className="px-4 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-white text-xs font-extrabold cursor-pointer"
+              >
+                Got it, start adding photos
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -555,7 +555,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                   <span>Google Drive Cloud Backup & Disaster Recovery</span>
                 </h3>
                 <p className="text-xs text-indigo-200/80">
-                  Full Firestore database collections, user profiles, events, and platform state backup
+                  Full cloud database collections, user profiles, events, and platform state backup
                 </p>
               </div>
             </div>
@@ -727,7 +727,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             <div>
               <h4 className="text-sm font-bold text-slate-900 font-serif">Daily Full-App Cron Job (2-Day Rolling Retention)</h4>
               <p className="text-xs text-slate-500">
-                Backs up full app code, server data &amp; Firestore every day at 02:00 AM IST &middot; Keeps latest 2 days (Day 1 deleted when Day 3 runs)
+                Backs up full app code, server data &amp; cloud database every day at 02:00 AM IST &middot; Keeps latest 2 days (Day 1 deleted when Day 3 runs)
               </p>
             </div>
           </div>
@@ -1014,7 +1014,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             <div>
               <h4 className="text-base font-bold text-slate-800 font-serif">1. Manual Database Backup</h4>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Creates an immutable snapshot of all Firestore database collections, user profiles, chat history, and system settings.
+                Creates an immutable snapshot of all cloud database collections, user profiles, chat history, and system settings.
               </p>
             </div>
 
@@ -1088,7 +1088,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             <div>
               <h4 className="text-base font-bold text-slate-800 font-serif">2. Daily Rolling Full App &amp; Data Backup</h4>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Saves the <strong className="text-slate-700">entire app codebase + server data + Firestore database</strong> to Google Drive daily. Keeps the <strong className="text-slate-700">2 most recent days</strong> (Day 1 + Day 2), then on Day 3 automatically deletes Day 1 so Day 2 &amp; Day 3 stay safe.
+                Saves the <strong className="text-slate-700">entire app codebase + server data + cloud database</strong> to Google Drive daily. Keeps the <strong className="text-slate-700">2 most recent days</strong> (Day 1 + Day 2), then on Day 3 automatically deletes Day 1 so Day 2 &amp; Day 3 stay safe.
               </p>
             </div>
 
@@ -1187,7 +1187,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                 <span className="text-violet-800 font-extrabold">100% Full Project Source</span>
               </div>
               <p className="text-[10px] text-slate-500 leading-normal">
-                Includes all <code className="text-violet-700 font-mono">src/**/*</code>, backend <code className="text-violet-700 font-mono">server.ts</code>, <code className="text-violet-700 font-mono">package.json</code>, and Firestore security rules.
+                Includes all <code className="text-violet-700 font-mono">src/**/*</code>, backend <code className="text-violet-700 font-mono">server.ts</code>, <code className="text-violet-700 font-mono">package.json</code>, and database security rules.
               </p>
             </div>
 
@@ -1268,7 +1268,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
             <div>
               <h4 className="text-base font-bold text-slate-800 font-serif">4. Master Monolithic Snapshot (Code + Data)</h4>
               <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Combines both your entire source codebase repository and complete live Firestore database state into one master disaster recovery package saved in Google Drive.
+                Combines both your entire source codebase repository and complete live cloud database state into one master disaster recovery package saved in Google Drive.
               </p>
             </div>
 
@@ -1596,7 +1596,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                   <span>Restore Completed Successfully!</span>
                 </div>
                 <p className="text-xs text-emerald-700">
-                  Successfully restored <strong>{restoreSuccessStats.count}</strong> total records into Firestore and local application state.
+                  Successfully restored <strong>{restoreSuccessStats.count}</strong> total records into the cloud database and local application state.
                 </p>
                 {restoreSuccessStats.errors.length > 0 && (
                   <div className="text-[10px] text-rose-700 bg-rose-50 p-2 rounded-lg border border-rose-200">
@@ -1630,7 +1630,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                   <div className="space-y-1">
                     <p className="font-bold">Restore Safety Verification</p>
                     <p className="text-[11px] leading-relaxed text-amber-700">
-                      Restoring this backup will merge and update your Firestore database documents with the state captured on <strong>{new Date(restoreSnapshotData.metadata.createdAt).toLocaleString()}</strong>.
+                      Restoring this backup will merge and update your cloud database records with the state captured on <strong>{new Date(restoreSnapshotData.metadata.createdAt).toLocaleString()}</strong>.
                     </p>
                   </div>
                 </div>
@@ -1963,7 +1963,7 @@ export default function GoogleDriveBackupPanel({ isSuperAdmin = true }: GoogleDr
                 <p className="text-xs text-slate-600 mt-1 leading-relaxed">
                   Restore <strong>{uploadedBackupFile.name}</strong>? This will update{' '}
                   <strong>{uploadedBackupPreview.totalFiles}</strong> application/data files and synchronize{' '}
-                  <strong>{uploadedBackupPreview.totalDocs}</strong> Firestore database records into the live app.
+                  <strong>{uploadedBackupPreview.totalDocs}</strong> cloud database records into the live app.
                 </p>
               </div>
             </div>

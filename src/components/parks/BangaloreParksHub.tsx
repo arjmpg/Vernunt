@@ -3236,7 +3236,7 @@ export default function BangaloreParksHub({
               <div className="text-xs text-slate-600 space-y-1.5 bg-slate-50 p-3 rounded-xl border border-slate-200">
                 <div className="flex items-center gap-2 text-slate-800 font-bold">
                   <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>Live Counter Incremented in Firestore</span>
+                  <span>Live Counter Updated</span>
                 </div>
                 <p className="text-[11px] text-slate-500">
                   Nearby parents browsing {checkinSuccessData.park.name} can now see real-time active visitors at the park.

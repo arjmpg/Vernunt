@@ -453,7 +453,7 @@ export function registerPrivacyComplianceRoutes(app: Express) {
             ]
           : [],
         dataProcessorsSharedWith: [
-          { name: 'Google Firebase (Firestore & Auth)', purpose: 'Cloud authentication & encrypted data persistence' },
+          { name: 'Secure Cloud Infrastructure', purpose: 'Cloud authentication & encrypted data persistence' },
           { name: 'Razorpay Software Pvt. Ltd.', purpose: 'RBI-licensed UPI/Card payment processing (only on paid checkout)' },
           { name: 'Shiprocket Logistics', purpose: 'Physical courier delivery (Vernunt Store orders only)' },
           { name: 'Transactional Email Gateway', purpose: 'Account security OTPs, KYC updates & ticket delivery' }

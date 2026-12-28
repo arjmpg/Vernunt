@@ -60,6 +60,8 @@ export interface SoftCategoryNavHeaderProps {
   onSelectSubcategory?: (id: string) => void;
   /** Accessible label for Row 2 */
   subcategoryAriaLabel?: string;
+  /** Whether to render the Row 2 thin-line icon strip (defaults to true) */
+  showSubcategoriesRow?: boolean;
   /** Called when the user clicks the cover image banner or its CTA button */
   onBannerCtaClick?: (item: SoftCategoryItem) => void;
   /** Whether to show the hero cover banner directly beneath the 2-row nav header */
@@ -91,6 +93,7 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
   selectedSubcategoryId,
   onSelectSubcategory,
   subcategoryAriaLabel = 'Subcategory navigation',
+  showSubcategoriesRow = true,
   onBannerCtaClick,
   showBanner = true,
   isAdmin = false,
@@ -267,7 +270,7 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
         </div>
 
         {/* ROW 2: Subcategory Icon Strip (Active item in crisp white circular ring, inactive bare outline icons) */}
-        {row2Items.length > 0 && (
+        {showSubcategoriesRow && row2Items.length > 0 && (
           <nav
             aria-label={subcategoryAriaLabel}
             ref={subScrollRef}
