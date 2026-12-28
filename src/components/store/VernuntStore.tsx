@@ -77,7 +77,7 @@ import { ProductShareControl } from '../common/ProductShareControl.tsx';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader.tsx';
 import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal.tsx';
 import { SubcategoryGrid } from './SubcategoryGrid.tsx';
-import { buildShopSoftCategories } from '../../data/categoryThemes.tsx';
+import { buildShopSoftCategories, getSubcategoryIcon } from '../../data/categoryThemes.tsx';
 import {
   fetchCategoryCovers,
   getCachedCategoryCovers,
@@ -2823,6 +2823,35 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
             setSelectedSubcategory('all');
             setActiveView('shop');
           }}
+          subcategories={(() => {
+            const activeCatObj = categories.find((c) => c.id === selectedCategory);
+            if (activeCatObj && activeCatObj.id !== 'all' && activeCatObj.subcategories?.length) {
+              return [
+                {
+                  id: 'all',
+                  label: 'All',
+                  fullName: `All ${activeCatObj.name}`,
+                  icon: getSubcategoryIcon('all'),
+                },
+                ...activeCatObj.subcategories.map((sub) => ({
+                  id: sub,
+                  label: sub,
+                  fullName: sub,
+                  icon: getSubcategoryIcon(sub),
+                })),
+              ];
+            }
+            return undefined;
+          })()}
+          selectedSubcategoryId={selectedCategory === 'all' ? undefined : selectedSubcategory}
+          onSelectSubcategory={(subId) => {
+            setSelectedSubcategory(subId);
+            setActiveView('shop');
+            if (subId !== 'all') {
+              storeContentRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+          }}
+          subcategoryAriaLabel="Shop subcategories"
           onBannerCtaClick={(item) => {
             if (item.linkedProductId) {
               const target = products.find(

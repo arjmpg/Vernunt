@@ -81,7 +81,7 @@ import { SellerVerificationWizard } from './SellerVerificationWizard';
 import { isAdminUser } from '../../utils/authRoleHelpers';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from '../common/SoftCategoryNavHeader';
 import { CategoryCoverLinkModal } from '../common/CategoryCoverLinkModal';
-import { buildSwapRentSoftCategories } from '../../data/categoryThemes';
+import { buildSwapRentSoftCategories, SWAP_RENT_MODE_SUBCATEGORIES } from '../../data/categoryThemes';
 import {
   fetchCategoryCovers,
   getCachedCategoryCovers,
@@ -1155,6 +1155,16 @@ export const SwapRentPortal: React.FC<SwapRentPortalProps> = ({
             setActiveSubTab('browse');
           }
         }}
+        subcategories={SWAP_RENT_MODE_SUBCATEGORIES}
+        selectedSubcategoryId={modeFilter}
+        onSelectSubcategory={(subId) => {
+          setModeFilter(subId as 'all' | 'swap' | 'rent' | 'buy');
+          if (activeSubTab !== 'browse' || activeProductGroupKey) {
+            setActiveProductGroupKey(null);
+            setActiveSubTab('browse');
+          }
+        }}
+        subcategoryAriaLabel="Swap, Rent and Buy modes"
         onBannerCtaClick={(item) => {
           if (item.linkedProductId) {
             const group = allProductGroups.find(

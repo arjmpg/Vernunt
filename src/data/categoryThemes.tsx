@@ -15,6 +15,41 @@ import {
   Zap,
   Package,
   Droplets,
+  User,
+  Gem,
+  CircleDot,
+  Bath,
+  Wind,
+  Apple,
+  Cookie,
+  Brain,
+  Wheat,
+  Heart,
+  HeartPulse,
+  Cpu,
+  Blocks,
+  Calculator,
+  Brush,
+  Layers,
+  Scissors,
+  Frame,
+  Book,
+  Type,
+  Moon,
+  Globe,
+  Lock,
+  Watch,
+  Compass,
+  Tent,
+  Trophy,
+  FileText,
+  Activity,
+  CreditCard,
+  Headphones,
+  ArrowLeftRight,
+  CalendarClock,
+  ShoppingBag,
+  LayoutGrid,
 } from 'lucide-react';
 import type { SoftCategoryItem } from '../components/common/SoftCategoryNavHeader.tsx';
 import type { StoreCategory } from '../types/store.ts';
@@ -360,3 +395,89 @@ export function buildSwapRentSoftCategories(
     };
   });
 }
+
+const SUBCAT_ICON_CLASS = 'w-5 h-5 sm:w-[22px] sm:h-[22px]';
+const SUBCAT_STROKE = 1.65;
+
+/** Maps every Vernunt Shop subcategory to a refined thin-line Lucide icon for Row 2 of SoftCategoryNavHeader. */
+export function getSubcategoryIcon(subcategory: string): React.ReactNode {
+  const key = subcategory.trim().toLowerCase();
+  if (key === 'all') return <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key === 'boy') return <Shirt className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key === 'girl') return <Heart className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('nazariya') || key.includes('bangle')) return <CircleDot className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('payal') || key.includes('anklet')) return <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('earring') || key.includes('stud')) return <Gem className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('pendant') || key.includes('necklace')) return <Crown className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('bracelet') || key.includes('charm')) return <Gift className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('diaper') || key.includes('wipe')) return <Baby className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('lotion') || key.includes('cream')) return <Droplets className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('soap') || key.includes('wash')) return <Bath className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('rash') || key.includes('powder')) return <Wind className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('oil')) return <Droplets className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('porridge') || key.includes('puree')) return <Utensils className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('fruit') || key.includes('berries') || key.includes('melt')) return <Apple className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('biscuit') || key.includes('rusk') || key.includes('cookie')) return <Cookie className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('brain') || key.includes('superfood')) return <Brain className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('millet') || key.includes('puff') || key.includes('crunch')) return <Wheat className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('immune') || key.includes('booster')) return <HeartPulse className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('sensory') && key.includes('puzzle')) return <Puzzle className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('solar') || key.includes('robot')) return <Cpu className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('block') || key.includes('logic')) return <Blocks className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('math') || key.includes('geometry')) return <Calculator className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('paint') && key.includes('finger')) return <Brush className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('clay')) return <Layers className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('origami') || key.includes('paper')) return <Scissors className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('canvas')) return <Frame className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('board book')) return <Book className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('phonics') || key.includes('letter')) return <Type className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('bedtime')) return <Moon className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('bilingual') || key.includes('panchatantra')) return <Globe className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('proof')) return <Lock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('teething') || key.includes('cutlery')) return <Utensils className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('first aid')) return <HeartPulse className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('smart wear') || key.includes('safety')) return <Watch className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('bike')) return <Bike className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('ball')) return <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('tent')) return <Tent className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('agility') || key.includes('obstacle')) return <Trophy className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('worksheet') || key.includes('printable')) return <FileText className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('milestone') || key.includes('tracker')) return <Activity className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('flashcard')) return <CreditCard className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('audio')) return <Headphones className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  if (key.includes('boy') || key.includes('girl')) return <User className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+  return <Package className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />;
+}
+
+export const SWAP_RENT_MODE_SUBCATEGORIES: Array<{
+  id: 'all' | 'swap' | 'rent' | 'buy';
+  label: string;
+  fullName: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    id: 'all',
+    label: 'All Modes',
+    fullName: 'All Exchange Modes',
+    icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+  },
+  {
+    id: 'swap',
+    label: 'Swap',
+    fullName: 'Swap Eligible',
+    icon: <ArrowLeftRight className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+  },
+  {
+    id: 'rent',
+    label: 'Rent',
+    fullName: 'Available to Rent',
+    icon: <CalendarClock className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+  },
+  {
+    id: 'buy',
+    label: 'Buy Used',
+    fullName: 'Buy Pre-Owned',
+    icon: <ShoppingBag className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+  },
+];
+

@@ -1,6 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Link2 } from 'lucide-react';
 
+export interface SoftSubcategoryItem {
+  id: string;
+  label: string;
+  fullName?: string;
+  icon: React.ReactNode;
+}
+
 export interface SoftCategoryItem {
   id: string;
   label: string;
@@ -37,17 +44,25 @@ export interface SoftCategoryItem {
 export interface SoftCategoryNavHeaderProps {
   /** Top row slots inside the soft-tinted header (e.g., search input + action buttons) */
   topBar: React.ReactNode;
-  /** Optional secondary tab row directly above the category icon strip */
+  /** Optional secondary tab row directly above the category folder tabs */
   subTabStrip?: React.ReactNode;
-  /** All categories to display in the horizontal scrollable bar */
+  /** Top-level categories rendered as raised folder tabs (Row 1) */
   categories: SoftCategoryItem[];
   /** Currently active category ID */
   selectedId: string;
-  /** Called when a user clicks a category item */
+  /** Called when a user clicks a category tab */
   onSelect: (id: string) => void;
+  /** Optional subcategories rendered as the thin-line icon row right beneath the folder tabs (Row 2) */
+  subcategories?: SoftSubcategoryItem[];
+  /** Currently active subcategory ID inside Row 2 */
+  selectedSubcategoryId?: string;
+  /** Called when a user clicks a subcategory icon item */
+  onSelectSubcategory?: (id: string) => void;
+  /** Accessible label for Row 2 */
+  subcategoryAriaLabel?: string;
   /** Called when the user clicks the cover image banner or its CTA button */
   onBannerCtaClick?: (item: SoftCategoryItem) => void;
-  /** Whether to show the hero cover banner directly beneath the category strip */
+  /** Whether to show the hero cover banner directly beneath the 2-row nav header */
   showBanner?: boolean;
   /** Shows a discreet admin-only button on the cover banner to link/edit a product */
   isAdmin?: boolean;
@@ -55,15 +70,16 @@ export interface SoftCategoryNavHeaderProps {
   onAdminEditBanner?: (item: SoftCategoryItem) => void;
   /** Optional class name for sticky/static positioning wrapper */
   className?: string;
-  /** If true, keeps the header top bar + category strip sticky while scrolling */
+  /** If true, keeps the header top bar + 2-row category nav sticky while scrolling */
   stickyTop?: boolean;
 }
 
 /**
- * FirstClub-inspired soft-tinted category navigation header with smooth
- * per-category background washes, crisp circular active ring indicator,
- * horizontal scrollable icon strip (~5 visible on mobile), and a clickable
- * editorial hero cover image banner directly beneath.
+ * Two-row soft-tinted navigation header matching the reference folder-tab + icon-row design:
+ *  - Row 1: Horizontally scrollable raised folder tabs for Categories (active tab has rounded top
+ *           corners + crisp top/side border merging seamlessly into the pastel wash below).
+ *  - Row 2: Horizontally scrollable thin-line icon strip for Subcategories (active item sits inside
+ *           a crisp white circular badge with a dark ring border; inactive items have no circle).
  */
 export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
   topBar,
@@ -71,6 +87,10 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
   categories,
   selectedId,
   onSelect,
+  subcategories,
+  selectedSubcategoryId,
+  onSelectSubcategory,
+  subcategoryAriaLabel = 'Subcategory navigation',
   onBannerCtaClick,
   showBanner = true,
   isAdmin = false,
@@ -78,29 +98,48 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
   className = '',
   stickyTop = false,
 }) => {
-  const scrollContainerRef = useRef<HTMLDivElement>(null);
-  const itemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const catScrollRef = useRef<HTMLDivElement>(null);
+  const catItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const subScrollRef = useRef<HTMLDivElement>(null);
+  const subItemRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
 
-  const activeItem =
-    categories.find((c) => c.id === selectedId) || categories[0];
+  const activeIndex = Math.max(
+    0,
+    categories.findIndex((c) => c.id === selectedId)
+  );
+  const activeItem = categories[activeIndex] || categories[0];
 
-  // Gently center the selected category in the horizontal bar on mobile
+  // Gently center the active folder tab in Row 1 on horizontal overflow
   useEffect(() => {
-    const btn = itemRefs.current[selectedId];
-    const container = scrollContainerRef.current;
+    const btn = catItemRefs.current[selectedId];
+    const container = catScrollRef.current;
     if (!btn || !container) return;
-    const btnLeft = btn.offsetLeft;
-    const btnWidth = btn.offsetWidth;
-    const containerWidth = container.clientWidth;
-    if (container.scrollWidth > containerWidth) {
-      const targetLeft = btnLeft - containerWidth / 2 + btnWidth / 2;
+    if (container.scrollWidth > container.clientWidth) {
+      const targetLeft =
+        btn.offsetLeft - container.clientWidth / 2 + btn.offsetWidth / 2;
       container.scrollTo({
         left: Math.max(0, targetLeft),
         behavior: 'smooth',
       });
     }
   }, [selectedId]);
+
+  // Gently center the active subcategory icon in Row 2 on horizontal overflow
+  useEffect(() => {
+    if (!selectedSubcategoryId) return;
+    const btn = subItemRefs.current[selectedSubcategoryId];
+    const container = subScrollRef.current;
+    if (!btn || !container) return;
+    if (container.scrollWidth > container.clientWidth) {
+      const targetLeft =
+        btn.offsetLeft - container.clientWidth / 2 + btn.offsetWidth / 2;
+      container.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: 'smooth',
+      });
+    }
+  }, [selectedSubcategoryId, selectedId]);
 
   if (!activeItem) return null;
 
@@ -110,9 +149,36 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
     setFailedImages((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
   };
 
+  // Hairline stroke derived from active pastel accent so borders blend naturally
+  const folderBorderColor = `${activeItem.themeAccent}99`;
+  const folderDividerColor = `${activeItem.themeAccent}2E`;
+
+  const row2Items: SoftSubcategoryItem[] =
+    subcategories && subcategories.length > 0
+      ? subcategories
+      : categories.map((cat) => ({
+          id: cat.id,
+          label: cat.label,
+          fullName: cat.fullName,
+          icon: cat.icon,
+        }));
+
+  const row2SelectedId =
+    subcategories && subcategories.length > 0
+      ? selectedSubcategoryId || subcategories[0].id
+      : activeItem.id;
+
+  const handleRow2Select = (id: string) => {
+    if (subcategories && subcategories.length > 0) {
+      onSelectSubcategory?.(id);
+    } else {
+      onSelect(id);
+    }
+  };
+
   return (
     <div className={`w-full ${className}`}>
-      {/* Soft-Tinted Top Header + Category Icon Strip */}
+      {/* Soft-Tinted Top Header + Folder-Tab Categories + Circular-Ring Subcategories */}
       <div
         className={`w-full transition-colors duration-300 ease-out ${
           stickyTop ? 'sticky top-0 z-30' : ''
@@ -127,75 +193,144 @@ export const SoftCategoryNavHeader: React.FC<SoftCategoryNavHeaderProps> = ({
           {topBar}
         </div>
 
-        {/* Optional Sub-tab strip (e.g. Browse / My Listings / My Requests) */}
+        {/* Optional Sub-tab strip */}
         {subTabStrip && (
-          <div className="w-full px-3 sm:px-5 lg:px-6">
+          <div className="w-full px-3 sm:px-5 lg:px-6 pb-1.5">
             {subTabStrip}
           </div>
         )}
 
-        {/* Horizontal Scrollable Category Icon Bar (~5 visible on mobile) */}
-        <nav
-          aria-label="Category navigation"
-          ref={scrollContainerRef}
-          className="w-full overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory px-2 sm:px-5 lg:px-6 pt-1.5 pb-3"
-        >
-          <div className="flex items-start gap-1 sm:gap-2.5 md:gap-3 lg:justify-center w-max min-w-full">
-            {categories.map((cat) => {
-              const isSelected = cat.id === activeItem.id;
-              return (
-                <button
-                  key={cat.id}
-                  ref={(el) => {
-                    itemRefs.current[cat.id] = el;
-                  }}
-                  type="button"
-                  onClick={() => onSelect(cat.id)}
-                  title={cat.fullName}
-                  aria-pressed={isSelected}
-                  className="snap-center shrink-0 flex flex-col items-center justify-start gap-1.5 w-[74px] sm:w-[86px] md:w-[96px] py-0.5 rounded-2xl transition-transform duration-150 active:scale-95 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
-                >
-                  {/* Circular Icon / Thumbnail Slot */}
-                  <span
-                    className={`relative flex items-center justify-center w-12 h-12 sm:w-[54px] sm:h-[54px] rounded-full transition-all duration-200 ease-out ${
-                      isSelected
-                        ? 'bg-white shadow-[0_6px_16px_rgba(15,23,42,0.12)] scale-[1.03]'
-                        : 'bg-white/40 group-hover:bg-white/75'
-                    }`}
-                    style={
-                      isSelected
-                        ? {
-                            boxShadow: `0 0 0 2.5px ${cat.themeAccent}, 0 6px 16px rgba(15, 23, 42, 0.12)`,
-                            color: cat.themeAccent,
-                          }
-                        : { color: cat.themeAccent }
-                    }
-                  >
-                    <span
-                      className={`transition-opacity duration-200 flex items-center justify-center ${
-                        isSelected ? 'opacity-100' : 'opacity-80 group-hover:opacity-100'
-                      }`}
-                    >
-                      {cat.icon}
-                    </span>
-                  </span>
+        {/* ROW 1: Raised Folder-Tab Category Bar */}
+        <div className="relative w-full pt-1">
+          {/* Continuous horizontal hairline under all inactive tabs */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px]"
+            style={{ backgroundColor: folderBorderColor }}
+          />
 
-                  {/* Category Name Label (exact Vernunt names, neat 1–2 line balance) */}
-                  <span
-                    className={`text-[11px] sm:text-[11.5px] leading-[1.2] text-center line-clamp-2 w-full px-0.5 transition-colors duration-200 ${
-                      isSelected
-                        ? 'font-extrabold'
-                        : 'font-semibold opacity-75 group-hover:opacity-100'
-                    }`}
-                    style={{ color: activeItem.themeAccent }}
+          <nav
+            aria-label="Category tabs"
+            ref={catScrollRef}
+            className="relative w-full overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory px-2 sm:px-5 lg:px-6"
+          >
+            <div className="flex items-end lg:justify-center w-max min-w-full">
+              {categories.map((cat, idx) => {
+                const isSelected = cat.id === activeItem.id;
+                const prevSelected = idx > 0 && idx - 1 === activeIndex;
+                const showLeftDivider = idx > 0 && !isSelected && !prevSelected;
+
+                return (
+                  <React.Fragment key={cat.id}>
+                    {showLeftDivider && (
+                      <span
+                        aria-hidden="true"
+                        className="w-px h-4 mb-3 shrink-0 rounded-full"
+                        style={{ backgroundColor: folderDividerColor }}
+                      />
+                    )}
+                    <button
+                      ref={(el) => {
+                        catItemRefs.current[cat.id] = el;
+                      }}
+                      type="button"
+                      onClick={() => onSelect(cat.id)}
+                      title={cat.fullName}
+                      aria-pressed={isSelected}
+                      className={`snap-center relative shrink-0 flex items-center justify-center whitespace-nowrap transition-all duration-200 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 ${
+                        isSelected
+                          ? 'z-10 px-5 sm:px-6 pt-2.5 pb-2.5 rounded-t-[18px] text-[14px] sm:text-[15px] font-extrabold tracking-tight'
+                          : 'px-4 sm:px-5 pt-2.5 pb-2.5 text-[13.5px] sm:text-[14px] font-semibold opacity-75 hover:opacity-100'
+                      }`}
+                      style={
+                        isSelected
+                          ? {
+                              backgroundColor: activeItem.themeBg,
+                              color: activeItem.themeAccent,
+                              borderTop: `1.5px solid ${folderBorderColor}`,
+                              borderLeft: `1.5px solid ${folderBorderColor}`,
+                              borderRight: `1.5px solid ${folderBorderColor}`,
+                              borderBottom: `1.5px solid ${activeItem.themeBg}`,
+                            }
+                          : {
+                              color: activeItem.themeAccent,
+                            }
+                      }
+                    >
+                      {cat.label}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
+
+        {/* ROW 2: Subcategory Icon Strip (Active item in crisp white circular ring, inactive bare outline icons) */}
+        {row2Items.length > 0 && (
+          <nav
+            aria-label={subcategoryAriaLabel}
+            ref={subScrollRef}
+            className="w-full overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory px-2 sm:px-5 lg:px-6 pt-3 pb-3"
+          >
+            <div className="flex items-start gap-2 sm:gap-4 md:gap-5 lg:justify-center w-max min-w-full">
+              {row2Items.map((sub) => {
+                const isSelected = sub.id === row2SelectedId;
+                return (
+                  <button
+                    key={sub.id}
+                    ref={(el) => {
+                      subItemRefs.current[sub.id] = el;
+                    }}
+                    type="button"
+                    onClick={() => handleRow2Select(sub.id)}
+                    title={sub.fullName || sub.label}
+                    aria-pressed={isSelected}
+                    className="snap-center shrink-0 flex flex-col items-center justify-start gap-1.5 w-[72px] sm:w-[84px] md:w-[92px] py-0.5 transition-transform duration-150 active:scale-95 cursor-pointer group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900 rounded-2xl"
                   >
-                    {cat.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
+                    {/* Crisp White Circular Ring ONLY for the active item; bare outline icon for inactive items */}
+                    <span
+                      className={`relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-full transition-all duration-200 ease-out ${
+                        isSelected
+                          ? 'bg-white shadow-[0_3px_10px_rgba(15,23,42,0.10)]'
+                          : 'bg-transparent group-hover:bg-white/35'
+                      }`}
+                      style={
+                        isSelected
+                          ? {
+                              boxShadow: `0 0 0 2px ${activeItem.themeAccent}, 0 3px 10px rgba(15, 23, 42, 0.10)`,
+                              color: activeItem.themeAccent,
+                            }
+                          : { color: activeItem.themeAccent }
+                      }
+                    >
+                      <span
+                        className={`flex items-center justify-center transition-opacity duration-200 ${
+                          isSelected
+                            ? 'opacity-100'
+                            : 'opacity-80 group-hover:opacity-100'
+                        }`}
+                      >
+                        {sub.icon}
+                      </span>
+                    </span>
+
+                    <span
+                      className={`text-[11px] sm:text-[11.5px] leading-[1.2] text-center line-clamp-2 w-full px-0.5 transition-colors duration-200 ${
+                        isSelected
+                          ? 'font-extrabold'
+                          : 'font-medium opacity-80 group-hover:opacity-100'
+                      }`}
+                      style={{ color: activeItem.themeAccent }}
+                    >
+                      {sub.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
 
       {/* Category Hero Cover Banner seamlessly blended directly underneath */}
