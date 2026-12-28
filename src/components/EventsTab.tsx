@@ -8,7 +8,9 @@ import {
   Navigation, Flame, CheckCircle2, ArrowUpDown, Globe, BellRing, Users,
   ChevronDown, SlidersHorizontal, RotateCcw, Filter, Layers, BookOpen, Trophy, BarChart3, FileSpreadsheet
 } from 'lucide-react';
-import { GatheringSubCategory, GATHERING_SUBCATEGORIES, getGatheringSubCategory } from '../utils/gatheringCategories.ts';
+import { GatheringSubCategory, getGatheringSubCategory } from '../utils/gatheringCategories.ts';
+import { SoftCategoryNavHeader } from './common/SoftCategoryNavHeader.tsx';
+import { buildEventSoftCategories, buildEventSubcategoryItems, doesEventMatchSubcategory } from '../data/categoryThemes.tsx';
 import confetti from 'canvas-confetti';
 import { getHaversineDistance, getProximityBadge } from '../utils/distance.ts';
 import AestheticImageUploader from './AestheticImageUploader.tsx';
@@ -1066,8 +1068,8 @@ export default function EventsTab({
         }
       }
 
-      // 1. Category check
-      if (categoryFilter !== 'All' && evt.category !== categoryFilter) {
+      // 1. Subcategory / Format check (supports contextual Row 2 subcategories & exact legacy categories)
+      if (!doesEventMatchSubcategory(evt, categoryFilter)) {
         return false;
       }
 
@@ -1422,285 +1424,103 @@ ${deepLink}`;
         </div>
       )}
 
-      {/* Tab Header Description & Main Actions */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h3 id="events-main-title" className="text-xl font-bold text-slate-800 font-serif flex items-center gap-1.5">
-            🌍 Nearby Events, Activities, Competitions & Classes
-          </h3>
-          <p id="events-main-subtitle" className="text-xs text-slate-500">
-            Discover local child development classes, friendly school championships, school-break activities, and parent-hosted neighborhood meets.
-          </p>
-        </div>
-
-        {/* Top Header Actions: Host Scan Event QR (Hosts only), Merged My Passes & Check-in QR, and Search Input */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          {/* Scan Event QR Code Button — visible ONLY to Event Hosts & Admin */}
-          {isEventHost && (
-            <button
-              id="btn-scan-event-qr-code"
-              type="button"
-              onClick={() => setShowScannerModal(true)}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 border border-slate-200"
-              title="Event Host: Scan an event or attendee QR code"
-            >
-              <QrCode className="w-3.5 h-3.5 text-orange-600" />
-              <span>Scan Event QR</span>
-            </button>
-          )}
-
-          {/* Event Users CSV Button — strictly visible & accessible ONLY to Event Hosts and Admin */}
-          {canAccessEventUsersCsv && (
-            <button
-              id="btn-host-event-users-export-import"
-              type="button"
-              onClick={() => setShowEventUsersManagerModal(true)}
-              className="flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0 border border-emerald-200"
-              title="Host & Admin Only: Export or import event-wise users list (Name, Email ID, Mobile Number)"
-            >
-              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Event Users CSV</span>
-              <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full bg-emerald-600 text-white">
-                {isAdminUser ? 'Admin' : 'Host'}
-              </span>
-            </button>
-          )}
-
-          {/* Merged My Passes & Check-in QR Button */}
-          <button
-            id="btn-my-event-passes"
-            type="button"
-            onClick={() => setShowUserPurchasesModal(true)}
-            className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-slate-900 to-rose-700 hover:from-slate-800 hover:to-rose-800 text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
-            title="View your booked event QR codes, details, and check-in passes"
-          >
-            <QrCode className="w-3.5 h-3.5 text-rose-300" />
-            <span>My Passes &amp; Check-in QR</span>
-            {myTickets.length > 0 && (
-              <span className="bg-orange-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
-                {myTickets.length}
-              </span>
-            )}
-          </button>
-
-          {/* Dynamic Search Input Bar */}
-          <div className="relative w-full sm:w-56">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-              <Search className="w-4 h-4" />
-            </div>
-            <input
-              id="event-search-input"
-              type="text"
-              placeholder="AI search events, robotics, swimming..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-9 py-2 bg-white hover:bg-slate-50/50 focus:bg-white text-xs border border-slate-200 focus:border-orange-300 rounded-xl outline-none focus:ring-4 focus:ring-orange-100 transition shadow-xs placeholder-slate-400 text-slate-700"
-            />
-            {searchQuery && (
-              <button
-                id="btn-clear-event-search"
-                type="button"
-                onClick={() => setSearchQuery('')}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition"
-                title="Clear search"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Primary Gathering Sub-Category Switcher: Events (1–7d) vs Activities (Sports/Camps) vs Classes (Permanent) */}
-      <div id="events-subcategory-tabs-container" className="space-y-3">
-        {/* Navigation Tabs Bar */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-2 sm:p-2.5 shadow-2xs">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 px-1">
-              <div className="w-8 h-8 rounded-xl bg-orange-100/70 text-orange-600 flex items-center justify-center shrink-0">
-                <Layers className="w-4 h-4" />
+      {/* Unified Soft-Tinted Two-Row Navigation Header (Folder Tabs for Categories + Circular-Ring Icon Strip for Subcategories + Cover Banner) */}
+      <div id="events-subcategory-tabs-container" className="-mx-3 sm:-mx-5 lg:-mx-6">
+        <SoftCategoryNavHeader
+          topBar={
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+              {/* Dynamic Search Input Bar */}
+              <div className="relative flex-1 min-w-0">
+                <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                  <Search className="w-4 h-4" />
+                </div>
+                <input
+                  id="event-search-input"
+                  type="text"
+                  placeholder="Search events, activities, classes, swimming..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="w-full pl-10 pr-9 py-2.5 bg-white text-xs sm:text-sm border border-black/10 focus:border-slate-400 rounded-2xl outline-none shadow-[0_2px_10px_rgba(15,23,42,0.04)] placeholder-slate-400 text-slate-800 transition"
+                />
+                {searchQuery && (
+                  <button
+                    id="btn-clear-event-search"
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 transition cursor-pointer"
+                    title="Clear search"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
-              <div>
-                <span className="text-xs font-black uppercase tracking-wider text-slate-800 block">
-                  Sub-Categories
-                </span>
-                <span className="text-[11px] text-slate-500 hidden sm:block">
-                  Separate short-term events (1–7 days), activities & sports camps, and permanent classes
-                </span>
+
+              {/* Action Buttons Row */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar shrink-0">
+                {isEventHost && (
+                  <button
+                    id="btn-scan-event-qr-code"
+                    type="button"
+                    onClick={() => setShowScannerModal(true)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white/90 hover:bg-white text-slate-800 rounded-full text-xs font-bold transition shadow-2xs cursor-pointer shrink-0 border border-black/10 whitespace-nowrap"
+                    title="Event Host: Scan an event or attendee QR code"
+                  >
+                    <QrCode className="w-3.5 h-3.5 text-slate-700" />
+                    <span>Scan QR</span>
+                  </button>
+                )}
+
+                {canAccessEventUsersCsv && (
+                  <button
+                    id="btn-host-event-users-export-import"
+                    type="button"
+                    onClick={() => setShowEventUsersManagerModal(true)}
+                    className="flex items-center justify-center gap-1.5 px-3 py-2 bg-white/90 hover:bg-white text-emerald-800 rounded-full text-xs font-bold transition shadow-2xs cursor-pointer shrink-0 border border-emerald-200 whitespace-nowrap"
+                    title="Host & Admin Only: Export or import event-wise users list (Name, Email ID, Mobile Number)"
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Users CSV</span>
+                  </button>
+                )}
+
+                <button
+                  id="btn-my-event-passes"
+                  type="button"
+                  onClick={() => setShowUserPurchasesModal(true)}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-full text-xs font-bold transition shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
+                  title="View your booked event QR codes, details, and check-in passes"
+                >
+                  <QrCode className="w-3.5 h-3.5 text-rose-300" />
+                  <span>My Passes</span>
+                  {myTickets.length > 0 && (
+                    <span className="bg-orange-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                      {myTickets.length}
+                    </span>
+                  )}
+                </button>
               </div>
             </div>
-
-            {/* 4 Tabs: All | Events (1–7d) | Activities (Sports/Camps) | Classes (Permanent) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2">
-              {/* Tab 1: All */}
-              <button
-                type="button"
-                id="btn-subcat-all"
-                onClick={() => setActiveSubCategory('all')}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                  activeSubCategory === 'all'
-                    ? 'bg-slate-900 border-slate-950 text-white shadow-xs'
-                    : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200/80'
-                }`}
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles className="w-3.5 h-3.5 shrink-0 text-orange-400" />
-                  <span className="truncate">All Gatherings</span>
-                </div>
-                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
-                  activeSubCategory === 'all' ? 'bg-slate-800 text-slate-200' : 'bg-white text-slate-500 border border-slate-200/60'
-                }`}>
-                  {subCategoryCounts.all}
-                </span>
-              </button>
-
-              {/* Tab 2: Events (1–7 Days) */}
-              <button
-                type="button"
-                id="btn-subcat-event"
-                onClick={() => setActiveSubCategory('event')}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                  activeSubCategory === 'event'
-                    ? 'bg-gradient-to-r from-orange-600 to-amber-600 border-orange-600 text-white shadow-md shadow-orange-500/20'
-                    : 'bg-orange-50/60 hover:bg-orange-100/70 text-orange-800 border-orange-200/70'
-                }`}
-                title="Short term events like 1 to 7 days (festivals, weekend popups, carnivals, fairs)"
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-sm">🎪</span>
-                  <div className="text-left min-w-0">
-                    <span className="truncate block font-black leading-tight">Events</span>
-                    <span className={`text-[9px] block leading-none ${activeSubCategory === 'event' ? 'text-orange-100' : 'text-orange-600'}`}>
-                      1–7 Days
-                    </span>
-                  </div>
-                </div>
-                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
-                  activeSubCategory === 'event' ? 'bg-orange-700/60 text-white' : 'bg-white text-orange-700 border border-orange-200'
-                }`}>
-                  {subCategoryCounts.event}
-                </span>
-              </button>
-
-              {/* Tab 3: Activities (Swimming, Chess, Sports) */}
-              <button
-                type="button"
-                id="btn-subcat-activity"
-                onClick={() => setActiveSubCategory('activity')}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                  activeSubCategory === 'activity'
-                    ? 'bg-gradient-to-r from-emerald-600 to-teal-600 border-emerald-600 text-white shadow-md shadow-emerald-500/20'
-                    : 'bg-emerald-50/60 hover:bg-emerald-100/70 text-emerald-800 border-emerald-200/70'
-                }`}
-                title="Activities as swimming, chess, sports, summer camps etc."
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-sm">🏊</span>
-                  <div className="text-left min-w-0">
-                    <span className="truncate block font-black leading-tight">Activities</span>
-                    <span className={`text-[9px] block leading-none ${activeSubCategory === 'activity' ? 'text-emerald-100' : 'text-emerald-600'}`}>
-                      Sports & Camps
-                    </span>
-                  </div>
-                </div>
-                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
-                  activeSubCategory === 'activity' ? 'bg-emerald-700/60 text-white' : 'bg-white text-emerald-700 border border-emerald-200'
-                }`}>
-                  {subCategoryCounts.activity}
-                </span>
-              </button>
-
-              {/* Tab 4: Classes (Permanent Music, Tuition) */}
-              <button
-                type="button"
-                id="btn-subcat-classes"
-                onClick={() => setActiveSubCategory('classes')}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
-                  activeSubCategory === 'classes'
-                    ? 'bg-gradient-to-r from-purple-600 to-indigo-600 border-purple-600 text-white shadow-md shadow-purple-500/20'
-                    : 'bg-purple-50/60 hover:bg-purple-100/70 text-purple-800 border-purple-200/70'
-                }`}
-                title="Classes as permanent classes like music, tuition, robotics academy etc."
-              >
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-sm">🎓</span>
-                  <div className="text-left min-w-0">
-                    <span className="truncate block font-black leading-tight">Classes</span>
-                    <span className={`text-[9px] block leading-none ${activeSubCategory === 'classes' ? 'text-purple-100' : 'text-purple-600'}`}>
-                      Permanent & Tuition
-                    </span>
-                  </div>
-                </div>
-                <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 rounded-full ${
-                  activeSubCategory === 'classes' ? 'bg-purple-700/60 text-white' : 'bg-white text-purple-700 border border-purple-200'
-                }`}>
-                  {subCategoryCounts.classes}
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Informative Subcategory Guidance Banner (when a specific subcategory is selected) */}
-        {activeSubCategory !== 'all' && (
-          <div className={`p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-            activeSubCategory === 'event'
-              ? 'bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/60 border-orange-200 text-orange-950'
-              : activeSubCategory === 'activity'
-              ? 'bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-100/60 border-emerald-200 text-emerald-950'
-              : 'bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-100/60 border-purple-200 text-purple-950'
-          }`}>
-            <div className="flex items-start gap-3">
-              <span className="text-2xl shrink-0 p-1.5 bg-white/80 rounded-xl shadow-2xs border border-white">
-                {GATHERING_SUBCATEGORIES[activeSubCategory].emoji}
-              </span>
-              <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h4 className="font-extrabold text-sm sm:text-base leading-tight">
-                    {GATHERING_SUBCATEGORIES[activeSubCategory].label}
-                  </h4>
-                  <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                    activeSubCategory === 'event' ? 'bg-orange-500 text-white' : activeSubCategory === 'activity' ? 'bg-emerald-600 text-white' : 'bg-purple-600 text-white'
-                  }`}>
-                    {filteredEvents.length} Available
-                  </span>
-                </div>
-                <p className="text-xs opacity-90 mt-0.5 leading-relaxed">
-                  {GATHERING_SUBCATEGORIES[activeSubCategory].description}
-                </p>
-                <div className="flex items-center gap-1.5 flex-wrap mt-2">
-                  <span className="text-[10px] font-bold uppercase tracking-wider opacity-75">Popular:</span>
-                  {GATHERING_SUBCATEGORIES[activeSubCategory].examples.map((ex, i) => (
-                    <span key={i} className="text-[10px] font-semibold px-2 py-0.5 rounded-lg bg-white/70 border border-black/5 shadow-2xs">
-                      {ex}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-              <button
-                type="button"
-                onClick={() => handleRequestCreateEvent(activeSubCategory)}
-                className={`px-3 py-1.5 rounded-xl font-bold text-xs text-white shadow-sm transition active:scale-95 flex items-center gap-1.5 cursor-pointer ${
-                  activeSubCategory === 'event' ? 'bg-orange-600 hover:bg-orange-700' : activeSubCategory === 'activity' ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-purple-600 hover:bg-purple-700'
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Publish {activeSubCategory === 'classes' ? 'Class' : activeSubCategory === 'activity' ? 'Activity' : 'Event'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSubCategory('all')}
-                className="px-2.5 py-1.5 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 bg-white/80 hover:bg-white border border-slate-200 transition cursor-pointer"
-                title="Show all gatherings"
-              >
-                Show All
-              </button>
-            </div>
-          </div>
-        )}
+          }
+          categories={buildEventSoftCategories(subCategoryCounts)}
+          selectedId={activeSubCategory}
+          onSelect={(id) => {
+            setActiveSubCategory(id as GatheringSubCategory);
+            setCategoryFilter('All');
+          }}
+          subcategories={buildEventSubcategoryItems(activeSubCategory, customCats)}
+          selectedSubcategoryId={categoryFilter}
+          onSelectSubcategory={(id) => setCategoryFilter(id)}
+          subcategoryAriaLabel="Event format subcategories"
+          showBanner={true}
+          onBannerCtaClick={(item) => {
+            if (item.id === 'event' || item.id === 'activity' || item.id === 'classes') {
+              handleRequestCreateEvent(item.id);
+            } else {
+              setActiveSubCategory('all');
+              setCategoryFilter('All');
+            }
+          }}
+        />
       </div>
 
       {/* Aligned Filter & Sort Options in One Collapsible Block (Hidden by default) */}
@@ -1768,49 +1588,6 @@ ${deepLink}`;
                   <span>Reset All</span>
                 </button>
               )}
-            </div>
-
-            {/* Category Quick Filters */}
-            <div className="space-y-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                Event Categories & Formats
-              </span>
-              <div className="flex flex-wrap gap-1.5" id="events-category-filters">
-                {[
-                  { key: 'All', label: 'All Gatherings', icon: Sparkles, iconColor: 'text-orange-500' },
-                  { key: 'Event', label: 'Nearby Events', icon: MapPin, iconColor: 'text-blue-500' },
-                  { key: 'Activity', label: 'Daily Activities', icon: Compass, iconColor: 'text-emerald-500' },
-                  { key: 'Competition', label: 'Competitions', icon: Award, iconColor: 'text-amber-500' },
-                  { key: 'Class', label: 'Classes & Labs', icon: CalendarRange, iconColor: 'text-purple-500' },
-                  ...customCats.map(cc => ({ key: cc.value, label: cc.name, icon: CalendarRange, iconColor: 'text-indigo-500' }))
-                ].map((cat) => {
-                  const isSelected = categoryFilter === cat.key;
-                  const count = cat.key === 'All' 
-                    ? effectiveEvents.length 
-                    : effectiveEvents.filter(e => e.category === cat.key).length;
-                  const CatIcon = cat.icon;
-
-                  return (
-                    <button
-                      key={cat.key}
-                      id={`btn-cat-filter-${cat.key}`}
-                      type="button"
-                      onClick={() => setCategoryFilter(cat.key)}
-                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all border cursor-pointer ${
-                        isSelected 
-                          ? 'bg-slate-900 border-slate-950 text-white shadow-xs' 
-                          : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/80'
-                      }`}
-                    >
-                      <CatIcon className={`w-3.5 h-3.5 ${isSelected ? 'text-white' : cat.iconColor}`} />
-                      <span>{cat.label}</span>
-                      <span className={`text-[9px] font-mono font-bold px-1.5 py-0.2 rounded-full ${isSelected ? 'bg-slate-800 text-slate-250' : 'bg-white text-slate-500 border border-slate-200/60'}`}>
-                        {count}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
             </div>
 
             {/* Sort Options */}

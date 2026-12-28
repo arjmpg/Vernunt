@@ -50,11 +50,30 @@ import {
   CalendarClock,
   ShoppingBag,
   LayoutGrid,
+  Calendar,
+  Compass,
+  Award,
+  GraduationCap,
+  Music,
+  Waves,
+  Trophy,
+  Tent,
+  Calculator,
+  Cpu,
+  Users,
+  Trees,
+  Sparkle,
+  Drama,
+  Footprints,
+  Megaphone,
+  Brush as BrushIcon,
+  Shield,
 } from 'lucide-react';
-import type { SoftCategoryItem } from '../components/common/SoftCategoryNavHeader.tsx';
+import type { SoftCategoryItem, SoftSubcategoryItem } from '../components/common/SoftCategoryNavHeader.tsx';
 import type { StoreCategory } from '../types/store.ts';
 import type { SwapRentCategory } from '../utils/swapRentApi.ts';
 import type { CategoryCoverConfig } from '../utils/categoryCoverApi.ts';
+import type { GatheringSubCategory } from '../utils/gatheringCategories.ts';
 
 // 6 high-resolution studio split banners generated via generate_image (ES-imported so esbuild & Vite bundle cleanly)
 import heroAllProducts from '../assets/images/shop_hero_all_products_1798423120120.jpg';
@@ -63,6 +82,11 @@ import heroKidsJewellery from '../assets/images/shop_hero_kids_jewellery_1798423
 import heroBabyCare from '../assets/images/shop_hero_baby_care_1798423121236.jpg';
 import heroKidsFood from '../assets/images/shop_hero_kids_food_1798423124757.jpg';
 import heroDigitalKits from '../assets/images/shop_hero_digital_kits_1798423124069.jpg';
+// 4 local hero images for the Events tab
+import heroEventsAll from '../assets/images/hero_playmates_park_1797941935305.jpg';
+import heroEventsShortTerm from '../assets/images/parent_circle_meetup_1797941937185.jpg';
+import heroEventsActivities from '../assets/images/hero_outdoor_activities_1797941935710.jpg';
+import heroEventsClasses from '../assets/images/hero_creative_playdate_1797941934603.jpg';
 
 interface CategoryThemeSpec {
   themeBg: string;
@@ -481,3 +505,199 @@ export const SWAP_RENT_MODE_SUBCATEGORIES: Array<{
   },
 ];
 
+export const EVENTS_SOFT_CATEGORIES_META: Array<{
+  id: GatheringSubCategory;
+  label: string;
+  fullName: string;
+  description: string;
+  kicker: string;
+  themeBg: string;
+  themeBorder: string;
+  themeAccent: string;
+  ctaBg: string;
+  ctaText: string;
+  bannerImage: string;
+  bannerPosition?: string;
+  icon: React.ReactNode;
+  ctaLabel: string;
+}> = [
+  {
+    id: 'all',
+    label: 'All Gatherings',
+    fullName: 'Events, Activities & Classes',
+    description:
+      'Discover weekend family popups, sports camps, friendly competitions, and ongoing kids classes nearby.',
+    kicker: 'Public directory · Open to all',
+    themeBg: '#CFEBF8',
+    themeBorder: 'rgba(27, 58, 75, 0.12)',
+    themeAccent: '#1B3A4B',
+    ctaBg: '#FCFBF4',
+    ctaText: '#1B3A4B',
+    bannerImage: heroEventsAll,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Browse all',
+  },
+  {
+    id: 'event',
+    label: 'Events',
+    fullName: 'Events (1–7 Days)',
+    description:
+      'Short-term family popups, carnivals, puppet shows, storytelling circles, festivals & weekend exhibitions.',
+    kicker: 'Short-term · 1–7 Days',
+    themeBg: '#FDE7D4',
+    themeBorder: 'rgba(110, 52, 16, 0.12)',
+    themeAccent: '#6E3410',
+    ctaBg: '#6E3410',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsShortTerm,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Calendar className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Publish Event',
+  },
+  {
+    id: 'activity',
+    label: 'Activities',
+    fullName: 'Activities (Sports & Camps)',
+    description:
+      'Swimming, chess tournaments, football agility drills, summer camps & outdoor nature adventures.',
+    kicker: 'Sports & Camps',
+    themeBg: '#DAF0E0',
+    themeBorder: 'rgba(29, 75, 50, 0.12)',
+    themeAccent: '#1D4B32',
+    ctaBg: '#1D4B32',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsActivities,
+    bannerPosition: 'object-[70%_center]',
+    icon: <Compass className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Publish Activity',
+  },
+  {
+    id: 'classes',
+    label: 'Classes',
+    fullName: 'Classes (Permanent & Tuition)',
+    description:
+      'Ongoing music lessons, academic tuition, robotics academies, pottery studios, dance & martial arts.',
+    kicker: 'Permanent & Weekly',
+    themeBg: '#E8E3FA',
+    themeBorder: 'rgba(55, 43, 107, 0.12)',
+    themeAccent: '#372B6B',
+    ctaBg: '#372B6B',
+    ctaText: '#FFFFFF',
+    bannerImage: heroEventsClasses,
+    bannerPosition: 'object-[70%_center]',
+    icon: <GraduationCap className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+    ctaLabel: 'Publish Class',
+  },
+];
+
+export function buildEventSoftCategories(
+  counts: Record<GatheringSubCategory, number>
+): SoftCategoryItem[] {
+  return EVENTS_SOFT_CATEGORIES_META.map((cat) => ({
+    ...cat,
+    count: counts[cat.id] ?? 0,
+  }));
+}
+
+interface EventSubcategoryDef {
+  id: string;
+  label: string;
+  fullName: string;
+  icon: React.ReactNode;
+  keywords: string[];
+  exactCategory?: string;
+}
+
+const EVENT_SUBCATEGORIES_BY_TAB: Record<GatheringSubCategory, EventSubcategoryDef[]> = {
+  all: [
+    { id: 'All', label: 'All', fullName: 'All Subcategories', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: [] },
+    { id: 'sub-carnivals', label: 'Carnivals', fullName: 'Carnivals & Family Fairs', icon: <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['carnival', 'fair', 'popup', 'pop-up', 'festival', 'mela', 'flea', 'bazaar', 'family day', 'exhibition'] },
+    { id: 'sub-storytelling', label: 'Storytelling', fullName: 'Storytelling & Puppet Shows', icon: <BookOpen className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['story', 'storytelling', 'puppet', 'theatre', 'theater', 'drama', 'read', 'book', 'mythology', 'geeta'] },
+    { id: 'sub-sports', label: 'Sports', fullName: 'Sports, Swimming & Agility', icon: <Trophy className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['sport', 'football', 'soccer', 'cricket', 'badminton', 'tennis', 'skating', 'agility', 'relay', 'athletic', 'swim'] },
+    { id: 'sub-camps', label: 'Camps', fullName: 'Summer & Weekend Camps', icon: <Tent className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['camp', 'summer camp', 'winter camp', 'day camp', 'adventure', 'trek', 'nature', 'outdoor', 'scout'] },
+    { id: 'sub-chess', label: 'Chess', fullName: 'Chess & Brain Games', icon: <Brain className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['chess', 'puzzle', 'quiz', 'brain', 'rubik', 'board game', 'olympiad', 'logic'] },
+    { id: 'sub-music', label: 'Music & Dance', fullName: 'Music, Vocal & Dance', icon: <Music className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['music', 'vocal', 'sing', 'dance', 'guitar', 'piano', 'violin', 'flute', 'carnatic', 'ballet', 'classical', 'rhythm'] },
+    { id: 'sub-art', label: 'Art & Craft', fullName: 'Art, Pottery & Craft', icon: <Palette className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['art', 'craft', 'paint', 'draw', 'pottery', 'clay', 'origami', 'sketch', 'sculpture', 'diy', 'creative'] },
+    { id: 'sub-stem', label: 'Robotics', fullName: 'Robotics, Coding & STEM', icon: <Cpu className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['robot', 'coding', 'code', 'stem', 'science', 'tech', 'lego', 'scratch', 'lab', 'experiment', 'astronomy', 'space'] },
+    { id: 'Competition', label: 'Competitions', fullName: 'Competitions & Tournaments', icon: <Award className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['competition', 'tournament', 'championship', 'contest', 'challenge', 'cup', 'match'], exactCategory: 'Competition' },
+    { id: 'sub-tuition', label: 'Tuition', fullName: 'Tuition & Academics', icon: <Calculator className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['tuition', 'math', 'maths', 'english', 'phonics', 'academic', 'coaching', 'abacus', 'vedic', 'language', 'sanskrit', 'hindi', 'kannada'] },
+  ],
+  event: [
+    { id: 'All', label: 'All Events', fullName: 'All Short-Term Events', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: [] },
+    { id: 'sub-ev-carnival', label: 'Carnivals', fullName: 'Weekend Carnivals & Fairs', icon: <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['carnival', 'fair', 'mela', 'funfair', 'bouncy', 'magic'] },
+    { id: 'sub-ev-puppet', label: 'Puppet Shows', fullName: 'Puppet & Theatre Shows', icon: <Drama className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['puppet', 'theatre', 'theater', 'drama', 'play', 'show', 'magic show'] },
+    { id: 'sub-ev-story', label: 'Storytelling', fullName: 'Storytelling Circles', icon: <BookOpen className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['story', 'storytelling', 'book', 'author', 'reading', 'mythology', 'geeta'] },
+    { id: 'sub-ev-exhibition', label: 'Exhibitions', fullName: 'Exhibitions & Expos', icon: <Megaphone className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['exhibition', 'expo', 'showcase', 'science fair', 'museum', 'gallery'] },
+    { id: 'sub-ev-festival', label: 'Festivals', fullName: 'Seasonal & Folk Festivals', icon: <Sparkle className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['festival', 'fest', 'diwali', 'christmas', 'holi', 'ugadi', 'sankranti', 'pongal', 'halloween', 'celebration', 'folk'] },
+    { id: 'sub-ev-popup', label: 'Family Popups', fullName: 'Family Popups & Meetups', icon: <Users className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['popup', 'pop-up', 'meetup', 'meet', 'parent', 'community', 'playdate', 'picnic', 'weekend', 'market', 'flea'] },
+    { id: 'sub-ev-workshop', label: 'Workshops', fullName: '1-Day Creative Workshops', icon: <Palette className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['workshop', 'session', 'craft', 'paint', 'pottery', 'baking', 'stem', 'robot'] },
+  ],
+  activity: [
+    { id: 'All', label: 'All Activities', fullName: 'All Sports & Camps', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: [] },
+    { id: 'sub-act-swim', label: 'Swimming', fullName: 'Swimming & Aqua Drills', icon: <Waves className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['swim', 'swimming', 'pool', 'aqua', 'water'] },
+    { id: 'sub-act-chess', label: 'Chess', fullName: 'Chess & Board Tournaments', icon: <Brain className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['chess', 'board game', 'rubik', 'puzzle', 'quiz'] },
+    { id: 'sub-act-football', label: 'Football', fullName: 'Football, Cricket & Ball Sports', icon: <Trophy className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['football', 'soccer', 'cricket', 'basketball', 'badminton', 'tennis', 'sport', 'agility', 'relay'] },
+    { id: 'sub-act-camps', label: 'Summer Camps', fullName: 'Summer & Holiday Camps', icon: <Tent className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['camp', 'summer camp', 'winter camp', 'holiday camp', 'day camp', 'bootcamp'] },
+    { id: 'sub-act-skating', label: 'Skating', fullName: 'Skating, Cycling & Fitness', icon: <Bike className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['skating', 'skate', 'cycle', 'cycling', 'bike', 'run', 'sprint', 'athletic', 'obstacle', 'gymnastic', 'yoga'] },
+    { id: 'sub-act-nature', label: 'Nature & Treks', fullName: 'Nature Walks & Eco Trails', icon: <Trees className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['nature', 'trek', 'trail', 'farm', 'garden', 'bird', 'eco', 'outdoor', 'park', 'walk'] },
+    { id: 'Competition', label: 'Competitions', fullName: 'Competitions & Tournaments', icon: <Award className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['competition', 'tournament', 'championship', 'contest', 'cup', 'match'], exactCategory: 'Competition' },
+  ],
+  classes: [
+    { id: 'All', label: 'All Classes', fullName: 'All Permanent Classes', icon: <LayoutGrid className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: [] },
+    { id: 'sub-cls-music', label: 'Music & Vocal', fullName: 'Music, Instruments & Vocal', icon: <Music className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['music', 'vocal', 'sing', 'carnatic', 'hindustani', 'guitar', 'piano', 'keyboard', 'violin', 'flute', 'drum', 'ukulele'] },
+    { id: 'sub-cls-dance', label: 'Dance', fullName: 'Classical & Modern Dance', icon: <Footprints className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['dance', 'bharatanatyam', 'kathak', 'hip hop', 'ballet', 'zumba', 'contemporary', 'bollywood'] },
+    { id: 'sub-cls-robotics', label: 'Robotics', fullName: 'Robotics, Coding & STEM', icon: <Cpu className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['robot', 'coding', 'code', 'python', 'scratch', 'stem', 'lego', 'arduino', 'ai', 'science'] },
+    { id: 'sub-cls-pottery', label: 'Pottery & Art', fullName: 'Pottery, Drawing & Fine Art', icon: <BrushIcon className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['pottery', 'clay', 'art', 'draw', 'drawing', 'paint', 'painting', 'sketch', 'calligraphy', 'craft'] },
+    { id: 'sub-cls-tuition', label: 'Math & Tuition', fullName: 'Math, Science & School Tuition', icon: <Calculator className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['tuition', 'math', 'maths', 'science', 'english', 'phonics', 'abacus', 'vedic', 'academic', 'homework', 'coaching', 'geeta', 'sanskrit', 'language'] },
+    { id: 'sub-cls-martial', label: 'Martial Arts', fullName: 'Karate, Taekwondo & Martial Arts', icon: <Shield className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['karate', 'taekwondo', 'martial', 'kung fu', 'judo', 'self defense', 'self-defense', 'kickbox'] },
+    { id: 'sub-cls-chess', label: 'Chess Coaching', fullName: 'Weekly Chess Academy', icon: <Brain className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />, keywords: ['chess', 'rubik', 'brain', 'memory'] },
+  ],
+};
+
+const ALL_EVENT_SUBCATEGORY_DEFS: EventSubcategoryDef[] = Object.values(EVENT_SUBCATEGORIES_BY_TAB).flat();
+
+export function buildEventSubcategoryItems(
+  activeTab: GatheringSubCategory = 'all',
+  customCats: Array<{ value: string; name: string }> = []
+): SoftSubcategoryItem[] {
+  const list = EVENT_SUBCATEGORIES_BY_TAB[activeTab] || EVENT_SUBCATEGORIES_BY_TAB.all;
+  const items: SoftSubcategoryItem[] = list.map((s) => ({
+    id: s.id,
+    label: s.label,
+    fullName: s.fullName,
+    icon: s.icon,
+  }));
+
+  const customItems: SoftSubcategoryItem[] = customCats.map((cc) => ({
+    id: cc.value,
+    label: cc.name,
+    fullName: cc.name,
+    icon: <Sparkles className={SUBCAT_ICON_CLASS} strokeWidth={SUBCAT_STROKE} />,
+  }));
+
+  return [...items, ...customItems];
+}
+
+export function doesEventMatchSubcategory(
+  evt: {
+    category?: string;
+    title?: string;
+    description?: string;
+    tags?: string[];
+  },
+  selectedSubId: string
+): boolean {
+  if (!selectedSubId || selectedSubId === 'All') return true;
+  if (evt.category === selectedSubId) return true;
+
+  const def = ALL_EVENT_SUBCATEGORY_DEFS.find((d) => d.id === selectedSubId);
+  if (!def) {
+    return evt.category === selectedSubId;
+  }
+  if (def.exactCategory && evt.category === def.exactCategory) return true;
+  if (def.keywords.length === 0) return true;
+
+  const haystack = `${evt.title || ''} ${evt.description || ''} ${(evt.tags || []).join(' ')} ${evt.category || ''}`.toLowerCase();
+  return def.keywords.some((kw) => haystack.includes(kw.toLowerCase()));
+}

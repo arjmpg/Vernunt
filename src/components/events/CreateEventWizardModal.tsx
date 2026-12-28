@@ -12,6 +12,7 @@ import { db } from '../../utils/firebase.ts';
 import { doc, setDoc } from 'firebase/firestore';
 import EventHostQrShareModal from './EventHostQrShareModal.tsx';
 import { fetchAiCatalogAssist } from '../../utils/marketplaceAiEngine.ts';
+import { triggerAutoIndex } from '../../services/seoAutoIndexer.ts';
 
 interface CreateEventWizardModalProps {
   userProfile: any;
@@ -408,7 +409,6 @@ export default function CreateEventWizardModal({
 
       // 5. Automatic Real-Time Google Search Console & IndexNow Indexing
       try {
-        const { triggerAutoIndex } = await import('../../services/seoAutoIndexer.ts');
         triggerAutoIndex({
           type: 'event',
           item: {

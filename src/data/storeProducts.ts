@@ -13,6 +13,7 @@ import {
   ALPHABET_BOOK_BANGALORE_PRICE,
   ALPHABET_BOOK_BANGALORE_SHIPPING,
 } from '../utils/alphabetBookPricing.ts';
+import { triggerAutoIndex } from '../services/seoAutoIndexer.ts';
 
 export const STORE_CATEGORIES: StoreCategory[] = [
   {
@@ -2853,25 +2854,23 @@ export const saveStoredProducts = (products: StoreProduct[]) => {
           })
         }).catch(() => {});
 
-        import('../services/seoAutoIndexer.ts').then(({ triggerAutoIndex }) => {
-          triggerAutoIndex({
-            type: 'product',
-            item: {
-              id: targetProd.id,
-              name: targetProd.name,
-              title: targetProd.name,
-              slug: targetProd.slug || targetProd.id,
-              sku: targetProd.sku || targetProd.id,
-              price: targetProd.salePrice || targetProd.price,
-              regularPrice: targetProd.regularPrice || targetProd.price,
-              category: targetProd.category,
-              featuredImage: targetProd.featuredImage,
-              shortDescription: targetProd.shortDescription || targetProd.description,
-              onSale: targetProd.onSale,
-              salePrice: targetProd.salePrice
-            }
-          }).catch(() => {});
-        });
+        triggerAutoIndex({
+          type: 'product',
+          item: {
+            id: targetProd.id,
+            name: targetProd.name,
+            title: targetProd.name,
+            slug: targetProd.slug || targetProd.id,
+            sku: targetProd.sku || targetProd.id,
+            price: targetProd.salePrice || targetProd.price,
+            regularPrice: targetProd.regularPrice || targetProd.price,
+            category: targetProd.category,
+            featuredImage: targetProd.featuredImage,
+            shortDescription: targetProd.shortDescription || targetProd.description,
+            onSale: targetProd.onSale,
+            salePrice: targetProd.salePrice
+          }
+        }).catch(() => {});
       }
     }
   } catch (err) {
