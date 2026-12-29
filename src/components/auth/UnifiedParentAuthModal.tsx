@@ -73,6 +73,35 @@ export default function UnifiedParentAuthModal({
   const [locality, setLocality] = useState('');
   const [parentPhotoUrl, setParentPhotoUrl] = useState('');
   const [isUploadingParentPhoto, setIsUploadingParentPhoto] = useState(false);
+  const [childPhotoUrl, setChildPhotoUrl] = useState('');
+  const [isUploadingChildPhoto, setIsUploadingChildPhoto] = useState(false);
+
+  const compressPortraitToDataUrl = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Could not read photo.'));
+      reader.onload = () => {
+        const result = String(reader.result || '');
+        const img = new Image();
+        img.onerror = () => resolve(result);
+        img.onload = () => {
+          const maxDim = 600;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(result);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
 
   // KYC Document states
   const [aadhaarFile, setAadhaarFile] = useState<{ name: string; url: string; size: number } | null>(null);
@@ -100,6 +129,7 @@ export default function UnifiedParentAuthModal({
       setAccountStatus('unknown');
       setRegisteredProfile(null);
       setParentPhotoUrl('');
+      setChildPhotoUrl('');
     }
   }, [isOpen]);
 
@@ -592,6 +622,10 @@ export default function UnifiedParentAuthModal({
       setErrorMessage('Parent profile photo upload is mandatory to complete signup.');
       return;
     }
+    if (!childPhotoUrl.trim()) {
+      setErrorMessage('Child profile photo upload is mandatory to complete signup.');
+      return;
+    }
 
     setLoading(true);
     setErrorMessage('');
@@ -642,6 +676,7 @@ export default function UnifiedParentAuthModal({
         verificationStatus: VerificationStatus.UNVERIFIED,
         interests: ['Outdoor Play', 'Lego Building', 'Drawing & Painting'],
         parentPhotoUrl: parentPhotoUrl.trim(),
+        childPhotoUrl: childPhotoUrl.trim(),
         photoUrl: parentPhotoUrl.trim(),
         userRole: 'Parent',
         email: cleanEmail || undefined,
@@ -1104,18 +1139,20 @@ export default function UnifiedParentAuthModal({
                             type="file"
                             accept="image/*"
                             className="hidden"
-                            onChange={(e) => {
+                            onChange={async (e) => {
                               const file = e.target.files?.[0];
+                              e.target.value = '';
                               if (!file || !file.type.startsWith('image/')) return;
                               setIsUploadingParentPhoto(true);
-                              const reader = new FileReader();
-                              reader.onload = () => {
-                                setParentPhotoUrl(reader.result as string);
-                                setIsUploadingParentPhoto(false);
+                              try {
+                                const compact = await compressPortraitToDataUrl(file);
+                                setParentPhotoUrl(compact);
                                 setErrorMessage('');
-                              };
-                              reader.readAsDataURL(file);
-                              e.target.value = '';
+                              } catch {
+                                setErrorMessage('Could not process parent photo. Please try another JPG or PNG.');
+                              } finally {
+                                setIsUploadingParentPhoto(false);
+                              }
                             }}
                           />
                         </label>
@@ -1135,22 +1172,24 @@ export default function UnifiedParentAuthModal({
                       type="file"
                       accept="image/*"
                       className="hidden"
-                      onChange={(e) => {
+                      onChange={async (e) => {
                         const file = e.target.files?.[0];
+                        e.target.value = '';
                         if (!file) return;
                         if (!file.type.startsWith('image/')) {
                           setErrorMessage('Please upload a valid JPG or PNG photo.');
                           return;
                         }
                         setIsUploadingParentPhoto(true);
-                        const reader = new FileReader();
-                        reader.onload = () => {
-                          setParentPhotoUrl(reader.result as string);
-                          setIsUploadingParentPhoto(false);
+                        try {
+                          const compact = await compressPortraitToDataUrl(file);
+                          setParentPhotoUrl(compact);
                           setErrorMessage('');
-                        };
-                        reader.readAsDataURL(file);
-                        e.target.value = '';
+                        } catch {
+                          setErrorMessage('Could not process parent photo. Please try another JPG or PNG.');
+                        } finally {
+                          setIsUploadingParentPhoto(false);
+                        }
                       }}
                     />
                     <Upload className="w-4 h-4 text-rose-500 mx-auto mb-1" />
@@ -1158,6 +1197,91 @@ export default function UnifiedParentAuthModal({
                       {isUploadingParentPhoto ? 'Processing photo...' : 'Upload Parent Photo (Required)'}
                     </span>
                     <span className="text-[10px] text-slate-500 block mt-0.5">Clear recent portrait • JPG / PNG</span>
+                  </label>
+                )}
+              </div>
+
+              {/* Mandatory Child Photo Upload */}
+              <div className={`p-3.5 rounded-2xl border-2 space-y-2.5 ${childPhotoUrl ? 'bg-emerald-50/40 border-emerald-200' : 'bg-amber-50/50 border-amber-200'}`}>
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                    <Baby className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Child Profile Photo *</span>
+                  </label>
+                  <span className={`text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${childPhotoUrl ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`}>
+                    {childPhotoUrl ? '✓ Uploaded' : 'Mandatory'}
+                  </span>
+                </div>
+                {childPhotoUrl ? (
+                  <div className="flex items-center gap-3 bg-white p-2.5 rounded-xl border border-emerald-200">
+                    <img src={childPhotoUrl} alt="Child preview" className="w-14 h-14 rounded-xl object-cover border border-emerald-300 shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-bold text-slate-800">Child Photo Ready</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <label className="text-[11px] font-bold text-indigo-600 hover:underline cursor-pointer">
+                          Change Photo
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file || !file.type.startsWith('image/')) return;
+                              setIsUploadingChildPhoto(true);
+                              try {
+                                const compact = await compressPortraitToDataUrl(file);
+                                setChildPhotoUrl(compact);
+                                setErrorMessage('');
+                              } catch {
+                                setErrorMessage('Could not process child photo. Please try another JPG or PNG.');
+                              } finally {
+                                setIsUploadingChildPhoto(false);
+                              }
+                            }}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setChildPhotoUrl('')}
+                          className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <label className="block border-2 border-dashed border-amber-300 hover:border-amber-500 rounded-xl p-3 text-center bg-white cursor-pointer transition">
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (!file) return;
+                        if (!file.type.startsWith('image/')) {
+                          setErrorMessage('Please upload a valid JPG or PNG photo.');
+                          return;
+                        }
+                        setIsUploadingChildPhoto(true);
+                        try {
+                          const compact = await compressPortraitToDataUrl(file);
+                          setChildPhotoUrl(compact);
+                          setErrorMessage('');
+                        } catch {
+                          setErrorMessage('Could not process child photo. Please try another JPG or PNG.');
+                        } finally {
+                          setIsUploadingChildPhoto(false);
+                        }
+                      }}
+                    />
+                    <Upload className="w-4 h-4 text-amber-600 mx-auto mb-1" />
+                    <span className="text-xs font-bold text-slate-800 block">
+                      {isUploadingChildPhoto ? 'Processing photo...' : 'Upload Child Photo (Required)'}
+                    </span>
+                    <span className="text-[10px] text-slate-500 block mt-0.5">Shown only to verified parent accounts • JPG / PNG</span>
                   </label>
                 )}
               </div>
@@ -1244,6 +1368,10 @@ export default function UnifiedParentAuthModal({
                 onClick={() => {
                   if (!parentPhotoUrl.trim()) {
                     setErrorMessage('Parent profile photo upload is mandatory. Please upload your photo to continue.');
+                    return;
+                  }
+                  if (!childPhotoUrl.trim()) {
+                    setErrorMessage('Child profile photo upload is mandatory. Please upload your child’s photo to continue.');
                     return;
                   }
                   if (!parentName.trim() || !childName.trim()) {

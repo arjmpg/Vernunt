@@ -526,23 +526,7 @@ export function buildExpressParentProfile(input: ExpressParentProfileInput): Exp
  * Persists an express parent profile to local cache, backend API, and Firestore (non-blocking).
  */
 export async function persistExpressProfile(profile: ExpressChildProfile): Promise<ExpressChildProfile> {
-  // 1. Update local directory cache right away
-  try {
-    const raw = localStorage.getItem('vernunt_users_directory');
-    const parsed = raw ? JSON.parse(raw) : [];
-    const list = Array.isArray(parsed) ? parsed : [];
-    const idx = list.findIndex((u: any) => u?.id === profile.id);
-    if (idx >= 0) {
-      list[idx] = { ...list[idx], ...profile };
-    } else {
-      list.unshift(profile);
-    }
-    localStorage.setItem('vernunt_users_directory', JSON.stringify(list));
-  } catch {
-    // Ignore local cache write errors
-  }
-
-  // 2. Ensure Firebase Auth session exists before writing Firestore doc
+  // 1. Ensure Firebase Auth session exists before writing Firestore doc
   let targetId = profile.id;
   if (!auth.currentUser) {
     try {
@@ -558,6 +542,8 @@ export async function persistExpressProfile(profile: ExpressChildProfile): Promi
     }
   } else if (profile.authProvider !== 'google' && !profile.id.startsWith('admin-')) {
     targetId = auth.currentUser.uid;
+  } else if (profile.authProvider === 'google' && auth.currentUser.uid) {
+    targetId = auth.currentUser.uid;
   }
 
   const finalProfile: ExpressChildProfile = {
@@ -565,22 +551,55 @@ export async function persistExpressProfile(profile: ExpressChildProfile): Promi
     id: targetId,
   };
 
-  // 3. Fire backend registration sync (best effort)
-  void fetch('/api/users/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(finalProfile),
-  }).catch(() => {});
+  // 2. Update local directory cache right away using the canonical final ID
+  try {
+    const raw = localStorage.getItem('vernunt_users_directory');
+    const parsed = raw ? JSON.parse(raw) : [];
+    const list = Array.isArray(parsed) ? parsed : [];
+    const idx = list.findIndex((u: any) => u?.id === finalProfile.id || u?.id === profile.id);
+    if (idx >= 0) {
+      list[idx] = { ...list[idx], ...finalProfile };
+    } else {
+      list.unshift(finalProfile);
+    }
+    localStorage.setItem('vernunt_users_directory', JSON.stringify(list));
+  } catch {
+    // Ignore local cache write errors
+  }
 
-  // 4. Persist to Firestore /users/{uid} respecting security rules
-  if (auth.currentUser?.uid) {
+  // 3. Persist to Firestore /users/{uid} respecting security rules (with short timeout so sign-up stays snappy)
+  const fsWritePromise = (async () => {
+    if (!auth.currentUser?.uid) return;
     try {
-      const cleanDoc = stripUndefinedDeep(finalProfile);
+      const cleanDoc = stripUndefinedDeep({
+        ...finalProfile,
+        id: auth.currentUser.uid,
+      });
       await setDoc(doc(db, 'users', auth.currentUser.uid), cleanDoc, { merge: true });
     } catch (err) {
       console.debug('Express profile Firestore write note:', err);
     }
-  }
+  })();
+
+  // 4. Await backend registration sync (bounded timeout) so Admin Dashboard sees initial sign-up immediately
+  const apiWritePromise = (async () => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3500);
+    try {
+      await fetch('/api/users/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(finalProfile),
+        signal: controller.signal,
+      });
+    } catch {
+      // Non-fatal; Firestore write or next sync handles persistence
+    } finally {
+      window.clearTimeout(timer);
+    }
+  })();
+
+  await Promise.allSettled([fsWritePromise, apiWritePromise]);
 
   return finalProfile;
 }

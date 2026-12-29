@@ -110,6 +110,9 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
   const [parentPhotoUrl, setParentPhotoUrl] = useState<string>(
     userProfile.parentPhotoUrl || userProfile.photoUrl || ''
   );
+  const [childPhotoUrl, setChildPhotoUrl] = useState<string>(
+    userProfile.childPhotoUrl || ''
+  );
   const [aadhaarDocUrl, setAadhaarDocUrl] = useState<string>(userProfile.aadhaarDocUrl || '');
   const [aadhaarDocName, setAadhaarDocName] = useState<string>(userProfile.aadhaarDocName || '');
   const [aadhaarDocSize, setAadhaarDocSize] = useState<number>(userProfile.aadhaarDocSize || 0);
@@ -132,7 +135,7 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
 
   const handleFileUpload = async (
     file: File | null,
-    target: 'photo' | 'aadhaar' | 'birth_cert'
+    target: 'photo' | 'child_photo' | 'aadhaar' | 'birth_cert'
   ) => {
     if (!file) return;
     setErrorMessage('');
@@ -144,6 +147,8 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
       const dataUrl = await fileToCompactDataUrl(file);
       if (target === 'photo') {
         setParentPhotoUrl(dataUrl);
+      } else if (target === 'child_photo') {
+        setChildPhotoUrl(dataUrl);
       } else if (target === 'aadhaar') {
         setAadhaarDocUrl(dataUrl);
         setAadhaarDocName(file.name);
@@ -167,6 +172,14 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
     const trimmedChild = childName.trim();
     const numericAge = Number(childAge);
 
+    if (!parentPhotoUrl.trim()) {
+      setErrorMessage('Please upload a clear parent photo to continue.');
+      return;
+    }
+    if (!childPhotoUrl.trim()) {
+      setErrorMessage("Please upload a clear child photo to continue.");
+      return;
+    }
     if (!trimmedChild) {
       setErrorMessage("Please enter your child's name or nickname.");
       return;
@@ -224,6 +237,7 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
         locationSharing: userProfile.locationSharing || LocationSharing.APPROXIMATE,
         photoUrl: parentPhotoUrl || userProfile.photoUrl || '',
         parentPhotoUrl: parentPhotoUrl || userProfile.parentPhotoUrl || '',
+        childPhotoUrl: childPhotoUrl || userProfile.childPhotoUrl || '',
         aadhaarDocUrl: aadhaarDocUrl || userProfile.aadhaarDocUrl,
         aadhaarDocName: aadhaarDocName || userProfile.aadhaarDocName,
         aadhaarDocSize: aadhaarDocSize || userProfile.aadhaarDocSize,
@@ -490,39 +504,87 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
             </div>
           )}
 
-          {/* Optional Parent Photo Preview (auto-filled from Google when available) */}
-          <div className="flex items-center justify-between gap-3 p-3.5 bg-slate-50 rounded-2xl border border-slate-100">
-            <div className="flex items-center gap-3 min-w-0">
-              {parentPhotoUrl ? (
-                <img
-                  src={parentPhotoUrl}
-                  alt="Parent profile"
-                  className="w-11 h-11 rounded-full object-cover border border-white shadow-xs shrink-0"
-                />
-              ) : (
-                <div className="w-11 h-11 rounded-full bg-rose-100 text-rose-700 font-bold text-sm flex items-center justify-center shrink-0">
-                  {(parentName || userProfile.parentName || 'P').charAt(0).toUpperCase()}
+          {/* Mandatory Parent & Child Photos */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
+                parentPhotoUrl
+                  ? 'bg-emerald-50/50 border-emerald-200'
+                  : 'bg-rose-50/40 border-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {parentPhotoUrl ? (
+                  <img
+                    src={parentPhotoUrl}
+                    alt="Parent profile"
+                    className="w-11 h-11 rounded-full object-cover border border-white shadow-xs shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-rose-100 text-rose-700 font-bold text-sm flex items-center justify-center shrink-0">
+                    {(parentName || userProfile.parentName || 'P').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 truncate">
+                    Parent photo <span className="text-rose-500">*</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {parentPhotoUrl ? 'Photo added' : 'Required to continue'}
+                  </p>
                 </div>
-              )}
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-900 truncate">
-                  {parentPhotoUrl ? 'Parent photo added' : 'Parent photo (optional)'}
-                </p>
-                <p className="text-[11px] text-slate-500">
-                  Helps other verified families recognize you at parks
-                </p>
               </div>
+              <label className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+                <Camera className="w-3.5 h-3.5" />
+                <span>{parentPhotoUrl ? 'Change' : 'Upload'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleFileUpload(e.target.files?.[0] || null, 'photo')}
+                />
+              </label>
             </div>
-            <label className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
-              <Camera className="w-3.5 h-3.5" />
-              <span>{parentPhotoUrl ? 'Change' : 'Add'}</span>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => void handleFileUpload(e.target.files?.[0] || null, 'photo')}
-              />
-            </label>
+
+            <div
+              className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border ${
+                childPhotoUrl
+                  ? 'bg-emerald-50/50 border-emerald-200'
+                  : 'bg-rose-50/40 border-rose-200'
+              }`}
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                {childPhotoUrl ? (
+                  <img
+                    src={childPhotoUrl}
+                    alt="Child profile"
+                    className="w-11 h-11 rounded-full object-cover border border-white shadow-xs shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-amber-100 text-amber-700 font-bold text-sm flex items-center justify-center shrink-0">
+                    {(childName || userProfile.childName || 'C').charAt(0).toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-900 truncate">
+                    Child photo <span className="text-rose-500">*</span>
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {childPhotoUrl ? 'Photo added' : 'Required to continue'}
+                  </p>
+                </div>
+              </div>
+              <label className="px-3 py-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 flex items-center gap-1.5 cursor-pointer shrink-0 transition">
+                <Camera className="w-3.5 h-3.5" />
+                <span>{childPhotoUrl ? 'Change' : 'Upload'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => void handleFileUpload(e.target.files?.[0] || null, 'child_photo')}
+                />
+              </label>
+            </div>
           </div>
 
           {/* Parent Name & Area */}

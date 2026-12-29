@@ -78,6 +78,7 @@ import { createPlayReviewerProfile, isPlayReviewerEmail } from './utils/playRevi
 import { createUatParentProfile, isUatParentEmail } from './utils/uatParentAccount.ts';
 import { PlaytimeLockedTabAuth } from './components/auth/PlaytimeLockedTabAuth.tsx';
 import { PlaymatesKycGate } from './components/auth/PlaymatesKycGate.tsx';
+import { PostKycPreferencesModal } from './components/auth/PostKycPreferencesModal.tsx';
 import {
   hasVerifiedParentReferralPreview,
   isPlaymatesKycApproved,
@@ -1567,6 +1568,7 @@ export default function App() {
   const [dismissedKycStrip, setDismissedKycStrip] = useState<boolean>(false);
   const [showKycGateFromPreview, setShowKycGateFromPreview] = useState<boolean>(false);
   const [expressWelcomeToast, setExpressWelcomeToast] = useState<string>('');
+  const [showPostKycPreferencesModal, setShowPostKycPreferencesModal] = useState<boolean>(false);
 
   useEffect(() => {
     const handleExpressWelcome = (e: Event) => {
@@ -1585,6 +1587,25 @@ export default function App() {
     const t = window.setTimeout(() => setExpressWelcomeToast(''), 4500);
     return () => window.clearTimeout(t);
   }, [expressWelcomeToast]);
+
+  // Prompt optional family matching preferences once after a parent's KYC is verified
+  useEffect(() => {
+    if (!userProfile || !userProfile.id) return;
+    if (isAdminUser(userProfile)) return;
+    if ((userProfile.userRole || 'Parent') !== 'Parent') return;
+    if (!isPlaymatesKycApproved(userProfile)) return;
+    if (userProfile.postKycPreferencesPrompted) return;
+    const storageKey = `vernunt_post_kyc_prefs_prompted_${userProfile.id}`;
+    try {
+      if (localStorage.getItem(storageKey) === '1') return;
+    } catch {
+      // ignore storage errors
+    }
+    const timer = window.setTimeout(() => {
+      setShowPostKycPreferencesModal(true);
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [userProfile]);
 
   const dismissParentPlaytimePrompt = useCallback(() => {
     setShowParentPlaytimePrompt(false);
@@ -5180,6 +5201,7 @@ export default function App() {
                 bookingsList={bookingsList}
                 walletBalance={wallet.balance}
                 onEditProfile={() => setShowEditProfileModal(true)}
+                onOpenMatchingPreferences={() => setShowPostKycPreferencesModal(true)}
                 onOpenAadhaarVerification={() => setShowAadhaarVerifyModal(true)}
                 onOpenWallet={() => setShowWalletModal(true)}
                 onOpenVIPBilling={() => setActiveTab('billing')}
@@ -6807,6 +6829,27 @@ export default function App() {
               emailVerified: details.emailVerified
             });
             handleStartSignUp('Parent', details);
+          }}
+        />
+      )}
+
+      {/* Optional Post-KYC Family Matching Preferences Modal */}
+      {showPostKycPreferencesModal && userProfile && (
+        <PostKycPreferencesModal
+          isOpen={showPostKycPreferencesModal}
+          userProfile={userProfile}
+          onClose={() => setShowPostKycPreferencesModal(false)}
+          onSaved={(updated, skipped) => {
+            try {
+              localStorage.setItem(`vernunt_post_kyc_prefs_prompted_${updated.id}`, '1');
+            } catch {
+              // ignore storage errors
+            }
+            setUserProfile(updated);
+            persistAuthSession(updated, updated.userRole || 'Parent');
+            if (!skipped) {
+              triggerToast('Your optional family matching preferences have been saved privately.', 'Preferences Saved');
+            }
           }}
         />
       )}

@@ -777,23 +777,23 @@ export default function PlaymateCard({
             </div>
           )}
 
-          {(profile.parentProfession || profile.religion || profile.motherTongue || (profile.languagesKnown && profile.languagesKnown.length > 0)) && (
+          {(profile.parentProfession || profile.motherTongue || (profile.languagesKnown && profile.languagesKnown.length > 0)) && (
             <div id="demographics-panel" className="p-2.5 bg-slate-50/85 rounded-xl border border-slate-100 space-y-1.5">
               {profile.parentProfession && (
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-400">Profession (Unlocked):</span>
+                  <span className="text-slate-400">Profession:</span>
                   <span className="font-bold text-slate-700">{profile.parentProfession}</span>
                 </div>
               )}
               {profile.motherTongue && (
                 <div className="flex justify-between text-[11px]">
-                  <span className="text-slate-400">Mother Tongue (Unlocked):</span>
+                  <span className="text-slate-400">Mother Tongue:</span>
                   <span className="font-bold text-slate-700">{profile.motherTongue}</span>
                 </div>
               )}
               {profile.languagesKnown && profile.languagesKnown.length > 0 && (
                 <div className="text-[11px]">
-                  <span className="text-slate-400 block mb-0.5">Languages Spoken (Unlocked):</span>
+                  <span className="text-slate-400 block mb-0.5">Languages Spoken:</span>
                   <div className="flex flex-wrap gap-1 mt-0.5">
                     {profile.languagesKnown.map(lang => (
                       <span key={lang} className="px-1.5 py-0.5 text-[9px] font-bold bg-white border border-slate-200 text-slate-600 rounded-sm">
@@ -801,18 +801,6 @@ export default function PlaymateCard({
                       </span>
                     ))}
                   </div>
-                </div>
-              )}
-              {(profile.religion || profile.caste) && (
-                <div className="flex justify-between text-[11px] border-t border-slate-100/50 pt-1.5">
-                  <span className="text-slate-400 font-semibold text-slate-500">Caste & Religion (Locked):</span>
-                  <span className="font-bold text-slate-600">
-                    {isProfileUnlocked ? (
-                      `${profile.religion || 'General'} ${profile.caste ? '• ' + profile.caste : ''}`
-                    ) : (
-                      "🔒 Locked communities"
-                    )}
-                  </span>
                 </div>
               )}
             </div>

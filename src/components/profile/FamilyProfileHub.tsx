@@ -19,6 +19,7 @@ export interface FamilyProfileHubProps {
   bookingsList: Booking[];
   walletBalance: number;
   onEditProfile: () => void;
+  onOpenMatchingPreferences?: () => void;
   onOpenAadhaarVerification: () => void;
   onOpenWallet: () => void;
   onOpenVIPBilling: () => void;
@@ -40,6 +41,7 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
   bookingsList,
   walletBalance,
   onEditProfile,
+  onOpenMatchingPreferences,
   onOpenAadhaarVerification,
   onOpenWallet,
   onOpenVIPBilling,
@@ -555,6 +557,72 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Optional & Private Family Matching Preferences */}
+          {!isGuestAccount && onOpenMatchingPreferences && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Lock className="w-4 h-4 text-teal-600 shrink-0" />
+                  <h3 className="font-bold text-sm text-slate-900">
+                    Family Matching Preferences
+                  </h3>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200">
+                    Optional · Private
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Profession, language, religion, caste, and income are strictly optional and used only to suggest similar verified families.
+                </p>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {userProfile.parentProfession && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      {userProfile.parentProfession}
+                    </span>
+                  )}
+                  {userProfile.motherTongue && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      {userProfile.motherTongue}
+                    </span>
+                  )}
+                  {userProfile.religion && userProfile.religion !== 'Other / Prefer not to state' && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      Religion saved (private)
+                    </span>
+                  )}
+                  {userProfile.caste && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      Community saved (private)
+                    </span>
+                  )}
+                  {userProfile.parentsIncome && (
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
+                      Income saved (private)
+                    </span>
+                  )}
+                  {!userProfile.parentProfession &&
+                    !userProfile.motherTongue &&
+                    (!userProfile.religion || userProfile.religion === 'Other / Prefer not to state') &&
+                    !userProfile.caste &&
+                    !userProfile.parentsIncome && (
+                      <span className="text-[10px] font-medium text-slate-400">
+                        Not added yet — completely optional
+                      </span>
+                    )}
+                </div>
+              </div>
+              <button
+                type="button"
+                id="btn-open-matching-preferences"
+                onClick={onOpenMatchingPreferences}
+                className="py-2 px-4 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition cursor-pointer shrink-0 whitespace-nowrap"
+              >
+                {userProfile.postKycPreferencesPrompted && !userProfile.postKycPreferencesSkipped
+                  ? 'Update Preferences'
+                  : 'Add Preferences'}
+              </button>
+            </div>
+          )}
 
           {/* Perks & VIP Card */}
           <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">

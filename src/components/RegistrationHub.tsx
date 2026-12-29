@@ -29,7 +29,8 @@ import {
   Calendar,
   Eye,
   EyeOff,
-  Scale
+  Scale,
+  Baby
 } from 'lucide-react';
 import { RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { auth } from '../utils/firebase.ts';
@@ -44,9 +45,6 @@ import { captureUserTelemetry } from '../utils/telemetry.ts';
 import { generateSynchronizedContactsList } from '../utils/contactsSync.ts';
 import { sendAdminKycPendingNotification } from '../utils/notifications.ts';
 import { 
-  PARENTS_INCOME_OPTIONS, 
-  INDIAN_RELIGIONS, 
-  INDIAN_CASTES, 
   CHILD_AVAILABILITY_OPTIONS, 
   CHILD_INTERESTS_OPTIONS, 
   CHILD_PRIVACY_OPTIONS 
@@ -452,6 +450,72 @@ export default function RegistrationHub({
         setErrors(prev => ({
           ...prev,
           parentProfilePhoto: 'Unable to read this image file. Please try another JPG or PNG photo.'
+        }));
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleChildPhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('image/')) {
+      setErrors(prev => ({
+        ...prev,
+        childPhotoUrl: 'Please select a valid image file (JPG, PNG, or WebP).'
+      }));
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 10 * 1024 * 1024) {
+      setErrors(prev => ({
+        ...prev,
+        childPhotoUrl: 'Photo file size must be under 10 MB. Please choose a smaller image.'
+      }));
+      e.target.value = '';
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = document.createElement('img');
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        let width = img.width;
+        let height = img.height;
+        const MAX_DIM = 500;
+        if (width > MAX_DIM || height > MAX_DIM) {
+          if (width > height) {
+            height = Math.round((height * MAX_DIM) / width);
+            width = MAX_DIM;
+          } else {
+            width = Math.round((width * MAX_DIM) / height);
+            height = MAX_DIM;
+          }
+        }
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        const compressedDataUrl = ctx
+          ? (ctx.drawImage(img, 0, 0, width, height), canvas.toDataURL('image/jpeg', 0.85))
+          : (event.target?.result as string);
+
+        setChildPhotoUrl(compressedDataUrl);
+        setFormSubmitError('');
+        setErrors(prev => {
+          const next = { ...prev };
+          delete next.childPhotoUrl;
+          return next;
+        });
+      };
+      img.onerror = () => {
+        setErrors(prev => ({
+          ...prev,
+          childPhotoUrl: 'Unable to read this image file. Please try another JPG or PNG photo.'
         }));
       };
       img.src = event.target?.result as string;
@@ -1606,6 +1670,9 @@ export default function RegistrationHub({
         if (!parentProfilePhoto.trim() || !parentPhotoUploaded) {
           newErrors.parentProfilePhoto = 'Parent profile photo is mandatory. Please upload your photo or take a live selfie to complete signup.';
         }
+        if (!childPhotoUrl.trim()) {
+          newErrors.childPhotoUrl = 'Child photo is mandatory to complete initial signup. Please upload a clear photo of your child.';
+        }
         if (!parentName.trim()) {
           newErrors.parentName = 'Parent full name is required';
         }
@@ -1624,15 +1691,6 @@ export default function RegistrationHub({
         }
         if (!childAge || childAge < 1) {
           setChildAge(5);
-        }
-        if (!parentsIncome || !parentsIncome.trim()) {
-          setParentsIncome('12 to 20 lakhs');
-        }
-        if (!religion || !religion.trim()) {
-          setReligion('Other / Prefer not to state');
-        }
-        if (!caste || !caste.trim()) {
-          setCaste('General');
         }
       }
     } else if (preferredRole === 'Influencer') {
@@ -1796,19 +1854,28 @@ export default function RegistrationHub({
       setFormSubmitError(errValues.length > 0 ? errValues[0] : 'Please complete all required fields before submitting.');
       const targetEl = stepErrors.parentProfilePhoto
         ? document.getElementById('parent-profile-photo-section')
-        : (document.getElementById('reg-form') || document.getElementById('reg-registration-form'));
+        : stepErrors.childPhotoUrl
+          ? document.getElementById('child-photo-section')
+          : (document.getElementById('reg-form') || document.getElementById('reg-registration-form'));
       if (targetEl) {
         targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
       return;
     }
 
-    // Defense-in-depth guard: Parent signup strictly requires an uploaded parent photo
+    // Defense-in-depth guard: Parent signup strictly requires both parent and child photos
     if (preferredRole === 'Parent' && (!parentProfilePhoto.trim() || !parentPhotoUploaded)) {
       const msg = 'Parent profile photo is mandatory. Please upload your photo or take a live selfie to complete signup.';
       setErrors(prev => ({ ...prev, parentProfilePhoto: msg }));
       setFormSubmitError(msg);
       document.getElementById('parent-profile-photo-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (preferredRole === 'Parent' && !childPhotoUrl.trim()) {
+      const msg = 'Child photo is mandatory to complete initial signup. Please upload a clear photo of your child.';
+      setErrors(prev => ({ ...prev, childPhotoUrl: msg }));
+      setFormSubmitError(msg);
+      document.getElementById('child-photo-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -1905,15 +1972,15 @@ export default function RegistrationHub({
         faceVerificationScore,
         faceVerificationTimestamp: new Date().toISOString(),
         ageUnit,
-        parentsIncome: (parentsIncome && parentsIncome.trim()) ? parentsIncome.trim() : '12 to 20 lakhs',
-        caste: (caste && caste.trim()) ? (caste === 'Other / Community Not Listed' && customCaste.trim() ? customCaste.trim() : caste.trim()) : 'General',
-        religion: (religion && religion.trim()) ? religion.trim() : 'Other / Prefer not to state',
+        parentsIncome: (parentsIncome && parentsIncome.trim()) ? parentsIncome.trim() : undefined,
+        caste: (caste && caste.trim()) ? (caste === 'Other / Community Not Listed' && customCaste.trim() ? customCaste.trim() : caste.trim()) : undefined,
+        religion: (religion && religion.trim()) ? religion.trim() : undefined,
         generalAvailability: generalAvailability.length > 0 ? generalAvailability : ['Weekdays After School', 'Weekends (Sat & Sun)'],
         childPrivacySetting: childPrivacySetting || 'full',
-        parentProfession: parentProfession.trim() || 'Professional',
+        parentProfession: parentProfession.trim() || undefined,
         parentGender: parentGender || 'Mother',
-        motherTongue: motherTongue.trim() || 'English, Hindi',
-        languagesKnown: languagesKnown.length > 0 ? languagesKnown : ['English', 'Hindi'],
+        motherTongue: motherTongue.trim() || undefined,
+        languagesKnown: languagesKnown.length > 0 ? languagesKnown : undefined,
         phoneNumber: phoneNumber.trim(),
         phoneVerified: true,
         email: email.trim(),
@@ -2995,6 +3062,123 @@ export default function RegistrationHub({
                   )}
                 </div>
 
+                {/* Mandatory Child Photo Upload Section */}
+                {preferredRole === 'Parent' && (
+                  <div
+                    id="child-photo-section"
+                    className={`p-4 sm:p-5 rounded-2xl border-2 space-y-3.5 transition-all ${
+                      errors.childPhotoUrl
+                        ? 'bg-red-50/50 border-red-400 shadow-xs'
+                        : childPhotoUrl
+                          ? 'bg-emerald-50/40 border-emerald-200'
+                          : 'bg-amber-50/50 border-amber-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5">
+                        <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Baby className="w-4 h-4" />
+                        </div>
+                        <div>
+                          <h4 className="text-xs sm:text-sm font-black text-slate-900 flex items-center gap-1.5">
+                            <span>Child Photo</span>
+                            <span className="text-rose-600">*</span>
+                          </h4>
+                          <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
+                            Upload a clear, recent photo of your child. Required at sign-up and visible only to verified neighborhood parent accounts.
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={`text-[9.5px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full shrink-0 border ${
+                          childPhotoUrl
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-100 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {childPhotoUrl ? '✓ Uploaded' : 'Mandatory'}
+                      </span>
+                    </div>
+
+                    {childPhotoUrl ? (
+                      <div className="flex flex-col sm:flex-row items-center gap-4 bg-white p-3.5 rounded-xl border border-emerald-200 shadow-2xs">
+                        <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-slate-100 border-2 border-emerald-400 shadow-xs shrink-0">
+                          <img
+                            src={childPhotoUrl}
+                            alt="Child Profile Preview"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <div className="space-y-2 text-center sm:text-left flex-1 min-w-0">
+                          <span className="bg-emerald-100 text-emerald-800 text-[10px] font-black px-2.5 py-0.5 rounded-full inline-flex items-center gap-1">
+                            <Check className="w-3 h-3 text-emerald-700" />
+                            Child Photo Ready
+                          </span>
+                          <p className="text-[11px] text-slate-600 leading-snug">
+                            Protected with parent-only visibility after identity verification.
+                          </p>
+                          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                            <label className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1.5 active:scale-95">
+                              <Upload className="w-3.5 h-3.5" />
+                              <span>Change Photo</span>
+                              <input
+                                type="file"
+                                id="input-child-photo-replace"
+                                accept="image/*"
+                                onChange={handleChildPhotoUpload}
+                                className="hidden"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setChildPhotoUrl('')}
+                              className="px-2.5 py-1.5 text-rose-600 hover:bg-rose-50 rounded-xl text-[11px] font-bold transition cursor-pointer"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <label
+                        htmlFor="input-child-photo-upload"
+                        className="bg-white p-4 rounded-xl border-2 border-dashed border-amber-300 hover:border-amber-500 hover:bg-amber-50/30 transition flex flex-col items-center justify-center text-center space-y-2.5 cursor-pointer group"
+                      >
+                        <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center group-hover:scale-105 transition">
+                          <Upload className="w-5 h-5" />
+                        </div>
+                        <div>
+                          <span className="font-bold text-xs text-slate-900 block">Upload Child Photo</span>
+                          <span className="text-[10.5px] text-slate-500 block mt-0.5">
+                            Select a clear photo from your phone or computer (JPG/PNG)
+                          </span>
+                        </div>
+                        <span className="py-2 px-4 bg-slate-900 group-hover:bg-slate-800 text-white font-bold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 transition">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Choose Child Photo</span>
+                        </span>
+                        <input
+                          id="input-child-photo-upload"
+                          type="file"
+                          accept="image/*"
+                          onChange={handleChildPhotoUpload}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+
+                    {errors.childPhotoUrl && (
+                      <div
+                        id="error-child-photo"
+                        className="p-2.5 bg-red-100/80 border border-red-300 rounded-xl text-[11px] text-red-700 font-bold flex items-center gap-2"
+                      >
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                        <span>{errors.childPhotoUrl}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 {/* Parent Name */}
                 <div className="flex flex-col space-y-1.5">
                   <label className="text-xs font-bold text-slate-700">Parent Full Name</label>
@@ -3216,29 +3400,7 @@ export default function RegistrationHub({
                   </div>
                 </div>
 
-                {/* Parent Profession & Mother Tongue */}
-                <div className="grid grid-cols-2 gap-3 bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80">
-                  <div className="flex flex-col space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700">Parent Profession</label>
-                    <input
-                      type="text"
-                      value={parentProfession}
-                      onChange={(e) => setParentProfession(e.target.value)}
-                      placeholder="e.g. Software Engineer, Doctor"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none"
-                    />
-                  </div>
-                  <div className="flex flex-col space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700">Mother Tongue</label>
-                    <input
-                      type="text"
-                      value={motherTongue}
-                      onChange={(e) => setMotherTongue(e.target.value)}
-                      placeholder="e.g. Hindi, Kannada, Tamil"
-                      className="px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs outline-none"
-                    />
-                  </div>
-                </div>
+                {/* Matching Preferences moved to optional post-KYC step */}
 
                 {/* Child Interests Selection */}
                 <div className="bg-slate-50/70 p-4 rounded-2xl border border-slate-200/80 space-y-2">
@@ -3345,180 +3507,19 @@ export default function RegistrationHub({
                   </div>
                 </div>
 
-                {/* Mandatory Parents' Income Radio Field (Strictly Confidential - Matchmaking Only) */}
-                <div className={`p-4 rounded-2xl border space-y-3 ${errors.parentsIncome ? 'bg-red-50/40 border-red-300' : 'bg-slate-50/70 border-slate-200/80'}`}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Lock className="w-4 h-4 text-orange-500" />
-                      <span>Parents' Annual Household Income</span>
-                    </label>
-                    <span className="text-[9px] bg-orange-100 text-orange-700 font-bold px-2 py-0.5 rounded-full">
-                      Mandatory • Hidden
-                    </span>
+                {/* Optional Family Matching Preferences Notice (Collected Post-KYC) */}
+                <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/90 flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-xl bg-teal-100 text-teal-700 flex items-center justify-center shrink-0">
+                    <Sparkles className="w-4 h-4" />
                   </div>
-
-                  {/* Mandatory Note for Parents */}
-                  <div className="p-3 bg-amber-50/90 border border-amber-200/90 rounded-xl text-[11px] text-amber-900 leading-relaxed space-y-1">
-                    <p className="font-bold flex items-center gap-1 text-amber-950">
-                      <span>🔒 100% Private & Confidential Notice</span>
+                  <div className="space-y-1">
+                    <p className="text-xs font-bold text-slate-900">
+                      Matching preferences asked later (optional)
                     </p>
-                    <p>
-                      <strong>Note:</strong> This information is strictly confidential, 100% private, and will <strong>never be shown on your public profile or visible to any other users</strong>. It is used exclusively by our smart matchmaking algorithm to suggest compatible family playmates. If none of the profiles match or if parents would like broader options, the system progressively introduces compatible playmate families from other income brackets as well.
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      After your KYC is verified, we will optionally invite you to share your profession, language, religion, caste, or family income to help suggest similar families. Every field is strictly optional and private — you can skip any or all of them anytime.
                     </p>
                   </div>
-
-                  {/* 7 Radio Options */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-                    {PARENTS_INCOME_OPTIONS.map((inc) => (
-                      <label
-                        key={inc}
-                        onClick={() => {
-                          setParentsIncome(inc);
-                          if (errors.parentsIncome) {
-                            setErrors(prev => {
-                              const copy = { ...prev };
-                              delete copy.parentsIncome;
-                              return copy;
-                            });
-                          }
-                        }}
-                        className={`flex items-center gap-2.5 p-2.5 rounded-xl border transition cursor-pointer ${
-                          parentsIncome === inc
-                            ? 'bg-orange-500 text-white border-orange-600 shadow-xs'
-                            : 'bg-white text-slate-700 border-slate-200 hover:border-orange-200 hover:bg-orange-50/30'
-                        }`}
-                      >
-                        <input
-                          type="radio"
-                          name="parentsIncome"
-                          value={inc}
-                          checked={parentsIncome === inc}
-                          onChange={() => {
-                            setParentsIncome(inc);
-                            if (errors.parentsIncome) {
-                              setErrors(prev => {
-                                const copy = { ...prev };
-                                delete copy.parentsIncome;
-                                return copy;
-                              });
-                            }
-                          }}
-                          className="text-orange-600 focus:ring-orange-400"
-                        />
-                        <span className={`text-xs ${parentsIncome === inc ? 'font-bold text-white' : 'font-medium text-slate-700'}`}>
-                          {inc}
-                        </span>
-                      </label>
-                    ))}
-                  </div>
-                  {errors.parentsIncome && (
-                    <p className="text-[11px] text-red-500 font-semibold">{errors.parentsIncome}</p>
-                  )}
-                </div>
-
-                {/* Mandatory Religion & Caste Select Fields */}
-                <div className={`p-4 rounded-2xl border space-y-3.5 ${errors.religion || errors.caste ? 'bg-red-50/40 border-red-300' : 'bg-slate-50/70 border-slate-200/80'}`}>
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                      <Users className="w-4 h-4 text-orange-500" />
-                      <span>Religion & Caste / Community</span>
-                    </label>
-                    <span className="text-[9px] bg-orange-100 text-orange-700 font-bold px-2 py-0.5 rounded-full">
-                      Mandatory
-                    </span>
-                  </div>
-
-                  {/* Privacy & Matching Note */}
-                  <div className="p-3 bg-blue-50/80 border border-blue-200/80 rounded-xl text-[11px] text-blue-900 leading-relaxed space-y-1">
-                    <p className="font-bold flex items-center gap-1 text-blue-950">
-                      <span>🛡️ Community & Culture Affinity Matching Note</span>
-                    </p>
-                    <p>
-                      <strong>Note:</strong> Caste and religion details are collected for community preference matching. Your privacy is paramount, and your demographic preferences remain secure.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {/* Religion Select */}
-                    <div className="flex flex-col space-y-1">
-                      <label className="text-[11px] font-bold text-slate-700 flex items-center justify-between">
-                        <span>Select Religion *</span>
-                      </label>
-                      <select
-                        id="select-religion"
-                        value={religion}
-                        onChange={(e) => {
-                          setReligion(e.target.value);
-                          if (errors.religion) {
-                            setErrors(prev => {
-                              const copy = { ...prev };
-                              delete copy.religion;
-                              return copy;
-                            });
-                          }
-                        }}
-                        className={`px-3 py-2.5 bg-white border ${errors.religion ? 'border-red-400' : 'border-slate-200'} rounded-xl text-xs outline-none focus:ring-2 focus:ring-orange-200 font-medium`}
-                      >
-                        <option value="">-- Choose Religion --</option>
-                        {INDIAN_RELIGIONS.map((rel) => (
-                          <option key={rel} value={rel}>{rel}</option>
-                        ))}
-                      </select>
-                      {errors.religion && <p className="text-[10px] text-red-500 font-semibold">{errors.religion}</p>}
-                    </div>
-
-                    {/* Caste Select */}
-                    <div className="flex flex-col space-y-1">
-                      <label className="text-[11px] font-bold text-slate-700 flex items-center justify-between">
-                        <span>Select Caste / Community *</span>
-                      </label>
-                      <select
-                        id="select-caste"
-                        value={caste}
-                        onChange={(e) => {
-                          setCaste(e.target.value);
-                          if (errors.caste) {
-                            setErrors(prev => {
-                              const copy = { ...prev };
-                              delete copy.caste;
-                              return copy;
-                            });
-                          }
-                        }}
-                        className={`px-3 py-2.5 bg-white border ${errors.caste ? 'border-red-400' : 'border-slate-200'} rounded-xl text-xs outline-none focus:ring-2 focus:ring-orange-200 font-medium`}
-                      >
-                        <option value="">-- Choose Caste / Community --</option>
-                        {INDIAN_CASTES.map((cst) => (
-                          <option key={cst} value={cst}>{cst}</option>
-                        ))}
-                      </select>
-                      {errors.caste && <p className="text-[10px] text-red-500 font-semibold">{errors.caste}</p>}
-                    </div>
-                  </div>
-
-                  {/* Custom Subcaste field if "Other" is selected */}
-                  {caste === 'Other / Community Not Listed' && (
-                    <div className="flex flex-col space-y-1 pt-1 animate-fade-in">
-                      <label className="text-[11px] font-bold text-slate-700">Specify Community / Subcaste *</label>
-                      <input
-                        type="text"
-                        value={customCaste}
-                        onChange={(e) => {
-                          setCustomCaste(e.target.value);
-                          if (errors.customCaste) {
-                            setErrors(prev => {
-                              const copy = { ...prev };
-                              delete copy.customCaste;
-                              return copy;
-                            });
-                          }
-                        }}
-                        placeholder="e.g. Specific sub-caste or community name"
-                        className={`px-3.5 py-2 bg-white border ${errors.customCaste ? 'border-red-400' : 'border-slate-200'} rounded-xl text-xs outline-none focus:ring-2 focus:ring-orange-200`}
-                      />
-                      {errors.customCaste && <p className="text-[10px] text-red-500 font-semibold">{errors.customCaste}</p>}
-                    </div>
-                  )}
                 </div>
 
                   {/* Parent KYC & Child Birth Certificate Upload / Skip Section */}

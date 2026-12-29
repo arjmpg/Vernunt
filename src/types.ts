@@ -121,12 +121,15 @@ export interface ChildProfile {
   verificationStatus: VerificationStatus;
   interests: string[];
   photoUrl: string;
-  parentPhotoUrl?: string; // Parent photo (MANDATORY for trust & safety)
-  childPhotoUrl?: string; // Child photo (OPTIONAL for child COPPA/DPDP privacy)
+  parentPhotoUrl?: string; // Parent photo (MANDATORY at initial sign-up for trust & safety)
+  childPhotoUrl?: string; // Child photo (MANDATORY at initial sign-up for verified family matching)
   ageUnit?: 'years' | 'months';
-  parentsIncome?: string; // Hidden in frontend - used strictly for intelligent matching
-  caste?: string;
-  religion?: string;
+  parentsIncome?: string; // Optional post-KYC private matching field - never shown publicly
+  caste?: string; // Optional post-KYC private matching field - never shown publicly
+  religion?: string; // Optional post-KYC private matching field - never shown publicly
+  postKycPreferencesPrompted?: boolean; // Whether optional post-KYC family matching preferences prompt was shown/answered
+  postKycPreferencesSkipped?: boolean; // Whether the parent chose to skip optional post-KYC matching preferences
+  postKycPreferencesUpdatedAt?: string; // ISO timestamp of last optional matching preference save/skip
   generalAvailability?: string[]; // e.g. ['Weekdays After School', 'Weekends']
   childPrivacySetting?: 'full' | 'first_name_only' | 'connections_only'; // Child info privacy control
   parentProfession?: string;
@@ -162,6 +165,8 @@ export interface ChildProfile {
   childBirthCertificateSize?: number; // File size in bytes
   kycSkipped?: boolean; // Whether the user skipped KYC document submission at registration
   kycStatus?: 'pending' | 'verified' | 'rejected' | 'skipped' | 'none'; // Current KYC approval workflow status
+  authProvider?: 'google' | 'phone_otp' | 'email_otp' | string; // Initial sign-up authentication method
+  profileComplete?: boolean; // Whether parent completed child details and KYC submission
   
   // Official DigiLocker (Government of India) e-Aadhaar verification
   digilockerVerified?: boolean;

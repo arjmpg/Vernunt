@@ -2382,12 +2382,38 @@ export default function AdminDashboard({
     );
   }, [isDemoOrGuest]);
 
-  // Helper to accurately classify any user who skipped KYC verification at signup
+  // Helper to accurately classify users who completed initial OTP / Google sign-up before submitting KYC
+  const isInitialSignupUser = React.useCallback((u: ChildProfile) => {
+    if (!u || isDemoOrGuest(u.id)) return false;
+    if (u.userRole === 'Admin') return false;
+    const status = (u.verificationStatus || '').toString().toUpperCase();
+    const kycState = (u.kycStatus || '').toString().toLowerCase();
+    if (status === 'VERIFIED' || status === 'REJECTED' || kycState === 'verified' || kycState === 'rejected') {
+      return false;
+    }
+    if (isPendingKycUser(u)) {
+      return false;
+    }
+    if ((u as any).kycSkipped === true || kycState === 'skipped') {
+      return false;
+    }
+    return (
+      kycState === 'none' ||
+      u.profileComplete === false ||
+      Boolean(u.authProvider && !u.kycSubmitted) ||
+      (!u.childName?.trim() && (!u.childAge || Number(u.childAge) === 0))
+    );
+  }, [isDemoOrGuest, isPendingKycUser]);
+
+  // Helper to accurately classify any user who explicitly skipped KYC verification at signup
   const isSkippedKycUser = React.useCallback((u: ChildProfile) => {
     if (!u || isDemoOrGuest(u.id)) return false;
     const status = (u.verificationStatus || '').toString().toUpperCase();
     const kycState = (u.kycStatus || '').toString().toLowerCase();
     if (status === 'VERIFIED' || status === 'REJECTED' || kycState === 'verified' || kycState === 'rejected') {
+      return false;
+    }
+    if (isInitialSignupUser(u)) {
       return false;
     }
     // Did NOT submit documents, or explicitly marked as skipped
@@ -2396,7 +2422,7 @@ export default function AdminDashboard({
       kycState === 'skipped' || 
       (!u.aadhaarDocName && !u.aadhaarDocUrl && !u.aadhaarVerified && !(u as any).birthCertificateDocName && status !== 'PENDING')
     );
-  }, [isDemoOrGuest]);
+  }, [isDemoOrGuest, isInitialSignupUser]);
 
   // Timestamp-aware user record merge so stale polls never overwrite fresher admin VERIFIED/REJECTED decisions
   const mergeAdminUserRecords = React.useCallback((existing: ChildProfile | undefined, incoming: ChildProfile): ChildProfile => {
@@ -2486,6 +2512,7 @@ export default function AdminDashboard({
 
   const verifiedCount = allUsers.filter(u => u.verificationStatus === VerificationStatus.VERIFIED || String(u.verificationStatus) === 'VERIFIED').length;
   const pendingCount = allUsers.filter(isPendingKycUser).length;
+  const initialSignupCount = allUsers.filter(isInitialSignupUser).length;
   const skippedCount = allUsers.filter(isSkippedKycUser).length;
   const organizerCount = allUsers.filter(isEventHostApplicantOrRole).length;
   const pendingHostApprovalCount = allUsers.filter(
@@ -2502,6 +2529,7 @@ export default function AdminDashboard({
       (u.companyName || '').toLowerCase().includes(term) ||
       (u.email || '').toLowerCase().includes(term) ||
       (u.phoneNumber || '').toLowerCase().includes(term) ||
+      (u.authProvider || '').toLowerCase().includes(term) ||
       (u.id || '').toLowerCase().includes(term);
 
     const matchesRole = roleFilter === 'all' || u.userRole === roleFilter;
@@ -2510,6 +2538,8 @@ export default function AdminDashboard({
     if (verificationFilter !== 'all') {
       if (verificationFilter === 'aadhaar') {
         matchesVerification = !!u.aadhaarVerified;
+      } else if (verificationFilter === 'initial_signup') {
+        matchesVerification = isInitialSignupUser(u);
       } else {
         matchesVerification = u.verificationStatus === verificationFilter;
       }
@@ -2517,6 +2547,7 @@ export default function AdminDashboard({
 
     if (activeSubTab === 'verified') return matchesSearch && (u.verificationStatus === VerificationStatus.VERIFIED || String(u.verificationStatus) === 'VERIFIED');
     if (activeSubTab === 'pending') return matchesSearch && isPendingKycUser(u);
+    if (activeSubTab === 'initial_signup') return matchesSearch && isInitialSignupUser(u);
     if (activeSubTab === 'skipped') return matchesSearch && isSkippedKycUser(u);
     if (activeSubTab === 'organizers') return matchesSearch && isEventHostApplicantOrRole(u);
     if (activeSubTab === 'admins') return matchesSearch && u.userRole === 'Admin';
@@ -4216,6 +4247,17 @@ export default function AdminDashboard({
                 <li>
                   <button 
                     type="button" 
+                    id="admin-subtab-initial-signup"
+                    onClick={() => setActiveSubTab('initial_signup')}
+                    className={`hover:text-[#2271b1] cursor-pointer ${activeSubTab === 'initial_signup' ? 'text-[#1d2327] font-bold' : 'text-[#2271b1]'}`}
+                  >
+                    Initial Sign-Up <span className="text-sky-700 font-bold">({initialSignupCount})</span>
+                  </button>
+                  <span className="mx-1 text-[#dcdcde]">|</span>
+                </li>
+                <li>
+                  <button 
+                    type="button" 
                     onClick={() => setActiveSubTab('skipped')}
                     className={`hover:text-[#2271b1] ${activeSubTab === 'skipped' ? 'text-[#1d2327] font-bold' : 'text-[#2271b1]'}`}
                   >
@@ -4323,6 +4365,7 @@ export default function AdminDashboard({
                     <option value="all">All KYC Status</option>
                     <option value={VerificationStatus.VERIFIED}>Verified Only</option>
                     <option value={VerificationStatus.PENDING}>Pending Review</option>
+                    <option value="initial_signup">Initial Sign-Up (Pre-KYC)</option>
                     <option value="aadhaar">Aadhaar Verified</option>
                     <option value={VerificationStatus.UNVERIFIED}>Unverified</option>
                   </select>
@@ -4483,7 +4526,7 @@ export default function AdminDashboard({
                                     onClick={() => handleSelectUser(u)}
                                     className="font-bold text-[#2271b1] hover:text-[#135e96] hover:underline block text-left"
                                   >
-                                    {u.childName || u.parentName}
+                                    {u.childName || u.parentName || u.email || u.phoneNumber || 'New Sign-Up'}
                                   </button>
                                   <span className="text-[10px] text-[#646970] font-mono block">ID: {u.id.slice(0, 10)}...</span>
 
@@ -4558,13 +4601,28 @@ export default function AdminDashboard({
 
                             {/* Child & Age */}
                             <td className="py-3 px-3 text-[#50575e]">
-                              {u.childName} ({u.childAge} yrs)
+                              {u.childName?.trim() || (u.childAge && Number(u.childAge) > 0) ? (
+                                <span>{u.childName || 'Child'} ({u.childAge || 0} yrs)</span>
+                              ) : (
+                                <span className="italic text-[#646970] text-[11px]">Pre-KYC (not added yet)</span>
+                              )}
                             </td>
 
                             {/* Mobile & Email */}
                             <td className="py-3 px-3 font-mono text-[11px] text-[#50575e]">
                               <div>{showUnmaskedPii ? u.phoneNumber : maskPhone(u.phoneNumber)}</div>
                               <div className="text-[10px] text-[#646970]">{showUnmaskedPii ? u.email : maskEmail(u.email)}</div>
+                              {u.authProvider && (
+                                <span className="inline-block mt-1 font-sans text-[9.5px] font-semibold px-1.5 py-0.5 rounded-xs bg-sky-50 text-sky-800 border border-sky-200">
+                                  {u.authProvider === 'google'
+                                    ? 'Google Sign-Up'
+                                    : u.authProvider === 'phone_otp'
+                                      ? 'Phone OTP'
+                                      : u.authProvider === 'email_otp'
+                                        ? 'Email OTP'
+                                        : u.authProvider}
+                                </span>
+                              )}
                             </td>
 
                             {/* KYC / Uploaded Documents (Admin Only) */}
@@ -4599,6 +4657,10 @@ export default function AdminDashboard({
                                 ) : u.aadhaarVerified ? (
                                   <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-xs font-bold text-[10px]">
                                     <ShieldCheck className="w-3 h-3 text-emerald-600" /> Aadhaar Linked
+                                  </span>
+                                ) : isInitialSignupUser(u) ? (
+                                  <span className="inline-flex items-center gap-1 bg-sky-50 text-sky-800 border border-sky-200 px-2 py-0.5 rounded-xs font-semibold text-[10px]">
+                                    Initial Sign-Up · Pre-KYC
                                   </span>
                                 ) : (
                                   <span className="inline-flex items-center gap-1 bg-[#f6f7f7] text-[#646970] border border-[#dcdcde] px-2 py-0.5 rounded-xs text-[10px]">
@@ -4754,9 +4816,10 @@ export default function AdminDashboard({
                               <span className={`inline-block font-bold text-[10px] uppercase px-2 py-0.5 rounded-xs ${
                                 u.verificationStatus === VerificationStatus.VERIFIED ? 'bg-emerald-100 text-emerald-800' :
                                 u.verificationStatus === VerificationStatus.PENDING ? 'bg-amber-100 text-amber-800' :
+                                isInitialSignupUser(u) ? 'bg-sky-100 text-sky-800' :
                                 'bg-red-100 text-red-800'
                               }`}>
-                                {u.verificationStatus || 'Unverified'}
+                                {isInitialSignupUser(u) ? 'Initial Sign-Up' : (u.verificationStatus || 'Unverified')}
                               </span>
                               {isPendingKycUser(u) && (
                                 <div className="flex items-center justify-end gap-1 mt-1.5">

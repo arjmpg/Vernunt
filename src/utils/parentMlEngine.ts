@@ -82,7 +82,9 @@ export interface SanitizedAdultAccountFeatures {
   declaredInterests: string[];
   declaredAvailability: string[];
   ageBracketIndex: number; // Coarse 0..4 bracket only, zero exact birthdates/child PII
-  incomeTierIndex: number;
+  incomeTierIndex: number | null;
+  religion?: string;
+  caste?: string;
   isParentVerified: boolean;
   isCommunityHost: boolean;
 }
@@ -332,7 +334,20 @@ export function sanitizeProfileForParentML(profile: ChildProfile): SanitizedAdul
     declaredInterests: Array.isArray(profile.interests) ? [...profile.interests] : [],
     declaredAvailability: Array.isArray(profile.generalAvailability) ? [...profile.generalAvailability] : [],
     ageBracketIndex,
-    incomeTierIndex: profile.parentsIncome ? (INCOME_TIER_WEIGHTS[profile.parentsIncome] ?? 2) : 2,
+    incomeTierIndex:
+      profile.parentsIncome && profile.parentsIncome !== 'Prefer not to say'
+        ? (INCOME_TIER_WEIGHTS[profile.parentsIncome] ?? null)
+        : null,
+    religion:
+      profile.religion &&
+      profile.religion !== 'Other / Prefer not to state' &&
+      profile.religion !== 'Prefer not to say'
+        ? profile.religion.trim()
+        : undefined,
+    caste:
+      profile.caste && profile.caste !== 'Prefer not to say'
+        ? profile.caste.trim()
+        : undefined,
     isParentVerified: Boolean(profile.aadhaarVerified || profile.digilockerVerified),
     isCommunityHost: Boolean(profile.userRole === 'Influencer' || profile.isInfluencerSpotlight)
   };
@@ -583,7 +598,7 @@ function computeAdultCollaborativeScore(
     }
   }
 
-  // Language & neighbourhood co-occurrence bonus (adult account attributes only)
+  // Language & optional adult background affinity (only boosts when both opted in — never penalizes skips)
   const sharedLang = p1.languagesKnown.some(l1 =>
     p2.languagesKnown.some(l2 => l1.toLowerCase() === l2.toLowerCase())
   );
@@ -592,6 +607,26 @@ function computeAdultCollaborativeScore(
     if (!bestClusterLabel) {
       bestClusterLabel = 'Parents in similar language & hobby circles connected here';
     }
+  }
+  const sharedProfession =
+    p1.adultProfession.trim().length > 2 &&
+    p2.adultProfession.trim().length > 2 &&
+    p1.adultProfession.toLowerCase().trim() === p2.adultProfession.toLowerCase().trim();
+  const sharedReligion =
+    Boolean(p1.religion && p2.religion && p1.religion.toLowerCase() === p2.religion.toLowerCase());
+  const sharedCaste =
+    Boolean(p1.caste && p2.caste && p1.caste.toLowerCase() === p2.caste.toLowerCase());
+  if (sharedProfession) {
+    bestClusterScore = clamp(bestClusterScore + 0.05, 0, 0.98);
+    if (!bestClusterLabel) {
+      bestClusterLabel = 'Parents in similar professions connected here';
+    }
+  }
+  if (sharedReligion) {
+    bestClusterScore = clamp(bestClusterScore + 0.04, 0, 0.98);
+  }
+  if (sharedCaste) {
+    bestClusterScore = clamp(bestClusterScore + 0.03, 0, 0.98);
   }
 
   return { score: bestClusterScore, reason: bestClusterLabel };
@@ -687,9 +722,12 @@ export function buildMatchFeatureVector(
   // 6. Collaborative Filtering feature
   const collab = computeAdultCollaborativeScore(vAdult, cAdult, mlState);
 
-  // 7. Parent Verification & Demographic Fallback Trust
-  const incomeDiff = Math.abs(vAdult.incomeTierIndex - cAdult.incomeTierIndex);
-  const incomeCompat = incomeDiff === 0 ? 0.4 : incomeDiff === 1 ? 0.3 : 0.2;
+  // 7. Parent Verification & Optional Income Compatibility (neutral if either skipped)
+  let incomeCompat = 0.3;
+  if (vAdult.incomeTierIndex !== null && cAdult.incomeTierIndex !== null) {
+    const incomeDiff = Math.abs(vAdult.incomeTierIndex - cAdult.incomeTierIndex);
+    incomeCompat = incomeDiff === 0 ? 0.4 : incomeDiff === 1 ? 0.32 : 0.22;
+  }
   const verifScore = cAdult.isParentVerified ? 0.45 : 0.2;
   const hostScore = cAdult.isCommunityHost ? 0.15 : 0.05;
   const parentTrust = clamp(verifScore + incomeCompat + hostScore, 0.2, 1.0);
