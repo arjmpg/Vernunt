@@ -26,6 +26,7 @@ import {
   isPlaymatesKycPending,
   stripUndefinedDeep,
 } from '../../utils/expressSignupHelper.ts';
+import { compressKycImageDataUrl, uploadAndPersistKycDoc } from '../../utils/kycDocStorage.ts';
 
 interface PlaymatesKycGateProps {
   userProfile: ChildProfile;
@@ -41,30 +42,17 @@ async function fileToCompactDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read file.'));
-    reader.onload = () => {
+    reader.onload = async () => {
       const result = String(reader.result || '');
-      if (!file.type.startsWith('image/') || file.size <= 450 * 1024) {
+      if (!file.type.startsWith('image/')) {
         resolve(result);
         return;
       }
-      // Compress large images slightly so Firestore/API payloads stay snappy
-      const img = new Image();
-      img.onerror = () => resolve(result);
-      img.onload = () => {
-        const maxDim = 1200;
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(result);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL('image/jpeg', 0.78));
-      };
-      img.src = result;
+      const compact = await compressKycImageDataUrl(result, file.type || 'image/jpeg', {
+        maxSide: 900,
+        maxChars: 130_000,
+      });
+      resolve(compact);
     };
     reader.readAsDataURL(file);
   });
@@ -144,19 +132,32 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
       return;
     }
     try {
-      const dataUrl = await fileToCompactDataUrl(file);
-      if (target === 'photo') {
-        setParentPhotoUrl(dataUrl);
-      } else if (target === 'child_photo') {
-        setChildPhotoUrl(dataUrl);
-      } else if (target === 'aadhaar') {
-        setAadhaarDocUrl(dataUrl);
-        setAadhaarDocName(file.name);
-        setAadhaarDocSize(file.size);
+      if (target === 'photo' || target === 'child_photo') {
+        const dataUrl = await fileToCompactDataUrl(file);
+        if (target === 'photo') setParentPhotoUrl(dataUrl);
+        else setChildPhotoUrl(dataUrl);
       } else {
-        setBirthCertUrl(dataUrl);
-        setBirthCertName(file.name);
-        setBirthCertSize(file.size);
+        const rawDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Could not read selected file.'));
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.readAsDataURL(file);
+        });
+        const stored = await uploadAndPersistKycDoc({
+          rawDataUrl,
+          fileName: file.name,
+          mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+          docPrefix: target === 'aadhaar' ? 'aadhaar' : 'birthcert',
+        });
+        if (target === 'aadhaar') {
+          setAadhaarDocUrl(stored.docUrl);
+          setAadhaarDocName(file.name);
+          setAadhaarDocSize(file.size);
+        } else {
+          setBirthCertUrl(stored.docUrl);
+          setBirthCertName(file.name);
+          setBirthCertSize(file.size);
+        }
       }
     } catch (err: any) {
       setErrorMessage(err?.message || 'Could not process the selected file.');

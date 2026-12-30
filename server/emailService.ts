@@ -1893,6 +1893,7 @@ export async function sendAdminNewSignupEmail(options: {
 const recentAdminVendorSignupMap = new Map<string, number>();
 const recentAdminKycAlertMap = new Map<string, number>();
 const recentUserKycApprovalMap = new Map<string, number>();
+const recentVendorApprovalMap = new Map<string, number>();
 const DEDUP_WINDOW_MS = 30 * 1000;
 
 /**
@@ -2148,12 +2149,50 @@ export async function sendAdminKycSubmittedEmail(options: {
   };
 }
 
+export type UserApprovalStage =
+  | 'initial_signup'
+  | 'kyc'
+  | 'event_host'
+  | 'influencer'
+  | 'daycare'
+  | 'specialist';
+
+function resolveApprovalStage(user: Record<string, any>, explicitStage?: string): UserApprovalStage {
+  const valid: UserApprovalStage[] = ['initial_signup', 'kyc', 'event_host', 'influencer', 'daycare', 'specialist'];
+  if (explicitStage && valid.includes(explicitStage as UserApprovalStage)) {
+    return explicitStage as UserApprovalStage;
+  }
+  const role = String(user.userRole || user.role || 'Parent').trim();
+  if (user.hostApprovalStatus === 'approved' || role === 'Event Organizer') return 'event_host';
+  if (role === 'Influencer') return 'influencer';
+  if (role === 'Daycare Center') return 'daycare';
+  if (role === 'Portfolio Professional') return 'specialist';
+  const kycState = String(user.kycStatus || '').toLowerCase();
+  const hasKycDocs = Boolean(
+    user.aadhaarDocUrl ||
+    user.aadhaarDocName ||
+    user.birthCertificateDocUrl ||
+    user.birthCertificateDocName ||
+    user.idDocUrl ||
+    user.idDocumentName
+  );
+  if (
+    kycState === 'none' ||
+    user.profileComplete === false ||
+    (Boolean(user.authProvider) && !user.kycSubmitted && !hasKycDocs)
+  ) {
+    return 'initial_signup';
+  }
+  return 'kyc';
+}
+
 /**
- * Send Confirmation Email to User when Admin Approves their Profile & KYC Verification
+ * Send Confirmation Email to User when Admin Approves their Sign-Up / KYC / Host / Partner Account
  */
 export async function sendUserKycApprovedEmail(options: {
   user: Record<string, any>;
   loginUrl?: string;
+  approvalStage?: UserApprovalStage | string;
   adminInstance?: any;
   force?: boolean;
 }): Promise<{ success: boolean; deduplicated?: boolean; logId?: string; previewUrl?: string; error?: string }> {
@@ -2163,7 +2202,8 @@ export async function sendUserKycApprovedEmail(options: {
     return { success: false, error: 'User email is missing or invalid.' };
   }
 
-  const dedupKey = `${String(u.id || u.userId || '').trim().toLowerCase()}|${toEmail}`;
+  const stage = resolveApprovalStage(u, options.approvalStage);
+  const dedupKey = `${String(u.id || u.userId || '').trim().toLowerCase()}|${toEmail}|${stage}`;
   const nowMs = Date.now();
   if (!options.force) {
     const lastSent = recentUserKycApprovalMap.get(dedupKey);
@@ -2182,38 +2222,119 @@ export async function sendUserKycApprovedEmail(options: {
     timeStyle: 'short'
   });
 
-  const subject = `✅ Your Vernunt Profile & KYC Verification Have Been Approved!`;
+  const stageCopy: Record<UserApprovalStage, {
+    subject: string;
+    badge: string;
+    statusLabel: string;
+    intro: string;
+    bullets: string[];
+    ctaLabel: string;
+  }> = {
+    initial_signup: {
+      subject: `✅ Your Vernunt Account Has Been Approved!`,
+      badge: '✅ Account Approved',
+      statusLabel: 'APPROVED & ACTIVE',
+      intro: `Great news! Your initial <strong>${escapeHtml(targetRole)}</strong> sign-up on <strong>Vernunt</strong> has been officially <strong>APPROVED</strong> by our team.`,
+      bullets: [
+        'Full access to your Vernunt family account and community sections',
+        'Complete your child profile & optional matching preferences anytime in Profile',
+        'Explore verified parks, kids events, marketplace items, and swap/rent listings'
+      ],
+      ctaLabel: 'Open Your Vernunt Account'
+    },
+    event_host: {
+      subject: `🎉 Your Vernunt Event Host Application Is Approved!`,
+      badge: '🎉 Event Host Approved',
+      statusLabel: 'APPROVED EVENT HOST',
+      intro: `Congratulations! Your <strong>Event Host / Organizer</strong> application on <strong>Vernunt</strong> has been officially <strong>APPROVED</strong>.`,
+      bullets: [
+        'Create and publish kids events, workshops, and camps on Vernunt',
+        'Manage attendee rosters, tickets, and QR check-in from your Host Portal',
+        'Verified Event Host trust badge displayed on your events'
+      ],
+      ctaLabel: 'Open Your Event Host Portal'
+    },
+    influencer: {
+      subject: `🌟 Your Vernunt Community Ambassador Account Is Approved!`,
+      badge: '🌟 Ambassador Approved',
+      statusLabel: 'VERIFIED AMBASSADOR',
+      intro: `Congratulations! Your <strong>Community Ambassador / Influencer</strong> account on <strong>Vernunt</strong> has been officially <strong>APPROVED</strong>.`,
+      bullets: [
+        'Verified Ambassador badge displayed across your profile and referrals',
+        'Share invites and host community meetups with neighborhood families',
+        'Full access to events, marketplace, and family discovery'
+      ],
+      ctaLabel: 'Open Your Vernunt Account'
+    },
+    daycare: {
+      subject: `✅ Your Vernunt Daycare / Crèche Profile Is Approved!`,
+      badge: '✅ Partner Approved',
+      statusLabel: 'VERIFIED DAYCARE',
+      intro: `Congratulations! Your <strong>Daycare Center / Crèche</strong> profile on <strong>Vernunt</strong> has been officially <strong>APPROVED</strong>.`,
+      bullets: [
+        'Verified Daycare badge shown to parents searching nearby care',
+        'Receive parent inquiries and schedule facility tours',
+        'Manage your profile and listings from your dashboard'
+      ],
+      ctaLabel: 'Open Your Partner Dashboard'
+    },
+    specialist: {
+      subject: `✅ Your Vernunt Specialist Profile Is Approved!`,
+      badge: '✅ Specialist Approved',
+      statusLabel: 'VERIFIED SPECIALIST',
+      intro: `Congratulations! Your <strong>Portfolio Professional / Specialist</strong> profile on <strong>Vernunt</strong> has been officially <strong>APPROVED</strong>.`,
+      bullets: [
+        'Verified Specialist badge visible to families on Vernunt',
+        'Receive bookings and parent inquiries directly',
+        'Showcase workshops, credentials, and portfolio services'
+      ],
+      ctaLabel: 'Open Your Vernunt Account'
+    },
+    kyc: {
+      subject: `✅ Your Vernunt Profile & KYC Verification Have Been Approved!`,
+      badge: '✅ KYC Approved & Verified',
+      statusLabel: 'VERIFIED & APPROVED',
+      intro: `Congratulations! Your <strong>${escapeHtml(targetRole)}</strong> profile and KYC identity verification on <strong>Vernunt</strong> have been officially <strong>APPROVED</strong> by our verification team.`,
+      bullets: [
+        'Verified Child-Safety Badge displayed on your profile',
+        'Full access to connect with verified neighborhood playmates &amp; private parent chats',
+        'Instant booking for kids events, workshops, daycare, and toy swap &amp; rent listings',
+        'Optional private matching preferences (profession, languages, religion, caste, income) are available anytime inside your Profile'
+      ],
+      ctaLabel: 'Log In to Your Verified Vernunt Account'
+    }
+  };
+
+  const copy = stageCopy[stage];
   const mainHtml = `
     <p>Hello <strong>${escapeHtml(targetName)}</strong>,</p>
-    <p>Congratulations! Your <strong>${escapeHtml(targetRole)}</strong> profile and KYC identity verification on <strong>Vernunt</strong> have been officially <strong>APPROVED</strong> by our verification team.</p>
+    <p>${copy.intro}</p>
     <div class="details-card">
       <div class="details-row"><span class="details-label">Account Name</span><span class="details-value">${escapeHtml(targetName)}</span></div>
       <div class="details-row"><span class="details-label">Role</span><span class="details-value">${escapeHtml(targetRole)}</span></div>
-      <div class="details-row"><span class="details-label">KYC Status</span><span class="details-value"><span class="status-pill status-paid">VERIFIED &amp; APPROVED</span></span></div>
+      <div class="details-row"><span class="details-label">Status</span><span class="details-value"><span class="status-pill status-paid">${copy.statusLabel}</span></span></div>
       <div class="details-row"><span class="details-label">Approved On (IST)</span><span class="details-value">${escapeHtml(approvedAtIst)}</span></div>
     </div>
     <p><strong>What is now unlocked on your account:</strong></p>
     <ul style="margin:8px 0 16px 18px;padding:0;font-size:13.5px;color:#334155;">
-      <li>Verified Child-Safety Badge displayed on your profile</li>
-      <li>Full access to connect with verified neighborhood playmates &amp; private parent chats</li>
-      <li>Instant booking for kids events, workshops, daycare, and toy swap &amp; rent listings</li>
+      ${copy.bullets.map(b => `<li>${b}</li>`).join('\n      ')}
     </ul>
   `;
 
   const htmlContent = buildVernuntEmailTemplate({
-    title: subject,
-    badgeText: '✅ KYC Approved & Verified',
+    title: copy.subject,
+    badgeText: copy.badge,
     mainContentHtml: mainHtml,
-    callToAction: { label: 'Log In to Your Verified Vernunt Account', url: loginLink },
+    callToAction: { label: copy.ctaLabel, url: loginLink },
     footerNote: 'Welcome to our safe, verified neighborhood community!'
   });
 
   const textContent = [
     `Hello ${targetName},`,
     '',
-    `Congratulations! Your ${targetRole} profile and KYC identity verification on Vernunt have been officially APPROVED by our admin team (${approvedAtIst}).`,
+    `Congratulations! Your ${targetRole} account (${copy.statusLabel}) on Vernunt has been officially APPROVED by our admin team (${approvedAtIst}).`,
     '',
-    `Log in now to access verified playdates, community events, and family connections:`,
+    `Open your account:`,
     loginLink,
     '',
     '- The Vernunt Safety & Community Team'
@@ -2221,19 +2342,118 @@ export async function sendUserKycApprovedEmail(options: {
 
   const res = await sendEmailMessage({
     to: toEmail,
-    subject,
+    subject: copy.subject,
     type: 'profile_approved',
-    triggerSource: 'Admin Approved User KYC',
+    triggerSource: `Admin Approved (${stage})`,
     htmlContent,
     textContent,
     adminInstance: options.adminInstance
   });
 
   if (res.success) {
-    console.log(`[EmailService] ✅ KYC approval email delivered to "${targetName}" <${toEmail}>`);
+    console.log(`[EmailService] ✅ Approval email (${stage}) delivered to "${targetName}" <${toEmail}>`);
   } else {
     recentUserKycApprovalMap.delete(dedupKey);
-    console.error(`[EmailService] ❌ KYC approval email failed for "${targetName}" <${toEmail}>:`, res.error);
+    console.error(`[EmailService] ❌ Approval email (${stage}) failed for "${targetName}" <${toEmail}>:`, res.error);
+  }
+  return {
+    success: res.success,
+    deduplicated: false,
+    logId: res.logId,
+    previewUrl: res.previewUrl,
+    error: res.error
+  };
+}
+
+/**
+ * Send Approval Email to Vendor Store when Admin activates/approves their Seller Onboarding
+ */
+export async function sendVendorApprovedEmail(options: {
+  vendor: Record<string, any>;
+  loginUrl?: string;
+  adminInstance?: any;
+  force?: boolean;
+}): Promise<{ success: boolean; deduplicated?: boolean; logId?: string; previewUrl?: string; error?: string }> {
+  const v = options.vendor || {};
+  const toEmail = String(v.email || '').trim().toLowerCase();
+  if (!toEmail || !toEmail.includes('@')) {
+    return { success: false, error: 'Vendor email is missing or invalid.' };
+  }
+
+  const vendorId = String(v.id || '').trim();
+  const dedupKey = `${vendorId.toLowerCase()}|${toEmail}`;
+  const nowMs = Date.now();
+  if (!options.force) {
+    const lastSent = recentVendorApprovalMap.get(dedupKey);
+    if (lastSent && nowMs - lastSent < DEDUP_WINDOW_MS) {
+      return { success: true, deduplicated: true };
+    }
+    recentVendorApprovalMap.set(dedupKey, nowMs);
+  }
+
+  const storeName = String(v.storeName || 'Your Vernunt Store').trim();
+  const ownerName = String(v.ownerName || v.contactPerson || 'Vendor Partner').trim();
+  const businessType = String(v.businessType || 'Registered Seller').trim();
+  const loginLink = String(options.loginUrl || `${observedPublicOrigin}/?portal=vendor`);
+  const approvedAtIst = new Date().toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short'
+  });
+
+  const subject = `🏪 Your Vernunt Vendor Store "${storeName}" Is Approved & Live!`;
+  const mainHtml = `
+    <p>Hello <strong>${escapeHtml(ownerName)}</strong>,</p>
+    <p>Congratulations! Your vendor onboarding application for <strong>${escapeHtml(storeName)}</strong> on the <strong>Vernunt Marketplace</strong> has been officially <strong>APPROVED</strong> by our team.</p>
+    <div class="details-card">
+      <div class="details-row"><span class="details-label">Store Name</span><span class="details-value">${escapeHtml(storeName)}</span></div>
+      <div class="details-row"><span class="details-label">Owner / Contact</span><span class="details-value">${escapeHtml(ownerName)}</span></div>
+      <div class="details-row"><span class="details-label">Entity Type</span><span class="details-value">${escapeHtml(businessType)}</span></div>
+      <div class="details-row"><span class="details-label">Status</span><span class="details-value"><span class="status-pill status-paid">ACTIVE &amp; VERIFIED</span></span></div>
+      <div class="details-row"><span class="details-label">Approved On (IST)</span><span class="details-value">${escapeHtml(approvedAtIst)}</span></div>
+    </div>
+    <p><strong>What you can do right now:</strong></p>
+    <ul style="margin:8px 0 16px 18px;padding:0;font-size:13.5px;color:#334155;">
+      <li>Sign in to your Seller Dashboard to list products and services</li>
+      <li>Configure stock, pricing, and delivery shipping charges</li>
+      <li>Manage incoming orders and payouts directly from Vernunt</li>
+    </ul>
+  `;
+
+  const htmlContent = buildVernuntEmailTemplate({
+    title: subject,
+    badgeText: '🏪 Vendor Store Approved',
+    mainContentHtml: mainHtml,
+    callToAction: { label: 'Open Your Vendor Dashboard', url: loginLink },
+    footerNote: 'Welcome to the Vernunt Seller Community!'
+  });
+
+  const textContent = [
+    `Hello ${ownerName},`,
+    '',
+    `Congratulations! Your vendor store "${storeName}" (${businessType}) on Vernunt has been APPROVED and activated (${approvedAtIst}).`,
+    '',
+    `Sign in to your Vendor Dashboard:`,
+    loginLink,
+    '',
+    '- The Vernunt Marketplace Team'
+  ].join('\n');
+
+  const res = await sendEmailMessage({
+    to: toEmail,
+    subject,
+    type: 'profile_approved',
+    triggerSource: 'Admin Approved Vendor Store',
+    htmlContent,
+    textContent,
+    adminInstance: options.adminInstance
+  });
+
+  if (res.success) {
+    console.log(`[EmailService] ✅ Vendor approval email delivered to "${storeName}" <${toEmail}>`);
+  } else {
+    recentVendorApprovalMap.delete(dedupKey);
+    console.error(`[EmailService] ❌ Vendor approval email failed for "${storeName}" <${toEmail}>:`, res.error);
   }
   return {
     success: res.success,
@@ -3979,6 +4199,293 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         deliveryStatus: sendResult.deliveryStatus,
         reuploadUrl,
         message: `✓ Document re-upload link emailed to ${targetEmail} for ${cleanDocType}.`
+      });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || String(err) });
+    }
+  });
+
+  // =========================================================================
+  // 12. ADMIN ACTION: REQUEST MULTIPLE MISSING / RE-UPLOAD FIELDS IN ONE EMAIL
+  //     Supports Parents, Event Hosts, Daycare, Specialists, Influencers & Vendors
+  // =========================================================================
+  app.post('/api/admin/request-missing-fields', requireAdmin(), async (req: Request, res: Response) => {
+    try {
+      const {
+        entityType,
+        entityId,
+        email,
+        name,
+        storeName,
+        fields,
+        customNote
+      } = req.body || {};
+
+      const normalizedType = String(entityType || 'parent').trim().toLowerCase();
+      const isVendor = normalizedType === 'vendor';
+      let targetEmail = String(email || '').trim().toLowerCase();
+      let targetName = String(name || '').trim();
+      let targetStoreName = String(storeName || '').trim();
+
+      const rawFields = Array.isArray(fields) ? fields : [];
+      const cleanFields = rawFields
+        .map((f: any) => ({
+          key: String(f?.key || '').trim().slice(0, 80),
+          label: String(f?.label || '').trim().slice(0, 120),
+          status: f?.status === 'reupload' ? 'reupload' as const : 'missing' as const,
+          note: String(f?.note || '').trim().slice(0, 300)
+        }))
+        .filter((f) => f.label.length > 0);
+
+      if (cleanFields.length === 0) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please select at least one missing or re-upload field before sending the email.'
+        });
+      }
+
+      const cleanCustomNote = String(customNote || '').trim().slice(0, 1000);
+
+      // Lookup record on disk to backfill missing email/name and persist request status
+      const usersFile = path.resolve(process.cwd(), 'data', 'registered_users.json');
+      const vendorsFile = path.resolve(process.cwd(), 'data', 'real-vendors.json');
+      let usersList: any[] = [];
+      let vendorsList: any[] = [];
+      let matchedIdx = -1;
+
+      if (isVendor) {
+        try {
+          if (fs.existsSync(vendorsFile)) {
+            const parsed = JSON.parse(fs.readFileSync(vendorsFile, 'utf8'));
+            if (Array.isArray(parsed)) vendorsList = parsed;
+          }
+        } catch {
+          // ignore read error
+        }
+        matchedIdx = entityId
+          ? vendorsList.findIndex(v => v && String(v.id) === String(entityId))
+          : targetEmail
+            ? vendorsList.findIndex(v => v && String(v.email || '').toLowerCase() === targetEmail)
+            : -1;
+        if (matchedIdx >= 0) {
+          const rec = vendorsList[matchedIdx];
+          if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+          if (!targetName && rec.ownerName) targetName = String(rec.ownerName).trim();
+          if (!targetStoreName && rec.storeName) targetStoreName = String(rec.storeName).trim();
+        }
+      } else {
+        try {
+          if (fs.existsSync(usersFile)) {
+            const parsed = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+            if (Array.isArray(parsed)) usersList = parsed;
+          }
+        } catch {
+          // ignore read error
+        }
+        matchedIdx = entityId
+          ? usersList.findIndex(u => u && String(u.id) === String(entityId))
+          : targetEmail
+            ? usersList.findIndex(u => u && String(u.email || '').toLowerCase() === targetEmail)
+            : -1;
+        if (matchedIdx >= 0) {
+          const rec = usersList[matchedIdx];
+          if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+          if (!targetName && (rec.parentName || rec.name || rec.businessName)) {
+            targetName = String(rec.parentName || rec.name || rec.businessName).trim();
+          }
+        }
+      }
+
+      if (!targetEmail || !targetEmail.includes('@')) {
+        return res.status(400).json({
+          success: false,
+          error: 'A valid recipient email address is required before sending this notification.'
+        });
+      }
+
+      const roleLabelMap: Record<string, string> = {
+        parent: 'Parent Account',
+        host: 'Event Host Application',
+        vendor: targetStoreName ? `Vendor Store (${targetStoreName})` : 'Vendor Store Application',
+        daycare: 'Daycare / Crèche Listing',
+        specialist: 'Specialist Profile',
+        influencer: 'Creator / Ambassador Profile'
+      };
+      const accountLabel = roleLabelMap[normalizedType] || 'Vernunt Account';
+      targetName = targetName || (isVendor ? 'Partner' : 'Member');
+
+      const actionUrl = isVendor
+        ? `${observedPublicOrigin}/?tab=vendor_dashboard&updateFields=1${entityId ? `&vendor=${encodeURIComponent(String(entityId))}` : ''}`
+        : `${observedPublicOrigin}/?tab=profile&reuploadKyc=1&updateFields=1${entityId ? `&user=${encodeURIComponent(String(entityId))}` : ''}`;
+
+      const missingItems = cleanFields.filter(f => f.status === 'missing');
+      const reuploadItems = cleanFields.filter(f => f.status === 'reupload');
+
+      const fieldRowsHtml = cleanFields.map((item, idx) => {
+        const badgeBg = item.status === 'reupload' ? '#fef3c7' : '#fee2e2';
+        const badgeColor = item.status === 'reupload' ? '#92400e' : '#991b1b';
+        const badgeText = item.status === 'reupload' ? 'Re-upload / Update' : 'Missing';
+        return `
+          <tr>
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; color: #334155; font-size: 13px;">
+              <strong>${idx + 1}. ${escapeHtml(item.label)}</strong>
+              ${item.note ? `<div style="margin-top: 4px; font-size: 12px; color: #64748b;">Note: ${escapeHtml(item.note)}</div>` : ''}
+            </td>
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; vertical-align: top; text-align: right; white-space: nowrap;">
+              <span style="display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; background: ${badgeBg}; color: ${badgeColor};">
+                ${badgeText}
+              </span>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      const subject = `Action Required: Complete ${cleanFields.length} Pending Detail${cleanFields.length === 1 ? '' : 's'} for Your ${isVendor ? 'Vernunt Vendor Store' : 'Vernunt Profile'}`;
+      const htmlContent = buildVernuntEmailTemplate({
+        title: subject,
+        badgeText: `${cleanFields.length} Item${cleanFields.length === 1 ? '' : 's'} Needed`,
+        mainContentHtml: `
+          <p>Hi <strong>${escapeHtml(targetName)}</strong>,</p>
+          <p>Thank you for signing up with Vernunt! Before our team can approve your <strong>${escapeHtml(accountLabel)}</strong>, please add or re-upload the following item${cleanFields.length === 1 ? '' : 's'}:</p>
+          <table style="width: 100%; border-collapse: collapse; margin: 16px 0; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; background: #ffffff;">
+            <thead>
+              <tr style="background: #f8fafc;">
+                <th style="padding: 9px 12px; text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; border-bottom: 1px solid #e2e8f0;">Field / Document</th>
+                <th style="padding: 9px 12px; text-align: right; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; border-bottom: 1px solid #e2e8f0;">Action Needed</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${fieldRowsHtml}
+            </tbody>
+          </table>
+          ${cleanCustomNote ? `
+            <div class="details-card" style="margin-top: 14px;">
+              <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; margin-bottom: 4px;">Message from Vernunt Review Team</div>
+              <div style="font-size: 13px; color: #1e293b; white-space: pre-wrap;">${escapeHtml(cleanCustomNote)}</div>
+            </div>
+          ` : ''}
+          <p style="margin-top: 14px;">Please tap the button below to update all requested details in one go so we can finish reviewing and approving your account quickly.</p>
+        `,
+        callToAction: {
+          label: isVendor ? 'Update Vendor Store Details' : 'Update Missing Details Now',
+          url: actionUrl
+        },
+        footerNote: 'Automated Onboarding Review Request from Vernunt Trust & Safety (support@vernunt.com).'
+      });
+
+      const textLines = [
+        `Hi ${targetName},`,
+        '',
+        `Before we can approve your ${accountLabel}, please add or re-upload the following item(s):`,
+        ''
+      ];
+      if (missingItems.length > 0) {
+        textLines.push('Missing fields:');
+        missingItems.forEach((f, i) => {
+          textLines.push(`  ${i + 1}. ${f.label}${f.note ? ` — ${f.note}` : ''}`);
+        });
+        textLines.push('');
+      }
+      if (reuploadItems.length > 0) {
+        textLines.push('Needs re-upload / update:');
+        reuploadItems.forEach((f, i) => {
+          textLines.push(`  ${i + 1}. ${f.label}${f.note ? ` — ${f.note}` : ''}`);
+        });
+        textLines.push('');
+      }
+      if (cleanCustomNote) {
+        textLines.push(`Note from Vernunt team: ${cleanCustomNote}`, '');
+      }
+      textLines.push(`Update your details here: ${actionUrl}`, '', '- Vernunt Trust & Safety (support@vernunt.com)');
+
+      const adminInstance = await getAdmin();
+      const sendResult = await sendEmailMessage({
+        to: targetEmail,
+        subject,
+        type: 'profile_rejected',
+        triggerSource: `Admin Requested Missing Fields (${accountLabel})`,
+        htmlContent,
+        textContent: textLines.join('\n'),
+        adminInstance
+      });
+
+      const nowIso = new Date().toISOString();
+      const summaryReason = cleanFields
+        .map(f => `${f.label} (${f.status === 'reupload' ? 're-upload' : 'missing'})`)
+        .join(', ');
+
+      const metadataPatch: Record<string, any> = {
+        missingFieldsRequestedAt: nowIso,
+        missingFieldsRequested: cleanFields,
+        missingFieldsNote: cleanCustomNote || undefined,
+        updatedAt: nowIso
+      };
+
+      if (isVendor) {
+        if (matchedIdx >= 0) {
+          vendorsList[matchedIdx] = { ...vendorsList[matchedIdx], ...metadataPatch };
+          try {
+            fs.writeFileSync(vendorsFile, JSON.stringify(vendorsList, null, 2), 'utf8');
+          } catch {
+            // non-fatal disk write error
+          }
+        }
+        if (adminInstance && entityId) {
+          try {
+            const db = firebaseConfig.firestoreDatabaseId
+              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+              : adminInstance.firestore();
+            await db.collection('vendors').doc(String(entityId)).set(metadataPatch, { merge: true });
+          } catch (fsErr) {
+            console.debug('[EmailService] Vendor missing-fields Firestore note:', fsErr);
+          }
+        }
+      } else {
+        const userPatch = {
+          ...metadataPatch,
+          kycReuploadRequestedAt: nowIso,
+          kycReuploadReason: cleanCustomNote || `Please add/update: ${summaryReason}`,
+          kycRejectionReason: cleanCustomNote || `Please add/update: ${summaryReason}`
+        };
+        if (matchedIdx >= 0) {
+          usersList[matchedIdx] = { ...usersList[matchedIdx], ...userPatch };
+          try {
+            fs.writeFileSync(usersFile, JSON.stringify(usersList, null, 2), 'utf8');
+          } catch {
+            // non-fatal disk write error
+          }
+        }
+        if (adminInstance && entityId) {
+          try {
+            const db = firebaseConfig.firestore(firebaseConfig.firestoreDatabaseId)
+              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+              : adminInstance.firestore();
+            await db.collection('users').doc(String(entityId)).set(userPatch, { merge: true });
+          } catch (fsErr) {
+            console.debug('[EmailService] User missing-fields Firestore note:', fsErr);
+          }
+        }
+      }
+
+      if (!sendResult.success) {
+        return res.status(502).json({
+          success: false,
+          to: targetEmail,
+          actionUrl,
+          error: sendResult.error || `Could not send email to ${targetEmail}.`
+        });
+      }
+
+      return res.json({
+        success: true,
+        to: targetEmail,
+        logId: sendResult.logId,
+        deliveryStatus: sendResult.deliveryStatus,
+        actionUrl,
+        count: cleanFields.length,
+        requestedAt: nowIso,
+        fields: cleanFields,
+        message: `✓ Sent 1 email to ${targetEmail} with ${cleanFields.length} requested field${cleanFields.length === 1 ? '' : 's'}.`
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || String(err) });

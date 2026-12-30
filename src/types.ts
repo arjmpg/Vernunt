@@ -208,6 +208,9 @@ export interface ChildProfile {
   kycSubmittedAt?: string;
   kycVerifiedAt?: string;
   kycRejectionReason?: string;
+  missingFieldsRequestedAt?: string;
+  missingFieldsRequested?: Array<{ key?: string; label: string; status: 'missing' | 'reupload'; note?: string }>;
+  missingFieldsNote?: string;
   
   // Babysitting & Daycare hosting fields for parents
   offersBabysitting?: boolean;

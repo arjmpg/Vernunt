@@ -17,6 +17,7 @@ import {
   syncParentMlWithServer,
   ParentMlModelState
 } from '../utils/parentMlEngine.ts';
+import { AreaExpandingNotice } from './playmates/AreaExpandingNotice.tsx';
 
 interface PlaymateCarouselDashboardProps {
   playmates: ChildProfile[];
@@ -719,26 +720,17 @@ export default function PlaymateCarouselDashboard({
 
       {/* Primary Carousel Exploration Views (like how Events are displayed) */}
       {filteredPlaymates.length === 0 ? (
-        /* Empty State */
-        <div className="bg-white rounded-3xl p-10 border border-dashed border-rose-200 text-center flex flex-col items-center justify-center space-y-3">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 flex items-center justify-center text-2xl">
-            🧸
-          </div>
-          <h4 className="text-base font-black text-slate-900 font-serif">
-            No Playmates Found Matching Active Filters
-          </h4>
-          <p className="text-xs text-slate-500 max-w-md">
-            Try expanding your search distance radius or clearing selected filters to discover more families in your neighborhood.
-          </p>
-          <button
-            type="button"
-            onClick={onResetFilters}
-            className="px-4 py-2 bg-rose-700 hover:bg-rose-800 text-white rounded-xl text-xs font-black shadow-xs transition active:scale-95 cursor-pointer flex items-center gap-1.5"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Reset All Filters</span>
-          </button>
-        </div>
+        /* Friendly Empty / Unserved Area State */
+        <AreaExpandingNotice
+          areaName={
+            (userProfile?.neighbourhood || userProfile?.location?.address?.split(',')[0] || userProfile?.city || 'your area').trim()
+          }
+          cityName={userProfile?.city || undefined}
+          userProfile={userProfile}
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={onResetFilters}
+          onExploreParks={onNavigateToParks}
+        />
       ) : (
         /* Carousel Rails View (BookMyShow / Events style) */
         <div id="playmates-carousel-container" className="space-y-8 sm:space-y-10">

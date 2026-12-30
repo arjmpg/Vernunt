@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { db, handleFirestoreError, OperationType, auth, triggerGoogleSignIn } from '../utils/firebase.ts';
 import { recordFirebaseSmsNotification } from '../utils/firebaseMarketplaceSync.ts';
+import { fetchKycDocFromFirestore } from '../utils/kycDocStorage.ts';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode, UserRole } from '../types.ts';
@@ -57,6 +58,7 @@ import AdminMerchantHubDesk from './admin/AdminMerchantHubDesk.tsx';
 import AdminEmailLogsDesk from './admin/AdminEmailLogsDesk.tsx';
 import AdminPartnerApprovalsDesk from './partner/AdminPartnerApprovalsDesk.tsx';
 import AdminSwapRentDesk from './swap/AdminSwapRentDesk.tsx';
+import { RequestMissingFieldsModal, inferUserEntityType } from './admin/RequestMissingFieldsModal.tsx';
 import WordPressHeadlessManagerModal from './admin/WordPressHeadlessManagerModal.tsx';
 import { 
   isAuthorizedSystemAdmin, 
@@ -497,6 +499,7 @@ export default function AdminDashboard({
   const [targetBusinessCommissionRate, setTargetBusinessCommissionRate] = useState<number>(10);
   const [targetRejectionReason, setTargetRejectionReason] = useState<string>('');
   const [showRejectConfirmPanel, setShowRejectConfirmPanel] = useState<boolean>(false);
+  const [missingFieldsUser, setMissingFieldsUser] = useState<ChildProfile | null>(null);
   
   const [updateLoading, setUpdateLoading] = useState<boolean>(false);
   const [resolvingTelemetryCoords, setResolvingTelemetryCoords] = useState<boolean>(false);
@@ -680,6 +683,39 @@ export default function AdminDashboard({
         return;
       } catch {
         // try next candidate
+      }
+    }
+
+    // Durable fallback 1: Authenticated Admin read from kyc_document_files (including chunked PDFs)
+    const cloudDoc = await fetchKycDocFromFirestore(rawUrl);
+    if (cloudDoc?.dataUrl) {
+      if (cloudDoc.mimeType.includes('pdf')) {
+        try {
+          const resp = await fetch(cloudDoc.dataUrl);
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          inspectedBlobUrlRef.current = blobUrl;
+          setInspectedDocState({ status: 'pdf', resolvedUrl: blobUrl });
+          return;
+        } catch {
+          // continue to missing state
+        }
+      } else {
+        setInspectedDocState({ status: 'image', resolvedUrl: cloudDoc.dataUrl });
+        return;
+      }
+    }
+
+    // Durable fallback 2: Check alternate stored doc fields on the same user profile
+    if (params.userId && params.docType?.toLowerCase().includes('aadhaar')) {
+      const matched = allUsers.find((u) => u.id === params.userId);
+      const altUrl = matched?.addressProofDocUrl;
+      if (altUrl && altUrl !== rawUrl && altUrl.startsWith('data:')) {
+        setInspectedDocState({
+          status: altUrl.startsWith('data:application/pdf') ? 'pdf' : 'image',
+          resolvedUrl: altUrl
+        });
+        return;
       }
     }
 
@@ -1030,11 +1066,43 @@ export default function AdminDashboard({
     setShowKycDrawer(true);
   };
 
+  const detectApprovalStage = (
+    user: Partial<ChildProfile>,
+    extraPatch?: Partial<ChildProfile>
+  ): 'initial_signup' | 'kyc' | 'event_host' | 'influencer' | 'daycare' | 'specialist' => {
+    const role = String(extraPatch?.userRole || user.userRole || 'Parent').trim();
+    const hostStatus = extraPatch?.hostApprovalStatus || user.hostApprovalStatus;
+    if (hostStatus === 'approved' || role === 'Event Organizer') return 'event_host';
+    if (role === 'Influencer') return 'influencer';
+    if (role === 'Daycare Center') return 'daycare';
+    if (role === 'Portfolio Professional') return 'specialist';
+    const kycState = String(user.kycStatus || '').toLowerCase();
+    const hasKycDocs = Boolean(
+      user.aadhaarDocUrl ||
+      user.aadhaarDocName ||
+      user.birthCertificateDocUrl ||
+      user.birthCertificateDocName ||
+      user.idDocUrl ||
+      user.idDocumentName ||
+      (user as any).addressProofDocName
+    );
+    if (
+      kycState === 'none' ||
+      user.profileComplete === false ||
+      (Boolean(user.authProvider) && !user.kycSubmitted && !hasKycDocs) ||
+      (!user.childName?.trim() && (!user.childAge || Number(user.childAge) === 0))
+    ) {
+      return 'initial_signup';
+    }
+    return 'kyc';
+  };
+
   const sendApprovalNotification = async (
     user: Partial<ChildProfile>,
-    options?: { force?: boolean }
+    options?: { force?: boolean; approvalStage?: string }
   ): Promise<{ emailOk: boolean; smsOk: boolean; message: string }> => {
     try {
+      const approvalStage = options?.approvalStage || detectApprovalStage(user);
       const res = await authFetch('/api/notify-approval', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1044,6 +1112,8 @@ export default function AdminDashboard({
           email: user.email,
           phoneNumber: user.phoneNumber,
           role: user.userRole,
+          hostApprovalStatus: user.hostApprovalStatus,
+          approvalStage,
           loginUrl: window.location.origin,
           force: Boolean(options?.force)
         })
@@ -1127,7 +1197,7 @@ export default function AdminDashboard({
     targetUser: ChildProfile,
     decision: VerificationStatus,
     extraPatch: Partial<ChildProfile> = {},
-    options?: { sendNotification?: boolean; successMessage?: string; silent?: boolean }
+    options?: { sendNotification?: boolean; useBackendNotification?: boolean; successMessage?: string; silent?: boolean }
   ): Promise<boolean> => {
     if (!targetUser?.id) return false;
     if (verifyingUserIds[targetUser.id]) return false;
@@ -1201,6 +1271,8 @@ export default function AdminDashboard({
       let backendSaved = false;
       let backendErrorMsg = '';
       let backendNotifications: { email?: any; sms?: any } | undefined;
+      const approvalStage = detectApprovalStage(targetUser, extraPatch);
+      const useBackendNotify = Boolean(options?.useBackendNotification);
       try {
         const res = await authFetch('/api/users/kyc-review', {
           method: 'POST',
@@ -1226,8 +1298,13 @@ export default function AdminDashboard({
               facialAuditRequired: statusPatch.facialAuditRequired,
               faceVerificationStatus: statusPatch.faceVerificationStatus,
               verificationMethod: (statusPatch as any).verificationMethod,
+              approvalStage,
               loginUrl: window.location.origin,
-              skipNotification: options?.sendNotification === false ? true : (isVerified && options?.sendNotification !== false)
+              skipNotification: options?.sendNotification === false
+                ? true
+                : useBackendNotify
+                ? false
+                : (isVerified && options?.sendNotification !== false)
             })
           )
         });
@@ -1268,8 +1345,8 @@ export default function AdminDashboard({
       }
 
       let notifySummary: { emailOk: boolean; smsOk: boolean; message: string } | null = null;
-      if (isVerified && options?.sendNotification !== false) {
-        notifySummary = await sendApprovalNotification({ ...targetUser, ...statusPatch });
+      if (isVerified && options?.sendNotification !== false && !useBackendNotify) {
+        notifySummary = await sendApprovalNotification({ ...targetUser, ...statusPatch }, { approvalStage });
       }
 
       if (!options?.silent && !notifySummary) {
@@ -1376,6 +1453,10 @@ export default function AdminDashboard({
         console.warn('[Admin KYC] Cloud save fallback note:', fsErr);
       }
 
+      const isNewlyApprovedHost =
+        updatePayload.hostApprovalStatus === 'approved' &&
+        selectedUser.hostApprovalStatus !== 'approved';
+      const drawerApprovalStage = detectApprovalStage(selectedUser, updatePayload);
       let backendSaved = false;
       let backendErrorMsg = '';
       let backendNotifications: { email?: any; sms?: any } | undefined;
@@ -1396,12 +1477,14 @@ export default function AdminDashboard({
               parentName: updatePayload.parentName,
               childName: updatePayload.childName,
               userRole: updatePayload.userRole,
+              hostApprovalStatus: updatePayload.hostApprovalStatus,
+              approvalStage: drawerApprovalStage,
               facialAuditRequired: updatePayload.facialAuditRequired,
               faceVerificationStatus: updatePayload.faceVerificationStatus,
               kycRejectionReason: isRejected ? updatePayload.kycRejectionReason : undefined,
               adminNotes: isRejected ? updatePayload.kycRejectionReason : undefined,
               loginUrl: window.location.origin,
-              skipNotification: isNewlyVerified || !isNewlyRejected
+              skipNotification: isNewlyVerified || isNewlyApprovedHost || !isNewlyRejected
             })
           )
         });
@@ -1427,8 +1510,8 @@ export default function AdminDashboard({
       applyLocalUserPatch(selectedUser.id, updatePayload, updatePayload);
       setSelectedUser(updatePayload);
 
-      if (isNewlyVerified) {
-        await sendApprovalNotification(updatePayload);
+      if (isNewlyVerified || isNewlyApprovedHost) {
+        await sendApprovalNotification(updatePayload, { approvalStage: drawerApprovalStage });
       } else if (isNewlyRejected) {
         const emailSent = Boolean(backendNotifications?.email?.success);
         const smsSent = Boolean(backendNotifications?.sms?.success);
@@ -1577,7 +1660,7 @@ export default function AdminDashboard({
       applyLocalUserPatch(targetUser.id, localPatch, targetUser);
 
       if (isApproved) {
-        await sendApprovalNotification({ ...targetUser, ...localPatch });
+        await sendApprovalNotification({ ...targetUser, ...localPatch }, { approvalStage: 'event_host' });
       } else {
         showNotification(
           'warning',
@@ -1688,7 +1771,7 @@ export default function AdminDashboard({
             targetUser,
             VerificationStatus.VERIFIED,
             { verificationMethod: 'admin_bulk_verified' },
-            { sendNotification: false, silent: true }
+            { useBackendNotification: true, silent: true }
           );
           if (ok) succeededCount++;
         } else if (bulkAction === 'block' && targetUser) {
@@ -1718,7 +1801,12 @@ export default function AdminDashboard({
       }
 
       if (succeededCount > 0) {
-        showNotification('success', `Bulk action "${bulkAction}" applied to ${succeededCount} user(s).`);
+        showNotification(
+          'success',
+          bulkAction === 'verify'
+            ? `Bulk action "verify" applied to ${succeededCount} user(s) — approval email notifications triggered.`
+            : `Bulk action "${bulkAction}" applied to ${succeededCount} user(s).`
+        );
         setSelectedUserIds([]);
         setBulkAction('-1');
       } else {
@@ -4866,6 +4954,22 @@ export default function AdminDashboard({
                                   </button>
                                 </div>
                               )}
+                              <div className="flex items-center justify-end gap-1 mt-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setMissingFieldsUser(u)}
+                                  className="px-2 py-0.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px] rounded-xs cursor-pointer inline-flex items-center gap-1"
+                                  title="Select missing or re-upload fields and email user in one message"
+                                >
+                                  <Mail className="w-2.5 h-2.5" />
+                                  <span>{u.missingFieldsRequestedAt ? 'Resend Fields' : 'Request Fields'}</span>
+                                </button>
+                              </div>
+                              {u.missingFieldsRequestedAt && (
+                                <span className="block text-[9px] text-amber-800 font-semibold mt-0.5">
+                                  Requested {new Date(u.missingFieldsRequestedAt).toLocaleDateString()} ({u.missingFieldsRequested?.length || 1} field{(u.missingFieldsRequested?.length || 1) === 1 ? '' : 's'})
+                                </span>
+                              )}
                               {u.isBlocked && (
                                 <span className="block text-[9px] text-red-600 font-bold uppercase mt-0.5">BLOCKED</span>
                               )}
@@ -7829,65 +7933,104 @@ export default function AdminDashboard({
               </div>
             )}
 
-            {/* Biometric Comparison & Facial Audit Card if user has photos */}
-            {(selectedUser.parentPhotoUrl || selectedUser.selfiePhotoUrl || selectedUser.photoUrl || selectedUser.facialAuditRequired) && (
+            {/* Parent & Child Photo Review Card */}
+            {(selectedUser.parentPhotoUrl || selectedUser.childPhotoUrl || selectedUser.photoUrl || selectedUser.facialAuditRequired) && (
               <div className="p-3 bg-[#f6f7f7] border border-[#c3c4c7] rounded-xs space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5 font-bold text-[#1d2327]">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                    <span>Facial Recognition & Biometric Audit</span>
+                    <span>Parent &amp; Child Photo Verification</span>
                   </div>
                   <span className={`px-2 py-0.5 rounded-xs font-bold text-[10px] uppercase ${
-                    selectedUser.faceVerificationStatus === 'verified' 
-                      ? 'bg-emerald-100 text-emerald-800' 
+                    selectedUser.faceVerificationStatus === 'verified'
+                      ? 'bg-emerald-100 text-emerald-800'
                       : selectedUser.faceVerificationStatus === 'rejected'
                       ? 'bg-rose-100 text-rose-800'
                       : 'bg-amber-100 text-amber-800'
                   }`}>
-                    {selectedUser.faceVerificationStatus === 'verified' ? '✓ Biometrics Verified' : selectedUser.facialAuditRequired ? '⚠ Manual Review Required' : selectedUser.faceVerificationStatus || 'Pending'}
+                    {selectedUser.faceVerificationStatus === 'verified' ? '✓ Photos Verified' : selectedUser.facialAuditRequired ? '⚠ Manual Review Required' : selectedUser.faceVerificationStatus || 'Pending'}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div className="space-y-1 text-center bg-white p-2 border border-[#dcdcde] rounded-xs">
-                    <span className="text-[10px] font-bold text-[#50575e] block">Step A: Portrait / ID Photo</span>
-                    <div className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center">
+                    <span className="text-[10px] font-bold text-[#50575e] block">Parent Photo</span>
+                    <button
+                      type="button"
+                      disabled={!(selectedUser.parentPhotoUrl || selectedUser.photoUrl) || !!brokenKycImages[`stepA:${selectedUser.id}`]}
+                      onClick={() => {
+                        const url = selectedUser.parentPhotoUrl || selectedUser.photoUrl;
+                        if (!url) return;
+                        void openDocumentInspector({
+                          title: `Parent Photo — ${selectedUser.parentName}`,
+                          url,
+                          fileName: `${selectedUser.parentName.replace(/\s+/g, '_')}_parent_photo.jpg`,
+                          docType: 'Parent Photo',
+                          userId: selectedUser.id,
+                          userName: selectedUser.parentName,
+                          userEmail: selectedUser.email,
+                          address: selectedUser.location?.address
+                        });
+                      }}
+                      className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center cursor-pointer disabled:cursor-default hover:border-emerald-500 transition"
+                    >
                       {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) && !brokenKycImages[`stepA:${selectedUser.id}`] ? (
-                        <img 
-                          src={selectedUser.parentPhotoUrl || selectedUser.photoUrl} 
-                          alt="Step A Portrait" 
-                          className="w-full h-full object-cover" 
+                        <img
+                          src={selectedUser.parentPhotoUrl || selectedUser.photoUrl}
+                          alt="Parent Photo"
+                          className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
                           onError={() => setBrokenKycImages(prev => ({ ...prev, [`stepA:${selectedUser.id}`]: true }))}
                         />
                       ) : (
                         <span className="text-[9px] text-[#8c8f94] px-1">
-                          {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) ? 'Photo Unavailable' : 'No Photo'}
+                          {(selectedUser.parentPhotoUrl || selectedUser.photoUrl) ? 'Photo Unavailable' : 'No Photo Uploaded'}
                         </span>
                       )}
-                    </div>
-                    <span className="text-[9px] text-[#646970] block">Source: {selectedUser.stepAPhotoSource || 'Gallery / Portrait'}</span>
+                    </button>
+                    <span className="text-[9px] text-[#646970] block truncate">
+                      {selectedUser.parentName || 'Parent Profile'}
+                    </span>
                   </div>
 
                   <div className="space-y-1 text-center bg-white p-2 border border-[#dcdcde] rounded-xs">
-                    <span className="text-[10px] font-bold text-[#50575e] block">Step B: Live Camera Selfie</span>
-                    <div className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center">
-                      {selectedUser.selfiePhotoUrl && !brokenKycImages[`stepB:${selectedUser.id}`] ? (
-                        <img 
-                          src={selectedUser.selfiePhotoUrl} 
-                          alt="Step B Live Selfie" 
-                          className="w-full h-full object-cover" 
+                    <span className="text-[10px] font-bold text-[#50575e] block">Child Photo</span>
+                    <button
+                      type="button"
+                      disabled={!selectedUser.childPhotoUrl || !!brokenKycImages[`childPhoto:${selectedUser.id}`]}
+                      onClick={() => {
+                        if (!selectedUser.childPhotoUrl) return;
+                        void openDocumentInspector({
+                          title: `Child Photo — ${selectedUser.childName || selectedUser.parentName}`,
+                          url: selectedUser.childPhotoUrl,
+                          fileName: `${(selectedUser.childName || selectedUser.parentName).replace(/\s+/g, '_')}_child_photo.jpg`,
+                          docType: 'Child Photo',
+                          userId: selectedUser.id,
+                          userName: selectedUser.parentName,
+                          userEmail: selectedUser.email,
+                          address: selectedUser.location?.address
+                        });
+                      }}
+                      className="w-24 h-24 mx-auto rounded-xs overflow-hidden border border-[#c3c4c7] bg-slate-100 flex items-center justify-center cursor-pointer disabled:cursor-default hover:border-emerald-500 transition"
+                    >
+                      {selectedUser.childPhotoUrl && !brokenKycImages[`childPhoto:${selectedUser.id}`] ? (
+                        <img
+                          src={selectedUser.childPhotoUrl}
+                          alt="Child Photo"
+                          className="w-full h-full object-cover"
                           referrerPolicy="no-referrer"
-                          onError={() => setBrokenKycImages(prev => ({ ...prev, [`stepB:${selectedUser.id}`]: true }))}
+                          onError={() => setBrokenKycImages(prev => ({ ...prev, [`childPhoto:${selectedUser.id}`]: true }))}
                         />
                       ) : (
                         <span className="text-[9px] text-[#8c8f94] px-1">
-                          {selectedUser.selfiePhotoUrl ? 'Photo Unavailable' : 'Skipped (Direct Selfie in Step A)'}
+                          {selectedUser.childPhotoUrl ? 'Photo Unavailable' : 'Not Uploaded Yet'}
                         </span>
                       )}
-                    </div>
-                    <span className="text-[9px] text-emerald-700 font-bold block">
-                      {selectedUser.faceVerificationScore ? `AI Score: ${selectedUser.faceVerificationScore}% Match` : 'Live Front Camera'}
+                    </button>
+                    <span className={`text-[9px] font-bold block truncate ${selectedUser.childPhotoUrl ? 'text-emerald-700' : 'text-amber-700'}`}>
+                      {selectedUser.childPhotoUrl
+                        ? (selectedUser.childName || 'Child Photo Uploaded')
+                        : 'Pending Upload'}
                     </span>
                   </div>
                 </div>
@@ -7904,13 +8047,13 @@ export default function AdminDashboard({
                         { facialAuditRequired: false, faceVerificationStatus: 'rejected' },
                         {
                           sendNotification: false,
-                          successMessage: `Rejected facial recognition for ${selectedUser.parentName}`
+                          successMessage: `Rejected submitted photos for ${selectedUser.parentName}`
                         }
                       );
                     }}
                     className="px-2.5 py-1 bg-white hover:bg-rose-50 disabled:opacity-60 text-[#d63638] border border-[#d63638] rounded-xs font-bold text-[10px] transition cursor-pointer"
                   >
-                    Reject Biometrics
+                    Reject Photos
                   </button>
                   <button
                     type="button"
@@ -7920,12 +8063,12 @@ export default function AdminDashboard({
                         facialAuditRequired: false,
                         faceVerificationStatus: 'verified',
                         aadhaarVerified: true,
-                        verificationMethod: 'biometric_admin_verified'
+                        verificationMethod: 'admin_verified'
                       });
                     }}
                     className="px-3 py-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white rounded-xs font-bold text-[10px] transition cursor-pointer"
                   >
-                    {verifyingUserIds[selectedUser.id] ? 'Approving...' : '✓ Approve Biometrics & Send Login Link'}
+                    {verifyingUserIds[selectedUser.id] ? 'Approving...' : '✓ Approve Photos & Send Login Link'}
                   </button>
                 </div>
               </div>
@@ -8599,6 +8742,14 @@ export default function AdminDashboard({
               </button>
               <button
                 type="button"
+                onClick={() => setMissingFieldsUser(selectedUser)}
+                className="px-4 py-2 bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 font-bold rounded-xs transition cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <Mail className="w-4 h-4" />
+                <span>Request Missing Fields</span>
+              </button>
+              <button
+                type="button"
                 disabled={!!verifyingUserIds[selectedUser.id] || updateLoading}
                 onClick={() => {
                   setTargetVerification(VerificationStatus.REJECTED);
@@ -8799,7 +8950,7 @@ export default function AdminDashboard({
                   </div>
 
                   <p className="text-[10.5px] text-[#646970]">
-                    You can also close this viewer and click Verify / Reject Biometrics directly.
+                    You can also close this viewer and click Approve / Reject Photos directly.
                   </p>
                 </div>
               )}
@@ -8847,6 +8998,29 @@ export default function AdminDashboard({
           sitemapStatus={indexingFeedbackModal.sitemapStatus}
           indexNowStatus={indexingFeedbackModal.indexNowStatus}
           timestamp={indexingFeedbackModal.timestamp}
+        />
+      )}
+
+      {/* Request Missing / Re-Upload Fields Modal (Parents, Hosts, Daycare, Specialists, Influencers) */}
+      {missingFieldsUser && (
+        <RequestMissingFieldsModal
+          entityType={inferUserEntityType(missingFieldsUser)}
+          user={missingFieldsUser}
+          onClose={() => setMissingFieldsUser(null)}
+          onSent={(res) => {
+            const patch: Partial<ChildProfile> = {
+              missingFieldsRequestedAt: res.requestedAt,
+              missingFieldsRequested: res.fields,
+              missingFieldsNote: res.customNote
+            };
+            setRegisteredUsers(prev =>
+              prev.map(u => (u.id === missingFieldsUser.id ? { ...u, ...patch } : u))
+            );
+            setSelectedUser(prev =>
+              prev && prev.id === missingFieldsUser.id ? { ...prev, ...patch } : prev
+            );
+            showNotification('success', `Sent 1 email to ${res.to} requesting ${res.count} field${res.count === 1 ? '' : 's'}.`);
+          }}
         />
       )}
 

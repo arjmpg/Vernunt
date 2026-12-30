@@ -114,7 +114,15 @@ export class MarketplaceApiClient {
   /**
    * Update Vendor Profile or Status
    */
-  static async updateVendor(vendorId: string, updates: Partial<VendorProfile>): Promise<{ success: boolean; vendor?: VendorProfile; error?: string }> {
+  static async updateVendor(
+    vendorId: string,
+    updates: Partial<VendorProfile>
+  ): Promise<{
+    success: boolean;
+    vendor?: VendorProfile;
+    notifications?: { email?: { success?: boolean; deduplicated?: boolean; error?: string } };
+    error?: string;
+  }> {
     try {
       const res = await fetch(`/api/marketplace/vendors/${vendorId}`, {
         method: 'PUT',
@@ -125,7 +133,7 @@ export class MarketplaceApiClient {
       if (res.ok && data.success && data.vendor) {
         const current = getStoredVendors();
         saveStoredVendors(current.map(v => v.id === vendorId ? data.vendor : v));
-        return { success: true, vendor: data.vendor };
+        return { success: true, vendor: data.vendor, notifications: data.notifications };
       }
     } catch {
       // Local fallback

@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { ShieldCheck, Upload, FileText, Trash2, AlertTriangle, Lock, UserCheck } from 'lucide-react';
+import { uploadAndPersistKycDoc } from '../utils/kycDocStorage.ts';
 
 export interface DocUploadData {
   docName: string;
@@ -59,6 +60,7 @@ export default function AadhaarUploadField({
 }: AadhaarUploadFieldProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [localError, setLocalError] = React.useState<string>('');
+  const [isSavingDoc, setIsSavingDoc] = React.useState<boolean>(false);
 
   const activeDocName = uploadedDocName ?? aadhaarDocName ?? '';
   const activeDocPreview = uploadedDocPreview ?? aadhaarDocPreview ?? '';
@@ -80,50 +82,44 @@ export default function AadhaarUploadField({
 
     const reader = new FileReader();
     reader.onload = async () => {
-      const base64 = reader.result as string;
-      
-      // Notify parent listeners safely
-      if (typeof onDocUploaded === 'function') {
-        onDocUploaded({
-          docName: file.name,
-          docPreview: base64,
-          docSize: file.size,
-          docUrl: base64
-        });
-      }
-      if (typeof onDocChange === 'function') {
-        onDocChange(file.name, base64, file.size);
-      }
-
-      // Attempt background upload to local server if available
+      const rawBase64 = reader.result as string;
+      const isPdf = file.type.includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
+      setIsSavingDoc(true);
       try {
-        const resp = await fetch('/api/upload-aadhaar-doc', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            file: base64,
-            fileName: file.name,
-            mimeType: file.type
-          })
+        // Persist durably (progressive image compression + cloud backup + chunked PDF support)
+        const stored = await uploadAndPersistKycDoc({
+          rawDataUrl: rawBase64,
+          fileName: file.name,
+          mimeType: isPdf ? 'application/pdf' : (file.type || 'image/jpeg'),
+          docPrefix: 'aadhaar'
         });
-        if (resp.ok) {
-          const resJson = await resp.json();
-          if (resJson.documentUrl) {
-            if (typeof onDocUploaded === 'function') {
-              onDocUploaded({
-                docName: file.name,
-                docPreview: base64,
-                docSize: file.size,
-                docUrl: resJson.documentUrl
-              });
-            }
-            if (typeof onDocChange === 'function') {
-              onDocChange(file.name, resJson.documentUrl, file.size);
-            }
-          }
+
+        if (typeof onDocUploaded === 'function') {
+          onDocUploaded({
+            docName: file.name,
+            docPreview: stored.previewUrl,
+            docSize: file.size,
+            docUrl: stored.docUrl
+          });
+        }
+        if (typeof onDocChange === 'function') {
+          onDocChange(file.name, stored.docUrl, file.size);
         }
       } catch {
-        // base64 fallback is preserved
+        // Never drop user selection if transient error occurs
+        if (typeof onDocUploaded === 'function') {
+          onDocUploaded({
+            docName: file.name,
+            docPreview: isPdf ? 'pdf' : rawBase64,
+            docSize: file.size,
+            docUrl: rawBase64
+          });
+        }
+        if (typeof onDocChange === 'function') {
+          onDocChange(file.name, rawBase64, file.size);
+        }
+      } finally {
+        setIsSavingDoc(false);
       }
     };
     reader.readAsDataURL(file);
@@ -220,7 +216,9 @@ export default function AadhaarUploadField({
                   {activeDocName}
                 </p>
                 <p className="text-[10.5px] text-emerald-800 font-semibold">
-                  {(activeDocSize ? `${(activeDocSize / (1024 * 1024)).toFixed(2)} MB • ` : '') + `Aadhaar Attached • Pending Vernunt Verification`}
+                  {isSavingDoc
+                    ? 'Saving document securely...'
+                    : (activeDocSize ? `${(activeDocSize / (1024 * 1024)).toFixed(2)} MB • ` : '') + 'Aadhaar Attached • Pending Vernunt Verification'}
                 </p>
               </div>
             </div>

@@ -28,6 +28,7 @@ import type { GroupedSwapRentProduct } from '../swap/SwapRentProductPage.tsx';
 import { getOptimizedImageUrl } from '../../utils/imageOptimizer.ts';
 import { BANGALORE_PARKS } from '../../data/bangaloreParks.ts';
 import type { LocalityItem } from '../../utils/geolocation.ts';
+import { AreaExpandingNotice } from '../playmates/AreaExpandingNotice.tsx';
 
 import heroPlaymatesParkImg from '../../assets/images/hero_playmates_park_1797941935305.jpg';
 import heroOutdoorActivitiesImg from '../../assets/images/hero_outdoor_activities_1797941935710.jpg';
@@ -273,7 +274,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
   const userLat = selectedLocality?.lat ?? 12.9716;
   const userLng = selectedLocality?.lng ?? 77.5946;
 
-  const filteredPlaymates = useMemo(() => {
+  const { filteredPlaymates, hasNearbyFamilies } = useMemo(() => {
     const base = nearestPlaymates.map((mate, idx) => {
       const lat = mate.location?.lat ?? (mate as { lat?: number }).lat ?? 12.9716;
       const lng = mate.location?.lng ?? (mate as { lng?: number }).lng ?? 77.5946;
@@ -286,7 +287,10 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
       return { mate, age, distanceKm };
     });
 
-    const matched = base.filter(({ age }) => {
+    const nearbyPool = base.filter(({ distanceKm }) => distanceKm <= 25);
+    const hasNearby = nearbyPool.length > 0;
+
+    const matched = nearbyPool.filter(({ age }) => {
       if (ageFilter === '0-3') return age <= 3;
       if (ageFilter === '3-5') return age >= 3 && age <= 5;
       if (ageFilter === '5-8') return age >= 5 && age <= 8;
@@ -294,7 +298,10 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
       return true;
     });
 
-    return (matched.length > 0 ? matched : base).slice(0, 12);
+    return {
+      filteredPlaymates: (matched.length > 0 ? matched : nearbyPool).slice(0, 12),
+      hasNearbyFamilies: hasNearby,
+    };
   }, [nearestPlaymates, ageFilter, userLat, userLng]);
 
   const nearestParks = useMemo<Array<{ park: BangalorePark; distanceKm: number }>>(() => {
@@ -558,7 +565,19 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
           </div>
         ) : null}
 
-        {/* Smooth Horizontal Playmates Carousel */}
+        {/* Smooth Horizontal Playmates Carousel or Warm Unserved-Area Notice */}
+        {!hasNearbyFamilies ? (
+          <AreaExpandingNotice
+            areaName={selectedLocality.name}
+            cityName={selectedLocality.city}
+            locality={selectedLocality}
+            userProfile={userProfile}
+            onExploreEvents={() => onOpenEvents?.()}
+            onExploreShop={() => onOpenStore?.()}
+            onShowToast={onShowToast}
+            compact
+          />
+        ) : (
         <div
           ref={playmatesRef}
           className="flex items-stretch gap-4 overflow-x-auto no-scrollbar scroll-smooth snap-x snap-mandatory pb-2"
@@ -659,6 +678,7 @@ export const PlaytimeHomeSections: React.FC<PlaytimeHomeSectionsProps> = ({
             </div>
           </button>
         </div>
+        )}
       </section>
 
       {/* ================================================================= */}

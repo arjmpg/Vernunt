@@ -541,6 +541,21 @@
         "createdAt": { "type": "string" }
       },
       "required": ["id", "userId", "recipientPhone", "message", "category"]
+    },
+    "KycDocumentFile": {
+      "title": "KycDocumentFile",
+      "description": "Protected KYC document bytes or chunked PDF manifest accessible strictly to owner and verified admins",
+      "type": "object",
+      "properties": {
+        "fileName": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "base64": { "type": "string" },
+        "chunkCount": { "type": "integer" },
+        "size": { "type": "integer" },
+        "uploadedAt": { "type": "string" }
+      },
+      "required": ["fileName", "ownerUid", "mimeType", "uploadedAt"]
     }
   },
   "firestore": {
@@ -667,6 +682,10 @@
     "/sms_notifications/{notifId}": {
       "schema": "SmsNotification",
       "description": "Google Firebase SMS and alert notification records"
+    },
+    "/kyc_document_files/{docId}": {
+      "schema": "KycDocumentFile",
+      "description": "Protected owner/admin-only KYC document backup files (single or chunked for large PDFs)"
     }
   }
 }

@@ -4559,14 +4559,14 @@ export default function App() {
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-serif font-black text-sm sm:text-base tracking-wide">
-                        Profile Pending for Facial Recognition Audit
+                        Profile Pending for Photo Verification
                       </span>
                       <span className="bg-white/20 text-white text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full border border-white/30">
                         Vernunt Review Required
                       </span>
                     </div>
                     <p className="text-white/90 text-xs leading-relaxed max-w-2xl font-medium">
-                      Your profile registration is submitted. Because facial recognition required manual safety clearance, Vernunt is reviewing your profile photos. <strong>Once verified, an instant confirmation Email & SMS with your login link will be sent to {userProfile?.phoneNumber || userProfile?.email || 'your registered contact'}.</strong>
+                      Your profile registration is submitted. Vernunt is reviewing your parent and child photos for neighborhood safety. <strong>Once verified, an instant confirmation Email &amp; SMS with your login link will be sent to {userProfile?.phoneNumber || userProfile?.email || 'your registered contact'}.</strong>
                     </p>
                   </div>
                 </div>

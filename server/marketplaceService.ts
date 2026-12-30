@@ -9,7 +9,7 @@ import { checkProductDeliverability, validateCartForDelivery, cleanPincode } fro
 import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../src/utils/castingServiceUtils.ts';
 import { FREE_ENGLISH_ALPHABET_BOOK_ID, ALPHABET_BOOK_BANGALORE_SHIPPING } from '../src/utils/alphabetBookPricing.ts';
 import { authenticateRequest, requireAdmin } from './securityShield.ts';
-import { sendEmailMessage, sendAdminNewVendorSignupEmail } from './emailService.ts';
+import { sendEmailMessage, sendAdminNewVendorSignupEmail, sendVendorApprovedEmail } from './emailService.ts';
 
 const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
 const REAL_PRODUCTS_FILE = path.resolve(process.cwd(), 'data', 'real-products.json');
@@ -1060,26 +1060,46 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
   });
 
   // PUT /api/marketplace/vendors/:id (Update Vendor Profile, Status, Settings)
-  app.put('/api/marketplace/vendors/:id', (req: Request, res: Response) => {
+  app.put('/api/marketplace/vendors/:id', async (req: Request, res: Response) => {
     try {
       const idx = vendorsList.findIndex(v => v.id === req.params.id);
       if (idx === -1) {
         return res.status(404).json({ success: false, error: 'Vendor not found' });
       }
 
+      const prevVendor = vendorsList[idx];
+      const wasActive = String(prevVendor.status || '').toLowerCase() === 'active';
       const updates = req.body || {};
       vendorsList[idx] = {
-        ...vendorsList[idx],
+        ...prevVendor,
         ...updates,
         // Preserve unchangeable IDs
-        id: vendorsList[idx].id
+        id: prevVendor.id
       };
       savePersistedArray(REAL_VENDORS_FILE, vendorsList);
+
+      const updatedVendor = vendorsList[idx];
+      const isNowActive = String(updatedVendor.status || '').toLowerCase() === 'active';
+      let notifications: { email?: any } | undefined;
+
+      if (!wasActive && isNowActive && updatedVendor.email && String(updatedVendor.email).includes('@')) {
+        const emailRes = await Promise.race([
+          sendVendorApprovedEmail({ vendor: updatedVendor }).catch((err) => ({
+            success: false,
+            error: err?.message || String(err)
+          })),
+          new Promise<{ success: boolean; error: string }>((resolve) =>
+            setTimeout(() => resolve({ success: false, error: 'Vendor approval email timed out.' }), 8500)
+          )
+        ]);
+        notifications = { email: emailRes };
+      }
 
       res.json({
         success: true,
         message: 'Vendor updated successfully',
-        vendor: vendorsList[idx]
+        vendor: updatedVendor,
+        ...(notifications ? { notifications } : {})
       });
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message });

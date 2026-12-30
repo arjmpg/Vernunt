@@ -5,7 +5,7 @@ import {
   DollarSign, Sparkles, Check, X, Printer, ShieldCheck, Box, RefreshCw, BarChart2,
   Store, ToggleLeft, ToggleRight, CreditCard, Send, AlertTriangle, Building,
   ArrowUpRight, Users, ChevronRight, Settings, Sliders, Bell, Layers, Palette,
-  Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle, MapPin
+  Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle, MapPin, Mail
 } from 'lucide-react';
 import { StoreOrder, StoreProduct, ProductOrderStatus, StoreSettings, StoreCategory, StoreAttribute, StoreAttributeTerm, DimensionalShippingRules } from '../../types/store.ts';
 import { VendorProfile, VendorWithdrawal, VendorAnnouncement } from '../../types/vendor.ts';
@@ -55,6 +55,7 @@ import {
   formatLocationCoverageSummary,
   isValidCoordinatePair,
 } from '../../utils/locationCoverage.ts';
+import { RequestMissingFieldsModal } from './RequestMissingFieldsModal.tsx';
 
 /**
  * Automatic WebP product image compression + server upload utility.
@@ -93,6 +94,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   const [withdrawals, setWithdrawals] = useState<VendorWithdrawal[]>(getStoredWithdrawals);
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(getStoredStoreSettings);
   const [announcements, setAnnouncements] = useState<VendorAnnouncement[]>(INITIAL_ANNOUNCEMENTS);
+  const [missingFieldsVendor, setMissingFieldsVendor] = useState<VendorProfile | null>(null);
 
   // Filters
   const [orderSearch, setOrderSearch] = useState<string>('');
@@ -377,10 +379,12 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
   };
 
   // Vendor Status Toggles (Approve / Suspend / Activate)
-  const handleUpdateVendorStatus = (vendorId: string, status: 'active' | 'pending' | 'suspended') => {
+  const handleUpdateVendorStatus = async (vendorId: string, status: 'active' | 'pending' | 'suspended') => {
+    let previousStatus: string | undefined;
     let updatedVendor: VendorProfile | undefined;
     const updated = vendors.map(v => {
       if (v.id === vendorId) {
+        previousStatus = v.status;
         updatedVendor = {
           ...v,
           status,
@@ -392,11 +396,24 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
     });
     setVendors(updated);
     saveStoredVendors(updated);
+    let emailFeedback = '';
     if (updatedVendor) {
-      void MarketplaceApiClient.updateVendor(vendorId, { status, isVerified: status === 'active' });
-      void saveRealVendorToFirestore(updatedVendor);
+      const [apiRes] = await Promise.all([
+        MarketplaceApiClient.updateVendor(vendorId, { status, isVerified: status === 'active' }),
+        saveRealVendorToFirestore(updatedVendor)
+      ]);
+      if (status === 'active' && previousStatus !== 'active') {
+        const emailRes = apiRes?.notifications?.email;
+        if (emailRes?.success) {
+          emailFeedback = emailRes.deduplicated
+            ? ' Approval email was already sent recently.'
+            : ' Approval email sent to vendor.';
+        } else if (emailRes?.error) {
+          emailFeedback = ` Approval email could not be sent: ${emailRes.error}`;
+        }
+      }
     }
-    alert(`Vendor status updated to "${status.toUpperCase()}".`);
+    alert(`Vendor status updated to "${status.toUpperCase()}".${emailFeedback}`);
   };
 
   // Override Vendor Commission Rate
@@ -1512,6 +1529,13 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                           <MapPin className="w-3 h-3" /> Location &amp; Zone
                         </button>
                         <button
+                          onClick={() => setMissingFieldsVendor(v)}
+                          className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-lg text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          title="Select missing or re-upload vendor fields and email in one message"
+                        >
+                          <Mail className="w-3 h-3" /> {v.missingFieldsRequestedAt ? 'Resend Fields' : 'Request Fields'}
+                        </button>
+                        <button
                           onClick={() => {
                             const newRate = prompt(`Update platform commission rate (%) for ${v.storeName}:`, String(v.commissionRate));
                             if (newRate !== null && !isNaN(Number(newRate))) {
@@ -1522,6 +1546,11 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
                         >
                           <Sliders className="w-3 h-3" /> Commission
                         </button>
+                        {v.missingFieldsRequestedAt && (
+                          <div className="text-[9.5px] text-amber-800 font-semibold mt-1">
+                            Requested {new Date(v.missingFieldsRequestedAt).toLocaleDateString()} ({v.missingFieldsRequested?.length || 1} field{(v.missingFieldsRequested?.length || 1) === 1 ? '' : 's'})
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -3154,6 +3183,29 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
             </div>
           </div>
         </div>
+      )}
+
+      {/* Request Missing / Re-Upload Fields Modal for Vendors */}
+      {missingFieldsVendor && (
+        <RequestMissingFieldsModal
+          entityType="vendor"
+          vendor={missingFieldsVendor}
+          onClose={() => setMissingFieldsVendor(null)}
+          onSent={(res) => {
+            const updatedVendor: VendorProfile = {
+              ...missingFieldsVendor,
+              missingFieldsRequestedAt: res.requestedAt,
+              missingFieldsRequested: res.fields,
+              missingFieldsNote: res.customNote
+            };
+            const updatedList = vendors.map(v =>
+              v.id === missingFieldsVendor.id ? updatedVendor : v
+            );
+            setVendors(updatedList);
+            saveStoredVendors(updatedList);
+            void saveRealVendorToFirestore(updatedVendor);
+          }}
+        />
       )}
     </div>
   );

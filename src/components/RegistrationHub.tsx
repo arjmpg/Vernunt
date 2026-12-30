@@ -1668,7 +1668,7 @@ export default function RegistrationHub({
         }
       } else if (step === 2) {
         if (!parentProfilePhoto.trim() || !parentPhotoUploaded) {
-          newErrors.parentProfilePhoto = 'Parent profile photo is mandatory. Please upload your photo or take a live selfie to complete signup.';
+          newErrors.parentProfilePhoto = 'Parent profile photo is mandatory. Please upload a clear photo of yourself to complete signup.';
         }
         if (!childPhotoUrl.trim()) {
           newErrors.childPhotoUrl = 'Child photo is mandatory to complete initial signup. Please upload a clear photo of your child.';
@@ -1865,7 +1865,7 @@ export default function RegistrationHub({
 
     // Defense-in-depth guard: Parent signup strictly requires both parent and child photos
     if (preferredRole === 'Parent' && (!parentProfilePhoto.trim() || !parentPhotoUploaded)) {
-      const msg = 'Parent profile photo is mandatory. Please upload your photo or take a live selfie to complete signup.';
+      const msg = 'Parent profile photo is mandatory. Please upload a clear photo of yourself to complete signup.';
       setErrors(prev => ({ ...prev, parentProfilePhoto: msg }));
       setFormSubmitError(msg);
       document.getElementById('parent-profile-photo-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1965,8 +1965,8 @@ export default function RegistrationHub({
           : (parentProfilePhoto.trim() || childPhotoUrl.trim() || photoUrl.trim() || (childGender === 'Boy' 
             ? 'https://images.unsplash.com/photo-1602030028438-4cf153cba9e7?auto=format&fit=crop&q=80&w=400' 
             : 'https://images.unsplash.com/photo-1519689680058-324335c77ebd?auto=format&fit=crop&q=80&w=400')),
-        selfiePhotoUrl: liveSelfiePhoto || parentProfilePhoto.trim(),
-        stepAPhotoSource: stepAPhotoSource || 'gallery',
+        selfiePhotoUrl: preferredRole === 'Parent' ? undefined : (liveSelfiePhoto || undefined),
+        stepAPhotoSource: preferredRole === 'Parent' ? 'gallery' : (stepAPhotoSource || 'gallery'),
         facialAuditRequired: false,
         faceVerificationStatus: 'pending_admin',
         faceVerificationScore,
@@ -2874,8 +2874,8 @@ export default function RegistrationHub({
                         </h4>
                         <p className="text-[11px] text-slate-600 mt-0.5 leading-relaxed">
                           {preferredRole === 'Parent'
-                            ? 'Upload a clear, recent photo of yourself or take a live selfie. Mandatory for parent identity verification and neighborhood child safety.'
-                            : 'Upload a clear portrait photo of yourself or take a live selfie for your creator profile.'}
+                            ? 'Upload a clear, recent photo of yourself. Mandatory for parent identity verification and neighborhood child safety.'
+                            : 'Upload a clear portrait photo of yourself for your creator profile.'}
                         </p>
                       </div>
                     </div>
@@ -2901,7 +2901,7 @@ export default function RegistrationHub({
                           className="w-full h-full object-cover"
                         />
                         <span className="absolute bottom-1 left-1 right-1 bg-slate-900/85 text-white text-[8.5px] font-black tracking-wider uppercase py-0.5 px-1 rounded text-center truncate">
-                          {stepAPhotoSource === 'selfie' ? '📸 Live Selfie' : '📁 Uploaded Photo'}
+                          📁 Uploaded Photo
                         </span>
                       </div>
 
@@ -2912,7 +2912,7 @@ export default function RegistrationHub({
                             Parent Photo Ready
                           </span>
                           <span className="text-[10px] text-slate-400 font-medium">
-                            {stepAPhotoSource === 'selfie' ? 'Captured via Front Camera' : 'Uploaded from Device'}
+                            Uploaded from Device
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-600 leading-snug">
@@ -2932,14 +2932,6 @@ export default function RegistrationHub({
                           </label>
                           <button
                             type="button"
-                            onClick={() => startCamera('stepA')}
-                            className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-[11px] font-bold transition cursor-pointer inline-flex items-center gap-1.5 active:scale-95"
-                          >
-                            <Camera className="w-3.5 h-3.5" />
-                            <span>Retake Selfie</span>
-                          </button>
-                          <button
-                            type="button"
                             onClick={() => {
                               setParentProfilePhoto('');
                               setLiveSelfiePhoto('');
@@ -2953,102 +2945,32 @@ export default function RegistrationHub({
                         </div>
                       </div>
                     </div>
-                  ) : cameraActive ? (
-                    <div className="bg-slate-950 rounded-2xl p-4 flex flex-col items-center justify-center text-center space-y-3 border border-slate-900 shadow-lg">
-                      <div className="relative w-full max-w-xs h-56 sm:h-64 rounded-xl overflow-hidden bg-black border-2 border-rose-500/50 flex items-center justify-center">
-                        <video
-                          ref={videoRef}
-                          playsInline
-                          muted
-                          autoPlay
-                          onLoadedMetadata={() => videoRef.current?.play().catch(() => {})}
-                          className="w-full h-full object-cover transform scale-x-[-1]"
-                        />
-                        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
-                          <div className="w-36 h-44 border-2 border-dashed border-white/50 rounded-full"></div>
-                        </div>
-                        <div className="absolute top-2 left-2 bg-slate-900/80 text-white text-[9.5px] font-bold px-2 py-0.5 rounded-md flex items-center gap-1.5">
-                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
-                          <span>Front Camera Live</span>
-                        </div>
-                      </div>
-
-                      {cameraError && (
-                        <div className="bg-amber-950/90 border border-amber-600/40 text-amber-200 text-[11px] p-2.5 rounded-xl max-w-xs text-center">
-                          {cameraError}
-                        </div>
-                      )}
-
-                      <div className="flex flex-wrap items-center justify-center gap-2.5">
-                        <button
-                          type="button"
-                          id="btn-click-parent-selfie-photo"
-                          onClick={captureSelfieSnapshot}
-                          className="px-4 py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white font-black text-xs rounded-xl shadow-md cursor-pointer inline-flex items-center gap-1.5 active:scale-95 transition"
-                        >
-                          <Camera className="w-4 h-4" />
-                          <span>Capture Parent Photo</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={stopCamera}
-                          className="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl transition cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {/* Primary Option: Upload from Device Gallery */}
-                      <label
-                        htmlFor="input-parent-photo-upload"
-                        className="bg-white p-4 rounded-xl border-2 border-dashed border-rose-300 hover:border-rose-500 hover:bg-rose-50/30 transition flex flex-col items-center justify-between text-center space-y-2.5 cursor-pointer group"
-                      >
-                        <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center group-hover:scale-105 transition">
-                          <Upload className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <span className="font-bold text-xs text-slate-900 block">Upload Parent Photo</span>
-                          <span className="text-[10.5px] text-slate-500 block mt-0.5">
-                            Select a clear portrait from your phone or computer (JPG/PNG)
-                          </span>
-                        </div>
-                        <span className="w-full py-2 px-3 bg-slate-900 group-hover:bg-slate-800 text-white font-bold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 transition">
-                          <Upload className="w-3.5 h-3.5" />
-                          <span>Choose Photo from Device</span>
-                        </span>
-                        <input
-                          id="input-parent-photo-upload"
-                          type="file"
-                          accept="image/*"
-                          onChange={handleParentProfilePhotoUpload}
-                          className="hidden"
-                        />
-                      </label>
-
-                      {/* Option 2: Live Front Camera Selfie */}
-                      <div className="bg-white p-4 rounded-xl border-2 border-dashed border-slate-200 hover:border-amber-400 transition flex flex-col items-center justify-between text-center space-y-2.5">
-                        <div className="w-11 h-11 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center">
-                          <Camera className="w-5 h-5" />
-                        </div>
-                        <div>
-                          <span className="font-bold text-xs text-slate-900 block">Take Live Selfie</span>
-                          <span className="text-[10.5px] text-slate-500 block mt-0.5">
-                            Snap an instant photo directly using your front camera
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          id="btn-open-parent-camera"
-                          onClick={() => startCamera('stepA')}
-                          className="w-full py-2 px-3 bg-gradient-to-r from-rose-600 to-amber-500 hover:from-rose-700 hover:to-amber-600 text-white font-bold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 cursor-pointer transition active:scale-98"
-                        >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>Open Camera &amp; Snap</span>
-                        </button>
+                    <label
+                      htmlFor="input-parent-photo-upload"
+                      className="bg-white p-4 rounded-xl border-2 border-dashed border-rose-300 hover:border-rose-500 hover:bg-rose-50/30 transition flex flex-col items-center justify-center text-center space-y-2.5 cursor-pointer group"
+                    >
+                      <div className="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center group-hover:scale-105 transition">
+                        <Upload className="w-5 h-5" />
                       </div>
-                    </div>
+                      <div>
+                        <span className="font-bold text-xs text-slate-900 block">Upload Parent Photo</span>
+                        <span className="text-[10.5px] text-slate-500 block mt-0.5">
+                          Select a clear portrait from your phone or computer (JPG/PNG)
+                        </span>
+                      </div>
+                      <span className="py-2 px-4 bg-slate-900 group-hover:bg-slate-800 text-white font-bold text-xs rounded-xl inline-flex items-center justify-center gap-1.5 transition">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Choose Photo from Device</span>
+                      </span>
+                      <input
+                        id="input-parent-photo-upload"
+                        type="file"
+                        accept="image/*"
+                        onChange={handleParentProfilePhotoUpload}
+                        className="hidden"
+                      />
+                    </label>
                   )}
 
                   {errors.parentProfilePhoto && (

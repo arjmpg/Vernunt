@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { ChildProfile, VerificationStatus } from '../types.ts';
+import { uploadAndPersistKycDoc } from '../utils/kycDocStorage.ts';
 
 interface AadhaarVerificationModalProps {
   userProfile: ChildProfile;
@@ -72,16 +73,28 @@ export default function AadhaarVerificationModal({
     const reader = new FileReader();
     reader.onload = async () => {
       const base64Data = reader.result as string;
-      setAadhaarDocName(file.name);
-      setAadhaarDocSize(file.size);
-      
-      if (file.type.includes('pdf')) {
-        setAadhaarDocPreview('pdf');
-      } else {
-        setAadhaarDocPreview(base64Data);
+      setIsUploading(true);
+      try {
+        const stored = await uploadAndPersistKycDoc({
+          rawDataUrl: base64Data,
+          fileName: file.name,
+          mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+          docPrefix: 'aadhaar'
+        });
+        setAadhaarDocName(file.name);
+        setAadhaarDocSize(file.size);
+        setAadhaarDocPreview(stored.previewUrl);
+        setAadhaarDocUrl(stored.docUrl);
+        setSuccessMsg('✓ Aadhaar card attached & saved securely!');
+      } catch {
+        setAadhaarDocName(file.name);
+        setAadhaarDocSize(file.size);
+        setAadhaarDocPreview(file.type.includes('pdf') ? 'pdf' : base64Data);
+        setAadhaarDocUrl(base64Data);
+        setSuccessMsg('✓ Aadhaar card attached successfully!');
+      } finally {
+        setIsUploading(false);
       }
-      setAadhaarDocUrl(base64Data);
-      setSuccessMsg(`✓ Aadhaar card attached successfully!`);
     };
     reader.readAsDataURL(file);
   };
@@ -102,16 +115,28 @@ export default function AadhaarVerificationModal({
     const reader = new FileReader();
     reader.onload = async () => {
       const base64Data = reader.result as string;
-      setAddressProofDocName(file.name);
-      setAddressProofDocSize(file.size);
-      
-      if (file.type.includes('pdf')) {
-        setAddressProofDocPreview('pdf');
-      } else {
-        setAddressProofDocPreview(base64Data);
+      setIsUploading(true);
+      try {
+        const stored = await uploadAndPersistKycDoc({
+          rawDataUrl: base64Data,
+          fileName: file.name,
+          mimeType: file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
+          docPrefix: 'addrproof'
+        });
+        setAddressProofDocName(file.name);
+        setAddressProofDocSize(file.size);
+        setAddressProofDocPreview(stored.previewUrl);
+        setAddressProofDocUrl(stored.docUrl);
+        setSuccessMsg('✓ Address proof attached & saved securely!');
+      } catch {
+        setAddressProofDocName(file.name);
+        setAddressProofDocSize(file.size);
+        setAddressProofDocPreview(file.type.includes('pdf') ? 'pdf' : base64Data);
+        setAddressProofDocUrl(base64Data);
+        setSuccessMsg('✓ Address proof attached successfully!');
+      } finally {
+        setIsUploading(false);
       }
-      setAddressProofDocUrl(base64Data);
-      setSuccessMsg(`✓ Address proof attached successfully!`);
     };
     reader.readAsDataURL(file);
   };

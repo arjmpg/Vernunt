@@ -110,6 +110,10 @@ export interface VendorProfile {
   slaAcceptedAt?: string;
   slaType?: string;
   slaVersion?: string;
+  // Admin missing/re-upload fields notification tracking
+  missingFieldsRequestedAt?: string;
+  missingFieldsRequested?: Array<{ key?: string; label: string; status: 'missing' | 'reupload'; note?: string }>;
+  missingFieldsNote?: string;
 }
 
 export interface VendorDashboardStats {

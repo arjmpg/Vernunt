@@ -1030,7 +1030,7 @@ async function startServer() {
   // Mandatory Aadhaar Document Upload Gateway with strict 3 MB limit
   app.post("/api/upload-aadhaar-doc", async (req, res) => {
     try {
-      const { file, fileName, mimeType, userId, role } = req.body || {};
+      const { file, fileName, preferredFileName, mimeType, userId, role } = req.body || {};
       if (!file) {
         return res.status(400).json({
           success: false,
@@ -1064,15 +1064,27 @@ async function startServer() {
       else if (detectedMime.includes("webp")) ext = "webp";
 
       const safeName = (fileName || `aadhaar_${Date.now()}`).replace(/[^a-zA-Z0-9._-]/g, "_");
-      const generatedFileName = `aadhaar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
-      await persistKycDocFile(generatedFileName, fileBuffer, detectedMime);
+      const cleanPreferred =
+        typeof preferredFileName === "string" &&
+        preferredFileName.length <= 140 &&
+        /^[a-zA-Z0-9._-]+$/.test(preferredFileName) &&
+        !preferredFileName.includes("..")
+          ? preferredFileName
+          : "";
+      const generatedFileName = cleanPreferred || `aadhaar_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      const persistRes = await persistKycDocFile(generatedFileName, fileBuffer, detectedMime, userId);
 
       const documentUrl = `/uploads/aadhaar/${generatedFileName}`;
-      console.log(`[Aadhaar Upload] Successfully stored document (${(fileBuffer.length / 1024).toFixed(1)} KB) for ${role || 'User'} ${userId || ''} -> ${documentUrl}`);
+      console.log(
+        `[Aadhaar Upload] Stored document (${(fileBuffer.length / 1024).toFixed(1)} KB, cloudBackup=${persistRes.cloudBackedUp}) for ${role || 'User'} ${userId || ''} -> ${documentUrl}`
+      );
 
       return res.json({
         success: true,
         documentUrl,
+        storedFileName: generatedFileName,
+        cloudBackedUp: persistRes.cloudBackedUp,
+        ...(persistRes.compactDataUrl ? { fallbackDataUrl: persistRes.compactDataUrl } : {}),
         fileName: safeName,
         fileSize: fileBuffer.length,
         fileSizeFormatted: `${(fileBuffer.length / (1024 * 1024)).toFixed(2)} MB`,
@@ -1094,43 +1106,103 @@ async function startServer() {
     fs.mkdirSync(UPLOADS_AADHAAR_DIR, { recursive: true });
   }
 
-  async function persistKycDocFile(fileName: string, rawBuffer: Buffer, mimeType: string) {
+  async function persistKycDocFile(
+    fileName: string,
+    rawBuffer: Buffer,
+    mimeType: string,
+    ownerUid?: string
+  ): Promise<{ cloudBackedUp: boolean; compactDataUrl?: string }> {
     const filePath = path.join(UPLOADS_AADHAAR_DIR, fileName);
-    fs.writeFileSync(filePath, rawBuffer);
+    try {
+      fs.writeFileSync(filePath, rawBuffer);
+    } catch (diskErr) {
+      console.warn("[KYC File Disk Write Warning]:", diskErr);
+    }
+
+    let storedBuf = rawBuffer;
+    let storedMime = mimeType || "image/jpeg";
+    const isPdf = storedMime.toLowerCase().includes("pdf") || fileName.toLowerCase().endsWith(".pdf");
+
+    // Progressively compress image Aadhaar uploads so they always fit reliably in cloud backup (<650 KB)
+    if (!isPdf && storedBuf.length > 260 * 1024) {
+      const compressionPasses = [
+        { width: 1280, quality: 76 },
+        { width: 1100, quality: 68 },
+        { width: 920, quality: 58 },
+        { width: 760, quality: 50 }
+      ];
+      try {
+        const sharpMod = (await import("sharp")).default;
+        for (const pass of compressionPasses) {
+          const candidate = await sharpMod(rawBuffer)
+            .rotate()
+            .resize({ width: pass.width, height: pass.width, fit: "inside", withoutEnlargement: true })
+            .jpeg({ quality: pass.quality, mozjpeg: true })
+            .toBuffer();
+          storedBuf = candidate;
+          storedMime = "image/jpeg";
+          if (candidate.length <= 280 * 1024) break;
+        }
+      } catch (sharpErr) {
+        console.warn("[KYC File Compression Note]:", sharpErr);
+      }
+    }
+
+    let cloudBackedUp = false;
     try {
       const adminInstance = await getFirebaseAdmin();
-      if (!adminInstance) return;
-      let storedBuf = rawBuffer;
-      let storedMime = mimeType || "image/jpeg";
-      // Keep Firestore doc safely under 1 MB limit by compressing large images
-      if (storedBuf.length > 700 * 1024 && !storedMime.includes("pdf")) {
-        try {
-          const sharpMod = (await import("sharp")).default;
-          storedBuf = await sharpMod(storedBuf)
-            .rotate()
-            .resize({ width: 1400, height: 1400, fit: "inside", withoutEnlargement: true })
-            .jpeg({ quality: 78, mozjpeg: true })
-            .toBuffer();
-          storedMime = "image/jpeg";
-        } catch {
-          // keep original if sharp compression fails
-        }
-      }
-      if (storedBuf.length <= 750 * 1024) {
+      if (adminInstance) {
         const db = firebaseConfig.firestoreDatabaseId
           ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
           : adminInstance.firestore();
-        await db.collection("kyc_document_files").doc(fileName).set({
-          fileName,
-          mimeType: storedMime,
-          base64: storedBuf.toString("base64"),
-          size: storedBuf.length,
-          uploadedAt: new Date().toISOString()
-        });
+        const b64 = storedBuf.toString("base64");
+        const uploadedAt = new Date().toISOString();
+        if (b64.length <= 580_000) {
+          await db.collection("kyc_document_files").doc(fileName).set({
+            fileName,
+            ownerUid: ownerUid || "",
+            mimeType: storedMime,
+            base64: b64,
+            chunkCount: 0,
+            size: storedBuf.length,
+            uploadedAt
+          });
+        } else {
+          const chunkSize = 420_000;
+          const chunks: string[] = [];
+          for (let i = 0; i < b64.length; i += chunkSize) {
+            chunks.push(b64.slice(i, i + chunkSize));
+          }
+          await db.collection("kyc_document_files").doc(fileName).set({
+            fileName,
+            ownerUid: ownerUid || "",
+            mimeType: storedMime,
+            chunkCount: chunks.length,
+            size: storedBuf.length,
+            uploadedAt
+          });
+          for (let i = 0; i < chunks.length; i++) {
+            await db.collection("kyc_document_files").doc(fileName).collection("chunks").doc(String(i)).set({
+              ownerUid: ownerUid || "",
+              index: i,
+              data: chunks[i]
+            });
+          }
+        }
+        cloudBackedUp = true;
+      } else {
+        console.warn(`[KYC File Cloud Backup Skipped] Admin client unavailable for ${fileName}.`);
       }
-    } catch (fsErr) {
-      console.warn("[KYC File Cloud Backup Note]:", fsErr);
+    } catch (fsErr: any) {
+      console.warn(`[KYC File Cloud Backup Failed] ${fileName}:`, fsErr?.message || fsErr);
     }
+
+    const compactDataUrl =
+      !cloudBackedUp && !isPdf && storedBuf.length <= 280 * 1024
+        ? `data:${storedMime};base64,${storedBuf.toString("base64")}`
+        : undefined;
+
+    return { cloudBackedUp, compactDataUrl };
   }
 
   // Create uploads directory for vendor/admin/swap product photos (compressed WebP)
@@ -1331,8 +1403,20 @@ async function startServer() {
         const docSnap = await db.collection("kyc_document_files").doc(safeFileName).get();
         if (docSnap.exists) {
           const data = docSnap.data() || {};
-          if (typeof data.base64 === "string" && data.base64) {
-            const buf = Buffer.from(data.base64, "base64");
+          let b64 = typeof data.base64 === "string" ? data.base64 : "";
+          const chunkCount = Number(data.chunkCount || 0);
+          if (!b64 && chunkCount > 0) {
+            const parts: string[] = [];
+            for (let i = 0; i < chunkCount; i++) {
+              const chunkSnap = await db.collection("kyc_document_files").doc(safeFileName).collection("chunks").doc(String(i)).get();
+              if (!chunkSnap.exists) break;
+              const part = chunkSnap.data()?.data;
+              if (typeof part === "string") parts.push(part);
+            }
+            if (parts.length === chunkCount) b64 = parts.join("");
+          }
+          if (b64) {
+            const buf = Buffer.from(b64, "base64");
             try {
               fs.writeFileSync(absPath, buf);
             } catch {
@@ -1348,7 +1432,7 @@ async function startServer() {
 
       return res.status(404).json({
         success: false,
-        error: "Document file not found in storage."
+        error: "Document file was not found on server disk or in cloud backup."
       });
     } catch (err: any) {
       return res.status(404).json({
@@ -1634,7 +1718,34 @@ async function startServer() {
 
   async function persistUserToFirestore(user: any): Promise<boolean> {
     if (!user || !user.id) return false;
-    const cleanUser = stripUndefinedForFirestore(user);
+    const cleanUser: any = stripUndefinedForFirestore({ ...user });
+
+    // Safety net: if a user document approaches Firestore's 1 MB limit because of embedded base64 docs,
+    // automatically offload those document bytes to kyc_document_files so the profile write never fails silently.
+    try {
+      const approxBytes = Buffer.byteLength(JSON.stringify(cleanUser), "utf8");
+      if (approxBytes > 820_000) {
+        const docFields = ["aadhaarDocUrl", "addressProofDocUrl", "childBirthCertificateUrl", "birthCertificateDocUrl"];
+        for (const field of docFields) {
+          const val = cleanUser[field];
+          if (typeof val === "string" && val.startsWith("data:") && val.includes(";base64,")) {
+            const [header, body] = val.split(";base64,");
+            const mime = header.replace(/^data:/i, "") || "image/jpeg";
+            const ext = mime.includes("pdf") ? "pdf" : mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg";
+            const fileName = `${field.replace(/[^a-z]/gi, "").toLowerCase()}_${String(cleanUser.id).replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 24)}_${Date.now()}.${ext}`;
+            const buf = Buffer.from(body, "base64");
+            const res = await persistKycDocFile(fileName, buf, mime, String(cleanUser.id));
+            if (res.cloudBackedUp) {
+              cleanUser[field] = `/uploads/aadhaar/${fileName}`;
+            } else if (res.compactDataUrl && res.compactDataUrl.length < val.length) {
+              cleanUser[field] = res.compactDataUrl;
+            }
+          }
+        }
+      }
+    } catch (offloadErr) {
+      console.warn("[Users Cloud Sync] Doc offload note:", offloadErr);
+    }
 
     // 1. Prefer Firebase Admin SDK so server-side registrations & Admin Email-OTP KYC decisions bypass client auth limits
     try {
@@ -1934,6 +2045,15 @@ async function startServer() {
           registeredAt: existing.registeredAt || profile.registeredAt || nowIso,
           updatedAt: nowIso
         };
+        // Never allow a stale cached client sync to overwrite a valid stored KYC document URL with empty/blank
+        const kycDocFields = ["aadhaarDocUrl", "addressProofDocUrl", "birthCertificateDocUrl", "childBirthCertificateUrl"];
+        for (const field of kycDocFields) {
+          const existingVal = String(existing[field] || "").trim();
+          const incomingVal = String(profile[field] || "").trim();
+          if (existingVal && (!incomingVal || incomingVal === "#")) {
+            mergedProfile[field] = existing[field];
+          }
+        }
         // Never allow a stale cached client sync to downgrade an already VERIFIED user back to PENDING/UNVERIFIED
         if (existingStatus === "VERIFIED") {
           mergedProfile.verificationStatus = "VERIFIED";
@@ -2610,6 +2730,11 @@ async function startServer() {
         if (userRole) user.userRole = userRole;
       }
 
+      const wasInitialSignup =
+        String(user.kycStatus || "").toLowerCase() === "none" ||
+        user.profileComplete === false ||
+        (Boolean(user.authProvider) && !user.kycSubmitted && !user.aadhaarDocUrl && !user.aadhaarDocName);
+      const wasHostApproved = user.hostApprovalStatus === "approved" || user.isApprovedEventHost === true;
       const nextStatus = String(verificationStatus || "VERIFIED").toUpperCase();
       const rejectionReason = String(req.body?.kycRejectionReason || hostRejectionReason || adminNotes || "").trim();
       const applyDecisionToRecord = (record: any) => {
@@ -2714,16 +2839,34 @@ async function startServer() {
           promise,
           new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms))
         ]);
-      if (!skipNotification && (nextStatus === "VERIFIED" || nextStatus === "REJECTED")) {
+      const isNewlyApprovedHost = user.hostApprovalStatus === "approved" && !wasHostApproved;
+      if (!skipNotification && (nextStatus === "VERIFIED" || nextStatus === "REJECTED" || isNewlyApprovedHost)) {
         const adminInstance = await getFirebaseAdmin().catch(() => null);
         const effectiveLoginUrl = user.hostApprovalStatus === "approved"
           ? `${loginUrl || "https://app.vernunt.com"}/host`
           : (loginUrl || "https://app.vernunt.com");
-        if (nextStatus === "VERIFIED") {
+        if (nextStatus === "VERIFIED" || isNewlyApprovedHost) {
+          const explicitStage =
+            req.body?.approvalStage ||
+            (user.hostApprovalStatus === "approved"
+              ? "event_host"
+              : user.userRole === "Influencer"
+                ? "influencer"
+                : user.userRole === "Daycare Center"
+                  ? "daycare"
+                  : user.userRole === "Portfolio Professional"
+                    ? "specialist"
+                    : wasInitialSignup
+                      ? "initial_signup"
+                      : "kyc");
           const emailRes = user.email && String(user.email).includes("@")
             ? await withNotifyTimeout(
-                sendUserKycApprovedEmail({ user, loginUrl: effectiveLoginUrl, adminInstance })
-                  .catch(err => ({ success: false, error: err?.message || String(err) })),
+                sendUserKycApprovedEmail({
+                  user,
+                  approvalStage: explicitStage,
+                  loginUrl: effectiveLoginUrl,
+                  adminInstance
+                }).catch(err => ({ success: false, error: err?.message || String(err) })),
                 { success: false, error: "Approval email timed out." }
               )
             : { success: false, error: "User email is missing or invalid." };
@@ -5684,7 +5827,7 @@ Sitemap: https://app.vernunt.com/sitemap-localities.xml
       else if (mimeType.includes("webp")) ext = "webp";
 
       const fileName = `aadhaar_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
-      await persistKycDocFile(fileName, fileBuffer, mimeType);
+      const persistRes = await persistKycDocFile(fileName, fileBuffer, mimeType);
       const documentUrl = `/uploads/aadhaar/${fileName}`;
 
       let extractedAadhaar = "";
@@ -5862,6 +6005,8 @@ Sitemap: https://app.vernunt.com/sitemap-localities.xml
           gender: extractedGender,
           address: extractedAddress,
           documentUrl: documentUrl,
+          cloudBackedUp: persistRes.cloudBackedUp,
+          ...(persistRes.compactDataUrl ? { fallbackDataUrl: persistRes.compactDataUrl } : {}),
           fileName: fileName,
           isMatch: isMatch,
           isValidAadhaarDoc: isValidAadhaarDoc,
@@ -6149,7 +6294,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
 
   app.post("/api/notify-approval", requireAdmin(), async (req, res) => {
     try {
-      const { userId, parentName, email, phoneNumber, role, loginUrl, force } = req.body || {};
+      const { userId, parentName, email, phoneNumber, role, loginUrl, force, approvalStage } = req.body || {};
       const registeredUsers = loadRegisteredUsers();
       const matchedUser = userId ? registeredUsers.find((u: any) => String(u.id) === String(userId)) : undefined;
 
@@ -6158,13 +6303,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       const targetEmail = String(email || matchedUser?.email || "").trim().toLowerCase();
       const targetPhone = String(phoneNumber || matchedUser?.phoneNumber || matchedUser?.phone || "").trim();
       const baseLoginUrl = String(loginUrl || "https://app.vernunt.com").trim();
-      const userLoginLink = matchedUser?.hostApprovalStatus === "approved" && !/\/host\b/.test(baseLoginUrl)
+      const isHostApproved = matchedUser?.hostApprovalStatus === "approved" || approvalStage === "event_host";
+      const userLoginLink = isHostApproved && !/\/host\b/.test(baseLoginUrl)
         ? `${baseLoginUrl.replace(/\/+$/, "")}/host`
         : (baseLoginUrl || `https://app.vernunt.com/?action=login&user=${encodeURIComponent(userId || "user")}`);
 
       console.log(`[Notification Gateway] Dispatching Approval Email & SMS for ${targetName} (${targetEmail || "No email"}, ${targetPhone || "No phone"})`);
 
-      const emailSubject = `✅ Your Vernunt Profile & KYC Verification Have Been Approved!`;
       const adminInstance = await getFirebaseAdmin();
 
       let emailResult: { success: boolean; deduplicated?: boolean; logId?: string; error?: string };
@@ -6172,11 +6317,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       if (targetEmail && targetEmail.includes("@")) {
         emailResult = await sendUserKycApprovedEmail({
           user: {
+            ...(matchedUser || {}),
             id: userId || matchedUser?.id,
             parentName: targetName,
             email: targetEmail,
-            userRole: targetRole
+            userRole: targetRole,
+            hostApprovalStatus: req.body?.hostApprovalStatus || matchedUser?.hostApprovalStatus
           },
+          approvalStage: approvalStage || undefined,
           loginUrl: userLoginLink,
           adminInstance,
           force: Boolean(force)
