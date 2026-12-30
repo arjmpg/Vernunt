@@ -71,6 +71,8 @@ export type EmailLogType =
   | 'profile_approved'
   | 'profile_rejected'
   | 'kyc_submitted'
+  | 'kyc_reupload_request'
+  | 'missing_fields_request'
   | 'daycare_booking'
   | 'vendor_agreement'
   | 'subscription_activated'
@@ -88,6 +90,7 @@ export interface EmailLogEntry {
   trackingToken: string;
   to: string;
   from: string;
+  replyTo?: string;
   subject: string;
   type: EmailLogType;
   category: string;
@@ -99,6 +102,8 @@ export interface EmailLogEntry {
   smtpResponse?: string;
   accepted?: string[];
   rejected?: string[];
+  durationMs?: number;
+  attachmentNames?: string[];
   readStatus: 'unread' | 'read';
   readAt?: string;
   lastReadAt?: string;
@@ -106,6 +111,7 @@ export interface EmailLogEntry {
   lastReadUserAgent?: string;
   previewUrl?: string;
   textPreview?: string;
+  textContent?: string;
   htmlContent?: string;
   otpCode?: string;
   timestamp: string;
@@ -158,6 +164,7 @@ function loadEmailLogsFromDisk(): EmailLogEntry[] {
           trackingToken: item.trackingToken || crypto.randomBytes(10).toString('hex'),
           to: String(item.to || '').toLowerCase(),
           from: item.from || `"Vernunt" <${DEFAULT_BRAND_SENDER_EMAIL}>`,
+          replyTo: item.replyTo,
           subject: item.subject || 'Vernunt Email',
           type: (item.type || 'general') as EmailLogType,
           category: item.category || classifyEmailType(item.type || 'general').category,
@@ -169,6 +176,8 @@ function loadEmailLogsFromDisk(): EmailLogEntry[] {
           smtpResponse: item.smtpResponse,
           accepted: Array.isArray(item.accepted) ? item.accepted : undefined,
           rejected: Array.isArray(item.rejected) ? item.rejected : undefined,
+          durationMs: typeof item.durationMs === 'number' ? item.durationMs : undefined,
+          attachmentNames: Array.isArray(item.attachmentNames) ? item.attachmentNames : undefined,
           readStatus: item.readStatus === 'read' ? 'read' : 'unread',
           readAt: item.readAt,
           lastReadAt: item.lastReadAt,
@@ -176,6 +185,7 @@ function loadEmailLogsFromDisk(): EmailLogEntry[] {
           lastReadUserAgent: item.lastReadUserAgent,
           previewUrl: item.previewUrl,
           textPreview: item.textPreview,
+          textContent: item.textContent,
           htmlContent: item.htmlContent,
           otpCode: item.otpCode,
           timestamp: item.timestamp || new Date().toISOString(),
@@ -250,6 +260,10 @@ function classifyEmailType(type: EmailLogType | string): { category: string; tri
       return { category: 'Verification & KYC', triggerSource: 'Profile Review Update' };
     case 'kyc_submitted':
       return { category: 'Verification & KYC', triggerSource: 'KYC Documents Submitted' };
+    case 'kyc_reupload_request':
+      return { category: 'Verification & KYC', triggerSource: 'Document Re-Upload Request' };
+    case 'missing_fields_request':
+      return { category: 'Verification & KYC', triggerSource: 'Missing / Re-Upload Fields Request' };
     case 'daycare_booking':
       return { category: 'Child Care', triggerSource: 'Daycare Slot Reserved' };
     case 'vendor_agreement':
@@ -306,11 +320,12 @@ const emailLogs: EmailLogEntry[] = loadEmailLogsFromDisk();
 // Real-Time SSE Subscribers for Admin Email Logs
 const emailLogSseClients = new Set<Response>();
 
-function serializeLogForStream(entry: EmailLogEntry): Omit<EmailLogEntry, 'htmlContent'> & { hasHtmlPreview: boolean } {
-  const { htmlContent, ...rest } = entry;
+function serializeLogForStream(entry: EmailLogEntry): Omit<EmailLogEntry, 'htmlContent' | 'textContent'> & { hasHtmlPreview: boolean; hasTextContent: boolean } {
+  const { htmlContent, textContent, ...rest } = entry;
   return {
     ...rest,
-    hasHtmlPreview: Boolean(htmlContent)
+    hasHtmlPreview: Boolean(htmlContent),
+    hasTextContent: Boolean(textContent)
   };
 }
 
@@ -1017,16 +1032,31 @@ async function syncToFirestoreMail(
       await db.collection('email_notifications').doc(logEntry.id).set({
         id: logEntry.id,
         recipient: to,
+        to,
         from: logEntry.from,
+        replyTo: logEntry.replyTo || null,
         subject,
         type: logEntry.type,
         category: logEntry.category,
         triggerSource: logEntry.triggerSource,
         deliveryStatus: logEntry.deliveryStatus,
         deliveryTransport: logEntry.deliveryTransport,
+        messageId: logEntry.messageId || null,
+        smtpResponse: logEntry.smtpResponse || null,
+        accepted: logEntry.accepted || null,
+        rejected: logEntry.rejected || null,
+        durationMs: typeof logEntry.durationMs === 'number' ? logEntry.durationMs : null,
+        attachmentNames: logEntry.attachmentNames || null,
+        error: logEntry.error || null,
+        textPreview: logEntry.textPreview || null,
+        textContent: logEntry.textContent || null,
+        htmlContent: logEntry.htmlContent || null,
+        trackingToken: logEntry.trackingToken || null,
         readStatus: logEntry.readStatus,
         readAt: logEntry.readAt || null,
+        lastReadAt: logEntry.lastReadAt || null,
         openCount: logEntry.openCount || 0,
+        lastReadUserAgent: logEntry.lastReadUserAgent || null,
         timestamp: logEntry.timestamp,
         updatedAt: logEntry.updatedAt,
         status: logEntry.deliveryStatus
@@ -1534,6 +1564,13 @@ export async function sendEmailMessage(options: {
     .trim()
     .slice(0, 260);
 
+  const attachmentNames = Array.isArray(options.attachments)
+    ? options.attachments
+        .map((a: any) => String(a?.filename || a?.name || 'attachment'))
+        .filter(Boolean)
+    : undefined;
+  const startedAt = Date.now();
+
   try {
     const mailTransporter = await getTransporter();
 
@@ -1547,6 +1584,7 @@ export async function sendEmailMessage(options: {
       attachments: options.attachments
     });
 
+    const durationMs = Date.now() - startedAt;
     const acceptedList = Array.isArray(info?.accepted) ? info.accepted.map(String) : [];
     const rejectedList = Array.isArray(info?.rejected) ? info.rejected.map(String) : [];
     const smtpResponse = typeof info?.response === 'string' ? info.response : undefined;
@@ -1570,6 +1608,7 @@ export async function sendEmailMessage(options: {
       trackingToken,
       to: cleanTo,
       from: fromAddress,
+      replyTo: replyToAddress,
       subject: safeSubject,
       type: safeType,
       category: classification.category,
@@ -1581,10 +1620,13 @@ export async function sendEmailMessage(options: {
       smtpResponse: smtpResponse || `Accepted by ${runtimeInfo.host}:${runtimeInfo.port}`,
       accepted: acceptedList.length > 0 ? acceptedList : undefined,
       rejected: rejectedList.length > 0 ? rejectedList : undefined,
+      durationMs,
+      attachmentNames: attachmentNames && attachmentNames.length > 0 ? attachmentNames : undefined,
       readStatus: 'unread',
       openCount: 0,
       textPreview,
-      htmlContent: safeHtmlContent.slice(0, 48000),
+      textContent: safeTextContent.slice(0, 60000),
+      htmlContent: safeHtmlContent.slice(0, 120000),
       otpCode: options.otpCode,
       timestamp: nowIso,
       updatedAt: nowIso
@@ -1612,6 +1654,7 @@ export async function sendEmailMessage(options: {
       messageId: info?.messageId
     };
   } catch (err: any) {
+    const durationMs = Date.now() - startedAt;
     const errMsg = err?.message || String(err);
     console.error(`[EmailService] ❌ Delivery Error to ${cleanTo}:`, errMsg);
 
@@ -1625,6 +1668,7 @@ export async function sendEmailMessage(options: {
       trackingToken,
       to: cleanTo,
       from: fromAddress,
+      replyTo: replyToAddress,
       subject: safeSubject,
       type: safeType,
       category: classification.category,
@@ -1633,10 +1677,13 @@ export async function sendEmailMessage(options: {
       deliveryStatus: 'failed',
       deliveryTransport: runtimeInfo.transportMode,
       smtpResponse: errMsg,
+      durationMs,
+      attachmentNames: attachmentNames && attachmentNames.length > 0 ? attachmentNames : undefined,
       readStatus: 'unread',
       openCount: 0,
       textPreview,
-      htmlContent: safeHtmlContent.slice(0, 48000),
+      textContent: safeTextContent.slice(0, 60000),
+      htmlContent: safeHtmlContent.slice(0, 120000),
       otpCode: options.otpCode,
       timestamp: nowIso,
       updatedAt: nowIso,
@@ -3896,12 +3943,47 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     });
   });
 
-  app.get('/api/admin/email-logs/:id', requireAdmin(), (req: Request, res: Response) => {
-    const entry = emailLogs.find(l => l.id === req.params.id);
+  app.get('/api/admin/email-logs/:id', requireAdmin(), async (req: Request, res: Response) => {
+    let entry: any = emailLogs.find(l => l.id === req.params.id);
+    if (!entry) {
+      try {
+        const adminInstance = await getAdmin();
+        if (adminInstance) {
+          const db = firebaseConfig.firestoreDatabaseId
+            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
+            : adminInstance.firestore();
+          const snap = await db.collection('email_notifications').doc(String(req.params.id)).get();
+          if (snap.exists) {
+            const data: any = snap.data() || {};
+            let htmlContent = data.htmlContent;
+            let textContent = data.textContent;
+            if (!htmlContent || !textContent) {
+              const mailQuery = await db.collection('mail').where('logId', '==', String(req.params.id)).limit(1).get();
+              if (!mailQuery.empty) {
+                const msg = mailQuery.docs[0].data()?.message || {};
+                htmlContent = htmlContent || msg.html;
+                textContent = textContent || msg.text;
+              }
+            }
+            entry = {
+              ...data,
+              id: data.id || snap.id,
+              to: data.to || data.recipient || '',
+              htmlContent,
+              textContent
+            };
+          }
+        }
+      } catch (err) {
+        console.debug('[EmailService] Firestore email log lookup note:', err);
+      }
+    }
     if (!entry) {
       return res.status(404).json({ success: false, error: 'Email log record not found.' });
     }
-    const pixelUrl = `${observedPublicOrigin}/api/emails/track/open/${encodeURIComponent(entry.id)}/${encodeURIComponent(entry.trackingToken)}.gif`;
+    const pixelUrl = entry.trackingToken
+      ? `${observedPublicOrigin}/api/emails/track/open/${encodeURIComponent(entry.id)}/${encodeURIComponent(entry.trackingToken)}.gif`
+      : '';
     return res.json({
       success: true,
       log: entry,
@@ -3974,9 +4056,9 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         htmlContent: original.htmlContent || buildVernuntEmailTemplate({
           title: original.subject,
           badgeText: '🔁 Resent Notification',
-          mainContentHtml: `<p>${escapeHtml(original.textPreview || original.subject)}</p>`
+          mainContentHtml: `<p>${escapeHtml(original.textContent || original.textPreview || original.subject)}</p>`
         }),
-        textContent: original.textPreview || original.subject,
+        textContent: original.textContent || original.textPreview || original.subject,
         adminInstance
       });
       return res.json({
@@ -4060,6 +4142,16 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     }
   });
 
+  const isPlaceholderEmail = (val?: string | null): boolean => {
+    if (!val) return true;
+    const e = String(val).trim().toLowerCase();
+    if (!e || !e.includes('@') || !e.includes('.')) return true;
+    return (
+      /^(parent|influencer|user|member|host|vendor|daycare|specialist)[_-]\d+@vernunt\.com$/i.test(e) ||
+      /@(phone|mobile|temp)\.vernunt\.com$/i.test(e)
+    );
+  };
+
   // =========================================================================
   // 11. ONE-CLICK ADMIN ACTION: REQUEST APPLICANT TO RE-UPLOAD KYC DOCUMENT
   // =========================================================================
@@ -4068,6 +4160,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       const { userId, email, userName, docType, fileName, reason } = req.body || {};
       let targetEmail = String(email || '').trim().toLowerCase();
       let targetName = String(userName || '').trim();
+      let hadPlaceholderOrMissingEmail = false;
 
       // Resolve applicant details from registered_users.json if missing
       const usersFile = path.resolve(process.cwd(), 'data', 'registered_users.json');
@@ -4083,20 +4176,27 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       const matchedIdx = userId
         ? usersList.findIndex(u => u && u.id === userId)
-        : targetEmail
+        : targetEmail && !isPlaceholderEmail(targetEmail)
           ? usersList.findIndex(u => u && String(u.email || '').toLowerCase() === targetEmail)
           : -1;
 
       if (matchedIdx >= 0) {
         const rec = usersList[matchedIdx];
-        if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+        if (isPlaceholderEmail(rec.email)) {
+          hadPlaceholderOrMissingEmail = true;
+        } else if (!targetEmail) {
+          targetEmail = String(rec.email).trim().toLowerCase();
+        }
         if (!targetName && (rec.parentName || rec.name)) targetName = String(rec.parentName || rec.name).trim();
+      } else if (isPlaceholderEmail(targetEmail)) {
+        hadPlaceholderOrMissingEmail = true;
       }
 
-      if (!targetEmail || !targetEmail.includes('@')) {
+      if (!targetEmail || isPlaceholderEmail(targetEmail)) {
         return res.status(400).json({
           success: false,
-          error: 'Applicant email address is missing on this profile. Add/save their email first before sending a re-upload request.'
+          code: 'MISSING_REAL_EMAIL',
+          error: 'No real email address is on file for this parent (only a temporary phone placeholder was stored). Enter a real parent email ID below to send and save it.'
         });
       }
 
@@ -4141,18 +4241,20 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       const sendResult = await sendEmailMessage({
         to: targetEmail,
         subject,
-        type: 'profile_rejected',
+        type: 'kyc_reupload_request',
         triggerSource: `Admin Requested ${cleanDocType} Re-Upload`,
         htmlContent,
         textContent,
         adminInstance
       });
 
-      // Persist re-upload flag cleanly onto backend profile & Firestore
+      // Persist re-upload flag (and newly entered real email if missing/placeholder) cleanly
       const nowIso = new Date().toISOString();
+      const emailSavePatch = hadPlaceholderOrMissingEmail ? { email: targetEmail } : {};
       if (matchedIdx >= 0) {
         usersList[matchedIdx] = {
           ...usersList[matchedIdx],
+          ...emailSavePatch,
           kycReuploadRequestedAt: nowIso,
           kycReuploadDocType: cleanDocType,
           kycReuploadReason: cleanReason,
@@ -4172,6 +4274,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
             ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
             : adminInstance.firestore();
           await db.collection('users').doc(String(userId)).set({
+            ...emailSavePatch,
             kycReuploadRequestedAt: nowIso,
             kycReuploadDocType: cleanDocType,
             kycReuploadReason: cleanReason,
@@ -4195,10 +4298,11 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       return res.json({
         success: true,
         to: targetEmail,
+        emailSaved: hadPlaceholderOrMissingEmail,
         logId: sendResult.logId,
         deliveryStatus: sendResult.deliveryStatus,
         reuploadUrl,
-        message: `✓ Document re-upload link emailed to ${targetEmail} for ${cleanDocType}.`
+        message: `✓ Document re-upload link emailed to ${targetEmail} for ${cleanDocType}.${hadPlaceholderOrMissingEmail ? ' Email saved to profile.' : ''}`
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || String(err) });
@@ -4253,6 +4357,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       let vendorsList: any[] = [];
       let matchedIdx = -1;
 
+      let hadPlaceholderOrMissingEmail = false;
       if (isVendor) {
         try {
           if (fs.existsSync(vendorsFile)) {
@@ -4264,12 +4369,16 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         }
         matchedIdx = entityId
           ? vendorsList.findIndex(v => v && String(v.id) === String(entityId))
-          : targetEmail
+          : targetEmail && !isPlaceholderEmail(targetEmail)
             ? vendorsList.findIndex(v => v && String(v.email || '').toLowerCase() === targetEmail)
             : -1;
         if (matchedIdx >= 0) {
           const rec = vendorsList[matchedIdx];
-          if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+          if (isPlaceholderEmail(rec.email)) {
+            hadPlaceholderOrMissingEmail = true;
+          } else if (!targetEmail) {
+            targetEmail = String(rec.email).trim().toLowerCase();
+          }
           if (!targetName && rec.ownerName) targetName = String(rec.ownerName).trim();
           if (!targetStoreName && rec.storeName) targetStoreName = String(rec.storeName).trim();
         }
@@ -4284,22 +4393,27 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         }
         matchedIdx = entityId
           ? usersList.findIndex(u => u && String(u.id) === String(entityId))
-          : targetEmail
+          : targetEmail && !isPlaceholderEmail(targetEmail)
             ? usersList.findIndex(u => u && String(u.email || '').toLowerCase() === targetEmail)
             : -1;
         if (matchedIdx >= 0) {
           const rec = usersList[matchedIdx];
-          if (!targetEmail && rec.email) targetEmail = String(rec.email).trim().toLowerCase();
+          if (isPlaceholderEmail(rec.email)) {
+            hadPlaceholderOrMissingEmail = true;
+          } else if (!targetEmail) {
+            targetEmail = String(rec.email).trim().toLowerCase();
+          }
           if (!targetName && (rec.parentName || rec.name || rec.businessName)) {
             targetName = String(rec.parentName || rec.name || rec.businessName).trim();
           }
         }
       }
 
-      if (!targetEmail || !targetEmail.includes('@')) {
+      if (!targetEmail || isPlaceholderEmail(targetEmail)) {
         return res.status(400).json({
           success: false,
-          error: 'A valid recipient email address is required before sending this notification.'
+          code: 'MISSING_REAL_EMAIL',
+          error: 'No real email address is on file for this applicant. Enter their real email ID before sending this notification.'
         });
       }
 
@@ -4402,7 +4516,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       const sendResult = await sendEmailMessage({
         to: targetEmail,
         subject,
-        type: 'profile_rejected',
+        type: 'missing_fields_request',
         triggerSource: `Admin Requested Missing Fields (${accountLabel})`,
         htmlContent,
         textContent: textLines.join('\n'),
@@ -4414,7 +4528,9 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         .map(f => `${f.label} (${f.status === 'reupload' ? 're-upload' : 'missing'})`)
         .join(', ');
 
+      const emailSavePatch = hadPlaceholderOrMissingEmail ? { email: targetEmail } : {};
       const metadataPatch: Record<string, any> = {
+        ...emailSavePatch,
         missingFieldsRequestedAt: nowIso,
         missingFieldsRequested: cleanFields,
         missingFieldsNote: cleanCustomNote || undefined,
@@ -4457,7 +4573,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         }
         if (adminInstance && entityId) {
           try {
-            const db = firebaseConfig.firestore(firebaseConfig.firestoreDatabaseId)
+            const db = firebaseConfig.firestoreDatabaseId
               ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
               : adminInstance.firestore();
             await db.collection('users').doc(String(entityId)).set(userPatch, { merge: true });
@@ -4479,13 +4595,14 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       return res.json({
         success: true,
         to: targetEmail,
+        emailSaved: hadPlaceholderOrMissingEmail,
         logId: sendResult.logId,
         deliveryStatus: sendResult.deliveryStatus,
         actionUrl,
         count: cleanFields.length,
         requestedAt: nowIso,
         fields: cleanFields,
-        message: `✓ Sent 1 email to ${targetEmail} with ${cleanFields.length} requested field${cleanFields.length === 1 ? '' : 's'}.`
+        message: `✓ Sent 1 email to ${targetEmail} with ${cleanFields.length} requested field${cleanFields.length === 1 ? '' : 's'}.${hadPlaceholderOrMissingEmail ? ' Email saved to profile.' : ''}`
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || String(err) });

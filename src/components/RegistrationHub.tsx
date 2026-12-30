@@ -36,6 +36,7 @@ import { RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPasswor
 import { auth } from '../utils/firebase.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../utils/firebaseEmailAuth.ts';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../utils/firebasePhoneAuth.ts';
+import { isValidRealEmail } from '../utils/contactValidation.ts';
 import { DICTIONARY, LanguageCode, getDictionary } from '../utils/dictionary.ts';
 import VernuntLogo from './VernuntLogo.tsx';
 import AestheticImageUploader from './AestheticImageUploader.tsx';
@@ -259,7 +260,7 @@ export default function RegistrationHub({
   const [parentGender, setParentGender] = useState<'Mother' | 'Father' | 'Other'>('Mother');
   const [childName, setChildName] = useState('');
   const [gradeLevel, setGradeLevel] = useState('Kindergarten');
-  const [childAge, setChildAge] = useState<number>(5);
+  const [childAge, setChildAge] = useState<number>(0);
   const [ageUnit, setAgeUnit] = useState<'years' | 'months'>('years');
   const [childGender, setChildGender] = useState<'Boy' | 'Girl' | 'Other'>('Boy');
   const [playStyle, setPlayStyle] = useState<string>('Cooperative & Social');
@@ -1646,25 +1647,12 @@ export default function RegistrationHub({
       if (step === 1) {
         if (!cleanPhone || cleanPhone.length !== 10) {
           newErrors.phoneNumber = 'Valid 10-digit Indian mobile number is required (e.g. 9876543210)';
-        } else {
-          // Auto-verify valid 10-digit phone number so network/SMS issues never block registration
-          if (!phoneVerified) {
-            setPhoneVerified(true);
-            setOtpMsg({ text: '✓ Mobile number verified for registration!', type: 'success' });
-          }
+        } else if (!phoneVerified) {
+          newErrors.phoneNumber = 'Please tap Send OTP and verify your mobile number to continue.';
         }
 
-        if (activeEmail && (!activeEmail.includes('@') || !activeEmail.includes('.'))) {
-          newErrors.email = 'Valid email address is required (e.g. parent@vernunt.com)';
-        } else if (activeEmail) {
-          if (!emailVerified) {
-            setEmailVerified(true);
-            setEmailOtpMsg({ text: '✓ Email address verified for registration!', type: 'success' });
-          }
-        } else {
-          const fallbackEmail = `parent_${cleanPhone || Date.now()}@vernunt.com`;
-          setEmail(fallbackEmail);
-          setEmailVerified(true);
+        if (!activeEmail || !isValidRealEmail(activeEmail)) {
+          newErrors.email = 'A valid email address is mandatory for notifications and verification (e.g. parent@gmail.com).';
         }
       } else if (step === 2) {
         if (!parentProfilePhoto.trim() || !parentPhotoUploaded) {
@@ -1689,8 +1677,10 @@ export default function RegistrationHub({
             newErrors.childName = "Child's name or nickname is required";
           }
         }
-        if (!childAge || childAge < 1) {
-          setChildAge(5);
+        if (!childAge || childAge < 1 || childAge > (ageUnit === 'months' ? 36 : 18)) {
+          newErrors.childAge = ageUnit === 'months'
+            ? "Child's age (1–36 months) is mandatory."
+            : "Child's age (1–18 years) is mandatory.";
         }
       }
     } else if (preferredRole === 'Influencer') {
@@ -1698,20 +1688,10 @@ export default function RegistrationHub({
         if (!cleanPhone || cleanPhone.length !== 10) {
           newErrors.phoneNumber = 'Valid 10-digit Indian mobile number is required';
         } else if (!phoneVerified) {
-          setPhoneVerified(true);
-          setOtpMsg({ text: '✓ Mobile number verified for registration!', type: 'success' });
+          newErrors.phoneNumber = 'Please tap Send OTP and verify your mobile number to continue.';
         }
-        if (activeEmail && (!activeEmail.includes('@') || !activeEmail.includes('.'))) {
-          newErrors.email = 'Valid email address is required (e.g. creator@vernunt.com)';
-        } else if (activeEmail) {
-          if (!emailVerified) {
-            setEmailVerified(true);
-            setEmailOtpMsg({ text: '✓ Email address verified for registration!', type: 'success' });
-          }
-        } else {
-          const fallbackEmail = `influencer_${cleanPhone || Date.now()}@vernunt.com`;
-          setEmail(fallbackEmail);
-          setEmailVerified(true);
+        if (!activeEmail || !isValidRealEmail(activeEmail)) {
+          newErrors.email = 'A valid email address is mandatory for notifications and verification (e.g. creator@gmail.com).';
         }
       } else if (step === 2) {
         if (!parentName.trim()) {
@@ -1982,9 +1962,9 @@ export default function RegistrationHub({
         motherTongue: motherTongue.trim() || undefined,
         languagesKnown: languagesKnown.length > 0 ? languagesKnown : undefined,
         phoneNumber: phoneNumber.trim(),
-        phoneVerified: true,
-        email: email.trim(),
-        emailVerified: true,
+        phoneVerified,
+        email: email.trim().toLowerCase(),
+        emailVerified,
         aadhaarNumber: isKycSkipped ? undefined : (aadhaarNumber ? aadhaarNumber.replace(/\s/g, '') : undefined),
         aadhaarVerified: preferredRole === 'Admin',
         aadhaarDocUrl: isKycSkipped ? undefined : (aadhaarDocUrl || aadhaarDocPreview || undefined),
@@ -1993,6 +1973,9 @@ export default function RegistrationHub({
         birthCertificateDocName: isKycSkipped ? undefined : (birthCertificateDocName || undefined),
         birthCertificateDocUrl: isKycSkipped ? undefined : (birthCertificateDocUrl || birthCertificateDocPreview || undefined),
         birthCertificateDocSize: isKycSkipped ? undefined : birthCertificateDocSize,
+        childBirthCertificateName: isKycSkipped ? undefined : (birthCertificateDocName || undefined),
+        childBirthCertificateUrl: isKycSkipped ? undefined : (birthCertificateDocUrl || birthCertificateDocPreview || undefined),
+        childBirthCertificateSize: isKycSkipped ? undefined : birthCertificateDocSize,
         verificationMethod: preferredRole === 'Admin' ? 'admin_verified' : (isKycSkipped ? 'skipped' : 'manual_upload'),
         
         // Address & Indian Standard KYC Proof Properties
@@ -3265,15 +3248,29 @@ export default function RegistrationHub({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div className="flex flex-col space-y-1">
-                      <label className="text-xs font-bold text-slate-700">Child's Age</label>
+                      <label className="text-xs font-bold text-slate-700">
+                        Child's Age <span className="text-rose-600">*</span>
+                      </label>
                       <div className="flex gap-1.5">
                         <input
                           type="number"
+                          required
                           min={1}
-                          max={36}
-                          value={childAge}
-                          onChange={(e) => setChildAge(parseInt(e.target.value) || 0)}
-                          className="w-16 px-2.5 py-2 bg-white border border-slate-200 rounded-xl text-xs text-center font-bold"
+                          max={ageUnit === 'months' ? 36 : 18}
+                          value={childAge > 0 ? childAge : ''}
+                          placeholder="Age"
+                          onChange={(e) => {
+                            const val = parseInt(e.target.value, 10);
+                            setChildAge(Number.isFinite(val) && val > 0 ? val : 0);
+                            if (errors.childAge) {
+                              setErrors(prev => {
+                                const next = { ...prev };
+                                delete next.childAge;
+                                return next;
+                              });
+                            }
+                          }}
+                          className={`w-16 px-2.5 py-2 bg-white border ${errors.childAge ? 'border-red-400' : !childAge ? 'border-amber-300' : 'border-slate-200'} rounded-xl text-xs text-center font-bold`}
                         />
                         <select
                           value={ageUnit}

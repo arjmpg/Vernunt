@@ -830,7 +830,7 @@ export default function LandingLoginGateway({
           setSuccessMsg('Sign-in successful! Loading your dashboard...');
           if (onSelectGoogleAccount) {
             onSelectGoogleAccount({
-              email: lookup.profile.email || `${rawPhone}@phone.vernunt.com`,
+              email: lookup.profile.email || '',
               displayName: lookup.profile.parentName || `Vernunt Member ${rawPhone.slice(-4)}`,
               photoURL: lookup.profile.photoUrl || lookup.profile.parentPhotoUrl,
               role: lookup.profile.userRole || 'Parent'

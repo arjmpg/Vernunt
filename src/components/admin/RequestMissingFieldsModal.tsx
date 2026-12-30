@@ -12,6 +12,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { authFetch } from '../../utils/adminAuthHeaders.ts';
+import { getRealEmail, isSyntheticPlaceholderEmail, isValidRealEmail } from '../../utils/contactValidation.ts';
 import type { ChildProfile } from '../../types.ts';
 import type { VendorProfile } from '../../types/vendor.ts';
 
@@ -40,6 +41,7 @@ export interface RequestMissingFieldsResult {
   fields: Array<{ key: string; label: string; status: 'missing' | 'reupload'; note?: string }>;
   customNote?: string;
   actionUrl?: string;
+  logId?: string;
 }
 
 interface RequestMissingFieldsModalProps {
@@ -48,6 +50,7 @@ interface RequestMissingFieldsModalProps {
   vendor?: VendorProfile | null;
   onClose: () => void;
   onSent?: (result: RequestMissingFieldsResult) => void;
+  onViewEmailLogs?: (logId?: string) => void;
 }
 
 const isBlank = (v: unknown): boolean => {
@@ -118,10 +121,10 @@ function buildFieldCatalog(
       { key: 'address_proof', label: 'Address Proof Document', category: 'KYC', isCurrentlyMissing: isBlank(user.addressProofDocUrl) && isBlank(user.addressProofDocName) },
       { key: 'current_address', label: 'Current Residential Address', category: 'Location', isCurrentlyMissing: isBlank(user.currentAddress) && isBlank(user.location?.address) },
       { key: 'permanent_address', label: 'Permanent Address', category: 'Location', isCurrentlyMissing: isBlank(user.permanentAddress) },
-      { key: 'birth_certificate', label: "Child's Birth Certificate", category: 'KYC', isCurrentlyMissing: isBlank(user.birthCertificateDocUrl) && isBlank(user.birthCertificateDocName) },
+      { key: 'birth_certificate', label: "Child's Birth Certificate", category: 'KYC', isCurrentlyMissing: isBlank(user.birthCertificateDocUrl) && isBlank(user.birthCertificateDocName) && isBlank(user.childBirthCertificateUrl) && isBlank(user.childBirthCertificateName) },
       { key: 'parent_name', label: 'Parent Full Name', category: 'Profile', isCurrentlyMissing: isBlank(user.parentName) },
       { key: 'phone_number', label: 'Mobile Phone Number', category: 'Contact', isCurrentlyMissing: isBlank(user.phoneNumber) },
-      { key: 'email', label: 'Email Address', category: 'Contact', isCurrentlyMissing: isBlank(user.email) || !user.email?.includes('@') },
+      { key: 'email', label: 'Email Address', category: 'Contact', isCurrentlyMissing: isSyntheticPlaceholderEmail(user.email) },
       { key: 'child_details', label: "Child's Name & Age", category: 'Profile', isCurrentlyMissing: isBlank(user.childName) || !user.childAge },
       { key: 'sla_accepted', label: 'Safety & Community SLA Acceptance', category: 'Compliance', isCurrentlyMissing: !user.slaAccepted }
     ];
@@ -168,7 +171,8 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
   user,
   vendor,
   onClose,
-  onSent
+  onSent,
+  onViewEmailLogs
 }) => {
   const initialCatalog = useMemo(
     () => buildFieldCatalog(entityType, user, vendor),
@@ -183,8 +187,12 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
     }
     return map;
   });
+  const hadSyntheticEmail = useMemo(
+    () => !vendor && !!user && isSyntheticPlaceholderEmail(user.email),
+    [user, vendor]
+  );
   const [recipientEmail, setRecipientEmail] = useState<string>(
-    (vendor?.email || user?.email || '').trim()
+    vendor ? (vendor.email || '').trim() : getRealEmail(user?.email)
   );
   const [customNote, setCustomNote] = useState<string>('');
   const [customFieldLabel, setCustomFieldLabel] = useState<string>('');
@@ -194,6 +202,7 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
     kind: 'success' | 'error';
     message: string;
     actionUrl?: string;
+    logId?: string;
   } | null>(null);
 
   const applicantName = vendor
@@ -272,8 +281,13 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
   const handleSend = async () => {
     setFeedback(null);
     const emailClean = recipientEmail.trim().toLowerCase();
-    if (!emailClean || !emailClean.includes('@')) {
-      setFeedback({ kind: 'error', message: 'Enter a valid applicant email address before sending.' });
+    if (!isValidRealEmail(emailClean)) {
+      setFeedback({
+        kind: 'error',
+        message: isSyntheticPlaceholderEmail(emailClean) && emailClean
+          ? 'That is a temporary placeholder address, not a real mailbox. Enter the parent’s real email ID.'
+          : 'Enter a valid applicant email address before sending.'
+      });
       return;
     }
     if (selectedItems.length === 0) {
@@ -309,7 +323,8 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
         setFeedback({
           kind: 'success',
           message: data.message || `Sent 1 email to ${emailClean} with ${selectedItems.length} field(s).`,
-          actionUrl: data.actionUrl
+          actionUrl: data.actionUrl,
+          logId: data.logId
         });
         onSent?.({
           to: emailClean,
@@ -317,7 +332,8 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
           requestedAt: data.requestedAt || new Date().toISOString(),
           fields: payload.fields,
           customNote: payload.customNote,
-          actionUrl: data.actionUrl
+          actionUrl: data.actionUrl,
+          logId: data.logId
         });
       } else {
         setFeedback({
@@ -382,9 +398,16 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
               type="email"
               value={recipientEmail}
               onChange={(e) => setRecipientEmail(e.target.value)}
-              placeholder="applicant@example.com"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-amber-400"
+              placeholder="parent@gmail.com"
+              className={`w-full px-3 py-2 border rounded-lg bg-white text-slate-900 font-medium focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                hadSyntheticEmail && !recipientEmail.trim() ? 'border-amber-400 bg-amber-50/40' : 'border-slate-300'
+              }`}
             />
+            {hadSyntheticEmail && (
+              <p className="text-[10.5px] font-semibold text-amber-800">
+                No real email is on file for this profile (only a temporary phone placeholder was stored). Enter the parent&apos;s real email ID — it will be saved when you send.
+              </p>
+            )}
           </div>
 
           {/* Selection Controls */}
@@ -595,6 +618,18 @@ export const RequestMissingFieldsModal: React.FC<RequestMissingFieldsModalProps>
                   >
                     <Copy className="w-3 h-3" />
                     Copy Link
+                  </button>
+                </div>
+              )}
+              {feedback.kind === 'success' && onViewEmailLogs && (
+                <div className="pl-6">
+                  <button
+                    type="button"
+                    onClick={() => onViewEmailLogs(feedback.logId)}
+                    className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Mail className="w-3 h-3" />
+                    View Sent Email Body &amp; Log
                   </button>
                 </div>
               )}

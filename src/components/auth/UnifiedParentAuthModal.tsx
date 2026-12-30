@@ -23,6 +23,8 @@ import {
   isUatParentContact,
 } from '../../utils/uatParentAccount.ts';
 import { captureUserTelemetry } from '../../utils/telemetry.ts';
+import { isValidRealEmail } from '../../utils/contactValidation.ts';
+import { uploadAndPersistKycDoc } from '../../utils/kycDocStorage.ts';
 
 interface UnifiedParentAuthModalProps {
   isOpen: boolean;
@@ -68,13 +70,23 @@ export default function UnifiedParentAuthModal({
   // Parent & Child Registration Fields
   const [parentName, setParentName] = useState('');
   const [childName, setChildName] = useState('');
-  const [childAge, setChildAge] = useState<number>(4);
+  const [childAge, setChildAge] = useState<number>(0);
   const [childGender, setChildGender] = useState<'Boy' | 'Girl' | 'Other'>('Boy');
   const [locality, setLocality] = useState('');
   const [parentPhotoUrl, setParentPhotoUrl] = useState('');
   const [isUploadingParentPhoto, setIsUploadingParentPhoto] = useState(false);
   const [childPhotoUrl, setChildPhotoUrl] = useState('');
   const [isUploadingChildPhoto, setIsUploadingChildPhoto] = useState(false);
+
+  // Track which method completed Step 1 so Step 2 collects the missing mandatory contact
+  const [authOriginMethod, setAuthOriginMethod] = useState<'phone' | 'email'>('phone');
+  const [step2PhoneOtpSent, setStep2PhoneOtpSent] = useState(false);
+  const [step2PhoneOtpCode, setStep2PhoneOtpCode] = useState('');
+  const [step2PhoneVerified, setStep2PhoneVerified] = useState(false);
+  const [step2PhoneConfirmation, setStep2PhoneConfirmation] = useState<ConfirmationResult | null>(null);
+  const [step2SendingOtp, setStep2SendingOtp] = useState(false);
+  const [step2VerifyingOtp, setStep2VerifyingOtp] = useState(false);
+  const [step2OtpMessage, setStep2OtpMessage] = useState('');
 
   const compressPortraitToDataUrl = (file: File): Promise<string> =>
     new Promise((resolve, reject) => {
@@ -316,6 +328,15 @@ export default function UnifiedParentAuthModal({
         completeLogin(registeredProfile);
       } else {
         // New user with verified phone/email -> advance to profile details
+        setAuthOriginMethod(method);
+        if (method === 'phone') {
+          setStep2PhoneVerified(true);
+        } else {
+          setStep2PhoneVerified(false);
+          setStep2PhoneOtpSent(false);
+          setStep2PhoneOtpCode('');
+          setStep2OtpMessage('');
+        }
         setStep('parent_child_details');
       }
     } catch (err: any) {
@@ -389,9 +410,14 @@ export default function UnifiedParentAuthModal({
       if (existing) {
         completeLogin(existing);
       } else {
-        // Direct to parent details with prefilled email
+        // Direct to parent details with prefilled Gmail; mobile number + OTP is mandatory in Step 2
         setEmail(userEmail);
         setParentName(userName);
+        setAuthOriginMethod('email');
+        setStep2PhoneVerified(false);
+        setStep2PhoneOtpSent(false);
+        setStep2PhoneOtpCode('');
+        setStep2OtpMessage('');
         setStep('parent_child_details');
       }
     } catch (err: any) {
@@ -593,19 +619,23 @@ export default function UnifiedParentAuthModal({
     if (type === 'aadhaar') setIsUploadingAadhaar(true);
     if (type === 'birth_cert') setIsUploadingBirthCert(true);
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
+    try {
+      const stored = await uploadAndPersistKycDoc(file, {
+        docType: type === 'aadhaar' ? 'Aadhaar Card' : 'Birth Certificate',
+        ownerUid: auth.currentUser?.uid
+      });
       if (type === 'aadhaar') {
-        setAadhaarFile({ name: file.name, url: result, size: file.size });
-        setIsUploadingAadhaar(false);
+        setAadhaarFile({ name: file.name, url: stored.docUrl, size: file.size });
       } else {
-        setBirthCertFile({ name: file.name, url: result, size: file.size });
-        setIsUploadingBirthCert(false);
+        setBirthCertFile({ name: file.name, url: stored.docUrl, size: file.size });
       }
       setErrorMessage('');
-    };
-    reader.readAsDataURL(file);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Could not process document. Please try another JPG, PNG, or PDF.');
+    } finally {
+      if (type === 'aadhaar') setIsUploadingAadhaar(false);
+      else setIsUploadingBirthCert(false);
+    }
   };
 
   const handleFinalizeRegistration = async (skipKyc: boolean) => {
@@ -615,6 +645,10 @@ export default function UnifiedParentAuthModal({
     }
     if (!childName.trim()) {
       setErrorMessage('Please enter child name.');
+      return;
+    }
+    if (!childAge || childAge < 1 || childAge > 18) {
+      setErrorMessage("Please select your child's age to complete signup.");
       return;
     }
 
@@ -627,12 +661,27 @@ export default function UnifiedParentAuthModal({
       return;
     }
 
+    const cleanPhoneForCheck = phone.replace(/\D/g, '').slice(-10);
+    const cleanEmailForCheck = email.trim().toLowerCase();
+    if (!isValidRealEmail(cleanEmailForCheck)) {
+      setErrorMessage('Please enter a valid email address so we can send verification updates.');
+      return;
+    }
+    if (cleanPhoneForCheck.length !== 10) {
+      setErrorMessage('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (authOriginMethod !== 'phone' && !step2PhoneVerified) {
+      setErrorMessage('Please verify your mobile number using the OTP before completing signup.');
+      return;
+    }
+
     setLoading(true);
     setErrorMessage('');
 
     try {
-      const cleanPhone = phone.replace(/\D/g, '').slice(-10);
-      const cleanEmail = email.trim().toLowerCase();
+      const cleanPhone = cleanPhoneForCheck;
+      const cleanEmail = cleanEmailForCheck;
       if (!auth.currentUser) {
         try {
           await Promise.race([
@@ -662,7 +711,7 @@ export default function UnifiedParentAuthModal({
         id: generatedId,
         parentName: parentName.trim(),
         childName: childName.trim(),
-        childAge: Number(childAge) || 4,
+        childAge: Number(childAge),
         childGender: childGender,
         gradeLevel: childAge <= 3 ? 'Toddler' : childAge <= 5 ? 'Kindergarten' : 'Primary School',
         playStyle: 'Cooperative & Social',
@@ -679,10 +728,11 @@ export default function UnifiedParentAuthModal({
         childPhotoUrl: childPhotoUrl.trim(),
         photoUrl: parentPhotoUrl.trim(),
         userRole: 'Parent',
-        email: cleanEmail || undefined,
-        phoneNumber: cleanPhone ? `+91${cleanPhone}` : undefined,
-        phone: cleanPhone || undefined,
-        phoneVerified: method === 'phone' ? true : false,
+        email: cleanEmail,
+        emailVerified: authOriginMethod === 'email',
+        phoneNumber: `+91${cleanPhone}`,
+        phone: cleanPhone,
+        phoneVerified: authOriginMethod === 'phone' || step2PhoneVerified,
         aadhaarVerified: false,
         
         // KYC documents & status
@@ -692,6 +742,9 @@ export default function UnifiedParentAuthModal({
         childBirthCertificateUrl: !skipKyc && birthCertFile ? birthCertFile.url : undefined,
         childBirthCertificateName: !skipKyc && birthCertFile ? birthCertFile.name : undefined,
         childBirthCertificateSize: !skipKyc && birthCertFile ? birthCertFile.size : undefined,
+        birthCertificateDocUrl: !skipKyc && birthCertFile ? birthCertFile.url : undefined,
+        birthCertificateDocName: !skipKyc && birthCertFile ? birthCertFile.name : undefined,
+        birthCertificateDocSize: !skipKyc && birthCertFile ? birthCertFile.size : undefined,
         
         kycSubmitted: !skipKyc && (!!aadhaarFile || !!birthCertFile),
         kycSkipped: skipKyc,
@@ -1316,13 +1369,20 @@ export default function UnifiedParentAuthModal({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">Child Age (Years)</label>
+                  <label className="text-xs font-bold text-slate-700">Child Age (Years) *</label>
                   <select
-                    value={childAge}
-                    onChange={(e) => setChildAge(Number(e.target.value))}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:bg-white focus:border-rose-500"
+                    required
+                    value={childAge || ''}
+                    onChange={(e) => {
+                      setChildAge(Number(e.target.value) || 0);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    className={`w-full px-3 py-2.5 bg-slate-50 border rounded-2xl text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:bg-white focus:border-rose-500 ${
+                      !childAge ? 'border-amber-300' : 'border-slate-200'
+                    }`}
                   >
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(a => (
+                    <option value="">Select age...</option>
+                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].map(a => (
                       <option key={a} value={a}>{a} {a === 1 ? 'Year' : 'Years'} Old</option>
                     ))}
                   </select>
@@ -1363,6 +1423,136 @@ export default function UnifiedParentAuthModal({
                 />
               </div>
 
+              {/* Mandatory Contact Completion (Email for Phone sign-ups, Mobile + OTP for Email/Gmail sign-ups) */}
+              {authOriginMethod === 'phone' ? (
+                <div className="p-3.5 rounded-2xl border-2 border-indigo-200 bg-indigo-50/40 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Mail className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Email Address *</span>
+                    </label>
+                    <span className="text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">
+                      Mandatory
+                    </span>
+                  </div>
+                  <input
+                    type="email"
+                    placeholder="e.g. parent@gmail.com"
+                    value={email}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (errorMessage) setErrorMessage('');
+                    }}
+                    className="w-full px-3 py-2.5 bg-white border border-indigo-200 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                  />
+                  <p className="text-[10px] text-slate-600">
+                    Used for approval alerts, KYC document updates, and booking confirmations.
+                  </p>
+                </div>
+              ) : (
+                <div className={`p-3.5 rounded-2xl border-2 space-y-2.5 ${step2PhoneVerified ? 'border-emerald-200 bg-emerald-50/40' : 'border-indigo-200 bg-indigo-50/40'}`}>
+                  <div id="unified-step2-recaptcha" className="hidden" />
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Phone className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>Mobile Number Verification *</span>
+                    </label>
+                    <span className={`text-[9.5px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${step2PhoneVerified ? 'bg-emerald-100 text-emerald-700' : 'bg-indigo-100 text-indigo-800'}`}>
+                      {step2PhoneVerified ? '✓ Verified' : 'Mandatory OTP'}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <div className="bg-white border border-slate-200 px-2.5 py-2.5 text-xs font-bold text-slate-700 rounded-xl shrink-0">
+                      +91
+                    </div>
+                    <input
+                      type="tel"
+                      disabled={step2PhoneVerified || step2SendingOtp}
+                      placeholder="10-digit mobile number"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value.replace(/\D/g, '').slice(0, 10));
+                        setStep2PhoneVerified(false);
+                        setStep2PhoneOtpSent(false);
+                        setStep2PhoneOtpCode('');
+                        setStep2OtpMessage('');
+                      }}
+                      className="flex-1 min-w-0 px-3 py-2.5 bg-white border border-indigo-200 rounded-xl text-xs sm:text-sm font-mono font-semibold text-slate-900 outline-none focus:border-indigo-500"
+                    />
+                    {!step2PhoneVerified && (
+                      <button
+                        type="button"
+                        disabled={step2SendingOtp || phone.replace(/\D/g, '').slice(-10).length !== 10}
+                        onClick={async () => {
+                          const cleanDigits = phone.replace(/\D/g, '').slice(-10);
+                          if (cleanDigits.length !== 10) {
+                            setErrorMessage('Enter a valid 10-digit Indian mobile number.');
+                            return;
+                          }
+                          setStep2SendingOtp(true);
+                          setErrorMessage('');
+                          setStep2OtpMessage('');
+                          try {
+                            const res = await sendFirebaseOtp(
+                              cleanDigits,
+                              'Parent',
+                              'unified-step2-recaptcha',
+                              isValidRealEmail(email) ? email.trim().toLowerCase() : undefined
+                            );
+                            setStep2PhoneConfirmation(res.confirmationResult || null);
+                            setStep2PhoneOtpSent(true);
+                            setStep2OtpMessage(res.message || `6-digit OTP sent to +91 ${cleanDigits}.`);
+                          } catch (err: any) {
+                            setErrorMessage(err?.message || 'Could not send OTP to this mobile number. Please try again.');
+                          } finally {
+                            setStep2SendingOtp(false);
+                          }
+                        }}
+                        className="px-3 py-2.5 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-bold rounded-xl shrink-0 cursor-pointer whitespace-nowrap"
+                      >
+                        {step2SendingOtp ? 'Sending...' : step2PhoneOtpSent ? 'Resend OTP' : 'Send OTP'}
+                      </button>
+                    )}
+                  </div>
+                  {step2OtpMessage && (
+                    <p className="text-[10.5px] font-semibold text-emerald-800">{step2OtpMessage}</p>
+                  )}
+                  {step2PhoneOtpSent && !step2PhoneVerified && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={6}
+                        value={step2PhoneOtpCode}
+                        onChange={(e) => setStep2PhoneOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                        placeholder="Enter 6-digit OTP"
+                        className="flex-1 px-3 py-2 bg-white border border-indigo-300 rounded-xl text-center font-mono text-sm tracking-widest outline-none focus:ring-2 focus:ring-indigo-300"
+                      />
+                      <button
+                        type="button"
+                        disabled={step2VerifyingOtp || step2PhoneOtpCode.length !== 6}
+                        onClick={async () => {
+                          const cleanDigits = phone.replace(/\D/g, '').slice(-10);
+                          setStep2VerifyingOtp(true);
+                          setErrorMessage('');
+                          try {
+                            await verifyFirebaseOtp(cleanDigits, step2PhoneOtpCode, step2PhoneConfirmation, 'Parent');
+                            setStep2PhoneVerified(true);
+                            setStep2OtpMessage(`✓ Mobile number +91 ${cleanDigits} verified.`);
+                          } catch (err: any) {
+                            setErrorMessage(err?.message || 'Invalid OTP code. Please check and try again.');
+                          } finally {
+                            setStep2VerifyingOtp(false);
+                          }
+                        }}
+                        className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap"
+                      >
+                        {step2VerifyingOtp ? 'Verifying...' : 'Verify OTP'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
@@ -1376,6 +1566,23 @@ export default function UnifiedParentAuthModal({
                   }
                   if (!parentName.trim() || !childName.trim()) {
                     setErrorMessage('Please provide both parent and child names.');
+                    return;
+                  }
+                  if (!childAge || childAge < 1 || childAge > 18) {
+                    setErrorMessage("Please select your child's age to continue.");
+                    return;
+                  }
+                  if (!isValidRealEmail(email)) {
+                    setErrorMessage('A valid email address is mandatory to complete sign-up.');
+                    return;
+                  }
+                  const cleanDigits = phone.replace(/\D/g, '').slice(-10);
+                  if (cleanDigits.length !== 10) {
+                    setErrorMessage('A valid 10-digit mobile number is mandatory to complete sign-up.');
+                    return;
+                  }
+                  if (authOriginMethod !== 'phone' && !step2PhoneVerified) {
+                    setErrorMessage('Please tap Send OTP and verify your mobile number to continue.');
                     return;
                   }
                   setErrorMessage('');

@@ -163,6 +163,9 @@ export interface ChildProfile {
   childBirthCertificateUrl?: string; // Uploaded Child Birth Certificate document / image URL
   childBirthCertificateName?: string; // Uploaded Child Birth Certificate document filename
   childBirthCertificateSize?: number; // File size in bytes
+  birthCertificateDocUrl?: string; // Alias used by full registration flow
+  birthCertificateDocName?: string;
+  birthCertificateDocSize?: number;
   kycSkipped?: boolean; // Whether the user skipped KYC document submission at registration
   kycStatus?: 'pending' | 'verified' | 'rejected' | 'skipped' | 'none'; // Current KYC approval workflow status
   authProvider?: 'google' | 'phone_otp' | 'email_otp' | string; // Initial sign-up authentication method

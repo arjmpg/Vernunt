@@ -18,6 +18,7 @@ import {
 import { db, handleFirestoreError, OperationType, auth, triggerGoogleSignIn } from '../utils/firebase.ts';
 import { recordFirebaseSmsNotification } from '../utils/firebaseMarketplaceSync.ts';
 import { fetchKycDocFromFirestore } from '../utils/kycDocStorage.ts';
+import { getRealEmail, isSyntheticPlaceholderEmail, isValidRealEmail } from '../utils/contactValidation.ts';
 import { onAuthStateChanged } from 'firebase/auth';
 import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode, UserRole } from '../types.ts';
@@ -59,6 +60,7 @@ import AdminEmailLogsDesk from './admin/AdminEmailLogsDesk.tsx';
 import AdminPartnerApprovalsDesk from './partner/AdminPartnerApprovalsDesk.tsx';
 import AdminSwapRentDesk from './swap/AdminSwapRentDesk.tsx';
 import { RequestMissingFieldsModal, inferUserEntityType } from './admin/RequestMissingFieldsModal.tsx';
+import { AdminUserSubmissionPanel } from './admin/AdminUserSubmissionPanel.tsx';
 import WordPressHeadlessManagerModal from './admin/WordPressHeadlessManagerModal.tsx';
 import { 
   isAuthorizedSystemAdmin, 
@@ -300,6 +302,7 @@ export default function AdminDashboard({
     return 'orders';
   });
   const [activeSubTab, setActiveSubTab] = useState<string>('all');
+  const [initialEmailLogId, setInitialEmailLogId] = useState<string | undefined>(undefined);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
 
@@ -551,11 +554,14 @@ export default function AdminDashboard({
 
   const handleSendDocumentReuploadEmail = async () => {
     if (!inspectedDoc) return;
-    const resolvedEmail = (inspectedDoc.userEmail || reuploadEmailInput || '').trim().toLowerCase();
-    if (!resolvedEmail || !resolvedEmail.includes('@')) {
+    const realProfileEmail = getRealEmail(inspectedDoc.userEmail);
+    const resolvedEmail = (realProfileEmail || reuploadEmailInput || '').trim().toLowerCase();
+    if (!isValidRealEmail(resolvedEmail)) {
       setReuploadMailFeedback({
         kind: 'error',
-        message: 'Enter a valid applicant email address above so the re-upload link can be emailed.'
+        message: isSyntheticPlaceholderEmail(resolvedEmail) && resolvedEmail
+          ? 'That is a temporary phone placeholder, not a real mailbox. Enter the parent’s real email ID above.'
+          : 'No real email is on file. Enter the parent’s email ID above to save and send the re-upload link.'
       });
       return;
     }
@@ -583,6 +589,18 @@ export default function AdminDashboard({
       });
       const data = await resp.json().catch(() => ({}));
       if (resp.ok && data?.success) {
+        if (data.emailSaved && inspectedDoc.userId) {
+          setServerUsers(prev =>
+            prev.map(u => (u.id === inspectedDoc.userId ? { ...u, email: resolvedEmail } : u))
+          );
+          setFirestoreUsers(prev =>
+            prev.map(u => (u.id === inspectedDoc.userId ? { ...u, email: resolvedEmail } : u))
+          );
+          setSelectedUser(prev =>
+            prev && prev.id === inspectedDoc.userId ? { ...prev, email: resolvedEmail } : prev
+          );
+          setInspectedDoc(prev => (prev ? { ...prev, userEmail: resolvedEmail } : prev));
+        }
         setReuploadMailFeedback({
           kind: 'success',
           message: data.message || `Re-upload link emailed to ${resolvedEmail}.`,
@@ -627,7 +645,7 @@ export default function AdminDashboard({
     }
     setInspectedDoc(params);
     setInspectedDocState({ status: 'loading' });
-    setReuploadEmailInput(params.userEmail || '');
+    setReuploadEmailInput(getRealEmail(params.userEmail));
     setReuploadMailFeedback(null);
     setSendingReuploadMail(false);
 
@@ -7780,7 +7798,10 @@ export default function AdminDashboard({
           {/* ========================================================= */}
           {activeMenu === 'email-logs' && (
             <div className="space-y-4 animate-fadeIn">
-              <AdminEmailLogsDesk />
+              <AdminEmailLogsDesk
+                initialLogId={initialEmailLogId}
+                onClearInitialLogId={() => setInitialEmailLogId(undefined)}
+              />
             </div>
           )}
 
@@ -8207,6 +8228,14 @@ export default function AdminDashboard({
                 </p>
               )}
             </div>
+
+            {/* Complete Birth Certificate, Extra Files & All Submitted Profile Fields */}
+            <AdminUserSubmissionPanel
+              user={selectedUser}
+              onInspectDocument={(payload) => {
+                void openDocumentInspector(payload);
+              }}
+            />
 
             {/* Uploaded Government ID / Certification Document (Admin Only) */}
             {selectedUser.idDocUrl && (
@@ -8894,18 +8923,23 @@ export default function AdminDashboard({
                   <div className="bg-sky-50 border border-sky-200 rounded-xs p-3 text-left space-y-2">
                     <div className="text-[11px] font-bold text-sky-950 flex items-center justify-between gap-2">
                       <span>Request Applicant to Re-Upload Document</span>
-                      {inspectedDoc.userEmail && (
+                      {!isSyntheticPlaceholderEmail(inspectedDoc.userEmail) && (
                         <span className="font-mono text-[10px] text-sky-700 truncate">{inspectedDoc.userEmail}</span>
                       )}
                     </div>
-                    {!inspectedDoc.userEmail && (
-                      <input
-                        type="email"
-                        value={reuploadEmailInput}
-                        onChange={(e) => setReuploadEmailInput(e.target.value)}
-                        placeholder="Applicant email address"
-                        className="w-full px-2.5 py-1.5 border border-sky-300 rounded-xs text-xs bg-white font-mono"
-                      />
+                    {isSyntheticPlaceholderEmail(inspectedDoc.userEmail) && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xs px-2 py-1">
+                          No real email on file for this parent. Enter their email ID below — it will be saved to their profile and used for notifications.
+                        </p>
+                        <input
+                          type="email"
+                          value={reuploadEmailInput}
+                          onChange={(e) => setReuploadEmailInput(e.target.value)}
+                          placeholder="Enter parent email ID (e.g. name@gmail.com)"
+                          className="w-full px-2.5 py-1.5 border border-sky-300 rounded-xs text-xs bg-white font-mono"
+                        />
+                      </div>
                     )}
                     <button
                       type="button"
@@ -9009,17 +9043,26 @@ export default function AdminDashboard({
           onClose={() => setMissingFieldsUser(null)}
           onSent={(res) => {
             const patch: Partial<ChildProfile> = {
+              ...(isSyntheticPlaceholderEmail(missingFieldsUser.email) && res.to ? { email: res.to } : {}),
               missingFieldsRequestedAt: res.requestedAt,
               missingFieldsRequested: res.fields,
               missingFieldsNote: res.customNote
             };
-            setRegisteredUsers(prev =>
+            setServerUsers(prev =>
+              prev.map(u => (u.id === missingFieldsUser.id ? { ...u, ...patch } : u))
+            );
+            setFirestoreUsers(prev =>
               prev.map(u => (u.id === missingFieldsUser.id ? { ...u, ...patch } : u))
             );
             setSelectedUser(prev =>
               prev && prev.id === missingFieldsUser.id ? { ...prev, ...patch } : prev
             );
             showNotification('success', `Sent 1 email to ${res.to} requesting ${res.count} field${res.count === 1 ? '' : 's'}.`);
+          }}
+          onViewEmailLogs={(logId) => {
+            setMissingFieldsUser(null);
+            setInitialEmailLogId(logId);
+            setActiveMenu('email-logs');
           }}
         />
       )}
