@@ -30,7 +30,9 @@ import {
   Eye,
   EyeOff,
   Scale,
-  Baby
+  Baby,
+  Percent,
+  Download
 } from 'lucide-react';
 import { RecaptchaVerifier, signInWithPhoneNumber, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification } from 'firebase/auth';
 import { auth } from '../utils/firebase.ts';
@@ -42,6 +44,24 @@ import VernuntLogo from './VernuntLogo.tsx';
 import AestheticImageUploader from './AestheticImageUploader.tsx';
 import AadhaarUploadField from './AadhaarUploadField.tsx';
 import ServiceLevelAgreementModal from './legal/ServiceLevelAgreementModal.tsx';
+import SlaComplianceCheckbox from './legal/SlaComplianceCheckbox.tsx';
+import HostEventAgreementModal from './legal/HostEventAgreementModal.tsx';
+import {
+  HOST_AGREEMENT_VERSION,
+  HOST_PLATFORM_FEE_PERCENT,
+  type HostAgreementData
+} from '../data/hostAgreement.ts';
+import {
+  buildHostAgreementData,
+  downloadHostAgreementPdf,
+  generateAndEmailHostAgreement
+} from '../utils/hostAgreementPdf.ts';
+import { VendorEntityKycSection } from './vendor/VendorEntityKycSection.tsx';
+import {
+  validateEntityKycCompletion,
+  type UploadedKycDoc,
+  type VendorBusinessEntityType
+} from '../utils/vendorKycRequirements.ts';
 import { captureUserTelemetry } from '../utils/telemetry.ts';
 import { generateSynchronizedContactsList } from '../utils/contactsSync.ts';
 import { sendAdminKycPendingNotification } from '../utils/notifications.ts';
@@ -144,6 +164,11 @@ export default function RegistrationHub({
   // Mandatory B2B Service Level Agreement (SLA) Acceptance States
   const [slaAccepted, setSlaAccepted] = useState<boolean>(false);
   const [showSlaModal, setShowSlaModal] = useState<boolean>(false);
+  const [acceptedHostAgreement, setAcceptedHostAgreement] = useState<HostAgreementData | null>(null);
+  const [hostAgreementEmailState, setHostAgreementEmailState] = useState<{
+    status: 'sending' | 'sent' | 'error';
+    message: string;
+  } | null>(null);
 
   const maxSteps = (preferredRole === 'Parent' || preferredRole === 'Influencer') ? 2 : 3;
 
@@ -235,7 +260,8 @@ export default function RegistrationHub({
     title?: string;
   } | null>(null);
 
-  // Child Birth Certificate & Parent KYC Choice states
+  // Child Identity Proof (Child Aadhaar Card OR Birth Certificate) & Parent KYC Choice states
+  const [childIdentityDocType, setChildIdentityDocType] = useState<'Child Aadhaar Card' | 'Birth Certificate'>('Birth Certificate');
   const [birthCertificateDocName, setBirthCertificateDocName] = useState('');
   const [birthCertificateDocPreview, setBirthCertificateDocPreview] = useState('');
   const [birthCertificateDocUrl, setBirthCertificateDocUrl] = useState('');
@@ -723,6 +749,9 @@ export default function RegistrationHub({
 
   // --- CLASS & ACTIVITY HOST SPECIFIC STATES ---
   const [hostingEntityType, setHostingEntityType] = useState<'Individual' | 'Company'>('Individual');
+  const [hostBusinessType, setHostBusinessType] = useState<VendorBusinessEntityType>('Individual');
+  const [hostStatutoryDetails, setHostStatutoryDetails] = useState<Record<string, string>>({});
+  const [hostKycDocs, setHostKycDocs] = useState<Record<string, UploadedKycDoc>>({});
   const [hostName, setHostName] = useState(''); // Individual or representative name
   const [hostEmail, setHostEmail] = useState(initialEmail || '');
   const [hostBio, setHostBio] = useState('');
@@ -1682,6 +1711,9 @@ export default function RegistrationHub({
             ? "Child's age (1–36 months) is mandatory."
             : "Child's age (1–18 years) is mandatory.";
         }
+        if (kycChoice === 'upload' && !birthCertificateDocName && !birthCertificateDocUrl && !birthCertificateDocPreview) {
+          newErrors.birthCert = "Please upload either your child's Aadhaar Card or Birth Certificate (any one is mandatory).";
+        }
       }
     } else if (preferredRole === 'Influencer') {
       if (step === 1) {
@@ -1733,10 +1765,16 @@ export default function RegistrationHub({
         if (!hostBio.trim()) setHostBio('Certified activity instructor & workshop host in Bangalore.');
         if (hostSpecialties.length === 0) setHostSpecialties(['Sports & Fitness']);
       } else if (step === 2) {
-        if (hostingEntityType === 'Individual') {
-          if (!aadhaarDocName && !aadhaarDocPreview && !aadhaarDocUrl && !idDocumentName && (!aadhaarNumber || aadhaarNumber.replace(/\D/g, '').length < 12)) {
-            setAadhaarDocName('Aadhaar_Document_Pending.pdf');
+        const kycCheck = validateEntityKycCompletion(hostBusinessType, hostStatutoryDetails, hostKycDocs);
+        if (!kycCheck.valid) {
+          const issues: string[] = [];
+          if (kycCheck.missingFields.length > 0) {
+            issues.push(`Complete required fields: ${kycCheck.missingFields.join(', ')}`);
           }
+          if (kycCheck.missingDocuments.length > 0) {
+            issues.push(`Upload mandatory documents: ${kycCheck.missingDocuments.join(', ')}`);
+          }
+          newErrors.hostEntityKyc = issues.join(' • ');
         }
       } else if (step === 3) {
         if (!parentProfilePhoto.trim()) {
@@ -1788,9 +1826,9 @@ export default function RegistrationHub({
       }
     }
 
-    // Auto-accept SLA if on final step so user is never stuck
-    if (step === maxSteps && preferredRole !== 'Parent' && !slaAccepted) {
-      setSlaAccepted(true);
+    // Mandatory Service Level Agreement (SLA) Compliance for ALL roles (including Parents)
+    if (step === maxSteps && !slaAccepted) {
+      newErrors.slaAccepted = `Please tick to accept the Vernunt ${preferredRole} Service Level Agreement (SLA) Compliance before completing registration.`;
     }
 
     setErrors(newErrors);
@@ -1856,6 +1894,26 @@ export default function RegistrationHub({
       setErrors(prev => ({ ...prev, childPhotoUrl: msg }));
       setFormSubmitError(msg);
       document.getElementById('child-photo-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (
+      preferredRole === 'Parent' &&
+      kycChoice === 'upload' &&
+      !birthCertificateDocName &&
+      !birthCertificateDocUrl &&
+      !birthCertificateDocPreview
+    ) {
+      const msg = "Please upload either your child's Aadhaar Card or Birth Certificate (any one is mandatory).";
+      setErrors(prev => ({ ...prev, birthCert: msg }));
+      setFormSubmitError(msg);
+      document.getElementById('child-birth-certificate-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (!slaAccepted) {
+      const msg = `Please tick to accept the Vernunt ${preferredRole} Service Level Agreement (SLA) Compliance before completing registration.`;
+      setErrors(prev => ({ ...prev, slaAccepted: msg }));
+      setFormSubmitError(msg);
+      document.getElementById(preferredRole === 'Parent' ? 'reg-parent-sla-checkbox' : 'reg-b2b-sla-checkbox')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -1970,6 +2028,7 @@ export default function RegistrationHub({
         aadhaarDocUrl: isKycSkipped ? undefined : (aadhaarDocUrl || aadhaarDocPreview || undefined),
         aadhaarDocName: isKycSkipped ? undefined : (aadhaarDocName || undefined),
         aadhaarDocSize: isKycSkipped ? undefined : aadhaarDocSize,
+        childIdentityDocType: isKycSkipped ? undefined : childIdentityDocType,
         birthCertificateDocName: isKycSkipped ? undefined : (birthCertificateDocName || undefined),
         birthCertificateDocUrl: isKycSkipped ? undefined : (birthCertificateDocUrl || birthCertificateDocPreview || undefined),
         birthCertificateDocSize: isKycSkipped ? undefined : birthCertificateDocSize,
@@ -2038,10 +2097,15 @@ export default function RegistrationHub({
         fullDayRate: isParentHostingDaycare ? parentDaycareFullDayRate : undefined,
         capacity: isParentHostingDaycare ? parentDaycareCapacity : undefined,
 
-        // B2B / Creator Ambassador Service Level Agreement (SLA)
+        // Service Level Agreement (SLA) Compliance (Parent, Daycare Host & Creator Ambassador)
         slaAccepted: Boolean(slaAccepted),
         slaAcceptedAt: slaAccepted ? new Date().toISOString() : undefined,
-        slaType: preferredRole === 'Influencer' ? 'Creator Ambassador SLA' : (isParentHostingDaycare ? 'Daycare Operator SLA' : undefined),
+        slaType:
+          preferredRole === 'Influencer'
+            ? 'Creator Ambassador SLA'
+            : isParentHostingDaycare
+            ? 'Daycare Operator SLA'
+            : 'Parent & Family Community SLA',
         slaVersion: slaAccepted ? '2026-v2.1' : undefined
       };
     } else if (preferredRole === 'Daycare Center') {
@@ -2201,23 +2265,41 @@ export default function RegistrationHub({
         },
         
         // Host properties
-        hostingEntityType,
+        businessType: hostBusinessType,
+        hostingEntityType: hostBusinessType === 'Individual' ? 'Individual' : 'Company',
+        entityRegistrationDetails: hostStatutoryDetails,
+        kycDocuments: hostKycDocs,
         companyName: isCorp ? companyName.trim() : undefined,
-        companyRegNumber: isCorp ? companyRegNumber.trim() : undefined,
+        companyRegNumber:
+          hostStatutoryDetails.gstin ||
+          hostStatutoryDetails.cin ||
+          hostStatutoryDetails.llpin ||
+          hostStatutoryDetails.businessRegNumber ||
+          hostStatutoryDetails.pan ||
+          companyRegNumber.trim() ||
+          undefined,
         companyWebsite: isCorp ? companyWebsite.trim() : undefined,
         repDesignation: isCorp ? repDesignation.trim() : undefined,
         idDocumentName: idDocumentName || undefined,
         idDocUrl: idDocUrl || undefined,
-        companyDocName: isCorp ? companyDocName : undefined,
-        companyDocUrl: isCorp ? (companyDocUrl || undefined) : undefined,
+        companyDocName:
+          companyDocName || Object.values(hostKycDocs)[0]?.fileName || undefined,
+        companyDocUrl:
+          companyDocUrl || Object.values(hostKycDocs)[0]?.fileUrl || undefined,
         addressProofDocName: isCorp ? addressProofDocName : undefined,
         addressProofDocUrl: isCorp ? (addressProofDocUrl || undefined) : undefined,
 
-        // B2B Event Organizer & Workshop Host Service Level Agreement (SLA)
+        // Executed Events, Activities & Classes Host Master Agreement (SLA)
         slaAccepted: Boolean(slaAccepted),
-        slaAcceptedAt: new Date().toISOString(),
-        slaType: 'Event Organizer SLA',
-        slaVersion: '2026-v2.1'
+        slaAcceptedAt: acceptedHostAgreement?.acceptedAt || new Date().toISOString(),
+        slaType: 'Events, Activities & Classes Host Master Agreement',
+        slaVersion: HOST_AGREEMENT_VERSION,
+        hostAgreementAccepted: Boolean(slaAccepted),
+        hostAgreementId: acceptedHostAgreement?.agreementId,
+        hostAgreementHash: acceptedHostAgreement?.acceptanceHash,
+        hostAgreementAcceptedAt: acceptedHostAgreement?.acceptedAt || new Date().toISOString(),
+        hostAgreementVersion: HOST_AGREEMENT_VERSION,
+        hostFeePercent: HOST_PLATFORM_FEE_PERCENT
       };
     } else {
       // Portfolio Professional Specialist
@@ -2362,6 +2444,56 @@ export default function RegistrationHub({
     }
 
     if (preferredRole === 'Event Organizer') {
+      const hostEmailTarget = (finalProfile.email || '').trim().toLowerCase();
+      const signedAgreement =
+        acceptedHostAgreement && (!hostEmailTarget || acceptedHostAgreement.email === hostEmailTarget)
+          ? acceptedHostAgreement
+          : buildHostAgreementData({
+              hostName: finalProfile.parentName || 'Host Signatory',
+              organizationName: finalProfile.companyName || finalProfile.parentName || 'Event Host',
+              entityType: (finalProfile as any).businessType || hostBusinessType,
+              category: (finalProfile.interests || []).join(', ') || 'Events, Activities & Classes',
+              email: hostEmailTarget,
+              phone: finalProfile.phoneNumber ? `+91${finalProfile.phoneNumber.replace(/\D/g, '').slice(-10)}` : '',
+              address: finalProfile.location?.address || '',
+              taxOrRegNumber: finalProfile.companyRegNumber || '',
+              acceptedAt: (finalProfile as any).hostAgreementAcceptedAt || new Date().toISOString(),
+              agreementId: (finalProfile as any).hostAgreementId,
+              acceptanceHash: (finalProfile as any).hostAgreementHash,
+            });
+      setAcceptedHostAgreement(signedAgreement);
+      if (!((finalProfile as any).hostAgreementId)) {
+        (finalProfile as any).hostAgreementId = signedAgreement.agreementId;
+        (finalProfile as any).hostAgreementHash = signedAgreement.acceptanceHash;
+      }
+
+      if (hostEmailTarget && isValidRealEmail(hostEmailTarget)) {
+        setHostAgreementEmailState({
+          status: 'sending',
+          message: `Sending PDF copy of signed Host Agreement to ${hostEmailTarget}...`,
+        });
+        generateAndEmailHostAgreement(signedAgreement)
+          .then((res) => {
+            if (res.success) {
+              setHostAgreementEmailState({
+                status: 'sent',
+                message: `Signed Host Agreement PDF copy sent to ${hostEmailTarget}.`,
+              });
+            } else {
+              setHostAgreementEmailState({
+                status: 'error',
+                message: `Could not email PDF automatically (${res.error || 'please retry'}). Download your copy below.`,
+              });
+            }
+          })
+          .catch(() => {
+            setHostAgreementEmailState({
+              status: 'error',
+              message: 'Could not email PDF automatically. Download your signed copy below.',
+            });
+          });
+      }
+
       setIsSubmittingForm(false);
       setCompletedEventOrganizerProfile(finalProfile);
       setShowEventPostRegistrationModal(true);
@@ -3560,15 +3692,40 @@ export default function RegistrationHub({
                           )}
                         </div>
 
-                        {/* 2. Child Birth Certificate Upload Field */}
+                        {/* 2. Child Identity Proof: Child Aadhaar Card OR Birth Certificate (Any One Mandatory) */}
                         <div id="child-birth-certificate-section" className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <label className="text-xs font-bold text-slate-800 flex items-center gap-2">
-                              <span>Child Birth Certificate Document (Optional in this stage)</span>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                              <span>Child Identity Proof — Aadhaar Card OR Birth Certificate</span>
+                              <span className="text-rose-600 font-black">*</span>
                             </label>
-                            <span className="text-[10px] text-slate-500 font-semibold bg-white px-2 py-0.5 rounded-full border border-slate-200">
-                              PDF / JPG / PNG &lt; 5MB
+                            <span className="text-[10px] text-rose-700 font-bold bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                              Any One Mandatory • PDF / JPG / PNG &lt; 5MB
                             </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 p-1 bg-white rounded-xl border border-slate-200">
+                            {(['Birth Certificate', 'Child Aadhaar Card'] as const).map((docOption) => (
+                              <button
+                                key={docOption}
+                                type="button"
+                                onClick={() => {
+                                  setChildIdentityDocType(docOption);
+                                  setErrors(prev => {
+                                    const copy = { ...prev };
+                                    delete copy.birthCert;
+                                    return copy;
+                                  });
+                                }}
+                                className={`py-2 px-2.5 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                                  childIdentityDocType === docOption
+                                    ? 'bg-indigo-600 text-white shadow-2xs'
+                                    : 'text-slate-600 hover:bg-slate-50'
+                                }`}
+                              >
+                                {docOption}
+                              </button>
+                            ))}
                           </div>
 
                           <input
@@ -3611,7 +3768,7 @@ export default function RegistrationHub({
                                     {birthCertificateDocName}
                                   </p>
                                   <p className="text-[10px] text-emerald-600 font-semibold">
-                                    Attached for Admin Review • {birthCertificateDocSize ? `${Math.round(birthCertificateDocSize / 1024)} KB` : 'Ready'}
+                                    {childIdentityDocType} • Attached for Admin Review • {birthCertificateDocSize ? `${Math.round(birthCertificateDocSize / 1024)} KB` : 'Ready'}
                                   </p>
                                 </div>
                               </div>
@@ -3636,10 +3793,12 @@ export default function RegistrationHub({
                             >
                               <Upload className="w-6 h-6 text-slate-400 group-hover:text-indigo-600 mx-auto mb-1 transition" />
                               <p className="text-xs font-bold text-slate-700 group-hover:text-indigo-900">
-                                Click to Upload Child&apos;s Birth Certificate
+                                Click to Upload {childIdentityDocType}
                               </p>
                               <p className="text-[10px] text-slate-400 mt-0.5">
-                                Official municipal birth certificate / Hospital record
+                                {childIdentityDocType === 'Child Aadhaar Card'
+                                  ? "Child's Aadhaar / Bal Aadhaar card (front/back or e-Aadhaar PDF)"
+                                  : 'Official municipal birth certificate or hospital birth record'}
                               </p>
                             </div>
                           )}
@@ -3679,15 +3838,23 @@ export default function RegistrationHub({
                   <div className="grid grid-cols-2 gap-3 p-1 bg-slate-100 rounded-xl">
                     <button
                       type="button"
-                      onClick={() => setHostingEntityType('Individual')}
-                      className={`py-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 ${hostingEntityType === 'Individual' ? 'bg-white text-slate-800 shadow-3xs border border-slate-200/55' : 'text-slate-500'}`}
+                      onClick={() => {
+                        setHostingEntityType('Individual');
+                        setHostBusinessType('Individual');
+                      }}
+                      className={`py-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${hostingEntityType === 'Individual' ? 'bg-white text-slate-800 shadow-3xs border border-slate-200/55' : 'text-slate-500'}`}
                     >
                       👤 Individual Instructor
                     </button>
                     <button
                       type="button"
-                      onClick={() => setHostingEntityType('Company')}
-                      className={`py-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 ${hostingEntityType === 'Company' ? 'bg-white text-slate-800 shadow-3xs border border-slate-200/55' : 'text-slate-500'}`}
+                      onClick={() => {
+                        setHostingEntityType('Company');
+                        if (hostBusinessType === 'Individual') {
+                          setHostBusinessType('Private Limited');
+                        }
+                      }}
+                      className={`py-2 text-xs font-black rounded-lg transition flex items-center justify-center gap-1.5 cursor-pointer ${hostingEntityType === 'Company' ? 'bg-white text-slate-800 shadow-3xs border border-slate-200/55' : 'text-slate-500'}`}
                     >
                       🏢 Corporate / Clinic / School
                     </button>
@@ -4222,156 +4389,78 @@ export default function RegistrationHub({
               <div id="host-step-2" className="space-y-4.5 animate-fade-in">
                 <div className="flex items-center gap-2 text-rose-600 pb-1">
                   <ShieldCheck className="w-5 h-5" />
-                  <h3 className="font-bold text-base text-slate-800 font-serif">Security Badges & Identity Certification</h3>
+                  <h3 className="font-bold text-base text-slate-800 font-serif">Entity Type &amp; Mandatory KYC Documents</h3>
                 </div>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Select your exact legal entity type (including Individual) and upload all required statutory documents. All fields and uploaded files are shared directly with the Vernunt Admin team for KYC verification.
+                </p>
 
-                {hostingEntityType === 'Individual' ? (
-                  /* Individual verifications: Direct Aadhaar Upload (No OTP) */
-                  <div className="space-y-4 animate-fade-in" id="individual-verification-flow">
-                    <AadhaarUploadField
-                      label="Organizer Aadhaar Card Document (Mandatory)"
-                      required={true}
-                      maxSizeMb={3}
-                      uploadedDocName={aadhaarDocName}
-                      uploadedDocPreview={aadhaarDocPreview}
-                      uploadedDocSize={aadhaarDocSize}
-                      error={errors.aadhaarDoc}
-                      onDocUploaded={(docData) => {
-                        setAadhaarDocName(docData.docName);
-                        setAadhaarDocPreview(docData.docPreview);
-                        setAadhaarDocSize(docData.docSize);
-                        setAadhaarDocUrl(docData.docUrl || docData.docPreview);
-                        setAadhaarVerified(true);
-                        if (errors.aadhaarDoc) {
-                          const updated = { ...errors };
-                          delete updated.aadhaarDoc;
-                          setErrors(updated);
-                        }
-                      }}
-                      onDocRemoved={() => {
-                        setAadhaarDocName('');
-                        setAadhaarDocPreview('');
-                        setAadhaarDocSize(undefined);
-                        setAadhaarDocUrl('');
-                        setAadhaarVerified(false);
-                      }}
-                    />
+                <VendorEntityKycSection
+                  businessType={hostBusinessType}
+                  onBusinessTypeChange={(nextType) => {
+                    setHostBusinessType(nextType);
+                    setHostingEntityType(nextType === 'Individual' ? 'Individual' : 'Company');
+                    if (errors.hostEntityKyc) {
+                      const updated = { ...errors };
+                      delete updated.hostEntityKyc;
+                      setErrors(updated);
+                    }
+                  }}
+                  showEntitySelector={true}
+                  statutoryValues={hostStatutoryDetails}
+                  onStatutoryChange={(nextVals) => {
+                    setHostStatutoryDetails(nextVals);
+                    if (errors.hostEntityKyc) {
+                      const updated = { ...errors };
+                      delete updated.hostEntityKyc;
+                      setErrors(updated);
+                    }
+                  }}
+                  uploadedDocs={hostKycDocs}
+                  onUploadedDocsChange={(nextDocs) => {
+                    setHostKycDocs(nextDocs);
+                    if (errors.hostEntityKyc) {
+                      const updated = { ...errors };
+                      delete updated.hostEntityKyc;
+                      setErrors(updated);
+                    }
+                  }}
+                  showStatutoryFields={true}
+                  showDocuments={true}
+                />
 
-                    {/* Optional Additional Government ID / Certificate */}
-                    <div className="bg-slate-50/50 p-4.5 rounded-2xl border border-slate-150 space-y-3 animate-fade-in">
-                      <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
-                        <span className="flex items-center gap-1.5">
-                          <Upload className="w-4 h-4 text-rose-500" /> Additional ID / Professional Certificate (Optional)
-                        </span>
-                        <span className="text-[10px] text-slate-400 font-medium font-sans">Optional</span>
-                      </label>
-                      <p className="text-[10px] text-slate-500">
-                        Passport, Driving License, Voter ID, or Teacher / Coach Certification document.
-                      </p>
-                      
-                      <div className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-2xl p-4.5 text-center cursor-pointer relative transition bg-white" id="doc-id-uploader-zone">
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf"
-                          onChange={(e) => simulateDocumentSelect(e, 'id')}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
-                        <p className="text-xs font-bold text-slate-600">Drag & drop ID document, or <span className="text-rose-500">browse file</span></p>
-                        <p className="text-[9px] text-slate-400 mt-1">Accepted Formats: PDF, JPEG, PNG. Max: 3MB</p>
-                      </div>
-                      {idDocumentName && (
-                        <div className="p-2.5 bg-rose-50 text-rose-900 border border-rose-150 rounded-xl text-xs font-extrabold flex items-center justify-between">
-                          <span className="truncate">✓ Active Attachment: {idDocumentName}</span>
-                          <button type="button" onClick={() => { setIdDocumentName(''); setIdDocUrl(''); }} className="text-rose-500 text-xs font-black px-1.5 cursor-pointer">×</button>
-                        </div>
-                      )}
-                      {errors.idDocumentName && <p className="text-[10px] text-red-500 font-semibold">{errors.idDocumentName}</p>}
-                    </div>
-                  </div>
-                ) : (
-                  /* Corporate documents requirements */
-                  <div className="space-y-4 animate-fade-in" id="corporate-verification-flow">
-                    <div className="bg-slate-50/50 p-5 rounded-2xl border border-slate-100 space-y-4">
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1 leading-none">
-                          <Upload className="w-4 h-4 text-rose-500" /> Document 1: Corporate Registration Proof
-                        </label>
-                        <p className="text-[10px] text-slate-400">Upload incorporation certificate, business registration, GSTIN statement or LLC certificate.</p>
-                      </div>
-
-                      <div className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-2xl p-5 text-center cursor-pointer relative bg-white">
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf"
-                          onChange={(e) => simulateDocumentSelect(e, 'company')}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
-                        <p className="text-xs font-bold text-slate-500">Drag/Drop Corporate verification file, or <span className="text-rose-500">browse file</span></p>
-                      </div>
-                      {companyDocName && (
-                        <div className="p-2.5 bg-rose-50 text-rose-900 border border-rose-150 rounded-xl text-xs font-bold flex justify-between items-center leading-none">
-                          <span className="truncate">✓ Cert attachment: {companyDocName}</span>
-                          <button type="button" onClick={() => { setCompanyDocName(''); setCompanyDocUrl(''); }} className="text-rose-600 font-black cursor-pointer">×</button>
-                        </div>
-                      )}
-                      {errors.companyDocName && <p className="text-[10px] text-red-500 font-semibold">{errors.companyDocName}</p>}
-
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1 leading-none">
-                          <Upload className="w-4 h-4 text-rose-500" /> Document 2: Office Facility Address Proof
-                        </label>
-                        <p className="text-[10px] text-slate-400">Utility electrical statement, facility leasing statement, land deed or local banking statements.</p>
-                      </div>
-
-                      <div className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-2xl p-5 text-center cursor-pointer relative bg-white">
-                        <input
-                          type="file"
-                          accept="image/*,application/pdf"
-                          onChange={(e) => simulateDocumentSelect(e, 'address')}
-                          className="absolute inset-0 opacity-0 cursor-pointer"
-                        />
-                        <p className="text-xs font-bold text-slate-500">Drag/Drop Address verification file, or <span className="text-rose-500">browse file</span></p>
-                      </div>
-                      {addressProofDocName && (
-                        <div className="p-2.5 bg-rose-50 text-rose-900 border border-rose-150 rounded-xl text-xs font-bold flex justify-between items-center leading-none">
-                          <span className="truncate">✓ Address statement: {addressProofDocName}</span>
-                          <button type="button" onClick={() => { setAddressProofDocName(''); setAddressProofDocUrl(''); }} className="text-rose-600 font-black cursor-pointer">×</button>
-                        </div>
-                      )}
-                      {errors.addressProofDocName && <p className="text-[10px] text-red-500 font-semibold">{errors.addressProofDocName}</p>}
-                    </div>
-
-                    {/* Representing individual director Aadhaar document upload */}
-                    <AadhaarUploadField
-                      label={`Representative Aadhaar Card Document (Mandatory for ${hostName || 'Director'})`}
-                      required={true}
-                      maxSizeMb={3}
-                      uploadedDocName={aadhaarDocName}
-                      uploadedDocPreview={aadhaarDocPreview}
-                      uploadedDocSize={aadhaarDocSize}
-                      error={errors.aadhaarDoc}
-                      onDocUploaded={(docData) => {
-                        setAadhaarDocName(docData.docName);
-                        setAadhaarDocPreview(docData.docPreview);
-                        setAadhaarDocSize(docData.docSize);
-                        setAadhaarDocUrl(docData.docUrl || docData.docPreview);
-                        setAadhaarVerified(true);
-                        if (errors.aadhaarDoc) {
-                          const updated = { ...errors };
-                          delete updated.aadhaarDoc;
-                          setErrors(updated);
-                        }
-                      }}
-                      onDocRemoved={() => {
-                        setAadhaarDocName('');
-                        setAadhaarDocPreview('');
-                        setAadhaarDocSize(undefined);
-                        setAadhaarDocUrl('');
-                        setAadhaarVerified(false);
-                      }}
-                    />
+                {errors.hostEntityKyc && (
+                  <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-700 flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                    <span>{errors.hostEntityKyc}</span>
                   </div>
                 )}
+
+                {/* Optional Additional Academy / Coaching Certificate */}
+                <div className="bg-slate-50/50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                  <label className="text-xs font-bold text-slate-700 flex items-center justify-between">
+                    <span className="flex items-center gap-1.5">
+                      <Upload className="w-4 h-4 text-rose-500" /> Additional Academy / Coaching Certificate (Optional)
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-medium">Optional</span>
+                  </label>
+                  <div className="border-2 border-dashed border-slate-200 hover:border-rose-400 rounded-2xl p-4 text-center cursor-pointer relative transition bg-white">
+                    <input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={(e) => simulateDocumentSelect(e, 'id')}
+                      className="absolute inset-0 opacity-0 cursor-pointer"
+                    />
+                    <p className="text-xs font-bold text-slate-600">Drag &amp; drop certificate, or <span className="text-rose-500">browse file</span></p>
+                    <p className="text-[9px] text-slate-400 mt-1">PDF, JPEG, PNG • Max 3MB</p>
+                  </div>
+                  {idDocumentName && (
+                    <div className="p-2.5 bg-rose-50 text-rose-900 border border-rose-150 rounded-xl text-xs font-extrabold flex items-center justify-between">
+                      <span className="truncate">✓ Attached: {idDocumentName}</span>
+                      <button type="button" onClick={() => { setIdDocumentName(''); setIdDocUrl(''); }} className="text-rose-500 text-xs font-black px-1.5 cursor-pointer">×</button>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
@@ -5646,6 +5735,15 @@ export default function RegistrationHub({
               )}
               {preferredRole === 'Event Organizer' && (
                 <>
+                  <div className="p-2 bg-amber-50 rounded-xl border border-amber-300 text-center shadow-2xs col-span-2 sm:col-span-4">
+                    <span className="font-black text-amber-900 text-[11px] flex items-center justify-center gap-1">
+                      <Percent className="w-3.5 h-3.5 text-amber-600" />
+                      <span>Flat {HOST_PLATFORM_FEE_PERCENT}% Platform Fee + Taxes (18% GST)</span>
+                    </span>
+                    <span className="text-amber-800 text-[10px] block mt-0.5">
+                      Effective 11.8% + TCS 0.5% / TDS 0.1% where applicable (5% penalty if no PAN). Fee may change anytime via Email or SMS notice. Signed PDF copy is emailed to your sign-up email ID.
+                    </span>
+                  </div>
                   <div className="p-2 bg-white rounded-xl border border-indigo-100 text-center shadow-2xs">
                     <span className="font-mono font-bold text-emerald-700 block">&lt; 3 Seconds</span>
                     <span className="text-slate-500 text-[9.5px]">QR Gate Scan Latency</span>
@@ -5734,9 +5832,14 @@ export default function RegistrationHub({
                     }}
                     className="text-indigo-600 underline font-black hover:text-indigo-800 cursor-pointer"
                   >
-                    Vernunt {preferredRole} Service Level Agreement (SLA)
+                    {preferredRole === 'Event Organizer'
+                      ? 'Events, Activities & Classes Host Master Agreement (18 Articles & All Applicable Acts)'
+                      : `Vernunt ${preferredRole} Service Level Agreement (SLA)`}
                   </button>
-                  . I understand that breach of emergency response times, safety ratios, or child protection standards entails platform penalties and legal deregistration. <span className="text-rose-500">*</span>
+                  {preferredRole === 'Event Organizer'
+                    ? `, including the flat ${HOST_PLATFORM_FEE_PERCENT}% platform fee + applicable taxes (18% GST = 11.8% effective) revisable anytime as per Vernunt's decision with Email or SMS notice, TCS 0.5% / TDS 0.1% (5% no-PAN penalty), and agree to receive a signed PDF copy at ${hostEmail.trim() || email.trim() || 'my sign-up email ID'}.`
+                    : '. I understand that breach of emergency response times, safety ratios, or child protection standards entails platform penalties and legal deregistration.'}{' '}
+                  <span className="text-rose-500">*</span>
                 </span>
               </label>
               {errors.slaAccepted && (
@@ -5763,6 +5866,24 @@ export default function RegistrationHub({
               Upload Now
             </button>
           </div>
+        )}
+
+        {/* Mandatory Service Level Agreement (SLA) Compliance for Parents on final step */}
+        {preferredRole === 'Parent' && step === maxSteps && (
+          <SlaComplianceCheckbox
+            id="reg-parent-sla-checkbox"
+            roleOrType={isParentHostingDaycare ? 'daycare' : 'parent'}
+            checked={slaAccepted}
+            onChange={(checked) => {
+              setSlaAccepted(checked);
+              if (checked && errors.slaAccepted) {
+                const updated = { ...errors };
+                delete updated.slaAccepted;
+                setErrors(updated);
+              }
+            }}
+            error={errors.slaAccepted}
+          />
         )}
 
         {/* ============================================================== */}
@@ -5862,6 +5983,52 @@ export default function RegistrationHub({
                   6 Months Active
                 </span>
               </div>
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 font-medium">Platform Fee</span>
+                <span className="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                  Flat {HOST_PLATFORM_FEE_PERCENT}% + 18% GST
+                </span>
+              </div>
+            </div>
+
+            <div className={`p-3 rounded-2xl border text-left text-xs flex items-center justify-between gap-2 flex-wrap ${
+              hostAgreementEmailState?.status === 'sent'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : hostAgreementEmailState?.status === 'error'
+                ? 'bg-amber-50 border-amber-200 text-amber-900'
+                : 'bg-indigo-50 border-indigo-200 text-indigo-900'
+            }`}>
+              <div className="flex items-center gap-2 min-w-0">
+                <Mail className="w-4 h-4 shrink-0" />
+                <span className="font-semibold leading-snug">
+                  {hostAgreementEmailState?.message || `Signed Host Agreement PDF copy ready for ${completedEventOrganizerProfile.email || 'your account'}.`}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const agr =
+                    acceptedHostAgreement ||
+                    buildHostAgreementData({
+                      hostName: completedEventOrganizerProfile.parentName || 'Host Signatory',
+                      organizationName: completedEventOrganizerProfile.companyName || completedEventOrganizerProfile.parentName || 'Event Host',
+                      entityType: completedEventOrganizerProfile.hostingEntityType || hostingEntityType,
+                      category: (completedEventOrganizerProfile.interests || []).join(', ') || 'Events, Activities & Classes',
+                      email: completedEventOrganizerProfile.email || '',
+                      phone: completedEventOrganizerProfile.phoneNumber || '',
+                      address: completedEventOrganizerProfile.location?.address || '',
+                      taxOrRegNumber: completedEventOrganizerProfile.companyRegNumber || '',
+                      acceptedAt: (completedEventOrganizerProfile as any).hostAgreementAcceptedAt,
+                      agreementId: (completedEventOrganizerProfile as any).hostAgreementId,
+                      acceptanceHash: (completedEventOrganizerProfile as any).hostAgreementHash,
+                    });
+                  downloadHostAgreementPdf(agr);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white border border-current/20 rounded-xl text-[11px] font-extrabold hover:bg-white/80 cursor-pointer shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
+              </button>
             </div>
 
             <div className="space-y-2.5 pt-2">
@@ -5895,22 +6062,54 @@ export default function RegistrationHub({
         </div>
       )}
 
-      {/* Interactive Service Level Agreement (SLA) Modal */}
-      <ServiceLevelAgreementModal
-        isOpen={showSlaModal}
-        roleOrType={preferredRole}
-        onClose={() => setShowSlaModal(false)}
-        onAccept={() => {
-          setSlaAccepted(true);
-          if (errors.slaAccepted) {
-            const updated = { ...errors };
-            delete updated.slaAccepted;
-            setErrors(updated);
+      {/* Interactive Host Master Agreement (Event Organizer) OR SLA Modal (Other Roles) */}
+      {preferredRole === 'Event Organizer' ? (
+        <HostEventAgreementModal
+          isOpen={showSlaModal}
+          onClose={() => setShowSlaModal(false)}
+          isAccepted={slaAccepted}
+          hostName={hostName.trim() || 'Host Signatory'}
+          organizationName={(hostingEntityType === 'Company' ? companyName.trim() : '') || hostName.trim() || 'Event Host'}
+          entityType={hostBusinessType}
+          category={hostSpecialties.join(', ') || 'Events, Activities & Classes'}
+          email={(hostEmail.trim() || email.trim())}
+          phone={phoneNumber.trim() ? `+91${phoneNumber.replace(/\D/g, '').slice(-10)}` : ''}
+          address={address.trim()}
+          taxOrRegNumber={
+            hostStatutoryDetails.gstin ||
+            hostStatutoryDetails.cin ||
+            hostStatutoryDetails.llpin ||
+            hostStatutoryDetails.businessRegNumber ||
+            hostStatutoryDetails.pan ||
+            companyRegNumber.trim()
           }
-        }}
-        isAccepted={slaAccepted}
-        showAcceptButton={true}
-      />
+          onAccept={(signed) => {
+            setAcceptedHostAgreement(signed);
+            setSlaAccepted(true);
+            if (errors.slaAccepted) {
+              const updated = { ...errors };
+              delete updated.slaAccepted;
+              setErrors(updated);
+            }
+          }}
+        />
+      ) : (
+        <ServiceLevelAgreementModal
+          isOpen={showSlaModal}
+          roleOrType={preferredRole}
+          onClose={() => setShowSlaModal(false)}
+          onAccept={() => {
+            setSlaAccepted(true);
+            if (errors.slaAccepted) {
+              const updated = { ...errors };
+              delete updated.slaAccepted;
+              setErrors(updated);
+            }
+          }}
+          isAccepted={slaAccepted}
+          showAcceptButton={true}
+        />
+      )}
     </div>
   );
 }

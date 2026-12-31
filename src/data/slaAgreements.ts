@@ -12,7 +12,7 @@ export interface SLASection {
 }
 
 export interface SLADefinition {
-  id: 'daycare' | 'event_organizer' | 'specialist' | 'caregiver' | 'vendor' | 'creator';
+  id: 'parent' | 'daycare' | 'event_organizer' | 'specialist' | 'caregiver' | 'vendor' | 'creator';
   roleTitle: string;
   officialName: string;
   badge: string;
@@ -26,6 +26,72 @@ export interface SLADefinition {
 }
 
 export const VERNUNT_SLA_DEFINITIONS: Record<string, SLADefinition> = {
+  'parent': {
+    id: 'parent',
+    roleTitle: 'Parent & Guardian Community Member',
+    officialName: 'Vernunt Parent & Family Community Service Level Agreement',
+    badge: 'Community Safety SLA • Child Protection Mandate',
+    effectiveDate: 'October 1, 2026',
+    version: '2026-v2.1',
+    overview: 'This Service Level Agreement (SLA) establishes the binding safety, verification truthfulness, respectful conduct, and child privacy commitments required from every parent, guardian, and family account registering on Vernunt.',
+    statutoryBacking: 'Digital Personal Data Protection Act 2023 • POCSO Act 2012 • Information Technology Act 2000',
+    metrics: [
+      {
+        metric: 'Identity & Contact Truthfulness',
+        target: '100% Verified Authentic Info',
+        description: 'Accurate parent/guardian legal identity, active mobile number, real email ID, and child age/profile details.',
+        consequence: 'Immediate suspension of Playmates and booking privileges for falsified details.'
+      },
+      {
+        metric: 'Active Child Supervision',
+        target: '100% Guardian Presence',
+        description: 'A parent or authorized guardian remains responsible for supervising their child during playdates, park meets, and non-drop-off events.',
+        consequence: 'Removal from Playmates community access upon repeated safety complaints.'
+      },
+      {
+        metric: 'Respectful Communication & Punctuality',
+        target: '≥ 95% On-Time RSVP Notice',
+        description: 'Courteous messaging and advance cancellation notice for confirmed playdates, group sessions, or event seats.',
+        consequence: 'Trust score reduction and temporary cooldown on new playdate requests.'
+      },
+      {
+        metric: 'Child Photo & Data Privacy',
+        target: 'Zero Unauthorized Sharing',
+        description: 'Never screenshot, repost, or distribute photos, contact numbers, or location details of other families or children.',
+        consequence: 'Zero tolerance: Immediate permanent account termination and legal referral.'
+      }
+    ],
+    sections: [
+      {
+        title: '1. Verified Family Profile & KYC Honesty',
+        clauses: [
+          'You confirm that you are the parent or lawful guardian of any child profile you create on Vernunt.',
+          'All uploaded verification documents (Aadhaar, Birth Certificate, profile photos) must be genuine, unaltered, and belong to your household.',
+          'You agree to keep your mobile number and email address up to date for urgent safety alerts and booking updates.'
+        ]
+      },
+      {
+        title: '2. Playdate Safety & Code of Conduct',
+        clauses: [
+          'Meet new playdate partners in well-lit public areas or verified community spaces until mutual trust is established.',
+          'Zero tolerance for harassment, hate speech, unsolicited commercial spam, or inappropriate contact with any member.',
+          'Promptly report any safety concern, suspicious account, or child welfare issue using the in-app Safety Report tool.'
+        ]
+      },
+      {
+        title: '3. Privacy, Consent & Data Protection (DPDP Act 2023)',
+        clauses: [
+          'You consent to Vernunt securely storing your profile and verification documents solely for trust, safety, and KYC review.',
+          'You will never publish or share another child’s photo, school name, or home address on external social media without explicit parental consent.'
+        ]
+      }
+    ],
+    breachRemedies: [
+      'Level 1 (Minor Conduct / No-Show): Community warning and temporary trust score notice.',
+      'Level 2 (Repeated Safety or Privacy Complaints): Temporary suspension pending Trust & Safety review.',
+      'Level 3 (False Identity, Child Harm or Severe Privacy Breach): Immediate permanent termination and reporting to appropriate authorities.'
+    ]
+  },
   'daycare': {
     id: 'daycare',
     roleTitle: 'Daycare Center & Creche Operator',
@@ -427,9 +493,12 @@ export function getSLAForRole(roleOrType: string): SLADefinition {
   if (normalized.includes('vendor') || normalized.includes('seller') || normalized.includes('store')) {
     return VERNUNT_SLA_DEFINITIONS['vendor'];
   }
+  if (normalized.includes('parent') || normalized.includes('family') || normalized.includes('buyer') || normalized.includes('attendee')) {
+    return VERNUNT_SLA_DEFINITIONS['parent'];
+  }
   if (normalized.includes('creator') || normalized.includes('influencer')) {
     return VERNUNT_SLA_DEFINITIONS['creator'];
   }
-  // Default fallback to Daycare SLA
-  return VERNUNT_SLA_DEFINITIONS['daycare'];
+  // Default fallback to Parent Community SLA for general sign-ups
+  return VERNUNT_SLA_DEFINITIONS['parent'];
 }

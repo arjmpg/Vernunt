@@ -17,7 +17,10 @@ import {
   LogOut,
   FileCheck,
   Sparkles,
-  Award
+  Award,
+  Scale,
+  Percent,
+  Download
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
@@ -35,6 +38,23 @@ import {
   isPendingEventHost,
   isRejectedEventHost
 } from '../../utils/authRoleHelpers.ts';
+import HostEventAgreementModal from '../legal/HostEventAgreementModal.tsx';
+import {
+  HOST_AGREEMENT_VERSION,
+  HOST_PLATFORM_FEE_PERCENT,
+  type HostAgreementData
+} from '../../data/hostAgreement.ts';
+import {
+  buildHostAgreementData,
+  downloadHostAgreementPdf,
+  generateAndEmailHostAgreement
+} from '../../utils/hostAgreementPdf.ts';
+import { VendorEntityKycSection } from '../vendor/VendorEntityKycSection.tsx';
+import {
+  validateEntityKycCompletion,
+  type UploadedKycDoc,
+  type VendorBusinessEntityType
+} from '../../utils/vendorKycRequirements.ts';
 
 interface HostAuthGateProps {
   currentUserProfile: ChildProfile | null;
@@ -96,6 +116,16 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
   const [hostingEntityType, setHostingEntityType] = useState<'Individual' | 'Company'>(
     currentUserProfile?.hostingEntityType === 'Company' ? 'Company' : 'Individual'
   );
+  const [hostBusinessType, setHostBusinessType] = useState<VendorBusinessEntityType>(
+    ((currentUserProfile as any)?.businessType as VendorBusinessEntityType) ||
+      (currentUserProfile?.hostingEntityType === 'Company' ? 'Private Limited' : 'Individual')
+  );
+  const [hostStatutoryDetails, setHostStatutoryDetails] = useState<Record<string, string>>(
+    ((currentUserProfile as any)?.entityRegistrationDetails as Record<string, string>) || {}
+  );
+  const [hostKycDocs, setHostKycDocs] = useState<Record<string, UploadedKycDoc>>(
+    ((currentUserProfile as any)?.kycDocuments as Record<string, UploadedKycDoc>) || {}
+  );
   const [hostCategory, setHostCategory] = useState(
     currentUserProfile?.hostCategory || currentUserProfile?.interests?.[0] || ''
   );
@@ -111,6 +141,9 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
   const [idDocName, setIdDocName] = useState(currentUserProfile?.idDocumentName || '');
   const [idDocUrl, setIdDocUrl] = useState(currentUserProfile?.idDocUrl || '');
   const [slaAccepted, setSlaAccepted] = useState(false);
+  const [showHostAgreementModal, setShowHostAgreementModal] = useState(false);
+  const [acceptedHostAgreement, setAcceptedHostAgreement] = useState<HostAgreementData | null>(null);
+  const [agreementEmailStatus, setAgreementEmailStatus] = useState<string | null>(null);
 
   // UI state
   const [loading, setLoading] = useState(false);
@@ -277,6 +310,21 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
     if (!hostBio.trim() || hostBio.trim().length < 15) {
       return 'Please describe your kids events, classes, or activities (at least 15 characters).';
     }
+    const entityKycCheck = validateEntityKycCompletion(
+      hostBusinessType,
+      hostStatutoryDetails,
+      hostKycDocs
+    );
+    if (!entityKycCheck.valid) {
+      const issues: string[] = [];
+      if (entityKycCheck.missingFields.length > 0) {
+        issues.push(`Complete required ${hostBusinessType} fields: ${entityKycCheck.missingFields.join(', ')}`);
+      }
+      if (entityKycCheck.missingDocuments.length > 0) {
+        issues.push(`Upload mandatory ${hostBusinessType} documents: ${entityKycCheck.missingDocuments.join(', ')}`);
+      }
+      return issues.join(' • ');
+    }
     if (requireContact) {
       if (signupOtpChannel === 'sms' && cleanPhone.length !== 10) {
         return 'Please enter a valid 10-digit mobile number for OTP verification.';
@@ -289,7 +337,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       }
     }
     if (!slaAccepted) {
-      return 'Please accept the Vernunt Child Safety & Event Host Guidelines to continue.';
+      return `Please view and accept the Events, Activities & Classes Host Master Agreement (including the flat ${HOST_PLATFORM_FEE_PERCENT}% + applicable taxes fee) to continue.`;
     }
     return null;
   };
@@ -318,6 +366,38 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
     // Preserve 'Parent' userRole if an existing Parent is upgrading (Admin approves hostApprovalStatus)
     // For brand-new signups on /host, userRole is 'Event Organizer' with hostApprovalStatus: 'pending'
     const preservedRole = base?.userRole === 'Parent' ? 'Parent' : 'Event Organizer';
+
+    const derivedRegOrTax =
+      hostStatutoryDetails.gstin ||
+      hostStatutoryDetails.cin ||
+      hostStatutoryDetails.llpin ||
+      hostStatutoryDetails.businessRegNumber ||
+      hostStatutoryDetails.individualPan ||
+      hostStatutoryDetails.proprietorPan ||
+      hostStatutoryDetails.firmPan ||
+      hostStatutoryDetails.llpPan ||
+      hostStatutoryDetails.companyPan ||
+      regOrTaxId.trim() ||
+      undefined;
+    const firstUploadedDoc = Object.values(hostKycDocs).find((d) => Boolean(d?.fileName));
+    const effectiveHostingEntityType: 'Individual' | 'Company' =
+      hostBusinessType === 'Individual' ? 'Individual' : 'Company';
+
+    const signedAgreement =
+      acceptedHostAgreement && acceptedHostAgreement.email === resolvedEmail.toLowerCase()
+        ? acceptedHostAgreement
+        : buildHostAgreementData({
+            hostName: representativeName.trim(),
+            organizationName: organizationName.trim(),
+            entityType: hostBusinessType,
+            category: hostCategory,
+            email: resolvedEmail,
+            phone: fullPhone,
+            address: fullAddress,
+            taxOrRegNumber: derivedRegOrTax,
+            acceptedAt: now,
+          });
+    setAcceptedHostAgreement(signedAgreement);
 
     const hostApplicationProfile: ChildProfile = {
       ...(base || ({} as any)),
@@ -353,18 +433,32 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       kycSubmitted: true,
       kycSubmittedAt: base?.kycSubmittedAt || now,
       companyName: organizationName.trim(),
-      companyRegNumber: regOrTaxId.trim() || undefined,
-      hostingEntityType,
+      companyRegNumber: derivedRegOrTax,
+      hostingEntityType: effectiveHostingEntityType,
+      businessType: hostBusinessType,
+      entityRegistrationDetails: hostStatutoryDetails,
+      kycDocuments: hostKycDocs,
       hostCategory,
       hostingSpecialties: [hostCategory],
       experienceYears: experienceYears ? Number(experienceYears) : undefined,
-      idDocumentName: idDocName || base?.idDocumentName || undefined,
-      idDocUrl: idDocUrl || base?.idDocUrl || undefined,
+      idDocumentName: idDocName || firstUploadedDoc?.fileName || base?.idDocumentName || undefined,
+      idDocUrl: idDocUrl || firstUploadedDoc?.dataUrl || base?.idDocUrl || undefined,
       // Strict Admin Approval required before hosting privileges activate
       hostApprovalStatus: 'pending',
       isApprovedEventHost: false,
       hostApplicationSubmittedAt: now,
       hostRejectionReason: undefined,
+      // Executed Events, Activities & Classes Host Master Agreement metadata
+      slaAccepted: true,
+      slaAcceptedAt: signedAgreement.acceptedAt,
+      slaType: 'Events, Activities & Classes Host Master Agreement',
+      slaVersion: HOST_AGREEMENT_VERSION,
+      hostAgreementAccepted: true,
+      hostAgreementId: signedAgreement.agreementId,
+      hostAgreementHash: signedAgreement.acceptanceHash,
+      hostAgreementAcceptedAt: signedAgreement.acceptedAt,
+      hostAgreementVersion: HOST_AGREEMENT_VERSION,
+      hostFeePercent: HOST_PLATFORM_FEE_PERCENT,
       createdAt: base?.createdAt || now
     } as ChildProfile;
 
@@ -381,6 +475,10 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       role: 'Event Organizer',
       representativeName: representativeName.trim(),
       organizationName: organizationName.trim(),
+      businessType: hostBusinessType,
+      hostingEntityType: effectiveHostingEntityType,
+      entityRegistrationDetails: hostStatutoryDetails,
+      kycDocuments: hostKycDocs,
       category: hostCategory,
       email: resolvedEmail,
       phone: fullPhone,
@@ -391,9 +489,13 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
         pincode: cleanPin,
         country: 'India'
       },
-      taxOrRegNumber: regOrTaxId.trim() || undefined,
-      idDocumentName: idDocName || undefined,
-      idDocUrl: idDocUrl || undefined,
+      taxOrRegNumber: derivedRegOrTax,
+      idDocumentName: idDocName || firstUploadedDoc?.fileName || undefined,
+      idDocUrl: idDocUrl || firstUploadedDoc?.dataUrl || undefined,
+      slaAccepted: true,
+      slaAcceptedAt: signedAgreement.acceptedAt,
+      slaType: 'Events, Activities & Classes Host Master Agreement',
+      slaVersion: HOST_AGREEMENT_VERSION,
       status: 'pending'
     }).catch((err) => {
       console.warn('[HostAuthGate] Firestore partner sync note:', err);
@@ -426,7 +528,23 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       // non-blocking
     }
 
-    // 4. Cache locally
+    // 4. Generate and email PDF copy of the signed Host Master Agreement to Host's sign-up email
+    if (resolvedEmail && resolvedEmail.includes('@')) {
+      setAgreementEmailStatus(`Emailing signed Host Agreement PDF to ${resolvedEmail}...`);
+      generateAndEmailHostAgreement(signedAgreement)
+        .then((res) => {
+          if (res.success) {
+            setAgreementEmailStatus(`Signed agreement PDF copy emailed to ${resolvedEmail}.`);
+          } else {
+            setAgreementEmailStatus(`Application saved. Download your PDF copy below (${res.error || 'email delivery delayed'}).`);
+          }
+        })
+        .catch(() => {
+          setAgreementEmailStatus('Application saved. You can download your signed agreement PDF below.');
+        });
+    }
+
+    // 5. Cache locally
     try {
       localStorage.setItem('vernunt_auth_host_session', JSON.stringify(hostApplicationProfile));
       localStorage.setItem('vernunt_cached_profile_' + hostApplicationProfile.id, JSON.stringify(hostApplicationProfile));
@@ -797,6 +915,39 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
               </div>
             </div>
 
+            {agreementEmailStatus && (
+              <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-900 font-semibold flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <Mail className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>{agreementEmailStatus}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const agr =
+                      acceptedHostAgreement ||
+                      buildHostAgreementData({
+                        hostName: currentUserProfile.parentName || 'Host Signatory',
+                        organizationName: currentUserProfile.companyName || organizationName || 'Event Host',
+                        entityType: currentUserProfile.hostingEntityType || hostingEntityType,
+                        category: currentUserProfile.hostCategory || hostCategory,
+                        email: currentUserProfile.email || cleanEmail || '',
+                        phone: currentUserProfile.phoneNumber || '',
+                        address: currentUserProfile.location?.address || '',
+                        taxOrRegNumber: currentUserProfile.companyRegNumber || '',
+                        acceptedAt: (currentUserProfile as any).hostAgreementAcceptedAt || currentUserProfile.hostApplicationSubmittedAt,
+                        agreementId: (currentUserProfile as any).hostAgreementId,
+                        acceptanceHash: (currentUserProfile as any).hostAgreementHash,
+                      });
+                    downloadHostAgreementPdf(agr);
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-indigo-300 text-indigo-800 rounded-lg text-[11px] font-bold hover:bg-indigo-100 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download PDF Copy</span>
+                </button>
+              </div>
+            )}
             {infoMessage && (
               <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 font-semibold flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
@@ -1284,21 +1435,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Hosting Entity Type <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    value={hostingEntityType}
-                    onChange={(e) => setHostingEntityType(e.target.value as 'Individual' | 'Company')}
-                    className="w-full px-3 py-2.5 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium focus:bg-white focus:border-amber-600 outline-none"
-                  >
-                    <option value="Individual">Individual Educator / Coach / Host</option>
-                    <option value="Company">Academy / Activity Studio / Company</option>
-                  </select>
-                </div>
-
+              <div className="grid grid-cols-1 gap-3.5">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Primary Event / Activity Category <span className="text-rose-600">*</span>
@@ -1317,6 +1454,31 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                     ))}
                   </select>
                 </div>
+              </div>
+
+              {/* Entity Type Selector (Individual, Sole Proprietorship, Partnership, LLP, Pvt Ltd, Public Ltd) & Dynamic Required KYC Documents */}
+              <div className="pt-2 border-t border-slate-100">
+                <VendorEntityKycSection
+                  businessType={hostBusinessType}
+                  onBusinessTypeChange={(nextType) => {
+                    setHostBusinessType(nextType);
+                    setHostingEntityType(nextType === 'Individual' ? 'Individual' : 'Company');
+                    setErrorMessage('');
+                  }}
+                  showEntitySelector={true}
+                  statutoryValues={hostStatutoryDetails}
+                  onStatutoryChange={(nextVals) => {
+                    setHostStatutoryDetails(nextVals);
+                    setErrorMessage('');
+                  }}
+                  uploadedDocs={hostKycDocs}
+                  onUploadedDocsChange={(nextDocs) => {
+                    setHostKycDocs(nextDocs);
+                    setErrorMessage('');
+                  }}
+                  showStatutoryFields={true}
+                  showDocuments={true}
+                />
               </div>
 
               {/* Venue / Operating Address */}
@@ -1422,10 +1584,10 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                 />
               </div>
 
-              {/* Optional ID / Certificate Upload */}
+              {/* Optional Additional Certificate Upload */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  ID / Academy Certificate Proof (Optional, max 3 MB)
+                  Additional Academy / Coaching Certificate (Optional, max 3 MB)
                 </label>
                 <label className="flex items-center justify-between gap-2 px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 border border-dashed border-slate-300 rounded-xl cursor-pointer text-xs text-slate-600">
                   <span className="flex items-center gap-2 truncate">
@@ -1511,17 +1673,52 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                 </div>
               )}
 
-              <label className="flex items-start gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={slaAccepted}
-                  onChange={(e) => setSlaAccepted(e.target.checked)}
-                  className="mt-0.5 w-4 h-4 accent-amber-600 shrink-0"
-                />
-                <span className="text-[11px] text-slate-700 leading-snug">
-                  I agree to Vernunt&apos;s Child Safety Guidelines and Event Host Policy, and understand that my Host account will activate only after Vernunt Admin approval.
-                </span>
-              </label>
+              <div className="p-3.5 bg-amber-50/80 border border-amber-200 rounded-2xl space-y-2.5">
+                <div className="flex items-start justify-between gap-2 flex-wrap">
+                  <div className="flex items-start gap-2 text-[11px] text-amber-950">
+                    <Percent className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <p className="leading-snug">
+                      <strong>Flat {HOST_PLATFORM_FEE_PERCENT}% Platform Fee + Taxes (18% GST = 11.8% effective):</strong> Plus TCS 0.5% / TDS 0.1% where applicable (<strong>5% penalty if no PAN</strong>). Fee may change anytime as per Vernunt&apos;s decision via <strong>Email or SMS</strong> notice. Signed PDF copy is emailed to your sign-up email.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowHostAgreementModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-xl text-[11px] font-extrabold cursor-pointer shrink-0 shadow-2xs"
+                  >
+                    <Scale className="w-3.5 h-3.5 text-amber-600" />
+                    <span>View Full Agreement (18 Articles)</span>
+                  </button>
+                </div>
+
+                <label className="flex items-start gap-2.5 pt-2 border-t border-amber-200/80 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={slaAccepted}
+                    onChange={(e) => {
+                      const next = e.target.checked;
+                      setSlaAccepted(next);
+                      if (!next) setAcceptedHostAgreement(null);
+                    }}
+                    className="mt-0.5 w-4 h-4 accent-amber-600 shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[11px] text-slate-800 leading-snug">
+                    I have viewed and accept the{' '}
+                    <button
+                      type="button"
+                      onClick={(ev) => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        setShowHostAgreementModal(true);
+                      }}
+                      className="text-amber-800 font-black underline hover:text-amber-950 cursor-pointer"
+                    >
+                      Events, Activities &amp; Classes Host Master Agreement
+                    </button>{' '}
+                    (covering all applicable Indian Acts, flat {HOST_PLATFORM_FEE_PERCENT}% + applicable taxes fee revisable anytime via Email/SMS notice, TCS/TDS &amp; 5% no-PAN penalty, and Child Safety Guidelines), and agree to receive a signed PDF copy at my email ID. <span className="text-rose-600 font-bold">*</span>
+                  </span>
+                </label>
+              </div>
 
               <button
                 type="submit"
@@ -1564,6 +1761,25 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
 
       {/* Invisible reCAPTCHA container for Firebase Phone Auth */}
       <div id="host-auth-recaptcha-container" className="hidden" />
+
+      <HostEventAgreementModal
+        isOpen={showHostAgreementModal}
+        onClose={() => setShowHostAgreementModal(false)}
+        isAccepted={slaAccepted}
+        hostName={representativeName || currentUserProfile?.parentName || 'Host Signatory'}
+        organizationName={organizationName || representativeName || 'Event Host'}
+        entityType={hostingEntityType}
+        category={hostCategory || 'Events, Activities & Classes'}
+        email={cleanEmail || currentUserProfile?.email || ''}
+        phone={cleanPhone ? `+91${cleanPhone}` : currentUserProfile?.phoneNumber || ''}
+        address={[streetAddress, city, stateName, pincode].filter(Boolean).join(', ')}
+        taxOrRegNumber={regOrTaxId}
+        onAccept={(signed) => {
+          setAcceptedHostAgreement(signed);
+          setSlaAccepted(true);
+          setErrorMessage('');
+        }}
+      />
     </div>
   );
 };

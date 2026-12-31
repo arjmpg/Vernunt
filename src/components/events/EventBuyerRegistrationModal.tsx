@@ -11,6 +11,7 @@ import { saveEventPurchase } from '../../data/eventPurchases.ts';
 import { sendEventBookingNotifications } from '../../utils/notifications.ts';
 import { sendFirebaseOtp, verifyFirebaseOtp } from '../../utils/firebasePhoneAuth.ts';
 import { sendFirebaseEmailOtp, verifyFirebaseEmailOtp } from '../../utils/firebaseEmailAuth.ts';
+import SlaComplianceCheckbox from '../legal/SlaComplianceCheckbox.tsx';
 
 export type RegistrationStatus = 'Upcoming' | 'Checking In' | 'Completed';
 
@@ -66,6 +67,8 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
   const [generalError, setGeneralError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCompletedSuccess, setIsCompletedSuccess] = useState(false);
+  const [slaAccepted, setSlaAccepted] = useState(false);
+  const [slaError, setSlaError] = useState('');
 
   // User Wallet State for 1-Click Quick Booking
   const [wallet, setWallet] = useState<UserWallet>(() => getStoredWallet());
@@ -395,6 +398,13 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
     if (!emailVerified) {
       setEmailVerified(true);
     }
+    if (!slaAccepted) {
+      const msg = 'Please tick to accept the Service Level Agreement (SLA) Compliance to continue.';
+      setSlaError(msg);
+      setGeneralError(msg);
+      return;
+    }
+    setSlaError('');
 
     setIsSubmitting(true);
     setIsCompletedSuccess(true);
@@ -424,7 +434,11 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
       phoneVerified: true,
       email: emailAddress.trim(),
       emailVerified: true,
-      userRole: 'eventbuyers' as any
+      userRole: 'eventbuyers' as any,
+      slaAccepted: true,
+      slaAcceptedAt: new Date().toISOString(),
+      slaType: 'Parent & Family Community SLA',
+      slaVersion: '2026-v2.1'
     };
 
     setTimeout(() => {
@@ -969,10 +983,25 @@ export const EventBuyerRegistrationModal: React.FC<EventBuyerRegistrationModalPr
             </button>
           )}
 
+          <SlaComplianceCheckbox
+            id="event-buyer-sla-checkbox"
+            roleOrType="parent"
+            checked={slaAccepted}
+            onChange={(checked) => {
+              setSlaAccepted(checked);
+              if (checked) {
+                setSlaError('');
+                if (generalError.includes('Service Level Agreement')) setGeneralError('');
+              }
+            }}
+            error={slaError}
+            compact
+          />
+
           {/* Submit Button */}
           <button
             type="submit"
-            disabled={isSubmitting || !fullName.trim() || mobileNumber.length < 10 || !emailAddress.includes('@')}
+            disabled={isSubmitting || !slaAccepted || !fullName.trim() || mobileNumber.length < 10 || !emailAddress.includes('@')}
             className={`w-full py-3 text-white font-bold text-xs rounded-xl shadow-md transition flex items-center justify-center gap-2 cursor-pointer mt-2 ${
               currentStatus === 'Completed'
                 ? 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700'

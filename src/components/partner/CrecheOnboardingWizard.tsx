@@ -334,6 +334,9 @@ export default function CrecheOnboardingWizard({
             effectiveDate: effectiveDate.slice(0, 10),
             signedByName: digitalSignatureName.trim(),
             acceptedTerms: true,
+            slaAccepted: true,
+            slaAcceptedAt: signedAtIso,
+            slaVersion: '2026-v2.1',
             agreementTextSnapshot: signedAgreementText,
           },
         }),
@@ -1051,7 +1054,7 @@ export default function CrecheOnboardingWizard({
                 className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
               <span className="text-xs font-medium text-slate-800 leading-relaxed">
-                I have read and accept the Master Partner Crèche &amp; Daycare Service Agreement, including the 500m Statutory Hub terms, 12-Month Fixed Rate Lock-In, Child Safety &amp; CCTV obligations, 24-Month Non-Circumvention clause, and Schedule A.
+                I have read and accept the Master Partner Crèche &amp; Daycare Service Agreement and Vernunt Service Level Agreement (SLA) Compliance, including the 500m Statutory Hub terms, 12-Month Fixed Rate Lock-In, Child Safety &amp; CCTV obligations, 24-Month Non-Circumvention clause, and Schedule A. <span className="text-rose-600 font-bold">*</span>
               </span>
             </label>
           </div>

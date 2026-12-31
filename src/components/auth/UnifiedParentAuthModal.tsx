@@ -25,6 +25,7 @@ import {
 import { captureUserTelemetry } from '../../utils/telemetry.ts';
 import { isValidRealEmail } from '../../utils/contactValidation.ts';
 import { uploadAndPersistKycDoc } from '../../utils/kycDocStorage.ts';
+import SlaComplianceCheckbox from '../legal/SlaComplianceCheckbox.tsx';
 
 interface UnifiedParentAuthModalProps {
   isOpen: boolean;
@@ -116,10 +117,13 @@ export default function UnifiedParentAuthModal({
     });
 
   // KYC Document states
+  const [childIdentityDocType, setChildIdentityDocType] = useState<'Child Aadhaar Card' | 'Birth Certificate'>('Birth Certificate');
   const [aadhaarFile, setAadhaarFile] = useState<{ name: string; url: string; size: number } | null>(null);
   const [birthCertFile, setBirthCertFile] = useState<{ name: string; url: string; size: number } | null>(null);
   const [isUploadingAadhaar, setIsUploadingAadhaar] = useState(false);
   const [isUploadingBirthCert, setIsUploadingBirthCert] = useState(false);
+  const [slaAccepted, setSlaAccepted] = useState(false);
+  const [slaError, setSlaError] = useState('');
 
   // Countdown timer
   useEffect(() => {
@@ -142,6 +146,8 @@ export default function UnifiedParentAuthModal({
       setRegisteredProfile(null);
       setParentPhotoUrl('');
       setChildPhotoUrl('');
+      setSlaAccepted(false);
+      setSlaError('');
     }
   }, [isOpen]);
 
@@ -675,6 +681,17 @@ export default function UnifiedParentAuthModal({
       setErrorMessage('Please verify your mobile number using the OTP before completing signup.');
       return;
     }
+    if (!skipKyc && !birthCertFile) {
+      setErrorMessage("Please upload either your child's Aadhaar Card or Birth Certificate (any one is mandatory).");
+      return;
+    }
+    if (!slaAccepted) {
+      const msg = 'Please tick to accept the Service Level Agreement (SLA) Compliance to complete signup.';
+      setSlaError(msg);
+      setErrorMessage(msg);
+      return;
+    }
+    setSlaError('');
 
     setLoading(true);
     setErrorMessage('');
@@ -739,6 +756,7 @@ export default function UnifiedParentAuthModal({
         aadhaarDocUrl: !skipKyc && aadhaarFile ? aadhaarFile.url : undefined,
         aadhaarDocName: !skipKyc && aadhaarFile ? aadhaarFile.name : undefined,
         aadhaarDocSize: !skipKyc && aadhaarFile ? aadhaarFile.size : undefined,
+        childIdentityDocType: !skipKyc && birthCertFile ? childIdentityDocType : undefined,
         childBirthCertificateUrl: !skipKyc && birthCertFile ? birthCertFile.url : undefined,
         childBirthCertificateName: !skipKyc && birthCertFile ? birthCertFile.name : undefined,
         childBirthCertificateSize: !skipKyc && birthCertFile ? birthCertFile.size : undefined,
@@ -755,7 +773,11 @@ export default function UnifiedParentAuthModal({
         capturedLocationInfo: telemetry?.capturedLocationInfo,
         capturedAt: telemetry?.capturedAt || new Date().toISOString(),
         createdAt: new Date().toISOString(),
-        registeredAt: new Date().toISOString()
+        registeredAt: new Date().toISOString(),
+        slaAccepted: true,
+        slaAcceptedAt: new Date().toISOString(),
+        slaType: 'Parent & Family Community SLA',
+        slaVersion: '2026-v2.1'
       };
 
       // 1. Save to Firestore
@@ -1649,18 +1671,39 @@ export default function UnifiedParentAuthModal({
                 </div>
               </div>
 
-              {/* Document 2: Child Birth Certificate */}
-              <div className="space-y-1.5 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
-                <div className="flex items-center justify-between">
+              {/* Document 2: Child Aadhaar Card OR Birth Certificate (Any One Mandatory) */}
+              <div className="space-y-2 p-3.5 bg-slate-50 rounded-2xl border border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
                   <label className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                     <Baby className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>2. Child Birth Certificate (Optional at this stage)</span>
+                    <span>2. Child Aadhaar Card OR Birth Certificate <span className="text-rose-600">*</span></span>
                   </label>
-                  {birthCertFile && (
+                  {birthCertFile ? (
                     <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                      ✓ Attached
+                      ✓ {childIdentityDocType}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
+                      Any One Mandatory
                     </span>
                   )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-white rounded-xl border border-slate-200">
+                  {(['Birth Certificate', 'Child Aadhaar Card'] as const).map((docOption) => (
+                    <button
+                      key={docOption}
+                      type="button"
+                      onClick={() => setChildIdentityDocType(docOption)}
+                      className={`py-1.5 px-2 text-[11px] font-bold rounded-lg transition cursor-pointer ${
+                        childIdentityDocType === docOption
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {docOption}
+                    </button>
+                  ))}
                 </div>
 
                 <div className="relative border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-xl p-3 text-center transition cursor-pointer bg-white">
@@ -1679,7 +1722,7 @@ export default function UnifiedParentAuthModal({
                     <div className="flex flex-col items-center justify-center gap-1 py-1">
                       <Upload className="w-4 h-4 text-slate-400" />
                       <span className="text-xs font-bold text-slate-600">
-                        {isUploadingBirthCert ? 'Uploading...' : 'Upload Child Birth Certificate (PDF/Image)'}
+                        {isUploadingBirthCert ? 'Uploading...' : `Upload ${childIdentityDocType} (PDF/Image)`}
                       </span>
                       <span className="text-[10px] text-slate-400">Max size: 5 MB</span>
                     </div>
@@ -1687,11 +1730,27 @@ export default function UnifiedParentAuthModal({
                 </div>
               </div>
 
+              {/* Mandatory Service Level Agreement (SLA) Compliance */}
+              <SlaComplianceCheckbox
+                id="unified-parent-sla-checkbox"
+                roleOrType="parent"
+                checked={slaAccepted}
+                onChange={(checked) => {
+                  setSlaAccepted(checked);
+                  if (checked) {
+                    setSlaError('');
+                    if (errorMessage.includes('Service Level Agreement')) setErrorMessage('');
+                  }
+                }}
+                error={slaError}
+                compact
+              />
+
               {/* Dual Action: Submit with Documents VS Skip */}
-              <div className="space-y-2 pt-2">
+              <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  disabled={loading || (!aadhaarFile && !birthCertFile)}
+                  disabled={loading || !birthCertFile}
                   onClick={() => handleFinalizeRegistration(false)}
                   className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs sm:text-sm rounded-2xl transition shadow-md active:scale-95 cursor-pointer disabled:opacity-40 flex items-center justify-center gap-2"
                 >

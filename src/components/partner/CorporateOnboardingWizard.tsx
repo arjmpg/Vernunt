@@ -251,6 +251,9 @@ export default function CorporateOnboardingWizard({
             effectiveDate: effectiveDate.slice(0, 10),
             signedByName: digitalSignatureName.trim(),
             acceptedTerms: true,
+            slaAccepted: true,
+            slaAcceptedAt: signedAtIso,
+            slaVersion: '2026-v2.1',
             agreementTextSnapshot: signedMsa,
           },
         }),
@@ -734,7 +737,7 @@ export default function CorporateOnboardingWizard({
                 className="mt-0.5 w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
               />
               <span className="text-xs font-medium text-slate-800 leading-relaxed">
-                I confirm that I am authorized on behalf of {form.companyLegalName || 'this organization'} to accept the Corporate Childcare &amp; Statutory Crèche Master Service Agreement (MSA) and submit this onboarding application for Vernunt Admin approval.
+                I confirm that I am authorized on behalf of {form.companyLegalName || 'this organization'} to accept the Corporate Childcare &amp; Statutory Crèche Master Service Agreement (MSA) and Vernunt Service Level Agreement (SLA) Compliance, and submit this onboarding application for Vernunt Admin approval. <span className="text-rose-600 font-bold">*</span>
               </span>
             </label>
           </div>

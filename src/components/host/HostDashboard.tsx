@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { 
   Calendar, Users, QrCode, Plus, DollarSign, CheckCircle2, 
   Clock, MapPin, Sparkles, ArrowRight, ShieldCheck, Search, 
-  Award, TrendingUp, LogOut, ExternalLink, HelpCircle, FileText
+  Award, TrendingUp, LogOut, ExternalLink, HelpCircle, FileText, FileSpreadsheet
 } from 'lucide-react';
 import { CommunityEvent, ChildProfile } from '../../types.ts';
 import CreateEventWizardModal from '../events/CreateEventWizardModal.tsx';
@@ -10,6 +10,7 @@ import EventOrganizerCheckInStation from '../events/EventOrganizerCheckInStation
 import EventHostQrShareModal from '../events/EventHostQrShareModal.tsx';
 import { HostAuthGate } from './HostAuthGate.tsx';
 import { isApprovedEventHost } from '../../utils/authRoleHelpers.ts';
+import { downloadHostFieldsExcel } from '../../utils/hostFieldsExcel.ts';
 
 interface HostDashboardProps {
   currentUserProfile: ChildProfile | null;
@@ -154,6 +155,16 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                 <span className="hidden sm:inline">Host SOP</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={downloadHostFieldsExcel}
+              className="px-3 py-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-emerald-400/30"
+              title="Download Excel (.xlsx) checklist & data entry template of all Host fields"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Host Excel</span>
+            </button>
 
             {onNavigateHome && (
               <button

@@ -124,9 +124,11 @@ const STANDARD_KEYS = new Set([
   'currentAddress', 'permanentAddress', 'isSameAddress', 'location', 'locationSharing',
   'verificationStatus', 'aadhaarNumber', 'aadhaarVerified', 'aadhaarDocUrl', 'aadhaarDocName', 'aadhaarDocSize',
   'childBirthCertificateUrl', 'childBirthCertificateName', 'childBirthCertificateSize',
-  'birthCertificateDocUrl', 'birthCertificateDocName', 'birthCertificateDocSize',
+  'birthCertificateDocUrl', 'birthCertificateDocName', 'birthCertificateDocSize', 'childIdentityDocType',
   'addressProofDocUrl', 'addressProofDocName', 'addressProofDocType', 'addressProofDocSize',
   'idDocUrl', 'idDocumentName', 'companyDocUrl', 'companyDocName',
+  'businessType', 'hostingEntityType', 'entityRegistrationDetails', 'kycDocuments',
+  'companyName', 'companyRegNumber', 'companyWebsite', 'repDesignation', 'hostCategory', 'hostingSpecialties',
   'licenseDocUrl', 'licenseDocName', 'policeDocUrl', 'policeDocName',
   'parentPhotoUrl', 'childPhotoUrl', 'photoUrl', 'selfiePhotoUrl',
   'babysittingPhotos', 'daycareFacilityPhotos', 'facilityPhotos',
@@ -154,6 +156,43 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
   const birthCertUrl = user.childBirthCertificateUrl || user.birthCertificateDocUrl || anyUser.birthCertUrl || '';
   const birthCertName = user.childBirthCertificateName || user.birthCertificateDocName || anyUser.birthCertName || '';
   const birthCertSize = user.childBirthCertificateSize || user.birthCertificateDocSize || undefined;
+  const childDocTypeLabel =
+    user.childIdentityDocType === 'Child Aadhaar Card' ? 'Child Aadhaar Card' : 'Birth Certificate';
+
+  const isHostOrVendor =
+    user.userRole === 'Event Organizer' ||
+    user.userRole === 'Vendor' ||
+    Boolean(anyUser.businessType) ||
+    Boolean(anyUser.hostingEntityType) ||
+    Boolean(anyUser.entityRegistrationDetails) ||
+    Boolean(anyUser.kycDocuments);
+
+  const entityTypeDisplay = String(anyUser.businessType || anyUser.hostingEntityType || '').trim();
+  const entityStatutoryEntries = useMemo(() => {
+    const raw = anyUser.entityRegistrationDetails;
+    if (!raw || typeof raw !== 'object') return [] as Array<{ key: string; label: string; value: string }>;
+    return Object.entries(raw)
+      .map(([k, v]) => ({ key: k, label: humanizeKey(k), value: formatValue(v) }))
+      .filter((e) => Boolean(e.value));
+  }, [anyUser]);
+
+  const entityKycDocEntries = useMemo(() => {
+    const raw = anyUser.kycDocuments;
+    if (!raw || typeof raw !== 'object') return [] as Array<{ id: string; label: string; fileName: string; fileSizeKB?: number; dataUrl?: string; uploadedAt?: string }>;
+    return Object.entries(raw)
+      .filter(([, docVal]) => docVal && typeof docVal === 'object' && (docVal as any).fileName)
+      .map(([docId, docVal]) => {
+        const d = docVal as any;
+        return {
+          id: docId,
+          label: humanizeKey(docId),
+          fileName: String(d.fileName || docId),
+          fileSizeKB: typeof d.fileSizeKB === 'number' ? d.fileSizeKB : undefined,
+          dataUrl: typeof d.dataUrl === 'string' ? d.dataUrl : (typeof d.url === 'string' ? d.url : undefined),
+          uploadedAt: typeof d.uploadedAt === 'string' ? d.uploadedAt : undefined,
+        };
+      });
+  }, [anyUser]);
 
   const extraDocs = useMemo<DiscoveredFile[]>(() => {
     const docs: DiscoveredFile[] = [];
@@ -259,20 +298,20 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
 
   return (
     <div className="space-y-3">
-      {/* Child's Birth Certificate (Prominent Mandatory Review Card) */}
+      {/* Child Identity Proof: Child Aadhaar Card OR Birth Certificate */}
       <div className="p-3.5 bg-teal-50/80 border border-teal-200 rounded-xs space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 font-bold text-teal-950 text-xs">
             <FileText className="w-4 h-4 text-teal-700" />
-            <span>Child&apos;s Birth Certificate</span>
+            <span>Child&apos;s Identity Proof ({childDocTypeLabel})</span>
           </div>
           {birthCertUrl || birthCertName ? (
             <span className="bg-teal-100 text-teal-800 font-bold text-[9.5px] px-2 py-0.5 rounded-full uppercase">
-              Uploaded
+              Uploaded • {childDocTypeLabel}
             </span>
           ) : (
             <span className="bg-amber-100 text-amber-800 font-bold text-[9.5px] px-2 py-0.5 rounded-full uppercase">
-              Not Uploaded
+              Not Uploaded (Aadhaar or Birth Cert)
             </span>
           )}
         </div>
@@ -283,7 +322,7 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
               {isImageUrl(birthCertUrl, birthCertName) ? (
                 <img
                   src={birthCertUrl}
-                  alt="Birth Certificate preview"
+                  alt={`${childDocTypeLabel} preview`}
                   className="w-12 h-12 rounded-xs object-cover border border-teal-300 shrink-0"
                   referrerPolicy="no-referrer"
                 />
@@ -294,10 +333,10 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
               )}
               <div className="min-w-0">
                 <span className="font-bold text-[#1d2327] block text-xs truncate max-w-[240px]">
-                  {birthCertName || 'Child_Birth_Certificate'}
+                  {birthCertName || childDocTypeLabel}
                 </span>
                 <span className="text-[10px] text-[#646970] block">
-                  {birthCertSize ? `${Math.max(1, Math.round(birthCertSize / 1024))} KB` : 'Birth Certificate Document'}
+                  {birthCertSize ? `${Math.max(1, Math.round(birthCertSize / 1024))} KB • ${childDocTypeLabel}` : childDocTypeLabel}
                 </span>
               </div>
             </div>
@@ -305,10 +344,10 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
               type="button"
               onClick={() => {
                 onInspectDocument({
-                  title: "Child's Birth Certificate",
+                  title: `Child's ${childDocTypeLabel}`,
                   url: birthCertUrl || undefined,
-                  fileName: birthCertName || 'Child_Birth_Certificate',
-                  docType: 'Birth Certificate',
+                  fileName: birthCertName || childDocTypeLabel,
+                  docType: childDocTypeLabel,
                   docSize: birthCertSize,
                   userId: user.id,
                   userName: user.parentName,
@@ -319,15 +358,96 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
               className="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-xs font-bold text-[10.5px] flex items-center gap-1 transition cursor-pointer shrink-0"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>View Birth Certificate</span>
+              <span>View {childDocTypeLabel}</span>
             </button>
           </div>
         ) : (
           <p className="text-[10.5px] text-[#646970] italic">
-            No birth certificate file uploaded yet.
+            No Child Aadhaar Card or Birth Certificate uploaded yet.
           </p>
         )}
       </div>
+
+      {/* Host / Vendor Entity Type, Statutory Registration Numbers & ALL Uploaded Entity KYC Documents */}
+      {isHostOrVendor && (
+        <div className="p-3.5 bg-amber-50/75 border border-amber-300 rounded-xs space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 font-bold text-amber-950 text-xs">
+              <Briefcase className="w-4 h-4 text-amber-700" />
+              <span>Entity Type &amp; Submitted Host / Partner KYC Documents</span>
+            </div>
+            <span className="bg-amber-200 text-amber-950 font-black text-[9.5px] px-2 py-0.5 rounded-full uppercase">
+              {entityTypeDisplay || 'Not Specified'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {renderFieldCell('Entity Type / Legal Constitution', entityTypeDisplay)}
+            {renderFieldCell('Organization / Studio Name', formatValue(anyUser.companyName))}
+            {renderFieldCell('Category / Specialties', formatValue(anyUser.hostCategory || anyUser.hostingSpecialties))}
+            {renderFieldCell('Primary Reg / GST / PAN', formatValue(anyUser.companyRegNumber))}
+            {renderFieldCell('Website', formatValue(anyUser.companyWebsite))}
+            {renderFieldCell('Representative Designation', formatValue(anyUser.repDesignation))}
+            {entityStatutoryEntries.map((entry) => renderFieldCell(entry.label, entry.value))}
+          </div>
+
+          {entityKycDocEntries.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              {entityKycDocEntries.map((doc) => {
+                const isImg = isImageUrl(doc.dataUrl, doc.fileName);
+                return (
+                  <div key={doc.id} className="bg-white border border-amber-200 rounded-xs p-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {isImg && doc.dataUrl ? (
+                        <img
+                          src={doc.dataUrl}
+                          alt={doc.label}
+                          className="w-10 h-10 rounded-xs object-cover border border-amber-300 shrink-0"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-10 h-10 rounded-xs bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="text-[10.5px] font-bold text-[#1d2327] block truncate">{doc.label}</span>
+                        <span className="text-[9.5px] text-[#646970] block truncate">
+                          {doc.fileName}{doc.fileSizeKB ? ` (${doc.fileSizeKB} KB)` : ''}
+                        </span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onInspectDocument({
+                          title: `${entityTypeDisplay || 'Host'} — ${doc.label}`,
+                          url: doc.dataUrl,
+                          fileName: doc.fileName,
+                          docType: doc.label,
+                          docSize: doc.fileSizeKB ? doc.fileSizeKB * 1024 : undefined,
+                          userId: user.id,
+                          userName: user.parentName,
+                          userEmail: user.email,
+                          address: user.currentAddress || user.location?.address
+                        })
+                      }
+                      className="px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-xs font-bold text-[10px] inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>View</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-[10.5px] italic text-amber-900/80">
+              No structured entity KYC files attached yet (check Additional Uploaded Files or Aadhaar/ID sections below).
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Any Other Uploaded Documents / Facility Photos / Auto-discovered Files */}
       {extraDocs.length > 0 && (

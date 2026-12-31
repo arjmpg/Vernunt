@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   Phone, Mail, ShieldCheck, ArrowRight, RotateCcw, Check,
   Store, Calendar, Home, Building, User, X,
-  Upload, AlertCircle, Landmark
+  Upload, AlertCircle, Landmark, Scale, Percent
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { signInWithPopup, type ConfirmationResult } from 'firebase/auth';
@@ -27,6 +27,17 @@ import {
   DEFAULT_LOCATION_COVERAGE,
   type LocationCoverageRule,
 } from '../../utils/locationCoverage.ts';
+import SlaComplianceCheckbox from '../legal/SlaComplianceCheckbox.tsx';
+import HostEventAgreementModal from '../legal/HostEventAgreementModal.tsx';
+import {
+  HOST_AGREEMENT_VERSION,
+  HOST_PLATFORM_FEE_PERCENT,
+  type HostAgreementData
+} from '../../data/hostAgreement.ts';
+import {
+  buildHostAgreementData,
+  generateAndEmailHostAgreement
+} from '../../utils/hostAgreementPdf.ts';
 
 export type PortalType = 'vendor' | 'host' | 'care';
 
@@ -88,6 +99,10 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
   const [isGoogleSigningIn, setIsGoogleSigningIn] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [countdown, setCountdown] = useState<number>(60);
+  const [slaAccepted, setSlaAccepted] = useState<boolean>(false);
+  const [slaError, setSlaError] = useState<string>('');
+  const [showHostAgreementModal, setShowHostAgreementModal] = useState<boolean>(false);
+  const [acceptedHostAgreement, setAcceptedHostAgreement] = useState<HostAgreementData | null>(null);
 
   const businessDocRef = useRef<HTMLInputElement>(null);
   const idDocRef = useRef<HTMLInputElement>(null);
@@ -224,7 +239,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
         setErrorMessage('Please enter a valid business email address for account notifications.');
         return;
       }
-      if (portalType === 'vendor') {
+      if (portalType === 'vendor' || portalType === 'host') {
         const kycCheck = validateEntityKycCompletion(vendorBusinessType, vendorStatutoryDetails, vendorKycDocs);
         if (!kycCheck.valid) {
           const issues: string[] = [];
@@ -237,11 +252,24 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           setErrorMessage(issues.join(' • '));
           return;
         }
-        if (!bankAccountHolder.trim() || !bankName.trim() || !bankAccountNumber.trim() || !bankIfscCode.trim()) {
+        if (
+          portalType === 'vendor' &&
+          (!bankAccountHolder.trim() || !bankName.trim() || !bankAccountNumber.trim() || !bankIfscCode.trim())
+        ) {
           setErrorMessage('Please enter your real bank settlement details (Account Holder, Bank Name, Account Number, and IFSC Code).');
           return;
         }
       }
+      if (!slaAccepted) {
+        const msg =
+          portalType === 'host'
+            ? `Please view and accept the Events, Activities & Classes Host Master Agreement (including the flat ${HOST_PLATFORM_FEE_PERCENT}% + applicable taxes fee) before completing registration.`
+            : 'Please tick to accept the Service Level Agreement (SLA) Compliance before completing registration.';
+        setSlaError(msg);
+        setErrorMessage(msg);
+        return;
+      }
+      setSlaError('');
     }
 
     setIsSending(true);
@@ -445,8 +473,10 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           locationSource: vendorLocationSource,
           locationCapturedAt: vendorLocationCapturedAt,
           locationCoverage: vendorLocationCoverage,
-          slaAccepted: true,
-          slaAcceptedAt: new Date().toISOString(),
+          slaAccepted: Boolean(slaAccepted),
+          slaAcceptedAt: slaAccepted ? new Date().toISOString() : undefined,
+          slaType: portalType === 'vendor' ? 'Marketplace Seller SLA' : portalType === 'host' ? 'Event Organizer SLA' : 'Caregiver & Sitter SLA',
+          slaVersion: slaAccepted ? '2026-v2.1' : undefined,
         });
 
         if (regResult.success && regResult.vendor) {
@@ -491,24 +521,42 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
         locationSharing: 'PRECISE' as any,
         companyName: resolvedBusinessName || undefined,
         companyRegNumber:
-          (portalType === 'vendor'
+          (portalType === 'vendor' || portalType === 'host'
             ? vendorStatutoryDetails.gstin ||
               vendorStatutoryDetails.cin ||
               vendorStatutoryDetails.llpin ||
-              vendorStatutoryDetails.businessRegNumber
+              vendorStatutoryDetails.businessRegNumber ||
+              vendorStatutoryDetails.pan ||
+              taxId.trim()
             : taxId.trim()) || undefined,
         companyDocName:
           businessDocName ||
-          (portalType === 'vendor' ? Object.values(vendorKycDocs)[0]?.fileName : undefined) ||
+          (portalType === 'vendor' || portalType === 'host'
+            ? Object.values(vendorKycDocs)[0]?.fileName
+            : undefined) ||
           undefined,
-        companyDocUrl: businessDocUrl || undefined,
+        companyDocUrl:
+          businessDocUrl ||
+          (portalType === 'vendor' || portalType === 'host'
+            ? Object.values(vendorKycDocs)[0]?.fileUrl
+            : undefined) ||
+          undefined,
         idDocumentName: idDocName || undefined,
         idDocUrl: idDocUrl || undefined,
-        ...(portalType === 'vendor'
+        ...(portalType === 'vendor' || portalType === 'host'
           ? {
               businessType: vendorBusinessType,
+              ...(portalType === 'host'
+                ? {
+                    hostingEntityType: vendorBusinessType === 'Individual' ? 'Individual' : 'Company',
+                  }
+                : {}),
               entityRegistrationDetails: vendorStatutoryDetails,
               kycDocuments: vendorKycDocs,
+            }
+          : {}),
+        ...(portalType === 'vendor'
+          ? {
               bankDetails: {
                 accountHolder: bankAccountHolder.trim() || matchedExistingVendor?.bankDetails?.accountHolder || '',
                 bankName: bankName.trim() || matchedExistingVendor?.bankDetails?.bankName || '',
@@ -518,13 +566,55 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
               },
             }
           : {}),
+        slaAccepted: authMode === 'signup' ? Boolean(slaAccepted) : matchedExistingVendor?.slaAccepted,
+        slaAcceptedAt: authMode === 'signup' && slaAccepted ? new Date().toISOString() : matchedExistingVendor?.slaAcceptedAt,
+        slaType: portalType === 'vendor' ? 'Marketplace Seller SLA' : portalType === 'host' ? 'Event Organizer SLA' : 'Caregiver & Sitter SLA',
+        slaVersion: authMode === 'signup' && slaAccepted ? '2026-v2.1' : undefined,
         createdAt: new Date().toISOString()
       } as any;
+
+      const derivedHostRegNumber =
+        vendorStatutoryDetails.gstin ||
+        vendorStatutoryDetails.cin ||
+        vendorStatutoryDetails.llpin ||
+        vendorStatutoryDetails.businessRegNumber ||
+        vendorStatutoryDetails.pan ||
+        taxId.trim() ||
+        undefined;
+
+      const hostAgreementRecord: HostAgreementData | null =
+        portalType === 'host' && authMode === 'signup'
+          ? acceptedHostAgreement && acceptedHostAgreement.email === resolvedEmail.toLowerCase()
+            ? acceptedHostAgreement
+            : buildHostAgreementData({
+                hostName: resolvedOwnerName || 'Host Signatory',
+                organizationName: resolvedBusinessName || resolvedOwnerName || 'Event Host',
+                entityType: vendorBusinessType,
+                category: category || 'Events, Activities & Classes',
+                email: resolvedEmail,
+                phone: resolvedPhone,
+                address: resolvedFullAddress,
+                taxOrRegNumber: derivedHostRegNumber,
+                acceptedAt: new Date().toISOString(),
+              })
+          : null;
+
+      if (hostAgreementRecord) {
+        (sessionUser as any).slaType = 'Events, Activities & Classes Host Master Agreement';
+        (sessionUser as any).slaVersion = HOST_AGREEMENT_VERSION;
+        (sessionUser as any).hostAgreementAccepted = true;
+        (sessionUser as any).hostAgreementId = hostAgreementRecord.agreementId;
+        (sessionUser as any).hostAgreementHash = hostAgreementRecord.acceptanceHash;
+        (sessionUser as any).hostAgreementAcceptedAt = hostAgreementRecord.acceptedAt;
+        (sessionUser as any).hostAgreementVersion = HOST_AGREEMENT_VERSION;
+        (sessionUser as any).hostFeePercent = HOST_PLATFORM_FEE_PERCENT;
+      }
 
       // Sync real user & partner profile directly into Firebase Firestore
       await saveRealUserProfileToFirestore(realUserId, sessionUser);
 
       if (portalType !== 'vendor' && authMode === 'signup') {
+        const firstHostDoc = Object.values(vendorKycDocs)[0];
         await saveRealPartnerToFirestore({
           id: `partner_${portalType}_${realUserId}`,
           ownerUid: firebaseUid || realUserId,
@@ -542,12 +632,32 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
             pincode: cleanPin,
             country: 'India',
           },
-          taxOrRegNumber: taxId.trim(),
-          companyDocName: businessDocName || undefined,
-          companyDocUrl: businessDocUrl || undefined,
+          taxOrRegNumber: portalType === 'host' ? derivedHostRegNumber || '' : taxId.trim(),
+          companyDocName:
+            businessDocName || (portalType === 'host' ? firstHostDoc?.fileName : undefined) || undefined,
+          companyDocUrl:
+            businessDocUrl || (portalType === 'host' ? firstHostDoc?.fileUrl : undefined) || undefined,
           idDocumentName: idDocName || undefined,
           idDocUrl: idDocUrl || undefined,
+          ...(portalType === 'host'
+            ? {
+                businessType: vendorBusinessType,
+                hostingEntityType: vendorBusinessType === 'Individual' ? 'Individual' : 'Company',
+                entityRegistrationDetails: vendorStatutoryDetails,
+                kycDocuments: vendorKycDocs,
+              }
+            : {}),
+          slaAccepted: Boolean(slaAccepted),
+          slaAcceptedAt: hostAgreementRecord?.acceptedAt || (slaAccepted ? new Date().toISOString() : undefined),
+          slaType: portalType === 'host' ? 'Events, Activities & Classes Host Master Agreement' : 'Caregiver & Sitter SLA',
+          slaVersion: portalType === 'host' ? HOST_AGREEMENT_VERSION : (slaAccepted ? '2026-v2.1' : undefined),
           status: 'active',
+        });
+      }
+
+      if (hostAgreementRecord && resolvedEmail && resolvedEmail.includes('@')) {
+        generateAndEmailHostAgreement(hostAgreementRecord).catch((err) => {
+          console.warn('[PortalAuthModal] Host agreement PDF email warning:', err);
         });
       }
 
@@ -857,8 +967,8 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     </div>
                   </div>
 
-                  {/* Vendor Entity Constitution + KYC + Real Bank Details */}
-                  {portalType === 'vendor' ? (
+                  {/* Vendor & Host Entity Constitution + KYC + Vendor Bank Details */}
+                  {portalType === 'vendor' || portalType === 'host' ? (
                     <div className="space-y-4 pt-2 border-t border-slate-100">
                       <VendorEntityKycSection
                         businessType={vendorBusinessType}
@@ -881,96 +991,100 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                         showDocuments={true}
                       />
 
-                      <LocationCoverageEditor
-                        value={vendorLocationCoverage}
-                        onChange={(rule) => setVendorLocationCoverage(rule || DEFAULT_LOCATION_COVERAGE)}
-                        latitude={vendorLatitude}
-                        longitude={vendorLongitude}
-                        onCoordinatesChange={(coords) => {
-                          setVendorLatitude(coords.latitude);
-                          setVendorLongitude(coords.longitude);
-                          setVendorLocationSource(coords.source);
-                          setVendorLocationCapturedAt(coords.capturedAt);
-                          if (coords.detectedCity && !city.trim()) setCity(coords.detectedCity);
-                          if (coords.detectedState && !stateName.trim()) setStateName(coords.detectedState);
-                          if (coords.detectedPincode && !pincode.trim()) {
-                            setPincode(coords.detectedPincode.replace(/\D/g, '').slice(0, 6));
-                          }
-                        }}
-                        autoCaptureOnMount={true}
-                        compact={true}
-                        title="Store Location & Product Visibility Zone"
-                      />
-
-                      {/* Real Bank Settlement Details */}
-                      <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                        <span className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
-                          <Landmark className="w-3.5 h-3.5 text-rose-600" />
-                          <span>Bank Settlement Account Details</span>
-                        </span>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1">
-                              Account Holder Name <span className="text-rose-600">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              value={bankAccountHolder}
-                              onChange={(e) => setBankAccountHolder(e.target.value)}
-                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1">
-                              Bank Name <span className="text-rose-600">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              value={bankName}
-                              onChange={(e) => setBankName(e.target.value)}
-                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1">
-                              Bank Account Number <span className="text-rose-600">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              value={bankAccountNumber}
-                              onChange={(e) => setBankAccountNumber(e.target.value.replace(/\s/g, ''))}
-                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
-                            />
-                          </div>
-                          <div>
-                            <label className="block text-xs font-bold text-slate-700 mb-1">
-                              IFSC Code <span className="text-rose-600">*</span>
-                            </label>
-                            <input
-                              type="text"
-                              required
-                              maxLength={11}
-                              value={bankIfscCode}
-                              onChange={(e) => setBankIfscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                              className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase font-bold outline-none focus:border-rose-600 focus:bg-white"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <label className="block text-xs font-bold text-slate-700 mb-1">
-                            UPI ID (Optional)
-                          </label>
-                          <input
-                            type="text"
-                            value={bankUpiId}
-                            onChange={(e) => setBankUpiId(e.target.value.trim())}
-                            className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:border-rose-600 focus:bg-white"
+                      {portalType === 'vendor' && (
+                        <>
+                          <LocationCoverageEditor
+                            value={vendorLocationCoverage}
+                            onChange={(rule) => setVendorLocationCoverage(rule || DEFAULT_LOCATION_COVERAGE)}
+                            latitude={vendorLatitude}
+                            longitude={vendorLongitude}
+                            onCoordinatesChange={(coords) => {
+                              setVendorLatitude(coords.latitude);
+                              setVendorLongitude(coords.longitude);
+                              setVendorLocationSource(coords.source);
+                              setVendorLocationCapturedAt(coords.capturedAt);
+                              if (coords.detectedCity && !city.trim()) setCity(coords.detectedCity);
+                              if (coords.detectedState && !stateName.trim()) setStateName(coords.detectedState);
+                              if (coords.detectedPincode && !pincode.trim()) {
+                                setPincode(coords.detectedPincode.replace(/\D/g, '').slice(0, 6));
+                              }
+                            }}
+                            autoCaptureOnMount={true}
+                            compact={true}
+                            title="Store Location & Product Visibility Zone"
                           />
-                        </div>
-                      </div>
+
+                          {/* Real Bank Settlement Details */}
+                          <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                            <span className="text-[11px] font-black uppercase text-slate-700 flex items-center gap-1.5">
+                              <Landmark className="w-3.5 h-3.5 text-rose-600" />
+                              <span>Bank Settlement Account Details</span>
+                            </span>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  Account Holder Name <span className="text-rose-600">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={bankAccountHolder}
+                                  onChange={(e) => setBankAccountHolder(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  Bank Name <span className="text-rose-600">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={bankName}
+                                  onChange={(e) => setBankName(e.target.value)}
+                                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-medium outline-none focus:border-rose-600 focus:bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  Bank Account Number <span className="text-rose-600">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  value={bankAccountNumber}
+                                  onChange={(e) => setBankAccountNumber(e.target.value.replace(/\s/g, ''))}
+                                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold outline-none focus:border-rose-600 focus:bg-white"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1">
+                                  IFSC Code <span className="text-rose-600">*</span>
+                                </label>
+                                <input
+                                  type="text"
+                                  required
+                                  maxLength={11}
+                                  value={bankIfscCode}
+                                  onChange={(e) => setBankIfscCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
+                                  className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase font-bold outline-none focus:border-rose-600 focus:bg-white"
+                                />
+                              </div>
+                            </div>
+                            <div>
+                              <label className="block text-xs font-bold text-slate-700 mb-1">
+                                UPI ID (Optional)
+                              </label>
+                              <input
+                                type="text"
+                                value={bankUpiId}
+                                onChange={(e) => setBankUpiId(e.target.value.trim())}
+                                className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl font-mono outline-none focus:border-rose-600 focus:bg-white"
+                              />
+                            </div>
+                          </div>
+                        </>
+                      )}
                     </div>
                   ) : (
                     <>
@@ -1156,10 +1270,81 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
                     </div>
                   </div>
                 )}
+                {authMode === 'signup' && portalType === 'host' ? (
+                  <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
+                    <div className="flex items-start justify-between gap-2 flex-wrap">
+                      <div className="flex items-start gap-1.5 text-[11px] text-amber-950">
+                        <Percent className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <span className="leading-snug">
+                          <strong>Flat {HOST_PLATFORM_FEE_PERCENT}% + Taxes (18% GST)</strong> — plus TCS 0.5% / TDS 0.1% where applicable (5% if no PAN); revisable anytime via Email/SMS notice. PDF copy emailed on sign-up.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowHostAgreementModal(true)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white hover:bg-amber-100 border border-amber-300 text-amber-900 rounded-lg text-[10.5px] font-extrabold cursor-pointer shrink-0"
+                      >
+                        <Scale className="w-3 h-3 text-amber-600" />
+                        <span>View Full Agreement</span>
+                      </button>
+                    </div>
+                    <label className="flex items-start gap-2 pt-1.5 border-t border-amber-200/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        id="portal-sla-checkbox-host"
+                        checked={slaAccepted}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setSlaAccepted(checked);
+                          if (!checked) setAcceptedHostAgreement(null);
+                          if (checked) {
+                            setSlaError('');
+                            if (errorMessage.includes('Agreement')) setErrorMessage('');
+                          }
+                        }}
+                        className="mt-0.5 w-4 h-4 accent-amber-600 shrink-0 cursor-pointer"
+                      />
+                      <span className="text-[11px] text-slate-800 leading-snug">
+                        I have viewed and accept the{' '}
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            setShowHostAgreementModal(true);
+                          }}
+                          className="text-amber-800 font-black underline cursor-pointer"
+                        >
+                          Events, Activities &amp; Classes Host Master Agreement
+                        </button>{' '}
+                        (all applicable Acts, flat {HOST_PLATFORM_FEE_PERCENT}% + applicable taxes fee changeable via Email/SMS notice, TCS/TDS &amp; 5% no-PAN penalty, and PDF copy emailed to me). <span className="text-rose-600 font-bold">*</span>
+                      </span>
+                    </label>
+                    {slaError && (
+                      <p className="text-[11px] font-bold text-rose-600">{slaError}</p>
+                    )}
+                  </div>
+                ) : authMode === 'signup' ? (
+                  <SlaComplianceCheckbox
+                    id={`portal-sla-checkbox-${portalType}`}
+                    roleOrType={portalType === 'care' ? 'caregiver' : portalType}
+                    checked={slaAccepted}
+                    onChange={(checked) => {
+                      setSlaAccepted(checked);
+                      if (checked) {
+                        setSlaError('');
+                        if (errorMessage.includes('Service Level Agreement')) setErrorMessage('');
+                      }
+                    }}
+                    error={slaError}
+                    compact
+                  />
+                ) : null}
                 <button
                   type="submit"
                   disabled={
                     isSending ||
+                    (authMode === 'signup' && !slaAccepted) ||
                     (otpChannel === 'sms' && phoneNumber.replace(/\D/g, '').length < 10) ||
                     (otpChannel === 'email' && !emailAddress.includes('@'))
                   }
@@ -1313,6 +1498,35 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           </div>
         </div>
       </div>
+
+      {portalType === 'host' && (
+        <HostEventAgreementModal
+          isOpen={showHostAgreementModal}
+          onClose={() => setShowHostAgreementModal(false)}
+          isAccepted={slaAccepted}
+          hostName={fullName.trim() || 'Host Signatory'}
+          organizationName={businessName.trim() || fullName.trim() || 'Event Host'}
+          entityType={vendorBusinessType}
+          category={category || 'Events, Activities & Classes'}
+          email={emailAddress.trim().toLowerCase()}
+          phone={phoneNumber.replace(/\D/g, '').length === 10 ? `+91${phoneNumber.replace(/\D/g, '').slice(-10)}` : ''}
+          address={[streetAddress, city, stateName, pincode].filter(Boolean).join(', ')}
+          taxOrRegNumber={
+            vendorStatutoryDetails.gstin ||
+            vendorStatutoryDetails.cin ||
+            vendorStatutoryDetails.llpin ||
+            vendorStatutoryDetails.businessRegNumber ||
+            vendorStatutoryDetails.pan ||
+            taxId.trim()
+          }
+          onAccept={(signed) => {
+            setAcceptedHostAgreement(signed);
+            setSlaAccepted(true);
+            setSlaError('');
+            if (errorMessage.includes('Agreement')) setErrorMessage('');
+          }}
+        />
+      )}
     </div>
   );
 };

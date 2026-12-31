@@ -789,6 +789,7 @@ export function installSecurityShield(app: Express) {
       '/api/notifications/send-email',
       '/api/send-ticket-email',
       '/api/send-vendor-agreement-email',
+      '/api/send-host-agreement-email',
       '/api/store/send-order-email',
       '/api/send-care-email',
       '/api/send-event-published-email',

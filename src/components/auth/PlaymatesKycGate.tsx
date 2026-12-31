@@ -27,6 +27,7 @@ import {
   stripUndefinedDeep,
 } from '../../utils/expressSignupHelper.ts';
 import { compressKycImageDataUrl, uploadAndPersistKycDoc } from '../../utils/kycDocStorage.ts';
+import SlaComplianceCheckbox from '../legal/SlaComplianceCheckbox.tsx';
 
 interface PlaymatesKycGateProps {
   userProfile: ChildProfile;
@@ -103,9 +104,14 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
   );
   const [aadhaarDocUrl, setAadhaarDocUrl] = useState<string>(userProfile.aadhaarDocUrl || '');
   const [aadhaarDocName, setAadhaarDocName] = useState<string>(userProfile.aadhaarDocName || '');
+  const [slaAccepted, setSlaAccepted] = useState<boolean>(Boolean(userProfile.slaAccepted));
+  const [slaError, setSlaError] = useState<string>('');
   const [aadhaarDocSize, setAadhaarDocSize] = useState<number>(userProfile.aadhaarDocSize || 0);
   const [aadhaarLast4, setAadhaarLast4] = useState<string>(
     (userProfile.aadhaarNumber || '').replace(/\D/g, '').slice(-4)
+  );
+  const [childIdentityDocType, setChildIdentityDocType] = useState<'Child Aadhaar Card' | 'Birth Certificate'>(
+    userProfile.childIdentityDocType || 'Birth Certificate'
   );
   const [birthCertUrl, setBirthCertUrl] = useState<string>(
     userProfile.childBirthCertificateUrl || ''
@@ -193,6 +199,17 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
       setErrorMessage('Please upload your Aadhaar or government ID to submit for review.');
       return;
     }
+    if (!birthCertUrl && !birthCertName) {
+      setErrorMessage("Please upload either your child's Aadhaar Card or Birth Certificate.");
+      return;
+    }
+    if (!slaAccepted) {
+      const msg = 'Please tick to accept the Service Level Agreement (SLA) Compliance before submitting.';
+      setSlaError(msg);
+      setErrorMessage(msg);
+      return;
+    }
+    setSlaError('');
 
     setSubmitting(true);
     try {
@@ -243,6 +260,7 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
         aadhaarDocName: aadhaarDocName || userProfile.aadhaarDocName,
         aadhaarDocSize: aadhaarDocSize || userProfile.aadhaarDocSize,
         aadhaarNumber: maskedAadhaar,
+        childIdentityDocType,
         childBirthCertificateUrl: birthCertUrl || userProfile.childBirthCertificateUrl || userProfile.birthCertificateDocUrl,
         childBirthCertificateName: birthCertName || userProfile.childBirthCertificateName || userProfile.birthCertificateDocName,
         childBirthCertificateSize: birthCertSize || userProfile.childBirthCertificateSize || userProfile.birthCertificateDocSize,
@@ -256,6 +274,10 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
         kycStatus: 'pending',
         kycSkipped: false,
         profileComplete: true,
+        slaAccepted: true,
+        slaAcceptedAt: userProfile.slaAcceptedAt || nowIso,
+        slaType: userProfile.slaType || 'Parent & Family Community SLA',
+        slaVersion: '2026-v2.1',
         updatedAt: nowIso,
       };
 
@@ -698,10 +720,10 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
                 />
               </label>
 
-              <label className="p-3.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-teal-300 bg-slate-50/70 hover:bg-teal-50/20 transition cursor-pointer flex flex-col gap-1.5">
+              <div className="p-3.5 rounded-2xl border-2 border-dashed border-slate-200 hover:border-teal-300 bg-slate-50/70 transition flex flex-col gap-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-slate-800">
-                    Birth certificate (optional)
+                    Child Aadhaar OR Birth Certificate <span className="text-rose-600">*</span>
                   </span>
                   {birthCertName ? (
                     <FileCheck2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -709,16 +731,37 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
                     <Upload className="w-4 h-4 text-slate-400 shrink-0" />
                   )}
                 </div>
-                <span className="text-[11px] text-slate-500 truncate">
-                  {birthCertName || 'Image or PDF (max 3 MB)'}
-                </span>
-                <input
-                  type="file"
-                  accept="image/*,application/pdf"
-                  className="hidden"
-                  onChange={(e) => void handleFileUpload(e.target.files?.[0] || null, 'birth_cert')}
-                />
-              </label>
+                <div className="grid grid-cols-2 gap-1 p-0.5 bg-white rounded-lg border border-slate-200">
+                  {(['Birth Certificate', 'Child Aadhaar Card'] as const).map((docOption) => (
+                    <button
+                      key={docOption}
+                      type="button"
+                      onClick={() => setChildIdentityDocType(docOption)}
+                      className={`py-1 px-2 text-[10px] font-bold rounded-md transition cursor-pointer ${
+                        childIdentityDocType === docOption
+                          ? 'bg-teal-600 text-white shadow-2xs'
+                          : 'text-slate-600 hover:bg-slate-50'
+                      }`}
+                    >
+                      {docOption}
+                    </button>
+                  ))}
+                </div>
+                <label className="cursor-pointer flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-teal-400 transition">
+                  <span className="text-[11px] text-slate-600 truncate">
+                    {birthCertName || `Upload ${childIdentityDocType} (max 3 MB)`}
+                  </span>
+                  <span className="text-[10px] font-bold text-teal-700 shrink-0">
+                    {birthCertName ? 'Replace' : 'Browse'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,application/pdf"
+                    className="hidden"
+                    onChange={(e) => void handleFileUpload(e.target.files?.[0] || null, 'birth_cert')}
+                  />
+                </label>
+              </div>
             </div>
 
             <div className="max-w-[220px]">
@@ -736,6 +779,21 @@ export const PlaymatesKycGate: React.FC<PlaymatesKycGateProps> = ({
               />
             </div>
           </div>
+
+          <SlaComplianceCheckbox
+            id="playmates-kyc-sla-checkbox"
+            roleOrType="parent"
+            checked={slaAccepted}
+            onChange={(checked) => {
+              setSlaAccepted(checked);
+              if (checked) {
+                setSlaError('');
+                if (errorMessage.includes('Service Level Agreement')) setErrorMessage('');
+              }
+            }}
+            error={slaError}
+            compact
+          />
 
           {errorMessage && (
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-2">

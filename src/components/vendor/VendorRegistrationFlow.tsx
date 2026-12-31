@@ -959,7 +959,7 @@ export const VendorRegistrationFlow: React.FC<VendorRegistrationFlowProps> = (pr
                   }}
                   className="text-indigo-600 underline font-black hover:text-indigo-800 cursor-pointer"
                 >
-                  Vernunt Marketplace Seller Agreement
+                  Vernunt Marketplace Seller Agreement &amp; Service Level Agreement (SLA) Compliance
                 </button>
                 , the <strong>10% platform commission on selling price</strong>, and the <strong>mandatory return acceptance policy</strong>. A signed PDF copy will be sent to my email. <span className="text-rose-500">*</span>
               </span>

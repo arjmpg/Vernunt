@@ -166,6 +166,7 @@ export interface ChildProfile {
   birthCertificateDocUrl?: string; // Alias used by full registration flow
   birthCertificateDocName?: string;
   birthCertificateDocSize?: number;
+  childIdentityDocType?: 'Child Aadhaar Card' | 'Birth Certificate';
   kycSkipped?: boolean; // Whether the user skipped KYC document submission at registration
   kycStatus?: 'pending' | 'verified' | 'rejected' | 'skipped' | 'none'; // Current KYC approval workflow status
   authProvider?: 'google' | 'phone_otp' | 'email_otp' | string; // Initial sign-up authentication method

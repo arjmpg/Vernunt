@@ -144,7 +144,16 @@ import { UserWallet } from './types.ts';
 import { LegalPolicyTab } from './components/LegalPolicyModal.tsx';
 import { isAuthorizedSystemAdmin } from './utils/security.ts';
 import { sendAdminKycPendingNotification } from './utils/notifications.ts';
-const AdminVisualPageEditor = React.lazy(() => import('./components/admin/visual/AdminVisualPageEditor.tsx').then(m => ({ default: m.AdminVisualPageEditor })));
+import { OptionalChunkErrorBoundary } from './components/ErrorBoundary.tsx';
+const AdminVisualPageEditor = React.lazy(() =>
+  import('./components/admin/visual/AdminVisualPageEditor.tsx')
+    .then(m => ({ default: m.AdminVisualPageEditor }))
+    .catch(async () => {
+      await new Promise(r => setTimeout(r, 800));
+      return import('./components/admin/visual/AdminVisualPageEditor.tsx')
+        .then(m => ({ default: m.AdminVisualPageEditor }));
+    })
+);
 import { PageCustomBlocksSection } from './components/admin/visual/PageCustomBlocksSection.tsx';
 import { AboutUsModal } from './components/about/AboutUsModal.tsx';
 import { AboutUsTab } from './components/about/AboutUsTab.tsx';
@@ -7102,13 +7111,15 @@ export default function App() {
 
       {/* Admin Visual Frontend CMS & In-Place Page Editor (Available ONLY to authorized administrators, and NEVER inside admin dashboard itself) */}
       {isSuperAdmin && activeTab !== 'admin' && (
-        <Suspense fallback={null}>
-          <AdminVisualPageEditor 
-            currentPageId={activeTab || 'home'} 
-            isAdmin={isSuperAdmin} 
-            onNavigateTab={(tab) => setActiveTab(tab as any)} 
-          />
-        </Suspense>
+        <OptionalChunkErrorBoundary>
+          <Suspense fallback={null}>
+            <AdminVisualPageEditor 
+              currentPageId={activeTab || 'home'} 
+              isAdmin={isSuperAdmin} 
+              onNavigateTab={(tab) => setActiveTab(tab as any)} 
+            />
+          </Suspense>
+        </OptionalChunkErrorBoundary>
       )}
 
       {/* Zero-Cost Onboarding & App Guide Chat (100% Local · No External AI or API Charges) */}

@@ -75,6 +75,7 @@ export type EmailLogType =
   | 'missing_fields_request'
   | 'daycare_booking'
   | 'vendor_agreement'
+  | 'host_agreement'
   | 'subscription_activated'
   | 'emergency_sos'
   | 'admin_new_signup'
@@ -268,6 +269,8 @@ function classifyEmailType(type: EmailLogType | string): { category: string; tri
       return { category: 'Child Care', triggerSource: 'Daycare Slot Reserved' };
     case 'vendor_agreement':
       return { category: 'Merchant / Legal', triggerSource: 'Vendor Agreement Executed' };
+    case 'host_agreement':
+      return { category: 'Merchant / Legal', triggerSource: 'Host Agreement PDF Dispatched' };
     case 'subscription_activated':
       return { category: 'Membership', triggerSource: 'Club Plan Activated' };
     case 'emergency_sos':
@@ -3764,6 +3767,144 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
     } catch (err: any) {
       console.error('[EmailService] Event Published Email Error:', err);
       return res.status(500).json({ success: false, error: err.message || err });
+    }
+  });
+
+  // =========================================================================
+  // 6b. SEND SIGNED EVENTS / ACTIVITIES / CLASSES HOST AGREEMENT PDF COPY
+  // =========================================================================
+  app.post('/api/send-host-agreement-email', async (req: Request, res: Response) => {
+    try {
+      const {
+        toEmail,
+        hostName,
+        organizationName,
+        entityType,
+        category,
+        phone,
+        agreementId,
+        version,
+        feePercent,
+        acceptedAt,
+        acceptanceHash,
+        pdfBase64
+      } = req.body || {};
+
+      const cleanTo = String(toEmail || '').trim().toLowerCase();
+      if (!cleanTo || !cleanTo.includes('@') || /@phone\.vernunt\.com$|^(parent|influencer)_\d+@vernunt\.com$/i.test(cleanTo)) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please provide a valid Host email address to receive the signed agreement PDF copy.'
+        });
+      }
+
+      const safeHostName = String(hostName || 'Event Host').trim().slice(0, 120);
+      const safeOrgName = String(organizationName || safeHostName).trim().slice(0, 140);
+      const safeRef = String(agreementId || `VRN-HOST-AGR-${Date.now()}`).trim().slice(0, 80);
+      const safeVersion = String(version || '2026-v3.1').trim().slice(0, 40);
+      const safeFee = Number.isFinite(Number(feePercent)) ? Number(feePercent) : 10;
+      const safeHash = String(acceptanceHash || 'VERIFIED-ELECTRONIC-SIGNATURE').trim().slice(0, 100);
+      const safeCategory = String(category || 'Events, Activities & Classes').trim().slice(0, 100);
+      const safeEntityType = String(entityType || 'Individual').trim().slice(0, 40);
+      const signedIst = (() => {
+        try {
+          return new Date(acceptedAt || Date.now()).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST';
+        } catch {
+          return String(acceptedAt || new Date().toISOString());
+        }
+      })();
+
+      const attachments: Array<{ filename: string; content: Buffer; contentType: string }> = [];
+      if (typeof pdfBase64 === 'string' && pdfBase64.trim().length > 0) {
+        const rawB64 = pdfBase64.includes('base64,') ? pdfBase64.split('base64,')[1] : pdfBase64;
+        if (rawB64.length > 7_000_000) {
+          return res.status(413).json({ success: false, error: 'Agreement PDF payload exceeds 5 MB limit.' });
+        }
+        const pdfBuffer = Buffer.from(rawB64, 'base64');
+        const safeFileOrg = safeOrgName.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'Host';
+        const safeFileRef = safeRef.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+        attachments.push({
+          filename: `Vernunt_Host_Agreement_${safeFileOrg}_${safeFileRef}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        });
+      }
+
+      const subject = `Copy of Signed Agreement: Vernunt Events, Activities & Classes Host Agreement (${safeRef})`;
+      const htmlContent = buildVernuntEmailTemplate({
+        title: 'Copy of Your Signed Host Agreement',
+        badgeText: 'Executed Legal Agreement • PDF Attached',
+        mainContentHtml: `
+          <p>Hi <strong>${escapeHtml(safeHostName)}</strong>,</p>
+          <p>Thank you for registering as an Events, Activities &amp; Classes Host on <strong>Vernunt</strong>. Attached to this email is a complete <strong>PDF copy of your signed Host Master Agreement</strong> for your legal records.</p>
+          <div class="details-card">
+            <div class="details-row"><span class="details-label">Agreement Reference</span><span class="details-value">${escapeHtml(safeRef)}</span></div>
+            <div class="details-row"><span class="details-label">Version</span><span class="details-value">${escapeHtml(safeVersion)}</span></div>
+            <div class="details-row"><span class="details-label">Host / Signatory</span><span class="details-value">${escapeHtml(safeHostName)}</span></div>
+            <div class="details-row"><span class="details-label">Entity / Organization</span><span class="details-value">${escapeHtml(safeOrgName)} (${escapeHtml(safeEntityType)})</span></div>
+            <div class="details-row"><span class="details-label">Category</span><span class="details-value">${escapeHtml(safeCategory)}</span></div>
+            ${phone ? `<div class="details-row"><span class="details-label">Registered Mobile</span><span class="details-value">${escapeHtml(String(phone))}</span></div>` : ''}
+            <div class="details-row"><span class="details-label">Platform Fee</span><span class="details-value">Flat ${safeFee}% + applicable taxes (18% GST = 11.8% effective)</span></div>
+            <div class="details-row"><span class="details-label">Statutory Taxes</span><span class="details-value">GST TCS 0.5% (§ 52, registered hosts) • TDS 0.1% (§ 194-O / § 393(1)) • 5% penalty if no PAN (§ 206AA)</span></div>
+            <div class="details-row"><span class="details-label">Fee Revision Notice</span><span class="details-value">May change anytime as per Vernunt's decision; notified via Email or SMS</span></div>
+            <div class="details-row"><span class="details-label">Executed At</span><span class="details-value">${escapeHtml(signedIst)}</span></div>
+            <div class="details-row"><span class="details-label">Digital Signature Hash</span><span class="details-value" style="font-family:monospace;font-size:11px;">${escapeHtml(safeHash)}</span></div>
+          </div>
+          <p style="font-size:12.5px;color:#334155;"><strong>Important Commercial &amp; Tax Summary:</strong> Vernunt charges a <strong>flat ${safeFee}% platform fee + 18% GST</strong> (9% CGST + 9% SGST intra-state Karnataka / 18% IGST inter-state; e.g., on ₹100 booking: ₹10.00 fee + ₹1.80 GST = ₹11.80). Where mandated by law, Vernunt also deducts GST TCS at 0.5% (GST-registered hosts only) and Income-tax TDS at 0.1% under § 194-O / Income-tax Act, 2025 § 393(1) (exempt up to ₹5L/FY for resident Individuals/HUFs with valid PAN; <strong>5% penal rate under § 206AA if PAN is missing or inoperative</strong>). Vernunt reserves the right to change the fee anytime as per its decision and will notify you via Email or SMS.</p>
+          <p style="font-size:12px;color:#475569;"><strong>Key Applicable Acts Covered in Attached PDF:</strong> Indian Contract Act 1872, Information Technology Act 2000 &amp; IT Rules 2021, Consumer Protection Act 2019 &amp; E-Commerce Rules 2020, Digital Personal Data Protection Act 2023, POCSO Act 2012, Juvenile Justice Act 2015, Bharatiya Nyaya Sanhita 2023, CGST/SGST/IGST Acts 2017 (Notif. 12/2017 &amp; 65/2017), Income-tax Act 1961 (§§ 194-O, 206AA) &amp; Income-tax Act 2025 (§ 393(1)), Payment &amp; Settlement Systems Act 2007, PMLA 2002, FSSAI Act 2006, Public Liability Insurance Act 1991, National Building Code 2016, Copyright Act 1957, Trade Marks Act 1999, Legal Metrology Act 2009, Arbitration &amp; Conciliation Act 1996, and Bharatiya Sakshya Adhiniyam 2023.</p>
+        `,
+        callToAction: { label: 'Open Vernunt Host Portal', url: `${observedPublicOrigin}/?portal=host` },
+        footerNote: 'Executed under Section 10A of the Information Technology Act, 2000. Please retain the attached PDF for your records.'
+      });
+
+      const textContent = [
+        `Hi ${safeHostName},`,
+        '',
+        `Thank you for registering as an Events, Activities & Classes Host on Vernunt.`,
+        `Please find attached a complete PDF copy of your signed Host Master Agreement (${safeRef}, Version ${safeVersion}).`,
+        '',
+        `Entity / Organization: ${safeOrgName} (${safeEntityType})`,
+        `Category: ${safeCategory}`,
+        `Platform Fee: Flat ${safeFee}% + applicable taxes (18% GST = 11.8% effective) on gross booking value.`,
+        `Statutory Deductions: GST TCS 0.5% (Sec 52, GST-registered hosts only) | TDS 0.1% (Sec 194-O / Income-tax Act 2025 Sec 393(1)) | 5% penalty rate under Sec 206AA if PAN is missing or inoperative.`,
+        `Fee Revision Notice: Vernunt may revise this fee anytime as per its decision and will notify you via your registered Email ID or SMS mobile number.`,
+        `Executed At: ${signedIst}`,
+        `Digital Acceptance Hash: ${safeHash}`,
+        '',
+        `Applicable Acts include: Indian Contract Act 1872, IT Act 2000 & IT Rules 2021, Consumer Protection Act 2019 & E-Commerce Rules 2020, DPDP Act 2023, POCSO Act 2012, Juvenile Justice Act 2015, BNS 2023, GST Acts 2017 (Notif. 12/2017 & 65/2017), Income-tax Act 1961 (Secs 194-O, 206AA) & Income-tax Act 2025 (Sec 393(1)), Payment & Settlement Systems Act 2007, PMLA 2002, FSSAI Act 2006, Public Liability Insurance Act 1991, National Building Code 2016, Copyright Act 1957, Trade Marks Act 1999, Legal Metrology Act 2009, Arbitration & Conciliation Act 1996, and Bharatiya Sakshya Adhiniyam 2023.`,
+        '',
+        '- Vernunt Ventures LLP (support@vernunt.com)'
+      ].join('\n');
+
+      const adminInstance = await getAdmin();
+      const sendResult = await sendEmailMessage({
+        to: cleanTo,
+        subject,
+        type: 'host_agreement',
+        triggerSource: `Host Sign-Up Agreement PDF (${safeRef})`,
+        htmlContent,
+        textContent,
+        attachments: attachments.length > 0 ? attachments : undefined,
+        adminInstance
+      });
+
+      if (!sendResult.success) {
+        return res.status(502).json({
+          success: false,
+          logId: sendResult.logId,
+          error: sendResult.error || `Could not email agreement PDF to ${cleanTo}.`
+        });
+      }
+
+      return res.json({
+        success: true,
+        logId: sendResult.logId,
+        deliveryStatus: sendResult.deliveryStatus,
+        message: `✓ Signed Host Agreement PDF copy emailed to ${cleanTo}.`
+      });
+    } catch (err: any) {
+      console.error('[EmailService] Host Agreement Email Error:', err);
+      return res.status(500).json({ success: false, error: err?.message || String(err) });
     }
   });
 
