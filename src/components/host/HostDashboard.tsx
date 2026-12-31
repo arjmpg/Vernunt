@@ -1,16 +1,31 @@
-import React, { useState, useMemo } from 'react';
-import { 
-  Calendar, Users, QrCode, Plus, DollarSign, CheckCircle2, 
-  Clock, MapPin, Sparkles, ArrowRight, ShieldCheck, Search, 
-  Award, TrendingUp, LogOut, ExternalLink, HelpCircle, FileText, FileSpreadsheet
+import React, { useState, useMemo, useEffect } from 'react';
+import {
+  Calendar, Users, QrCode, Plus, DollarSign, CheckCircle2,
+  Clock, MapPin, Search, TrendingUp, LogOut, ExternalLink,
+  FileText, FileSpreadsheet, Download, History, BarChart3,
+  ClipboardList, X, Eye, Trophy, Layers, AlertCircle, Ban,
+  Filter, Mail, Phone, RefreshCw
 } from 'lucide-react';
-import { CommunityEvent, ChildProfile } from '../../types.ts';
+import * as XLSX from 'xlsx';
+import { collection, getDocs, limit, query, doc, updateDoc } from 'firebase/firestore';
+import { CommunityEvent, ChildProfile, EventTicketPurchase } from '../../types.ts';
 import CreateEventWizardModal from '../events/CreateEventWizardModal.tsx';
 import EventOrganizerCheckInStation from '../events/EventOrganizerCheckInStation.tsx';
 import EventHostQrShareModal from '../events/EventHostQrShareModal.tsx';
 import { HostAuthGate } from './HostAuthGate.tsx';
 import { isApprovedEventHost } from '../../utils/authRoleHelpers.ts';
 import { downloadHostFieldsExcel } from '../../utils/hostFieldsExcel.ts';
+import {
+  getGatheringSubCategory,
+  isSportsCourtEvent
+} from '../../utils/gatheringCategories.ts';
+import { getStoredEventPurchases } from '../../data/eventPurchases.ts';
+import {
+  HOST_AGREEMENT_VERSION,
+  HOST_PLATFORM_FEE_GST_PERCENT,
+  HOST_PLATFORM_FEE_PERCENT
+} from '../../data/hostAgreement.ts';
+import { auth, db } from '../../utils/firebase.ts';
 
 interface HostDashboardProps {
   currentUserProfile: ChildProfile | null;
@@ -21,6 +36,159 @@ interface HostDashboardProps {
   onSignOut?: () => void;
   onNavigateHome?: () => void;
   onOpenHelpSop?: () => void;
+}
+
+type HostTab = 'overview' | 'listings' | 'bookings' | 'history' | 'reports' | 'checkin' | 'payouts';
+type ListingTypeFilter = 'all' | 'sports_court' | 'activity' | 'classes' | 'event';
+type BookingStatusValue = 'confirmed' | 'checked_in' | 'pending' | 'completed' | 'cancelled';
+
+interface HostBookingRecord {
+  id: string;
+  source: 'firestore' | 'local';
+  bookingRef: string;
+  eventId: string;
+  eventTitle: string;
+  listingType: 'sports_court' | 'activity' | 'classes' | 'event';
+  eventDate: string;
+  eventTime: string;
+  eventLocation: string;
+  tierName: string;
+  quantity: number;
+  unitPrice: number;
+  totalPaid: number;
+  buyerName: string;
+  buyerEmail: string;
+  buyerPhone: string;
+  childName?: string;
+  organizerName?: string;
+  purchasedAt: string;
+  status: BookingStatusValue;
+  notes?: string;
+  qrPassCode?: string;
+  paymentId?: string;
+}
+
+const HOST_BOOKING_OVERRIDES_KEY = 'vernunt_host_booking_status_overrides_v1';
+const PLATFORM_FEE_PCT = HOST_PLATFORM_FEE_PERCENT; // 10%
+const GST_ON_FEE_PCT = HOST_PLATFORM_FEE_GST_PERCENT; // 18%
+const EFFECTIVE_FEE_PCT = PLATFORM_FEE_PCT * (1 + GST_ON_FEE_PCT / 100); // 11.8%
+const TCS_ESTIMATE_PCT = 0.5;
+const TDS_ESTIMATE_PCT = 0.1;
+
+function loadStatusOverrides(): Record<string, BookingStatusValue> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(HOST_BOOKING_OVERRIDES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveStatusOverrides(map: Record<string, BookingStatusValue>) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(HOST_BOOKING_OVERRIDES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function classifyListingType(
+  eventType?: string,
+  matchedEvent?: CommunityEvent
+): 'sports_court' | 'activity' | 'classes' | 'event' {
+  if (matchedEvent) {
+    if (isSportsCourtEvent(matchedEvent)) return 'sports_court';
+    const sub = getGatheringSubCategory(matchedEvent);
+    if (sub === 'classes') return 'classes';
+    if (sub === 'activity') return 'activity';
+    return 'event';
+  }
+  const lower = (eventType || '').toLowerCase();
+  if (lower.includes('court') || lower.includes('turf') || lower.includes('tennis') || lower.includes('badminton')) {
+    return 'sports_court';
+  }
+  if (lower.includes('class') || lower.includes('academy') || lower.includes('music') || lower.includes('dance')) {
+    return 'classes';
+  }
+  if (lower.includes('activity') || lower.includes('walk') || lower.includes('sport') || lower.includes('camp')) {
+    return 'activity';
+  }
+  return 'event';
+}
+
+function normalizeStatus(raw?: string, checkIn?: string, isPast?: boolean): BookingStatusValue {
+  const s = `${raw || ''} ${checkIn || ''}`.toLowerCase();
+  if (s.includes('cancel') || s.includes('refund')) return 'cancelled';
+  if (s.includes('checked') || s.includes('checking in')) return 'checked_in';
+  if (s.includes('attend') || s.includes('complet') || isPast) return 'completed';
+  if (s.includes('pend')) return 'pending';
+  return 'confirmed';
+}
+
+function calculatePayoutBreakdown(gross: number) {
+  const platformFee = Math.round(gross * (PLATFORM_FEE_PCT / 100) * 100) / 100;
+  const gstOnFee = Math.round(platformFee * (GST_ON_FEE_PCT / 100) * 100) / 100;
+  const totalFeeDeduction = Math.round((platformFee + gstOnFee) * 100) / 100;
+  const estTcs = Math.round(gross * (TCS_ESTIMATE_PCT / 100) * 100) / 100;
+  const estTds = Math.round(gross * (TDS_ESTIMATE_PCT / 100) * 100) / 100;
+  const netBeforeStatutory = Math.max(0, Math.round((gross - totalFeeDeduction) * 100) / 100);
+  const netAfterStatutory = Math.max(0, Math.round((gross - totalFeeDeduction - estTcs - estTds) * 100) / 100);
+  return {
+    gross,
+    platformFee,
+    gstOnFee,
+    totalFeeDeduction,
+    estTcs,
+    estTds,
+    netBeforeStatutory,
+    netAfterStatutory
+  };
+}
+
+function listingTypeLabel(t: 'sports_court' | 'activity' | 'classes' | 'event'): string {
+  if (t === 'sports_court') return 'Sports Court';
+  if (t === 'activity') return 'Activity';
+  if (t === 'classes') return 'Class';
+  return 'Event';
+}
+
+function statusBadgeClasses(status: BookingStatusValue): string {
+  switch (status) {
+    case 'checked_in':
+      return 'bg-purple-100 text-purple-800 border-purple-200';
+    case 'completed':
+      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+    case 'cancelled':
+      return 'bg-rose-100 text-rose-800 border-rose-200';
+    case 'pending':
+      return 'bg-amber-100 text-amber-800 border-amber-200';
+    default:
+      return 'bg-blue-100 text-blue-800 border-blue-200';
+  }
+}
+
+function statusLabel(status: BookingStatusValue): string {
+  switch (status) {
+    case 'checked_in':
+      return 'Checked In';
+    case 'completed':
+      return 'Completed';
+    case 'cancelled':
+      return 'Cancelled';
+    case 'pending':
+      return 'Pending';
+    default:
+      return 'Confirmed';
+  }
+}
+
+function formatDateDisplay(isoOrDate?: string): string {
+  if (!isoOrDate) return '—';
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return isoOrDate;
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export const HostDashboard: React.FC<HostDashboardProps> = ({
@@ -45,34 +213,476 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
 
   const effectiveHostProfile = currentUserProfile || localHostProfile;
   const canAccessHostDashboard = isApprovedEventHost(effectiveHostProfile);
+  const isAdmin = effectiveHostProfile?.userRole === 'Admin';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'events' | 'checkin' | 'payouts'>('overview');
-  const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
+  const [activeTab, setActiveTab] = useState<HostTab>('overview');
+  const [wizardState, setWizardState] = useState<{
+    open: boolean;
+    subCategory: 'event' | 'classes' | 'activity';
+    activitySubType?: 'sports_court' | 'general';
+  }>({ open: false, subCategory: 'event', activitySubType: 'general' });
+
   const [showCheckInStation, setShowCheckInStation] = useState<boolean>(false);
   const [checkInStationEvent, setCheckInStationEvent] = useState<CommunityEvent | null>(null);
   const [selectedShareQrEvent, setSelectedShareQrEvent] = useState<CommunityEvent | null>(null);
-  const [searchQuery, setSearchQuery] = useState<string>('');
 
-  // Host events
+  // Filters
+  const [listingSearch, setListingSearch] = useState<string>('');
+  const [listingTypeFilter, setListingTypeFilter] = useState<ListingTypeFilter>('all');
+  const [bookingSearch, setBookingSearch] = useState<string>('');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<'all' | BookingStatusValue>('all');
+  const [bookingTypeFilter, setBookingTypeFilter] = useState<ListingTypeFilter>('all');
+  const [historySearch, setHistorySearch] = useState<string>('');
+  const [historyFromDate, setHistoryFromDate] = useState<string>('');
+  const [historyToDate, setHistoryToDate] = useState<string>('');
+  const [selectedBooking, setSelectedBooking] = useState<HostBookingRecord | null>(null);
+
+  // Data state
+  const [firestoreBookings, setFirestoreBookings] = useState<HostBookingRecord[]>([]);
+  const [localPurchases, setLocalPurchases] = useState<EventTicketPurchase[]>(() => getStoredEventPurchases());
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, BookingStatusValue>>(() => loadStatusOverrides());
+  const [isRefreshingBookings, setIsRefreshingBookings] = useState<boolean>(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3000);
+  };
+
+  // Host events scope (Admin sees all)
   const hostEvents = useMemo(() => {
+    if (isAdmin) return events;
     const hostName = effectiveHostProfile?.parentName?.toLowerCase().trim() || '';
     const companyName = effectiveHostProfile?.companyName?.toLowerCase().trim() || '';
-    if (!hostName && !companyName) return events.slice(0, 5);
+    const hostEmail = effectiveHostProfile?.email?.toLowerCase().trim() || '';
+    const hostId = effectiveHostProfile?.uid || '';
+    if (!hostName && !companyName && !hostEmail && !hostId) return events.slice(0, 6);
     const matched = events.filter(
       (e) =>
+        (hostId && e.hostId && e.hostId === hostId) ||
+        (hostEmail && e.organizerEmail && e.organizerEmail.toLowerCase() === hostEmail) ||
         (e.hostName && hostName && e.hostName.toLowerCase().includes(hostName)) ||
         (e.hostName && companyName && e.hostName.toLowerCase().includes(companyName))
     );
-    return matched.length > 0 ? matched : events.slice(0, 6);
-  }, [events, effectiveHostProfile]);
+    return matched.length > 0 ? matched : events;
+  }, [events, effectiveHostProfile, isAdmin]);
 
-  const totalAttendees = useMemo(() => {
-    return hostEvents.reduce((acc, curr) => acc + (curr.attendeesCount || 8), 0);
-  }, [hostEvents]);
+  const eventById = useMemo(() => {
+    const map = new Map<string, CommunityEvent>();
+    events.forEach((evt) => map.set(evt.id, evt));
+    return map;
+  }, [events]);
 
-  const estimatedEarnings = useMemo(() => {
-    return hostEvents.reduce((acc, curr) => acc + ((curr.price || 0) * (curr.attendeesCount || 5)), 0);
-  }, [hostEvents]);
+  const loadBookings = async () => {
+    setIsRefreshingBookings(true);
+    try {
+      setLocalPurchases(getStoredEventPurchases());
+      if (isAdmin && auth.currentUser) {
+        const snap = await getDocs(query(collection(db, 'bookings'), limit(150)));
+        const list: HostBookingRecord[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as any;
+          if (data.type && data.type !== 'EventTicket' && !data.eventVenue && !data.ticketNumber) return;
+          const matchedEvt = eventById.get(String(data.itemId || ''));
+          list.push({
+            id: docSnap.id,
+            source: 'firestore',
+            bookingRef: data.ticketNumber || docSnap.id.slice(0, 12).toUpperCase(),
+            eventId: String(data.itemId || ''),
+            eventTitle: data.itemTitle || matchedEvt?.title || 'Event / Court Booking',
+            listingType: classifyListingType(data.itemTitle || matchedEvt?.category, matchedEvt),
+            eventDate: data.dateStr || matchedEvt?.date || '',
+            eventTime: data.timeSelected || matchedEvt?.time || '',
+            eventLocation: data.eventVenue || matchedEvt?.location || 'Bengaluru',
+            tierName: data.ticketTierName || 'Standard Pass / Slot',
+            quantity: Number(data.quantity) || 1,
+            unitPrice:
+              Number(data.quantity) > 0
+                ? Math.round((Number(data.amountPaid) || 0) / Number(data.quantity))
+                : Number(data.amountPaid) || 0,
+            totalPaid: Number(data.amountPaid) || 0,
+            buyerName: data.buyerName || 'Customer',
+            buyerEmail: data.buyerEmail || '',
+            buyerPhone: data.buyerPhone || '',
+            childName: data.childName,
+            organizerName: matchedEvt?.hostName,
+            purchasedAt: data.createdAt || new Date().toISOString(),
+            status: normalizeStatus(data.status, data.checkedIn ? 'checked_in' : undefined, false),
+            notes: data.specialRequirements,
+            qrPassCode: data.ticketNumber,
+            paymentId: data.paymentId
+          });
+        });
+        setFirestoreBookings(list);
+      }
+    } catch (err) {
+      console.warn('Bookings refresh note:', err);
+    } finally {
+      setIsRefreshingBookings(false);
+    }
+  };
+
+  useEffect(() => {
+    if (canAccessHostDashboard) {
+      loadBookings();
+    }
+  }, [canAccessHostDashboard, isAdmin]);
+
+  // Merged & de-duplicated bookings list scoped to host (Admin sees all)
+  const allBookings = useMemo<HostBookingRecord[]>(() => {
+    const merged = new Map<string, HostBookingRecord>();
+    const hostEventIds = new Set(hostEvents.map((e) => e.id));
+    const hostNameLower = (effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || '').toLowerCase().trim();
+
+    const applyRecord = (rec: HostBookingRecord) => {
+      const dedupeKey = (rec.bookingRef || rec.id).toLowerCase();
+      if (!isAdmin) {
+        const belongsToHostEvent = hostEventIds.has(rec.eventId);
+        const matchesOrg =
+          hostNameLower &&
+          rec.organizerName &&
+          rec.organizerName.toLowerCase().includes(hostNameLower);
+        if (!belongsToHostEvent && !matchesOrg && hostEvents.length < events.length) {
+          return;
+        }
+      }
+      const override = statusOverrides[rec.id];
+      merged.set(dedupeKey, override ? { ...rec, status: override } : rec);
+    };
+
+    firestoreBookings.forEach(applyRecord);
+    localPurchases.forEach((p) => {
+      const matchedEvt = eventById.get(p.eventId);
+      applyRecord({
+        id: p.id,
+        source: 'local',
+        bookingRef: p.bookingReference || p.qrPassCode || p.id,
+        eventId: p.eventId,
+        eventTitle: p.eventTitle,
+        listingType: classifyListingType(p.eventType, matchedEvt),
+        eventDate: p.eventDate,
+        eventTime: p.eventTime,
+        eventLocation: p.eventLocation,
+        tierName: p.ticketTierName || 'General Pass',
+        quantity: p.ticketQuantity || 1,
+        unitPrice: p.ticketPrice || 0,
+        totalPaid: p.totalPaid || 0,
+        buyerName: p.buyerName || 'Customer',
+        buyerEmail: p.buyerEmail || '',
+        buyerPhone: p.buyerPhone || '',
+        childName: p.childName,
+        organizerName: p.organizerName || matchedEvt?.hostName,
+        purchasedAt: p.purchasedAt || p.eventDate || new Date().toISOString(),
+        status: normalizeStatus(p.status, p.checkInStatus || p.registrationStatus, p.isPastEvent),
+        notes: p.notes,
+        qrPassCode: p.qrPassCode
+      });
+    });
+
+    return Array.from(merged.values()).sort(
+      (a, b) => new Date(b.purchasedAt || b.eventDate).getTime() - new Date(a.purchasedAt || a.eventDate).getTime()
+    );
+  }, [firestoreBookings, localPurchases, statusOverrides, eventById, hostEvents, events.length, isAdmin, effectiveHostProfile]);
+
+  const handleUpdateBookingStatus = async (booking: HostBookingRecord, newStatus: BookingStatusValue) => {
+    const nextOverrides = { ...statusOverrides, [booking.id]: newStatus };
+    setStatusOverrides(nextOverrides);
+    saveStatusOverrides(nextOverrides);
+
+    if (booking.source === 'firestore' && isAdmin) {
+      try {
+        await updateDoc(doc(db, 'bookings', booking.id), {
+          checkedIn: newStatus === 'checked_in' || newStatus === 'completed',
+          status:
+            newStatus === 'cancelled'
+              ? 'Cancelled'
+              : newStatus === 'completed'
+              ? 'Completed'
+              : newStatus === 'checked_in'
+              ? 'Checked In'
+              : 'Confirmed'
+        });
+      } catch (err) {
+        console.warn('Firestore booking status update note:', err);
+      }
+    }
+    if (selectedBooking?.id === booking.id) {
+      setSelectedBooking({ ...booking, status: newStatus });
+    }
+    showToast(`Booking ${booking.bookingRef} marked as ${statusLabel(newStatus)}.`);
+  };
+
+  // Filtered listings
+  const courtListingsCount = useMemo(() => hostEvents.filter((e) => isSportsCourtEvent(e)).length, [hostEvents]);
+  const classListingsCount = useMemo(
+    () => hostEvents.filter((e) => getGatheringSubCategory(e) === 'classes').length,
+    [hostEvents]
+  );
+  const activityListingsCount = useMemo(
+    () => hostEvents.filter((e) => getGatheringSubCategory(e) === 'activity' && !isSportsCourtEvent(e)).length,
+    [hostEvents]
+  );
+  const eventListingsCount = useMemo(
+    () => hostEvents.filter((e) => getGatheringSubCategory(e) === 'event').length,
+    [hostEvents]
+  );
+
+  const filteredListings = useMemo(() => {
+    const q = listingSearch.toLowerCase().trim();
+    return hostEvents.filter((evt) => {
+      const isCourt = isSportsCourtEvent(evt);
+      const subCat = getGatheringSubCategory(evt);
+      const matchesType =
+        listingTypeFilter === 'all' ||
+        (listingTypeFilter === 'sports_court' && isCourt) ||
+        (listingTypeFilter === 'activity' && subCat === 'activity' && !isCourt) ||
+        (listingTypeFilter === 'classes' && subCat === 'classes') ||
+        (listingTypeFilter === 'event' && subCat === 'event');
+      const matchesQuery =
+        !q ||
+        evt.title.toLowerCase().includes(q) ||
+        evt.location.toLowerCase().includes(q) ||
+        (evt.courtDetails?.sport || '').toLowerCase().includes(q) ||
+        (evt.classCategory || '').toLowerCase().includes(q) ||
+        (evt.classSubCategory || '').toLowerCase().includes(q);
+      return matchesType && matchesQuery;
+    });
+  }, [hostEvents, listingSearch, listingTypeFilter]);
+
+  // Filtered bookings
+  const filteredBookings = useMemo(() => {
+    const q = bookingSearch.toLowerCase().trim();
+    return allBookings.filter((b) => {
+      const matchesStatus = bookingStatusFilter === 'all' || b.status === bookingStatusFilter;
+      const matchesType = bookingTypeFilter === 'all' || b.listingType === bookingTypeFilter;
+      const matchesQuery =
+        !q ||
+        b.bookingRef.toLowerCase().includes(q) ||
+        b.eventTitle.toLowerCase().includes(q) ||
+        b.buyerName.toLowerCase().includes(q) ||
+        b.buyerPhone.toLowerCase().includes(q) ||
+        b.buyerEmail.toLowerCase().includes(q) ||
+        (b.childName || '').toLowerCase().includes(q);
+      return matchesStatus && matchesType && matchesQuery;
+    });
+  }, [allBookings, bookingSearch, bookingStatusFilter, bookingTypeFilter]);
+
+  // History bookings (completed, cancelled, or past event date)
+  const historyBookings = useMemo(() => {
+    const todayIso = new Date().toISOString().split('T')[0];
+    const q = historySearch.toLowerCase().trim();
+    return allBookings.filter((b) => {
+      const isHistorical =
+        b.status === 'completed' ||
+        b.status === 'cancelled' ||
+        (b.eventDate && b.eventDate < todayIso);
+      if (!isHistorical) return false;
+      if (historyFromDate && b.eventDate && b.eventDate < historyFromDate) return false;
+      if (historyToDate && b.eventDate && b.eventDate > historyToDate) return false;
+      if (!q) return true;
+      return (
+        b.bookingRef.toLowerCase().includes(q) ||
+        b.eventTitle.toLowerCase().includes(q) ||
+        b.buyerName.toLowerCase().includes(q) ||
+        b.buyerPhone.toLowerCase().includes(q)
+      );
+    });
+  }, [allBookings, historySearch, historyFromDate, historyToDate]);
+
+  // Aggregate financial & operational metrics
+  const analytics = useMemo(() => {
+    const activeBookings = allBookings.filter((b) => b.status !== 'cancelled');
+    const bookingGross = activeBookings.reduce((sum, b) => sum + b.totalPaid, 0);
+    const catalogEstimateGross = hostEvents.reduce(
+      (sum, evt) => sum + (evt.ticketPrice || 0) * (evt.attendeesCount || 0),
+      0
+    );
+    const grossRevenue = bookingGross > 0 ? bookingGross : catalogEstimateGross;
+    const totalSeatsBooked = activeBookings.reduce((sum, b) => sum + b.quantity, 0);
+    const totalAttendees = totalSeatsBooked > 0 ? totalSeatsBooked : hostEvents.reduce((s, e) => s + (e.attendeesCount || 0), 0);
+    const checkedInOrCompleted = activeBookings.filter(
+      (b) => b.status === 'checked_in' || b.status === 'completed'
+    ).length;
+    const checkInRate =
+      activeBookings.length > 0 ? Math.round((checkedInOrCompleted / activeBookings.length) * 1000) / 10 : 0;
+
+    const categoryStats: Record<'sports_court' | 'activity' | 'classes' | 'event', { count: number; gross: number; seats: number }> = {
+      sports_court: { count: 0, gross: 0, seats: 0 },
+      activity: { count: 0, gross: 0, seats: 0 },
+      classes: { count: 0, gross: 0, seats: 0 },
+      event: { count: 0, gross: 0, seats: 0 }
+    };
+    activeBookings.forEach((b) => {
+      categoryStats[b.listingType].count += 1;
+      categoryStats[b.listingType].gross += b.totalPaid;
+      categoryStats[b.listingType].seats += b.quantity;
+    });
+
+    const listingMap = new Map<string, { title: string; type: 'sports_court' | 'activity' | 'classes' | 'event'; bookings: number; seats: number; gross: number }>();
+    activeBookings.forEach((b) => {
+      const existing = listingMap.get(b.eventId) || {
+        title: b.eventTitle,
+        type: b.listingType,
+        bookings: 0,
+        seats: 0,
+        gross: 0
+      };
+      existing.bookings += 1;
+      existing.seats += b.quantity;
+      existing.gross += b.totalPaid;
+      listingMap.set(b.eventId, existing);
+    });
+    const topListings = Array.from(listingMap.values()).sort((a, b) => b.gross - a.gross || b.bookings - a.bookings);
+
+    const payout = calculatePayoutBreakdown(grossRevenue);
+    const bookingSourceLabel = bookingGross > 0 ? 'Live Bookings Ledger' : 'Catalog Estimate';
+
+    return {
+      activeCount: activeBookings.length,
+      cancelledCount: allBookings.length - activeBookings.length,
+      grossRevenue,
+      totalAttendees,
+      checkedInOrCompleted,
+      checkInRate,
+      categoryStats,
+      topListings,
+      payout,
+      bookingSourceLabel
+    };
+  }, [allBookings, hostEvents]);
+
+  // Export helpers
+  const exportBookingsExcel = (rows: HostBookingRecord[] = allBookings, suffix = 'All') => {
+    const data = rows.map((b) => {
+      const fee = calculatePayoutBreakdown(b.status === 'cancelled' ? 0 : b.totalPaid);
+      return {
+        'Booking Ref': b.bookingRef,
+        'QR Code': b.qrPassCode || '',
+        'Listing Type': listingTypeLabel(b.listingType),
+        'Listing Title': b.eventTitle,
+        'Tier / Slot Type': b.tierName,
+        'Event / Slot Date': b.eventDate,
+        'Time Slot': b.eventTime,
+        'Location': b.eventLocation,
+        'Buyer Name': b.buyerName,
+        'Child / Player Name': b.childName || '',
+        'Phone': b.buyerPhone,
+        'Email': b.buyerEmail,
+        'Qty / Slots': b.quantity,
+        'Unit Price (INR)': b.unitPrice,
+        'Gross Paid (INR)': b.totalPaid,
+        'Platform Fee 10% (INR)': fee.platformFee,
+        'GST on Fee 18% (INR)': fee.gstOnFee,
+        'Est. TCS 0.5% (INR)': fee.estTcs,
+        'Est. TDS 0.1% (INR)': fee.estTds,
+        'Est. Net Host Payout (INR)': fee.netAfterStatutory,
+        'Status': statusLabel(b.status),
+        'Booked At': formatDateDisplay(b.purchasedAt),
+        'Notes': b.notes || ''
+      };
+    });
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data.length > 0 ? data : [{ Info: 'No bookings found for the selected filter.' }]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Bookings');
+    XLSX.writeFile(wb, `Vernunt_Host_Bookings_${suffix}_${new Date().toISOString().split('T')[0]}.xlsx`);
+    showToast(`Exported ${rows.length} booking row(s) to Excel.`);
+  };
+
+  const exportBookingsCsv = (rows: HostBookingRecord[] = allBookings) => {
+    const data = rows.map((b) => ({
+      BookingRef: b.bookingRef,
+      Type: listingTypeLabel(b.listingType),
+      Title: b.eventTitle,
+      Date: b.eventDate,
+      TimeSlot: b.eventTime,
+      Buyer: b.buyerName,
+      Phone: b.buyerPhone,
+      Email: b.buyerEmail,
+      Quantity: b.quantity,
+      AmountINR: b.totalPaid,
+      Status: statusLabel(b.status),
+      BookedAt: b.purchasedAt
+    }));
+    const ws = XLSX.utils.json_to_sheet(data);
+    const csv = XLSX.utils.sheet_to_csv(ws);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Vernunt_Host_Bookings_${new Date().toISOString().split('T')[0]}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Exported ${rows.length} booking row(s) to CSV.`);
+  };
+
+  const exportListingsExcel = () => {
+    const data = hostEvents.map((e) => {
+      const isCourt = isSportsCourtEvent(e);
+      const subCat = getGatheringSubCategory(e);
+      return {
+        ID: e.id,
+        Title: e.title,
+        ListingType: isCourt ? 'Sports Court' : subCat === 'classes' ? 'Class' : subCat === 'activity' ? 'Activity' : 'Event',
+        Category: isCourt ? (e.courtDetails?.sport || e.category) : (e.classCategory || e.category),
+        SubCategory: isCourt ? (e.courtDetails?.subType || '') : (e.classSubCategory || ''),
+        Surface: e.courtDetails?.surfaceType || '',
+        CourtsCount: e.courtDetails?.courtsCount || '',
+        Date: e.date,
+        TimeOrHours: e.courtDetails?.openHours || e.time,
+        Location: e.location,
+        PriceINR: e.ticketPrice || 0,
+        PeakRateINR: e.courtDetails?.peakHourRate || '',
+        SlotMinutes: e.courtDetails?.slotDurationMinutes || '',
+        AttendeesOrBookings: e.attendeesCount || 0,
+        MaxCapacity: e.maxCapacity || '',
+        HostName: e.hostName
+      };
+    });
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(data.length > 0 ? data : [{ Info: 'No listings found.' }]);
+    XLSX.utils.book_append_sheet(wb, ws, 'Listings');
+    XLSX.writeFile(wb, `Vernunt_Host_Listings_And_Courts_${new Date().toISOString().split('T')[0]}.xlsx`);
+    showToast(`Exported ${hostEvents.length} listing(s) to Excel.`);
+  };
+
+  const exportSettlementExcel = () => {
+    const p = analytics.payout;
+    const summaryRows = [
+      { Metric: 'Agreement Version', Value: HOST_AGREEMENT_VERSION },
+      { Metric: 'Report Date', Value: new Date().toLocaleDateString('en-IN') },
+      { Metric: 'Host / Organization', Value: effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || 'Approved Host' },
+      { Metric: 'Total Active Bookings', Value: analytics.activeCount },
+      { Metric: 'Total Cancelled Bookings', Value: analytics.cancelledCount },
+      { Metric: 'Total Seats / Slots Booked', Value: analytics.totalAttendees },
+      { Metric: 'Gross Revenue (INR)', Value: p.gross },
+      { Metric: `Platform Fee (${PLATFORM_FEE_PCT}%) (INR)`, Value: p.platformFee },
+      { Metric: `GST on Platform Fee (${GST_ON_FEE_PCT}%) (INR)`, Value: p.gstOnFee },
+      { Metric: `Total Platform Deduction (${EFFECTIVE_FEE_PCT.toFixed(1)}%) (INR)`, Value: p.totalFeeDeduction },
+      { Metric: 'Net Before Statutory TCS/TDS (INR)', Value: p.netBeforeStatutory },
+      { Metric: `Estimated TCS (${TCS_ESTIMATE_PCT}% u/s 52 CGST) (INR)`, Value: p.estTcs },
+      { Metric: `Estimated TDS (${TDS_ESTIMATE_PCT}% u/s 194-O) (INR)`, Value: p.estTds },
+      { Metric: 'Estimated Final Bank Payout (INR)', Value: p.netAfterStatutory }
+    ];
+    const catRows = (['sports_court', 'activity', 'classes', 'event'] as const).map((key) => {
+      const st = analytics.categoryStats[key];
+      const fee = calculatePayoutBreakdown(st.gross);
+      return {
+        Category: listingTypeLabel(key),
+        Bookings: st.count,
+        SeatsOrSlots: st.seats,
+        GrossINR: st.gross,
+        PlatformFeePlusGstINR: fee.totalFeeDeduction,
+        EstNetPayoutINR: fee.netAfterStatutory
+      };
+    });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(summaryRows), 'Settlement_Summary');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(catRows), 'Category_Breakdown');
+    XLSX.writeFile(wb, `Vernunt_Host_Settlement_Report_${new Date().toISOString().split('T')[0]}.xlsx`);
+    showToast('Settlement & Tax report exported to Excel.');
+  };
 
   if (!canAccessHostDashboard) {
     return (
@@ -112,36 +722,53 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 pb-16">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold flex items-center gap-2 border border-slate-700 animate-fadeIn">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       {/* Top Host Brand Header */}
-      <header className="bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 text-white sticky top-0 z-30 shadow-md border-b border-amber-900/40">
-        <div className="w-full px-3 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
+      <header className="bg-gradient-to-r from-amber-950 via-slate-900 to-teal-950 text-white sticky top-0 z-30 shadow-md border-b border-amber-900/40">
+        <div className="w-full px-3 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-xl shrink-0">
               🎪
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg font-black tracking-tight">
-                  Vernunt Host &amp; Activity Station
+                  Vernunt Host &amp; Court Station
                 </h1>
                 <span className="text-[10px] font-black uppercase bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full">
-                  {effectiveHostProfile?.userRole === 'Admin' ? 'Admin Access' : 'Host Approved'}
+                  {isAdmin ? 'Admin Access' : 'Host Approved'}
                 </span>
               </div>
               <p className="text-xs text-amber-200/80">
-                app.vernunt.com/host • Managed by {effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || 'Approved Host'}
+                Managed by {effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || 'Approved Host'} • Fee {PLATFORM_FEE_PCT}% + {GST_ON_FEE_PCT}% GST
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="px-3.5 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
+              onClick={() => setWizardState({ open: true, subCategory: 'activity', activitySubType: 'sports_court' })}
+              className="px-3 py-2 bg-teal-500 hover:bg-teal-400 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trophy className="w-3.5 h-3.5 stroke-[2.5]" />
+              <span>List Sports Court</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setWizardState({ open: true, subCategory: 'event', activitySubType: 'general' })}
+              className="px-3 py-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[3]" />
-              <span>Create Event / Class</span>
+              <span>Event / Class</span>
             </button>
 
             {onOpenHelpSop && (
@@ -149,10 +776,10 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                 type="button"
                 onClick={onOpenHelpSop}
                 className="px-3 py-2 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-white/20"
-                title="View Standard Operating Procedures for Hosts"
+                title="View Host SOP"
               >
                 <FileText className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Host SOP</span>
+                <span className="hidden lg:inline">Host SOP</span>
               </button>
             )}
 
@@ -160,10 +787,10 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
               type="button"
               onClick={downloadHostFieldsExcel}
               className="px-3 py-2 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-100 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-emerald-400/30"
-              title="Download Excel (.xlsx) checklist & data entry template of all Host fields"
+              title="Download Host Fields Excel Template"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Host Excel</span>
+              <span className="hidden lg:inline">Host Excel</span>
             </button>
 
             {onNavigateHome && (
@@ -171,10 +798,9 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                 type="button"
                 onClick={onNavigateHome}
                 className="px-3 py-2 bg-white/10 hover:bg-white/20 text-white font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
-                title="Return to Parent Radar"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Parent App</span>
+                <span className="hidden xl:inline">Parent App</span>
               </button>
             )}
 
@@ -191,10 +817,9 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                   onSignOut();
                 }}
                 className="px-3 py-2 bg-white/10 hover:bg-rose-500/30 text-white font-bold text-xs rounded-xl transition flex items-center gap-1 cursor-pointer"
-                title="Sign Out"
               >
                 <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden md:inline">Sign Out</span>
+                <span className="hidden xl:inline">Sign Out</span>
               </button>
             )}
           </div>
@@ -202,162 +827,327 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
       </header>
 
       {/* Main Container */}
-      <main className="w-full px-3 sm:px-6 py-6 space-y-6">
+      <main className="w-full px-3 sm:px-6 py-5 space-y-5">
         {/* Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Active Events / Classes</span>
-              <Calendar className="w-4 h-4 text-amber-600" />
+              <span>Listings &amp; Courts</span>
+              <Layers className="w-4 h-4 text-teal-600" />
             </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">
-              {hostEvents.length}
-            </div>
-            <span className="text-[10px] text-emerald-600 font-bold block">
-              100% Published &amp; Bookable
+            <div className="text-2xl font-black text-slate-900 font-mono">{hostEvents.length}</div>
+            <span className="text-[10px] text-teal-700 font-bold block">
+              {courtListingsCount} Courts • {classListingsCount} Classes
             </span>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Total Child Attendees</span>
-              <Users className="w-4 h-4 text-blue-600" />
+              <span>Total Bookings</span>
+              <ClipboardList className="w-4 h-4 text-blue-600" />
             </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">
-              {totalAttendees}
-            </div>
+            <div className="text-2xl font-black text-slate-900 font-mono">{analytics.activeCount}</div>
             <span className="text-[10px] text-slate-500 font-medium block">
-              Across workshops &amp; camps
+              {analytics.totalAttendees} seats/slots • {analytics.cancelledCount} cancelled
             </span>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Gross Ticket Revenue</span>
+              <span>Gross Revenue</span>
               <DollarSign className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-black text-slate-900 font-mono">
-              ₹{estimatedEarnings.toLocaleString('en-IN')}
+              ₹{analytics.grossRevenue.toLocaleString('en-IN')}
             </div>
-            <span className="text-[10px] text-emerald-600 font-bold block">
-              Direct Bank Settlement
-            </span>
+            <span className="text-[10px] text-emerald-700 font-bold block">{analytics.bookingSourceLabel}</span>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Check-in Verification</span>
+              <span>Est. Net Payout</span>
+              <TrendingUp className="w-4 h-4 text-amber-600" />
+            </div>
+            <div className="text-2xl font-black text-emerald-700 font-mono">
+              ₹{analytics.payout.netBeforeStatutory.toLocaleString('en-IN')}
+            </div>
+            <span className="text-[10px] text-slate-500 font-medium block">
+              After {EFFECTIVE_FEE_PCT.toFixed(1)}% (10% + GST)
+            </span>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1 col-span-2 lg:col-span-1">
+            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+              <span>Check-In Rate</span>
               <QrCode className="w-4 h-4 text-purple-600" />
             </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">
-              98.4%
-            </div>
+            <div className="text-2xl font-black text-slate-900 font-mono">{analytics.checkInRate}%</div>
             <span className="text-[10px] text-purple-700 font-bold block">
-              Real-time Dynamic QR Passes
+              {analytics.checkedInOrCompleted} of {analytics.activeCount} checked in/done
             </span>
           </div>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-1.5 p-1 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto no-scrollbar">
-          <button
-            type="button"
-            onClick={() => setActiveTab('overview')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === 'overview' ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Overview &amp; Calendar
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('events')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === 'events' ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            My Classes &amp; Events ({hostEvents.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('checkin')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === 'checkin' ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            QR Scanner Check-In Desk
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('payouts')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-              activeTab === 'payouts' ? 'bg-amber-500 text-slate-950 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Direct Payouts &amp; Bank KYC
-          </button>
+        <div className="flex items-center gap-1 p-1 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
+          {([
+            { id: 'overview', label: 'Overview', icon: TrendingUp },
+            { id: 'listings', label: `Listings & Courts (${hostEvents.length})`, icon: Layers },
+            { id: 'bookings', label: `Bookings (${allBookings.length})`, icon: ClipboardList },
+            { id: 'history', label: `History (${historyBookings.length})`, icon: History },
+            { id: 'reports', label: 'Reports & Exports', icon: BarChart3 },
+            { id: 'checkin', label: 'QR Check-In', icon: QrCode },
+            { id: 'payouts', label: 'Payouts & Tax', icon: DollarSign }
+          ] as Array<{ id: HostTab; label: string; icon: React.ComponentType<{ className?: string }> }>).map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                  activeTab === tab.id
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Tab 1: Overview & Active Events */}
+        {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
-          <div className="space-y-6">
-            {/* Quick Actions Strip */}
-            <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 rounded-2xl p-5 shadow-md flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h3 className="font-black text-lg">
-                  Launch Your Next Kids Workshop or Weekend Camp
-                </h3>
-                <p className="text-xs font-medium text-slate-900/80">
-                  Broadcast instant notifications to 500+ parents within 5km radius with Aadhaar child verification
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCreateModal(true)}
-                className="px-5 py-2.5 bg-slate-950 hover:bg-slate-900 text-white font-black text-xs rounded-xl shadow-lg transition flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4 stroke-[3]" />
-                <span>Publish New Activity</span>
-              </button>
-            </div>
-
-            {/* Event List */}
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs space-y-4 p-5">
-              <div className="flex items-center justify-between">
+          <div className="space-y-5">
+            {/* Dual Launch Banner */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-gradient-to-r from-teal-700 via-emerald-700 to-cyan-700 text-white rounded-2xl p-5 shadow-md flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <h3 className="text-base font-black text-slate-900">
-                    Your Hosted Classes &amp; Experiences
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Manage bookings, view attendee roster, and launch dynamic QR entry check-in
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-white/20 px-2 py-0.5 rounded-full">
+                    Under Activities
+                  </span>
+                  <h3 className="font-black text-lg mt-1.5">List a Sports Court or Turf</h3>
+                  <p className="text-xs text-teal-100 mt-0.5">
+                    Tennis, Football Turf, Badminton, Box Cricket, Basketball, Pickleball &amp; more with hourly slots.
                   </p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setWizardState({ open: true, subCategory: 'activity', activitySubType: 'sports_court' })}
+                  className="px-4 py-2.5 bg-white hover:bg-teal-50 text-teal-950 font-black text-xs rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 stroke-[3]" />
+                  <span>List Court</span>
+                </button>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {hostEvents.map(event => (
+              <div className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-slate-950 rounded-2xl p-5 shadow-md flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-black/10 px-2 py-0.5 rounded-full">
+                    Events • Classes • Activities
+                  </span>
+                  <h3 className="font-black text-lg mt-1.5">Launch Your Next Class or Event</h3>
+                  <p className="text-xs font-medium text-slate-900/80 mt-0.5">
+                    Publish workshops, camps, or recurring classes with full category &amp; sub-category discovery.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWizardState({ open: true, subCategory: 'classes', activitySubType: 'general' })}
+                  className="px-4 py-2.5 bg-slate-950 hover:bg-slate-800 text-white font-black text-xs rounded-xl shadow transition flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 stroke-[3]" />
+                  <span>Create Class</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Category Snapshot */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+              {(['sports_court', 'activity', 'classes', 'event'] as const).map((catKey) => {
+                const st = analytics.categoryStats[catKey];
+                return (
+                  <div key={catKey} className="bg-white rounded-2xl border border-slate-200 p-4 space-y-1">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
+                      {listingTypeLabel(catKey)}s
+                    </span>
+                    <div className="text-lg font-black text-slate-900 font-mono">
+                      ₹{st.gross.toLocaleString('en-IN')}
+                    </div>
+                    <span className="text-[11px] text-slate-500">
+                      {st.count} bookings • {st.seats} slots/seats
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Recent Bookings Preview */}
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs">
+              <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <h3 className="text-sm font-black text-slate-900">Recent Bookings &amp; Court Reservations</h3>
+                  <p className="text-xs text-slate-500">Quick access to check-in or view full booking details</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('bookings')}
+                  className="text-xs font-bold text-teal-700 hover:underline cursor-pointer"
+                >
+                  Manage All Bookings →
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {allBookings.slice(0, 5).map((b) => (
+                  <div key={b.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 text-xs">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900 truncate">{b.eventTitle}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadgeClasses(b.status)}`}>
+                          {statusLabel(b.status)}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        {b.bookingRef} • {b.buyerName} • {b.eventDate} {b.eventTime}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="font-mono font-black text-slate-900">
+                        {b.totalPaid === 0 ? 'FREE' : `₹${b.totalPaid.toLocaleString('en-IN')}`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedBooking(b)}
+                        className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 font-bold text-[11px] cursor-pointer"
+                      >
+                        Details
+                      </button>
+                    </div>
+                  </div>
+                ))}
+                {allBookings.length === 0 && (
+                  <div className="p-8 text-center text-xs text-slate-500">
+                    No bookings recorded yet. Share your court or class listing QR to start receiving bookings.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: MY LISTINGS & COURTS */}
+        {activeTab === 'listings' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black text-slate-900">My Listings, Classes &amp; Sports Courts</h3>
+                <p className="text-xs text-slate-500">
+                  Manage your published events, recurring classes, activities, and bookable courts
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={exportListingsExcel}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Export Listings Excel</span>
+                </button>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search listings or sports..."
+                    value={listingSearch}
+                    onChange={(e) => setListingSearch(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg outline-hidden font-medium"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {([
+                { key: 'all', label: `All (${hostEvents.length})` },
+                { key: 'sports_court', label: `Sports Courts (${courtListingsCount})` },
+                { key: 'activity', label: `Activities (${activityListingsCount})` },
+                { key: 'classes', label: `Classes (${classListingsCount})` },
+                { key: 'event', label: `Events 1–7d (${eventListingsCount})` }
+              ] as Array<{ key: ListingTypeFilter; label: string }>).map((pill) => (
+                <button
+                  key={pill.key}
+                  type="button"
+                  onClick={() => setListingTypeFilter(pill.key)}
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${
+                    listingTypeFilter === pill.key
+                      ? pill.key === 'sports_court'
+                        ? 'bg-teal-600 text-white border-teal-600'
+                        : 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {pill.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredListings.map((event) => {
+                const isCourt = isSportsCourtEvent(event);
+                const subCat = getGatheringSubCategory(event);
+                return (
                   <div
                     key={event.id}
-                    className="bg-slate-50 rounded-2xl border border-slate-200 p-4 flex flex-col justify-between space-y-3 hover:border-amber-400 hover:shadow-md transition"
+                    className={`rounded-2xl border p-4 flex flex-col justify-between space-y-3 hover:shadow-md transition ${
+                      isCourt ? 'bg-teal-50/40 border-teal-200' : 'bg-slate-50 border-slate-200'
+                    }`}
                   >
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
-                          {event.category || 'Workshop'}
+                      <div className="flex items-center justify-between text-[10px] font-black uppercase gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-md ${
+                            isCourt
+                              ? 'bg-teal-600 text-white'
+                              : subCat === 'classes'
+                              ? 'bg-purple-100 text-purple-900'
+                              : subCat === 'activity'
+                              ? 'bg-emerald-100 text-emerald-900'
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {isCourt
+                            ? `Court • ${event.courtDetails?.sport || 'Sports'}`
+                            : event.classSubCategory
+                            ? `${event.classCategory || 'Class'} • ${event.classSubCategory}`
+                            : event.category || 'Event'}
                         </span>
-                        <span className="font-mono text-emerald-700">
-                          {event.price === 0 ? 'FREE' : `₹${event.price}/child`}
+                        <span className="font-mono text-emerald-700 text-xs">
+                          {!event.ticketPrice ? 'FREE' : isCourt ? `₹${event.ticketPrice}/hr` : `₹${event.ticketPrice}`}
                         </span>
                       </div>
 
-                      <h4 className="font-bold text-sm text-slate-900 line-clamp-2">
-                        {event.title}
-                      </h4>
+                      <h4 className="font-bold text-sm text-slate-900 line-clamp-2">{event.title}</h4>
 
-                      <div className="space-y-1 text-xs text-slate-500">
+                      <div className="space-y-1 text-xs text-slate-600">
+                        {isCourt && event.courtDetails && (
+                          <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-teal-900">
+                            <span className="bg-white border border-teal-200 rounded px-1.5 py-0.5">
+                              {event.courtDetails.surfaceType}
+                            </span>
+                            <span className="bg-white border border-teal-200 rounded px-1.5 py-0.5">
+                              {event.courtDetails.courtsCount} court(s)
+                            </span>
+                            <span className="bg-white border border-teal-200 rounded px-1.5 py-0.5">
+                              {event.courtDetails.slotDurationMinutes}m slots
+                            </span>
+                          </div>
+                        )}
                         <div className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{event.date} • {event.time}</span>
+                          <span>{event.courtDetails?.openHours || `${event.date} • ${event.time}`}</span>
                         </div>
                         <div className="flex items-center gap-1.5 truncate">
                           <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -365,12 +1155,15 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                         </div>
                         <div className="flex items-center gap-1.5">
                           <Users className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{event.attendeesCount || 10} / {event.maxCapacity || 25} Registered</span>
+                          <span>
+                            {event.attendeesCount || 0}
+                            {event.maxCapacity ? ` / ${event.maxCapacity}` : ''} Registered
+                          </span>
                         </div>
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                    <div className="pt-2 border-t border-slate-200/80 flex items-center gap-2">
                       <button
                         type="button"
                         onClick={() => {
@@ -380,143 +1173,666 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                         className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
                       >
                         <QrCode className="w-3.5 h-3.5" />
-                        <span>QR Check-In</span>
+                        <span>Check-In</span>
                       </button>
-
                       <button
                         type="button"
                         onClick={() => setSelectedShareQrEvent(event)}
                         className="py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs rounded-lg transition cursor-pointer"
-                        title="Share Host QR Code Pass"
                       >
-                        Share Pass
+                        Share QR
                       </button>
                     </div>
                   </div>
-                ))}
-              </div>
+                );
+              })}
+              {filteredListings.length === 0 && (
+                <div className="col-span-full py-10 text-center text-xs text-slate-500 border border-dashed border-slate-300 rounded-2xl">
+                  No listings match the selected filter.
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        {/* Tab 2: All Events Table */}
-        {activeTab === 'events' && (
+        {/* TAB 3: BOOKINGS MANAGEMENT */}
+        {activeTab === 'bookings' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-black text-slate-900">All Hosted Events Roster</h3>
-                <p className="text-xs text-slate-500">Search, edit, or launch entry scanning stations</p>
+                <h3 className="text-base font-black text-slate-900">Bookings Management</h3>
+                <p className="text-xs text-slate-500">
+                  Track confirmed bookings, check in guests or players, update status, and export records
+                </p>
               </div>
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Filter events..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg outline-hidden font-medium"
-                />
-              </div>
-            </div>
-
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-              {hostEvents
-                .filter(e => !searchQuery || e.title.toLowerCase().includes(searchQuery.toLowerCase()))
-                .map(event => (
-                  <div key={event.id} className="p-4 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-sm text-slate-900">{event.title}</span>
-                        <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full">
-                          {event.category}
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-500">
-                        {event.date} • {event.time} • {event.location}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-xs text-slate-700 mr-2">
-                        {event.attendeesCount || 8} Bookings
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCheckInStationEvent(event);
-                          setShowCheckInStation(true);
-                        }}
-                        className="px-3 py-1.5 bg-slate-900 text-white font-bold text-xs rounded-lg hover:bg-slate-800 transition cursor-pointer flex items-center gap-1"
-                      >
-                        <QrCode className="w-3.5 h-3.5" />
-                        <span>Open Station</span>
-                      </button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        )}
-
-        {/* Tab 3: Checkin Desk Direct View */}
-        {activeTab === 'checkin' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
-            <div className="max-w-xl space-y-2">
-              <h3 className="text-base font-black text-slate-900">
-                Official Dynamic QR Pass Gate Station
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Scan attendee 10-second rotating QR passes or verify by 4-digit booking PIN to guarantee zero screenshot ticket duplication and ensure authentic child entry.
-              </p>
-              <div className="pt-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    setCheckInStationEvent(hostEvents[0] || events[0]);
-                    setShowCheckInStation(true);
-                  }}
-                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center gap-2 cursor-pointer"
+                  onClick={loadBookings}
+                  disabled={isRefreshingBookings}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  <QrCode className="w-4 h-4 stroke-[2.5]" />
-                  <span>Launch Fullscreen Scanner Station</span>
+                  <RefreshCw className={`w-3.5 h-3.5 ${isRefreshingBookings ? 'animate-spin' : ''}`} />
+                  <span>Refresh</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBookingsCsv(filteredBookings)}
+                  className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBookingsExcel(filteredBookings, 'Filtered')}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>Excel (.xlsx)</span>
                 </button>
               </div>
             </div>
+
+            {/* Filters */}
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-2.5 text-xs">
+              <div className="relative md:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search booking ref, buyer, child, phone, email, or listing..."
+                  value={bookingSearch}
+                  onChange={(e) => setBookingSearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:bg-white focus:border-teal-500 outline-none"
+                />
+              </div>
+              <select
+                value={bookingStatusFilter}
+                onChange={(e) => setBookingStatusFilter(e.target.value as 'all' | BookingStatusValue)}
+                className="p-2 border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="all">All Statuses</option>
+                <option value="confirmed">Confirmed</option>
+                <option value="checked_in">Checked In</option>
+                <option value="pending">Pending</option>
+                <option value="completed">Completed</option>
+                <option value="cancelled">Cancelled</option>
+              </select>
+              <select
+                value={bookingTypeFilter}
+                onChange={(e) => setBookingTypeFilter(e.target.value as ListingTypeFilter)}
+                className="p-2 border border-slate-200 rounded-lg bg-white"
+              >
+                <option value="all">All Listing Types</option>
+                <option value="sports_court">Sports Courts</option>
+                <option value="activity">Activities</option>
+                <option value="classes">Classes</option>
+                <option value="event">Events (1–7d)</option>
+              </select>
+            </div>
+
+            {/* Bookings Table */}
+            <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase text-slate-500">
+                    <th className="py-2.5 px-3">Ref / Booked</th>
+                    <th className="py-2.5 px-3">Listing &amp; Slot</th>
+                    <th className="py-2.5 px-3">Customer / Player</th>
+                    <th className="py-2.5 px-3">Qty &amp; Amount</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredBookings.map((b) => (
+                    <tr key={b.id} className="hover:bg-slate-50/80">
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="font-mono font-bold text-slate-900 block">{b.bookingRef}</span>
+                        <span className="text-[10px] text-slate-500">{formatDateDisplay(b.purchasedAt)}</span>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-bold text-slate-900 block line-clamp-1">{b.eventTitle}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap mt-0.5 text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 font-bold text-slate-700">
+                            {listingTypeLabel(b.listingType)}
+                          </span>
+                          <span className="text-slate-500">{b.eventDate} • {b.eventTime}</span>
+                        </div>
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className="font-bold text-slate-900 block">{b.buyerName}</span>
+                        <span className="text-[10px] text-slate-500 block">
+                          {b.childName ? `Player/Child: ${b.childName} • ` : ''}
+                          {b.buyerPhone}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="font-mono font-black text-slate-900 block">
+                          {b.totalPaid === 0 ? 'FREE' : `₹${b.totalPaid.toLocaleString('en-IN')}`}
+                        </span>
+                        <span className="text-[10px] text-slate-500">{b.quantity} slot(s)/pass(es)</span>
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadgeClasses(b.status)}`}>
+                          {statusLabel(b.status)}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1">
+                          {b.status !== 'checked_in' && b.status !== 'completed' && b.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateBookingStatus(b, 'checked_in')}
+                              className="px-2 py-1 rounded bg-purple-600 hover:bg-purple-700 text-white font-bold text-[10px] cursor-pointer"
+                            >
+                              Check In
+                            </button>
+                          )}
+                          {b.status !== 'completed' && b.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateBookingStatus(b, 'completed')}
+                              className="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer"
+                            >
+                              Complete
+                            </button>
+                          )}
+                          {b.status !== 'cancelled' && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateBookingStatus(b, 'cancelled')}
+                              className="px-1.5 py-1 rounded border border-rose-200 text-rose-600 hover:bg-rose-50 text-[10px] cursor-pointer"
+                              title="Cancel Booking"
+                            >
+                              <Ban className="w-3 h-3" />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBooking(b)}
+                            className="px-1.5 py-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer"
+                            title="View Details"
+                          >
+                            <Eye className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredBookings.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-500">
+                        No bookings match your current filters.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
 
-        {/* Tab 4: Payouts */}
-        {activeTab === 'payouts' && (
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
-            <h3 className="text-base font-black text-slate-900">
-              Direct Host Settlements &amp; Bank Account
-            </h3>
-            <p className="text-xs text-slate-600">
-              Ticket payouts are disbursed automatically every Tuesday directly to your verified IFSC bank account.
-            </p>
-            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex items-center justify-between">
+        {/* TAB 4: BOOKING HISTORY */}
+        {activeTab === 'history' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <span className="text-xs text-slate-500 font-bold block">Available for Next Settlement</span>
-                <span className="text-xl font-black font-mono text-emerald-700">₹{(estimatedEarnings * 0.92).toFixed(2)}</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">After standard 8% platform fee &amp; payment processing</span>
+                <h3 className="text-base font-black text-slate-900">Booking &amp; Session History</h3>
+                <p className="text-xs text-slate-500">
+                  Chronological log of completed events, classes, past court slots, and cancellations
+                </p>
               </div>
-              <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">
-                ✓ Bank Account Linked
+              <button
+                type="button"
+                onClick={() => exportBookingsExcel(historyBookings, 'History')}
+                className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export History (.xlsx)</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+              <div className="relative sm:col-span-2">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search past bookings..."
+                  value={historySearch}
+                  onChange={(e) => setHistorySearch(e.target.value)}
+                  className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg bg-slate-50"
+                />
+              </div>
+              <div className="flex items-center gap-1.5">
+                <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <input
+                  type="date"
+                  value={historyFromDate}
+                  onChange={(e) => setHistoryFromDate(e.target.value)}
+                  className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                  title="From Date"
+                />
+              </div>
+              <input
+                type="date"
+                value={historyToDate}
+                onChange={(e) => setHistoryToDate(e.target.value)}
+                className="w-full p-2 border border-slate-200 rounded-lg bg-white"
+                title="To Date"
+              />
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-6 text-xs">
+              <span>
+                Records: <strong>{historyBookings.length}</strong>
               </span>
+              <span>
+                Total Paid (excl. cancelled):{' '}
+                <strong className="font-mono text-emerald-700">
+                  ₹{historyBookings.filter((b) => b.status !== 'cancelled').reduce((s, b) => s + b.totalPaid, 0).toLocaleString('en-IN')}
+                </strong>
+              </span>
+              <span>
+                Completed: <strong>{historyBookings.filter((b) => b.status === 'completed').length}</strong>
+              </span>
+              <span>
+                Cancelled: <strong className="text-rose-700">{historyBookings.filter((b) => b.status === 'cancelled').length}</strong>
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
+              {historyBookings.map((b) => (
+                <div key={b.id} className="p-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-slate-50 text-xs">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-mono font-bold text-slate-700">{b.bookingRef}</span>
+                      <span className="font-bold text-slate-900">{b.eventTitle}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadgeClasses(b.status)}`}>
+                        {statusLabel(b.status)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      {b.eventDate} • {b.eventTime} • {b.buyerName} ({b.quantity}x {b.tierName})
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-mono font-black text-slate-900">
+                      {b.totalPaid === 0 ? 'FREE' : `₹${b.totalPaid.toLocaleString('en-IN')}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBooking(b)}
+                      className="px-2.5 py-1 rounded border border-slate-200 text-[11px] font-bold hover:bg-slate-100 cursor-pointer"
+                    >
+                      Receipt
+                    </button>
+                  </div>
+                </div>
+              ))}
+              {historyBookings.length === 0 && (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  No past or completed bookings found in this date range.
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 5: REPORTS & EXPORTS */}
+        {activeTab === 'reports' && (
+          <div className="space-y-5">
+            <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
+              <div>
+                <h3 className="text-base font-black text-slate-900">Downloadable Reports &amp; Exports</h3>
+                <p className="text-xs text-slate-500">
+                  Generate ready-to-share Excel (.xlsx) and CSV reports for accounting, GST filing, and operations
+                </p>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <button
+                  type="button"
+                  onClick={() => exportBookingsExcel(allBookings, 'Full')}
+                  className="p-4 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-left space-y-1 transition cursor-pointer"
+                >
+                  <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
+                  <span className="block font-black text-xs text-emerald-950">Bookings Report (.xlsx)</span>
+                  <span className="block text-[11px] text-emerald-800">All bookings with fee, GST &amp; net payout columns</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportBookingsCsv(allBookings)}
+                  className="p-4 rounded-xl border border-blue-200 bg-blue-50 hover:bg-blue-100 text-left space-y-1 transition cursor-pointer"
+                >
+                  <Download className="w-5 h-5 text-blue-700" />
+                  <span className="block font-black text-xs text-blue-950">Bookings Export (.csv)</span>
+                  <span className="block text-[11px] text-blue-800">Lightweight CSV for spreadsheets &amp; CRM tools</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={exportListingsExcel}
+                  className="p-4 rounded-xl border border-teal-200 bg-teal-50 hover:bg-teal-100 text-left space-y-1 transition cursor-pointer"
+                >
+                  <Layers className="w-5 h-5 text-teal-700" />
+                  <span className="block font-black text-xs text-teal-950">Listings &amp; Courts (.xlsx)</span>
+                  <span className="block text-[11px] text-teal-800">Complete catalog of courts, classes &amp; events</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={exportSettlementExcel}
+                  className="p-4 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-left space-y-1 transition cursor-pointer"
+                >
+                  <BarChart3 className="w-5 h-5 text-amber-700" />
+                  <span className="block font-black text-xs text-amber-950">Settlement &amp; Tax (.xlsx)</span>
+                  <span className="block text-[11px] text-amber-800">10% + 18% GST, TCS/TDS &amp; category revenue sheet</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Revenue by Category */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                <h4 className="text-sm font-black text-slate-900">Revenue by Category</h4>
+                <div className="space-y-3">
+                  {(['sports_court', 'activity', 'classes', 'event'] as const).map((catKey) => {
+                    const st = analytics.categoryStats[catKey];
+                    const total = analytics.grossRevenue || 1;
+                    const pct = Math.min(100, Math.round((st.gross / total) * 100));
+                    return (
+                      <div key={catKey} className="space-y-1 text-xs">
+                        <div className="flex justify-between font-bold">
+                          <span className="text-slate-800">{listingTypeLabel(catKey)}s ({st.count} bookings)</span>
+                          <span className="font-mono text-slate-900">₹{st.gross.toLocaleString('en-IN')} ({pct}%)</span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              catKey === 'sports_court'
+                                ? 'bg-teal-600'
+                                : catKey === 'classes'
+                                ? 'bg-purple-600'
+                                : catKey === 'activity'
+                                ? 'bg-emerald-600'
+                                : 'bg-orange-500'
+                            }`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                <h4 className="text-sm font-black text-slate-900">Top Performing Listings</h4>
+                {analytics.topListings.length === 0 ? (
+                  <p className="text-xs text-slate-500 py-4">Booking performance will appear here once orders arrive.</p>
+                ) : (
+                  <div className="divide-y divide-slate-100 text-xs">
+                    {analytics.topListings.slice(0, 6).map((item, idx) => (
+                      <div key={idx} className="py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="font-bold text-slate-900 truncate block">{item.title}</span>
+                          <span className="text-[10px] text-slate-500">
+                            {listingTypeLabel(item.type)} • {item.bookings} booking(s) • {item.seats} seat(s)/slot(s)
+                          </span>
+                        </div>
+                        <span className="font-mono font-black text-emerald-700 shrink-0">
+                          ₹{item.gross.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 6: QR CHECK-IN */}
+        {activeTab === 'checkin' && (
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
+            <div className="max-w-xl space-y-2">
+              <h3 className="text-base font-black text-slate-900">Official Dynamic QR Pass Gate Station</h3>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Scan attendee 10-second rotating QR passes or verify by booking reference to prevent duplicate entry for events, classes, activities, and sports court slots.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+              {hostEvents.slice(0, 9).map((evt) => (
+                <div key={evt.id} className="p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-xs text-slate-900 block truncate">{evt.title}</span>
+                    <span className="text-[10px] text-slate-500 block truncate">
+                      {isSportsCourtEvent(evt) ? 'Sports Court' : getGatheringSubCategory(evt)} • {evt.date}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCheckInStationEvent(evt);
+                      setShowCheckInStation(true);
+                    }}
+                    className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                  >
+                    Scan
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 7: PAYOUTS & TAX */}
+        {activeTab === 'payouts' && (
+          <div className="space-y-4">
+            <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Direct Host Settlements &amp; Fee Breakdown ({HOST_AGREEMENT_VERSION})
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    Payouts are disbursed directly to your verified bank account after the platform fee and applicable taxes.
+                  </p>
+                </div>
+                <span className="text-xs font-bold bg-emerald-100 text-emerald-800 px-3 py-1 rounded-full">
+                  ✓ Agreement {HOST_AGREEMENT_VERSION} Active
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                  <span className="text-slate-500 font-bold block">Gross Revenue</span>
+                  <span className="text-xl font-black font-mono text-slate-900">
+                    ₹{analytics.payout.gross.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                  <span className="text-amber-800 font-bold block">
+                    Platform Fee ({PLATFORM_FEE_PCT}%) + GST ({GST_ON_FEE_PCT}%)
+                  </span>
+                  <span className="text-xl font-black font-mono text-amber-900">
+                    -₹{analytics.payout.totalFeeDeduction.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-[10px] text-amber-800 block mt-0.5">
+                    ₹{analytics.payout.platformFee} fee + ₹{analytics.payout.gstOnFee} GST ({EFFECTIVE_FEE_PCT.toFixed(1)}%)
+                  </span>
+                </div>
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+                  <span className="text-blue-800 font-bold block">Est. Statutory TCS / TDS</span>
+                  <span className="text-xl font-black font-mono text-blue-900">
+                    -₹{(analytics.payout.estTcs + analytics.payout.estTds).toFixed(2)}
+                  </span>
+                  <span className="text-[10px] text-blue-800 block mt-0.5">
+                    TCS 0.5% (₹{analytics.payout.estTcs}) • TDS 0.1% (₹{analytics.payout.estTds})
+                  </span>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                  <span className="text-emerald-800 font-bold block">Est. Net Bank Settlement</span>
+                  <span className="text-xl font-black font-mono text-emerald-700">
+                    ₹{analytics.payout.netAfterStatutory.toLocaleString('en-IN')}
+                  </span>
+                  <span className="text-[10px] text-emerald-800 block mt-0.5">
+                    Before any applicable GST on ticket supply
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-bold text-slate-900">Platform Fee &amp; Tax Note (Flat 10% + Applicable Taxes)</p>
+                  <p>
+                    Per Host Master Agreement <strong>{HOST_AGREEMENT_VERSION}</strong>, Vernunt charges a flat{' '}
+                    <strong>{PLATFORM_FEE_PCT}% platform fee + {GST_ON_FEE_PCT}% GST on the fee ({EFFECTIVE_FEE_PCT.toFixed(1)}% total deduction)</strong>.
+                    TCS (Sec 52 CGST Act) and TDS (Sec 194-O Income Tax Act) apply strictly where statutory thresholds are met.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={exportSettlementExcel}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-xl flex items-center gap-2 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-4 h-4" />
+                <span>Download Settlement &amp; Tax Sheet (.xlsx)</span>
+              </button>
             </div>
           </div>
         )}
       </main>
 
-      {/* Modals */}
-      {showCreateModal && (
+      {/* Booking Details Modal */}
+      {selectedBooking && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-xs"
+          onClick={() => setSelectedBooking(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-slate-900 text-white p-4 flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-300 block">Booking Receipt &amp; Actions</span>
+                <h3 className="font-black text-sm font-mono">{selectedBooking.bookingRef}</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedBooking(null)}
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 text-xs">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-slate-400 block">Listing</span>
+                <span className="font-bold text-sm text-slate-900 block">{selectedBooking.eventTitle}</span>
+                <span className="text-slate-500">
+                  {listingTypeLabel(selectedBooking.listingType)} • {selectedBooking.eventDate} • {selectedBooking.eventTime}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Customer</span>
+                  <span className="font-bold text-slate-900 block">{selectedBooking.buyerName}</span>
+                  {selectedBooking.childName && (
+                    <span className="text-[11px] text-slate-600 block">Child/Player: {selectedBooking.childName}</span>
+                  )}
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block">Status</span>
+                  <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[10px] font-bold border ${statusBadgeClasses(selectedBooking.status)}`}>
+                    {statusLabel(selectedBooking.status)}
+                  </span>
+                </div>
+                <div className="col-span-2 flex flex-wrap gap-3 pt-1.5 border-t border-slate-200 text-[11px] text-slate-600">
+                  {selectedBooking.buyerPhone && (
+                    <span className="inline-flex items-center gap-1">
+                      <Phone className="w-3 h-3" /> {selectedBooking.buyerPhone}
+                    </span>
+                  )}
+                  {selectedBooking.buyerEmail && (
+                    <span className="inline-flex items-center gap-1">
+                      <Mail className="w-3 h-3" /> {selectedBooking.buyerEmail}
+                    </span>
+                  )}
+                </div>
+              </div>
+              {(() => {
+                const fee = calculatePayoutBreakdown(selectedBooking.status === 'cancelled' ? 0 : selectedBooking.totalPaid);
+                return (
+                  <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 space-y-1 text-[11px]">
+                    <div className="flex justify-between">
+                      <span>Amount Paid ({selectedBooking.quantity}x {selectedBooking.tierName})</span>
+                      <strong className="font-mono">₹{selectedBooking.totalPaid.toLocaleString('en-IN')}</strong>
+                    </div>
+                    <div className="flex justify-between text-slate-600">
+                      <span>Platform Fee (10% + 18% GST)</span>
+                      <span className="font-mono">-₹{fee.totalFeeDeduction.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-emerald-800 border-t border-emerald-200 pt-1">
+                      <span>Est. Net to Host (before TCS/TDS)</span>
+                      <span className="font-mono">₹{fee.netBeforeStatutory.toFixed(2)}</span>
+                    </div>
+                  </div>
+                );
+              })()}
+              {selectedBooking.notes && (
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-950 text-[11px]">
+                  <strong>Note:</strong> {selectedBooking.notes}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2 pt-2">
+                {selectedBooking.status !== 'checked_in' && selectedBooking.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateBookingStatus(selectedBooking, 'checked_in')}
+                    className="flex-1 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-lg cursor-pointer"
+                  >
+                    Mark Checked In
+                  </button>
+                )}
+                {selectedBooking.status !== 'completed' && selectedBooking.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateBookingStatus(selectedBooking, 'completed')}
+                    className="flex-1 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg cursor-pointer"
+                  >
+                    Mark Completed
+                  </button>
+                )}
+                {selectedBooking.status !== 'cancelled' && (
+                  <button
+                    type="button"
+                    onClick={() => handleUpdateBookingStatus(selectedBooking, 'cancelled')}
+                    className="py-2 px-3 border border-rose-200 text-rose-600 hover:bg-rose-50 font-bold rounded-lg cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create Event / Class / Sports Court Wizard */}
+      {wizardState.open && (
         <CreateEventWizardModal
-          onClose={() => setShowCreateModal(false)}
+          onClose={() => setWizardState((prev) => ({ ...prev, open: false }))}
+          initialSubCategory={wizardState.subCategory}
+          initialActivitySubType={wizardState.activitySubType}
           onAddEvent={(newEvent) => {
             onAddEvent(newEvent);
-            setShowCreateModal(false);
+            setWizardState((prev) => ({ ...prev, open: false }));
+            showToast(`Published "${newEvent.title}" successfully!`);
           }}
-          userProfile={currentUserProfile}
+          userProfile={effectiveHostProfile}
         />
       )}
 

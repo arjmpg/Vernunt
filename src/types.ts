@@ -698,6 +698,50 @@ export interface CommunityEvent {
   eventAddOns?: EventAddOn[];
   tourHighlights?: string[];
   learningOutcomes?: string[];
+  // Sports Court Bookings (placed under Activities) & Structured Class Categories
+  activitySubType?: 'sports_court' | 'sports_camp' | 'swimming' | 'chess' | 'adventure' | 'workshop' | 'general';
+  classCategory?: string;
+  classSubCategory?: string;
+  courtDetails?: SportsCourtDetails;
+  hostId?: string;
+  organizerEmail?: string;
+}
+
+export interface SportsCourtDetails {
+  sportType:
+    | 'Tennis'
+    | 'Football / Turf'
+    | 'Badminton'
+    | 'Basketball'
+    | 'Cricket / Box Cricket'
+    | 'Pickleball'
+    | 'Squash'
+    | 'Table Tennis'
+    | 'Swimming Lane'
+    | 'Volleyball'
+    | 'Skating Rink'
+    | 'Multi-Sport Court';
+  courtSubType: string;
+  surfaceType: string;
+  environment: 'Indoor' | 'Outdoor' | 'Covered Outdoor';
+  lightingAvailable: boolean;
+  courtsCount: number;
+  maxPlayersPerCourt: number;
+  slotDurationMinutes: 30 | 60 | 90 | 120;
+  hourlyRate: number;
+  peakHourlyRate?: number;
+  peakHoursLabel?: string;
+  equipmentRentalAvailable: boolean;
+  equipmentRentalNote?: string;
+  amenities: string[];
+  rulesAndShoePolicy?: string;
+  openDays?: string;
+  operatingHours?: string;
+  bookingTimeSlots?: string[];
+  allowCoachingAddon?: boolean;
+  coachingAddonPrice?: number;
+  instantConfirmation?: boolean;
+  cancellationPolicy?: string;
 }
 
 export interface SpecialistProfile {

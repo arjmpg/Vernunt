@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CommunityEvent, TicketTier, EventScheduleItem } from '../../types.ts';
+import { CommunityEvent, TicketTier, EventScheduleItem, SportsCourtDetails } from '../../types.ts';
 import { 
   X, Plus, Trash2, Calendar, Clock, MapPin, Ticket, 
   Sparkles, Image, Tag, ShieldCheck, DollarSign, Check, Users,
@@ -13,6 +13,13 @@ import { doc, setDoc } from 'firebase/firestore';
 import EventHostQrShareModal from './EventHostQrShareModal.tsx';
 import { fetchAiCatalogAssist } from '../../utils/marketplaceAiEngine.ts';
 import { triggerAutoIndex } from '../../services/seoAutoIndexer.ts';
+import {
+  SPORTS_COURT_CATEGORIES,
+  CLASS_CATEGORIES,
+  COURT_AMENITIES_OPTIONS,
+  COURT_SURFACE_OPTIONS,
+  DEFAULT_COURT_TIME_SLOTS
+} from '../../utils/gatheringCategories.ts';
 
 interface CreateEventWizardModalProps {
   userProfile: any;
@@ -21,6 +28,7 @@ interface CreateEventWizardModalProps {
   onDirectBook?: (newEvent: CommunityEvent) => void;
   customCategories?: any[];
   initialSubCategory?: 'event' | 'classes' | 'activity';
+  initialActivitySubType?: 'sports_court' | 'general';
 }
 
 export default function CreateEventWizardModal({
@@ -29,13 +37,19 @@ export default function CreateEventWizardModal({
   onAddEvent,
   onDirectBook,
   customCategories = [],
-  initialSubCategory
+  initialSubCategory,
+  initialActivitySubType
 }: CreateEventWizardModalProps) {
   // Published Event QR Stage
   const [publishedEvent, setPublishedEvent] = useState<CommunityEvent | null>(null);
 
   // Top-Level Classification: Event vs Classes vs Activity
-  const [itemCategoryType, setItemCategoryType] = useState<'event' | 'classes' | 'activity'>(initialSubCategory || 'event');
+  const [itemCategoryType, setItemCategoryType] = useState<'event' | 'classes' | 'activity'>(
+    initialActivitySubType === 'sports_court' ? 'activity' : (initialSubCategory || 'event')
+  );
+  const [activitySubType, setActivitySubType] = useState<'sports_court' | 'general'>(
+    initialActivitySubType || 'general'
+  );
 
   // Delivery Mode: Physical In-Person vs Virtual Online
   const [deliveryMode, setDeliveryMode] = useState<'physical' | 'virtual'>('physical');
@@ -43,13 +57,15 @@ export default function CreateEventWizardModal({
   // Basic Information
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('Event');
+  const [category, setCategory] = useState(
+    initialActivitySubType === 'sports_court' ? 'Sports Court' : initialSubCategory === 'classes' ? 'Class' : initialSubCategory === 'activity' ? 'Activity' : 'Event'
+  );
   
   // Date and Time: Start Date and End Date
   const todayStr = new Date().toISOString().split('T')[0];
   const [startDate, setStartDate] = useState(todayStr);
   const [endDate, setEndDate] = useState(todayStr);
-  const [time, setTime] = useState('');
+  const [time, setTime] = useState(initialActivitySubType === 'sports_court' ? '06:00 AM – 10:00 PM' : '');
 
   // Physical Location Fields
   const [location, setLocation] = useState(userProfile?.location?.address || '');
@@ -61,7 +77,9 @@ export default function CreateEventWizardModal({
   const [virtualPlatform, setVirtualPlatform] = useState('Google Meet');
   const [virtualMeetingDetails, setVirtualMeetingDetails] = useState('');
 
-  // Classes Specific Dynamic Fields
+  // Classes Specific Dynamic Fields + Structured Categories
+  const [classCategory, setClassCategory] = useState<string>(CLASS_CATEGORIES[0].label);
+  const [classSubCategory, setClassSubCategory] = useState<string>(CLASS_CATEGORIES[0].subCategories[0]);
   const [subjectSkill, setSubjectSkill] = useState('');
   const [batchSchedule, setBatchSchedule] = useState('');
   const [batchSize, setBatchSize] = useState<number>(15);
@@ -71,6 +89,30 @@ export default function CreateEventWizardModal({
   const [activityTheme, setActivityTheme] = useState('');
   const [suppliesProvided, setSuppliesProvided] = useState('');
   const [thingsToBring, setThingsToBring] = useState('');
+
+  // Sports Court Specific Details (placed under Activities)
+  const defaultTennisMeta = SPORTS_COURT_CATEGORIES[0];
+  const [courtSportType, setCourtSportType] = useState<SportsCourtDetails['sportType']>(defaultTennisMeta.sportType);
+  const [courtSubType, setCourtSubType] = useState<string>(defaultTennisMeta.subTypes[0]);
+  const [courtSurfaceType, setCourtSurfaceType] = useState<string>(defaultTennisMeta.defaultSurfaces[0]);
+  const [courtEnvironment, setCourtEnvironment] = useState<'Indoor' | 'Outdoor' | 'Covered Outdoor'>('Outdoor');
+  const [courtLighting, setCourtLighting] = useState<boolean>(true);
+  const [courtsCount, setCourtsCount] = useState<number>(2);
+  const [maxPlayersPerCourt, setMaxPlayersPerCourt] = useState<number>(defaultTennisMeta.defaultMaxPlayers);
+  const [slotDurationMinutes, setSlotDurationMinutes] = useState<30 | 60 | 90 | 120>(defaultTennisMeta.defaultSlotMinutes);
+  const [courtHourlyRate, setCourtHourlyRate] = useState<number>(defaultTennisMeta.defaultHourlyRate);
+  const [courtPeakRate, setCourtPeakRate] = useState<string>('800');
+  const [courtPeakHoursLabel, setCourtPeakHoursLabel] = useState<string>('6:00 PM – 10:00 PM & Weekends');
+  const [courtEquipRental, setCourtEquipRental] = useState<boolean>(true);
+  const [courtEquipNote, setCourtEquipNote] = useState<string>(defaultTennisMeta.defaultEquipmentNote);
+  const [courtAmenities, setCourtAmenities] = useState<string[]>(defaultTennisMeta.defaultAmenities);
+  const [courtRulesPolicy, setCourtRulesPolicy] = useState<string>(defaultTennisMeta.defaultRule);
+  const [courtOpenDays, setCourtOpenDays] = useState<string>('Mon – Sun');
+  const [courtOperatingHours, setCourtOperatingHours] = useState<string>('06:00 AM – 10:00 PM');
+  const [courtCoachingAddon, setCourtCoachingAddon] = useState<boolean>(false);
+  const [courtCoachingPrice, setCourtCoachingPrice] = useState<string>('500');
+  const [courtInstantConfirm, setCourtInstantConfirm] = useState<boolean>(true);
+  const [courtCancellationPolicy, setCourtCancellationPolicy] = useState<string>('Free reschedule up to 6 hours before slot time.');
 
   // Event Specific Dynamic Fields
   const [eventGenre, setEventGenre] = useState('');
@@ -84,8 +126,10 @@ export default function CreateEventWizardModal({
   const [tagsStr, setTagsStr] = useState('');
   
   // Recurring slots
-  const [isRecurring, setIsRecurring] = useState(false);
-  const [recurringSlots, setRecurringSlots] = useState<string[]>([]);
+  const [isRecurring, setIsRecurring] = useState(initialActivitySubType === 'sports_court');
+  const [recurringSlots, setRecurringSlots] = useState<string[]>(
+    initialActivitySubType === 'sports_court' ? DEFAULT_COURT_TIME_SLOTS.fullDay : []
+  );
   const [newSlotInput, setNewSlotInput] = useState('');
 
   // Ticket Tiers Builder (WooEvents)
@@ -172,22 +216,46 @@ export default function CreateEventWizardModal({
     }
   };
 
+  const applyCourtSportDefaults = (sportType: SportsCourtDetails['sportType']) => {
+    const meta = SPORTS_COURT_CATEGORIES.find((c) => c.sportType === sportType) || SPORTS_COURT_CATEGORIES[0];
+    setCourtSportType(meta.sportType);
+    setCourtSubType(meta.subTypes[0]);
+    setCourtSurfaceType(meta.defaultSurfaces[0]);
+    setMaxPlayersPerCourt(meta.defaultMaxPlayers);
+    setSlotDurationMinutes(meta.defaultSlotMinutes);
+    setCourtHourlyRate(meta.defaultHourlyRate);
+    setCourtAmenities(meta.defaultAmenities);
+    setCourtEquipNote(meta.defaultEquipmentNote);
+    setCourtRulesPolicy(meta.defaultRule);
+    setCategory(`${meta.shortLabel} Court`);
+    setTagsStr(`${meta.shortLabel}, Sports Court, Court Booking, ${meta.subTypes[0]}, Activity`);
+    setIsRecurring(true);
+    if (recurringSlots.length === 0) setRecurringSlots(DEFAULT_COURT_TIME_SLOTS.fullDay);
+    if (!time.trim()) setTime('06:00 AM – 10:00 PM');
+  };
+
   // Sync category display name when itemCategoryType switches
   const handleItemTypeChange = (type: 'event' | 'classes' | 'activity') => {
     setItemCategoryType(type);
     if (type === 'classes') {
-      setCategory('Class');
+      setActivitySubType('general');
+      setCategory(classCategory || 'Class');
       if (!title || title.includes('Workshop') || title.includes('Event') || title.includes('Activity') || title.includes('Carnival')) {
         setTitle('Permanent Music / Tuition Class');
       }
-      setTagsStr('Tuition, Music, Permanent Class, Kids, Learning');
+      setTagsStr(`${classCategory}, ${classSubCategory}, Permanent Class, Kids, Learning`);
     } else if (type === 'activity') {
-      setCategory('Activity');
-      if (!title || title.includes('Class') || title.includes('Event') || title.includes('Activity') || title.includes('Carnival')) {
-        setTitle('Junior Swimming / Chess / Sports Summer Camp');
+      if (activitySubType === 'sports_court') {
+        applyCourtSportDefaults(courtSportType);
+      } else {
+        setCategory('Activity');
+        if (!title || title.includes('Class') || title.includes('Event') || title.includes('Activity') || title.includes('Carnival')) {
+          setTitle('Junior Swimming / Chess / Sports Summer Camp');
+        }
+        setTagsStr('Swimming, Chess, Sports, Summer Camp, Activity');
       }
-      setTagsStr('Swimming, Chess, Sports, Summer Camp, Activity');
     } else {
+      setActivitySubType('general');
       setCategory('Event');
       if (!title || title.includes('Class') || title.includes('Activity') || title.includes('Camp')) {
         setTitle('Weekend Family Carnival (1–7 Days)');
@@ -308,72 +376,170 @@ export default function CreateEventWizardModal({
         isInfluencerHost: isInfluencer
       } as any, userProfile);
 
+      const isCourt = itemCategoryType === 'activity' && activitySubType === 'sports_court';
+      const selectedCourtMeta = SPORTS_COURT_CATEGORIES.find((c) => c.sportType === courtSportType) || SPORTS_COURT_CATEGORIES[0];
+      const computedCourtTiers: TicketTier[] = isCourt
+        ? [
+            {
+              id: 'court-tier-standard',
+              name: `${selectedCourtMeta.shortLabel} Court – Standard ${slotDurationMinutes} Min Slot`,
+              price: Math.max(0, Number(courtHourlyRate) || 0),
+              capacity: Math.max(1, Number(courtsCount) || 1),
+              remainingStock: Math.max(1, Number(courtsCount) || 1),
+              description: `${courtSubType} • ${courtSurfaceType} • Up to ${maxPlayersPerCourt} players`,
+              maxPerOrder: Math.max(1, Number(courtsCount) || 1),
+              includesKit: false
+            },
+            ...(Number(courtPeakRate) > 0
+              ? [
+                  {
+                    id: 'court-tier-peak',
+                    name: `Peak / Floodlight Slot (${courtPeakHoursLabel || 'Evening & Weekends'})`,
+                    price: Math.max(0, Number(courtPeakRate) || 0),
+                    capacity: Math.max(1, Number(courtsCount) || 1),
+                    remainingStock: Math.max(1, Number(courtsCount) || 1),
+                    description: `Floodlit ${courtSubType} slot • Up to ${maxPlayersPerCourt} players`,
+                    maxPerOrder: Math.max(1, Number(courtsCount) || 1),
+                    includesKit: false
+                  }
+                ]
+              : []),
+            ...(courtCoachingAddon && Number(courtCoachingPrice) > 0
+              ? [
+                  {
+                    id: 'court-tier-coaching',
+                    name: `Court Slot + Certified Coach Session`,
+                    price: Math.max(0, (Number(courtHourlyRate) || 0) + (Number(courtCoachingPrice) || 0)),
+                    capacity: Math.max(1, Number(courtsCount) || 1),
+                    remainingStock: Math.max(1, Number(courtsCount) || 1),
+                    description: `${slotDurationMinutes} min court booking plus 1-on-1 / small group coach`,
+                    maxPerOrder: 2,
+                    includesKit: true
+                  }
+                ]
+              : [])
+          ]
+        : ticketTiers;
+
+      const resolvedBasePrice = isCourt ? Math.max(0, Number(courtHourlyRate) || 0) : basePrice;
+      const resolvedTotalCapacity = isCourt ? Math.max(1, Number(courtsCount) || 1) : totalCapacity;
+      const resolvedCourtDetails: SportsCourtDetails | undefined = isCourt
+        ? {
+            sportType: courtSportType,
+            courtSubType,
+            surfaceType: courtSurfaceType,
+            environment: courtEnvironment,
+            lightingAvailable: courtLighting,
+            courtsCount: Math.max(1, Number(courtsCount) || 1),
+            maxPlayersPerCourt: Math.max(1, Number(maxPlayersPerCourt) || 4),
+            slotDurationMinutes,
+            hourlyRate: Math.max(0, Number(courtHourlyRate) || 0),
+            peakHourlyRate: Number(courtPeakRate) > 0 ? Number(courtPeakRate) : undefined,
+            peakHoursLabel: courtPeakHoursLabel.trim() || undefined,
+            equipmentRentalAvailable: courtEquipRental,
+            equipmentRentalNote: courtEquipNote.trim() || undefined,
+            amenities: courtAmenities,
+            rulesAndShoePolicy: courtRulesPolicy.trim() || undefined,
+            openDays: courtOpenDays.trim() || 'Mon – Sun',
+            operatingHours: courtOperatingHours.trim() || time.trim(),
+            bookingTimeSlots: recurringSlots.length > 0 ? recurringSlots : DEFAULT_COURT_TIME_SLOTS.fullDay,
+            allowCoachingAddon: courtCoachingAddon,
+            coachingAddonPrice: courtCoachingAddon && Number(courtCoachingPrice) > 0 ? Number(courtCoachingPrice) : undefined,
+            instantConfirmation: courtInstantConfirm,
+            cancellationPolicy: courtCancellationPolicy.trim() || undefined
+          }
+        : undefined;
+
       // Default high quality image based on category
-      const fallbackImage = itemCategoryType === 'classes' 
+      const fallbackImage = isCourt
+        ? selectedCourtMeta.defaultPhotoUrl
+        : itemCategoryType === 'classes' 
         ? 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=600&q=80'
         : itemCategoryType === 'activity'
         ? 'https://images.unsplash.com/photo-1516627145497-ae6968895b74?auto=format&fit=crop&w=600&q=80'
         : 'https://images.unsplash.com/photo-1544717305-2782549b5136?auto=format&fit=crop&w=600&q=80';
 
       const resolvedDateString = startDate === endDate ? startDate : `${startDate} to ${endDate}`;
+      const resolvedTags = Array.from(
+        new Set([
+          ...tagsStr.split(',').map((t) => t.trim()).filter(Boolean),
+          ...(isCourt ? [selectedCourtMeta.shortLabel, 'Sports Court', 'Court Booking', courtSubType] : []),
+          ...(itemCategoryType === 'classes' ? [classCategory, classSubCategory].filter(Boolean) : [])
+        ])
+      );
 
       const newEvent: CommunityEvent = {
-        id: `evt-${Date.now()}`,
+        id: isCourt ? `court-${Date.now()}` : `evt-${Date.now()}`,
         title: title.trim(),
-        description: description.trim() || `Exciting ${itemCategoryType} designed for kids and families with hands-on engagement.`,
-        category: category,
+        description:
+          description.trim() ||
+          (isCourt
+            ? `Bookable ${courtEnvironment.toLowerCase()} ${selectedCourtMeta.label} (${courtSubType}, ${courtSurfaceType}) for up to ${maxPlayersPerCourt} players.`
+            : `Exciting ${itemCategoryType} designed for kids and families with hands-on engagement.`),
+        category: isCourt ? `${selectedCourtMeta.shortLabel} Court` : itemCategoryType === 'classes' ? classCategory : category,
         date: resolvedDateString,
         startDate: startDate,
         endDate: endDate,
-        time: time.trim(),
+        time: time.trim() || courtOperatingHours.trim() || '06:00 AM – 10:00 PM',
         location: deliveryMode === 'virtual' ? 'Virtual (Online via Google Meet & Chat)' : location.trim(),
-        hostName: userProfile?.parentName || 'Community Organizer',
+        hostName: userProfile?.companyName || userProfile?.parentName || 'Community Organizer',
         ...(userProfile?.id ? { hostId: userProfile.id } : {}),
         ...(userProfile?.email ? { organizerEmail: userProfile.email } : {}),
         attendeesCount: 0,
+        attendeesUnitLabel: isCourt ? 'Slots Booked' : undefined,
         joined: false,
         photoUrl: photoUrl.trim() || fallbackImage,
-        tags: tagsStr.split(',').map(t => t.trim()).filter(Boolean),
-        ticketPrice: basePrice,
-        maxCapacity: totalCapacity,
-        targetAgeRange: targetAgeRange.trim(),
+        tags: resolvedTags,
+        ticketPrice: resolvedBasePrice,
+        maxCapacity: resolvedTotalCapacity,
+        targetAgeRange: targetAgeRange.trim() || (isCourt ? 'All Ages & Families' : ''),
         venueAddressDetails: deliveryMode === 'virtual' ? `Online Platform: ${virtualPlatform}` : venueDetails.trim(),
         googleMapsUrl: deliveryMode === 'virtual' ? '' : (googleMapsUrl.trim() || `https://maps.google.com/?q=${encodeURIComponent(location.trim())}`),
         lat: (typeof userProfile?.location?.lat === 'number' ? userProfile.location.lat : 12.9716) + (Math.random() - 0.5) * 0.005,
         lng: (typeof userProfile?.location?.lng === 'number' ? userProfile.location.lng : 77.5946) + (Math.random() - 0.5) * 0.005,
+        iconEmoji: isCourt ? selectedCourtMeta.emoji : undefined,
         
         // Multi-day, Classification & Virtual Links
-        itemCategoryType: itemCategoryType,
-        deliveryMode: deliveryMode,
-        googleChatLink: deliveryMode === 'virtual' ? googleChatLink.trim() : undefined,
-        virtualPlatform: deliveryMode === 'virtual' ? virtualPlatform : undefined,
-        virtualMeetingDetails: deliveryMode === 'virtual' ? virtualMeetingDetails.trim() : undefined,
+        itemCategoryType: isCourt ? 'activity' : itemCategoryType,
+        activitySubType: isCourt ? 'sports_court' : itemCategoryType === 'activity' ? 'general' : undefined,
+        classCategory: itemCategoryType === 'classes' ? classCategory : undefined,
+        classSubCategory: itemCategoryType === 'classes' ? classSubCategory : undefined,
+        courtDetails: resolvedCourtDetails,
+        eventType: isCourt ? 'activity' : itemCategoryType === 'classes' ? 'class' : itemCategoryType,
+        deliveryMode: isCourt ? 'physical' : deliveryMode,
+        googleChatLink: !isCourt && deliveryMode === 'virtual' ? googleChatLink.trim() : undefined,
+        virtualPlatform: !isCourt && deliveryMode === 'virtual' ? virtualPlatform : undefined,
+        virtualMeetingDetails: !isCourt && deliveryMode === 'virtual' ? virtualMeetingDetails.trim() : undefined,
         
         // Dynamic category attributes
-        subjectSkill: itemCategoryType === 'classes' ? subjectSkill.trim() : undefined,
+        subjectSkill: itemCategoryType === 'classes' ? (subjectSkill.trim() || classSubCategory) : undefined,
         batchSchedule: itemCategoryType === 'classes' ? batchSchedule.trim() : undefined,
         batchSize: itemCategoryType === 'classes' ? batchSize : undefined,
         prerequisites: itemCategoryType === 'classes' ? prerequisites.trim() : undefined,
-        activityTheme: itemCategoryType === 'activity' ? activityTheme.trim() : undefined,
-        suppliesProvided: itemCategoryType === 'activity' ? suppliesProvided.trim() : undefined,
-        thingsToBring: itemCategoryType === 'activity' ? thingsToBring.trim() : undefined,
+        activityTheme: itemCategoryType === 'activity' ? (isCourt ? `${selectedCourtMeta.label} • ${courtSubType}` : activityTheme.trim()) : undefined,
+        suppliesProvided: itemCategoryType === 'activity' ? (isCourt ? courtEquipNote.trim() : suppliesProvided.trim()) : undefined,
+        thingsToBring: itemCategoryType === 'activity' ? (isCourt ? courtRulesPolicy.trim() : thingsToBring.trim()) : undefined,
         eventGenre: itemCategoryType === 'event' ? eventGenre.trim() : undefined,
         chiefGuest: itemCategoryType === 'event' ? chiefGuest.trim() : undefined,
         dressCode: itemCategoryType === 'event' ? dressCode.trim() : undefined,
         refreshmentsIncluded: itemCategoryType === 'event' ? refreshmentsIncluded.trim() : undefined,
 
         // WooEvents parameters
-        ticketTiers: ticketTiers,
+        ticketTiers: computedCourtTiers,
         scheduleAgenda: scheduleAgenda,
-        isRecurring: isRecurring,
-        recurringSlots: isRecurring ? recurringSlots : undefined,
+        isRecurring: isCourt ? true : isRecurring,
+        recurringSlots: isCourt
+          ? (recurringSlots.length > 0 ? recurringSlots : DEFAULT_COURT_TIME_SLOTS.fullDay)
+          : isRecurring
+          ? recurringSlots
+          : undefined,
         freeTicketsQuota: policy.freeTicketsQuota,
         freeTicketsIssued: 0,
         isInfluencerHost: isInfluencer,
         hostRole: hostRole,
         isMock: false, // Genuine user-created listing!
         organizerContact: {
-          name: userProfile?.parentName || 'Organizer',
+          name: userProfile?.companyName || userProfile?.parentName || 'Organizer',
           phone: userProfile?.phoneNumber,
           email: userProfile?.email
         }
@@ -919,7 +1085,55 @@ export default function CreateEventWizardModal({
                 <div className="p-4 bg-blue-50/50 rounded-2xl border border-blue-200 space-y-3">
                   <div className="flex items-center gap-1.5 text-blue-900 font-bold text-xs">
                     <BookOpen className="w-4 h-4 text-blue-600" />
-                    <span>Classes & Curriculum Specific Details</span>
+                    <span>Classes Category, Sub-Category &amp; Curriculum Details</span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Class Category *
+                      </label>
+                      <select
+                        value={classCategory}
+                        onChange={(e) => {
+                          const nextCat = e.target.value;
+                          setClassCategory(nextCat);
+                          const found = CLASS_CATEGORIES.find((c) => c.label === nextCat);
+                          if (found) {
+                            setClassSubCategory(found.subCategories[0]);
+                            setCategory(nextCat);
+                            if (!subjectSkill.trim()) setSubjectSkill(found.subCategories[0]);
+                          }
+                        }}
+                        className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs font-semibold"
+                      >
+                        {CLASS_CATEGORIES.map((cat) => (
+                          <option key={cat.id} value={cat.label}>
+                            {cat.emoji} {cat.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">
+                        Class Sub-Category *
+                      </label>
+                      <select
+                        value={classSubCategory}
+                        onChange={(e) => {
+                          setClassSubCategory(e.target.value);
+                          setSubjectSkill(e.target.value);
+                        }}
+                        className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs font-semibold"
+                      >
+                        {(CLASS_CATEGORIES.find((c) => c.label === classCategory)?.subCategories || []).map((sub) => (
+                          <option key={sub} value={sub}>
+                            {sub}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -980,54 +1194,445 @@ export default function CreateEventWizardModal({
                 </div>
               )}
 
-              {/* DYNAMIC FIELDS: ACTIVITY SPECIFIC */}
+              {/* DYNAMIC FIELDS: ACTIVITY & SPORTS COURT BOOKING */}
               {itemCategoryType === 'activity' && (
-                <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200 space-y-3">
-                  <div className="flex items-center gap-1.5 text-emerald-900 font-bold text-xs">
-                    <Palette className="w-4 h-4 text-emerald-600" />
-                    <span>Activity & Workshop Specific Details</span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-3">
+                  {/* Activity Sub-Type Switch: General Activity vs Sports Court Booking */}
+                  <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Activity Focus / Theme
-                      </label>
-                      <input
-                        type="text"
-                        value={activityTheme}
-                        onChange={(e) => setActivityTheme(e.target.value)}
-                        placeholder="e.g. Pottery, Obstacle Course, Sensory Play"
-                        className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
-                      />
+                      <span className="text-[11px] font-black uppercase text-emerald-900 block">
+                        Activity Listing Type
+                      </span>
+                      <span className="text-[10px] text-emerald-800">
+                        List sports camps/workshops or hourly tennis, football &amp; sports court bookings
+                      </span>
                     </div>
-
-                    <div>
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Supplies & Equipment Provided
-                      </label>
-                      <input
-                        type="text"
-                        value={suppliesProvided}
-                        onChange={(e) => setSuppliesProvided(e.target.value)}
-                        placeholder="e.g. Clay, canvas, brushes, safety aprons"
-                        className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
-                      />
+                    <div className="grid grid-cols-2 gap-1 p-1 bg-white rounded-xl border border-emerald-200 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivitySubType('general');
+                          setCategory('Activity');
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          activitySubType === 'general'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        🏊 Sports / Camp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActivitySubType('sports_court');
+                          setDeliveryMode('physical');
+                          applyCourtSportDefaults(courtSportType);
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                          activitySubType === 'sports_court'
+                            ? 'bg-teal-700 text-white shadow-2xs'
+                            : 'text-slate-600 hover:bg-slate-50'
+                        }`}
+                      >
+                        🎾 Court Booking
+                      </button>
                     </div>
                   </div>
 
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      What Kids Should Bring
-                    </label>
-                    <input
-                      type="text"
-                      value={thingsToBring}
-                      onChange={(e) => setThingsToBring(e.target.value)}
-                      placeholder="e.g. Water bottle, change of clothes, comfortable sneakers"
-                      className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
-                    />
-                  </div>
+                  {activitySubType === 'sports_court' ? (
+                    <div className="p-4 bg-teal-50/60 rounded-2xl border border-teal-200 space-y-3.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5 text-teal-950 font-black text-xs">
+                          <Trophy className="w-4 h-4 text-teal-700" />
+                          <span>Sports Court Booking Details (Tennis, Football &amp; More)</span>
+                        </div>
+                        <span className="text-[10px] font-bold bg-white text-teal-800 border border-teal-200 px-2 py-0.5 rounded-full">
+                          Listed Under Activities
+                        </span>
+                      </div>
+
+                      {/* Sport Category & Court Sub-Type */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Sport Category *
+                          </label>
+                          <select
+                            value={courtSportType}
+                            onChange={(e) => applyCourtSportDefaults(e.target.value as SportsCourtDetails['sportType'])}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs font-semibold"
+                          >
+                            {SPORTS_COURT_CATEGORIES.map((sc) => (
+                              <option key={sc.sportType} value={sc.sportType}>
+                                {sc.emoji} {sc.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Court Sub-Category *
+                          </label>
+                          <select
+                            value={courtSubType}
+                            onChange={(e) => setCourtSubType(e.target.value)}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs font-semibold"
+                          >
+                            {(SPORTS_COURT_CATEGORIES.find((c) => c.sportType === courtSportType)?.subTypes || []).map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Surface, Environment & Courts Count */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Surface Type</label>
+                          <select
+                            value={courtSurfaceType}
+                            onChange={(e) => setCourtSurfaceType(e.target.value)}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          >
+                            {COURT_SURFACE_OPTIONS.map((s) => (
+                              <option key={s} value={s}>{s}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Setting</label>
+                          <select
+                            value={courtEnvironment}
+                            onChange={(e) => setCourtEnvironment(e.target.value as 'Indoor' | 'Outdoor' | 'Covered Outdoor')}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          >
+                            <option value="Outdoor">Outdoor</option>
+                            <option value="Indoor">Indoor</option>
+                            <option value="Covered Outdoor">Covered Outdoor</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">No. of Courts</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={50}
+                            value={courtsCount}
+                            onChange={(e) => setCourtsCount(Math.max(1, Number(e.target.value) || 1))}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Max Players</label>
+                          <input
+                            type="number"
+                            min={1}
+                            max={40}
+                            value={maxPlayersPerCourt}
+                            onChange={(e) => setMaxPlayersPerCourt(Math.max(1, Number(e.target.value) || 2))}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Pricing & Slot Duration */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Slot Duration</label>
+                          <select
+                            value={slotDurationMinutes}
+                            onChange={(e) => setSlotDurationMinutes(Number(e.target.value) as 30 | 60 | 90 | 120)}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          >
+                            <option value={30}>30 Mins</option>
+                            <option value={60}>60 Mins (1 Hr)</option>
+                            <option value={90}>90 Mins</option>
+                            <option value={120}>120 Mins (2 Hrs)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Standard Rate (₹)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={courtHourlyRate}
+                            onChange={(e) => setCourtHourlyRate(Math.max(0, Number(e.target.value) || 0))}
+                            placeholder="e.g. 600"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs font-bold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Peak / Light Rate (₹)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={courtPeakRate}
+                            onChange={(e) => setCourtPeakRate(e.target.value)}
+                            placeholder="e.g. 800"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Open Days</label>
+                          <input
+                            type="text"
+                            value={courtOpenDays}
+                            onChange={(e) => setCourtOpenDays(e.target.value)}
+                            placeholder="Mon – Sun"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Peak Hours Window</label>
+                          <input
+                            type="text"
+                            value={courtPeakHoursLabel}
+                            onChange={(e) => setCourtPeakHoursLabel(e.target.value)}
+                            placeholder="e.g. 6:00 PM – 10:00 PM & Weekends"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Operating Hours</label>
+                          <input
+                            type="text"
+                            value={courtOperatingHours}
+                            onChange={(e) => {
+                              setCourtOperatingHours(e.target.value);
+                              setTime(e.target.value);
+                            }}
+                            placeholder="e.g. 06:00 AM – 10:00 PM"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Quick Toggles */}
+                      <div className="flex flex-wrap gap-3 text-[11px] font-bold text-slate-700">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                          <input type="checkbox" checked={courtLighting} onChange={(e) => setCourtLighting(e.target.checked)} className="rounded text-teal-600" />
+                          <span>Floodlights Available</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                          <input type="checkbox" checked={courtEquipRental} onChange={(e) => setCourtEquipRental(e.target.checked)} className="rounded text-teal-600" />
+                          <span>Equipment Rental</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                          <input type="checkbox" checked={courtCoachingAddon} onChange={(e) => setCourtCoachingAddon(e.target.checked)} className="rounded text-teal-600" />
+                          <span>Optional Coach Add-on</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer bg-white px-2.5 py-1.5 rounded-lg border border-slate-200">
+                          <input type="checkbox" checked={courtInstantConfirm} onChange={(e) => setCourtInstantConfirm(e.target.checked)} className="rounded text-teal-600" />
+                          <span>Instant Slot Confirmation</span>
+                        </label>
+                      </div>
+
+                      {courtCoachingAddon && (
+                        <div className="max-w-xs">
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Coach Add-On Extra Fee (₹/slot)</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={courtCoachingPrice}
+                            onChange={(e) => setCourtCoachingPrice(e.target.value)}
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      )}
+
+                      {courtEquipRental && (
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Equipment Rental Details</label>
+                          <input
+                            type="text"
+                            value={courtEquipNote}
+                            onChange={(e) => setCourtEquipNote(e.target.value)}
+                            placeholder="e.g. Rackets ₹100/hr, Balls ₹150, Bibs free"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      )}
+
+                      {/* Amenities Checklist */}
+                      <div className="space-y-1.5">
+                        <label className="block font-bold text-slate-700 text-[11px]">Court Amenities</label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {COURT_AMENITIES_OPTIONS.map((amenity) => {
+                            const selected = courtAmenities.includes(amenity);
+                            return (
+                              <button
+                                key={amenity}
+                                type="button"
+                                onClick={() =>
+                                  setCourtAmenities((prev) =>
+                                    selected ? prev.filter((a) => a !== amenity) : [...prev, amenity]
+                                  )
+                                }
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition cursor-pointer ${
+                                  selected
+                                    ? 'bg-teal-700 text-white border-teal-700'
+                                    : 'bg-white text-slate-600 border-slate-200 hover:border-teal-400'
+                                }`}
+                              >
+                                {selected ? '✓ ' : '+ '}{amenity}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Bookable Time Slots Builder */}
+                      <div className="space-y-2 p-3 bg-white rounded-xl border border-teal-200">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="font-bold text-slate-800 text-[11px]">
+                            Available Court Time Slots ({recurringSlots.length})
+                          </label>
+                          <div className="flex flex-wrap gap-1">
+                            <button
+                              type="button"
+                              onClick={() => { setIsRecurring(true); setRecurringSlots(DEFAULT_COURT_TIME_SLOTS.morning); }}
+                              className="px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-100 text-[10px] font-bold text-slate-700 cursor-pointer"
+                            >
+                              + Morning
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setIsRecurring(true); setRecurringSlots(DEFAULT_COURT_TIME_SLOTS.evening); }}
+                              className="px-2 py-0.5 rounded bg-slate-100 hover:bg-teal-100 text-[10px] font-bold text-slate-700 cursor-pointer"
+                            >
+                              + Evening
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setIsRecurring(true); setRecurringSlots(DEFAULT_COURT_TIME_SLOTS.fullDay); }}
+                              className="px-2 py-0.5 rounded bg-teal-100 hover:bg-teal-200 text-[10px] font-bold text-teal-900 cursor-pointer"
+                            >
+                              Full Day
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5">
+                          {recurringSlots.map((slot, idx) => (
+                            <span
+                              key={`${slot}-${idx}`}
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold"
+                            >
+                              {slot}
+                              <button
+                                type="button"
+                                onClick={() => setRecurringSlots((prev) => prev.filter((_, i) => i !== idx))}
+                                className="text-rose-500 hover:text-rose-700 cursor-pointer"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="flex gap-1.5">
+                          <input
+                            type="text"
+                            value={newSlotInput}
+                            onChange={(e) => setNewSlotInput(e.target.value)}
+                            placeholder="Add custom slot e.g. 11:00 AM – 12:00 PM"
+                            className="flex-1 p-2 rounded-lg border border-slate-300 text-xs"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsRecurring(true);
+                              handleAddRecurringSlot();
+                            }}
+                            className="px-3 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-[11px] font-bold cursor-pointer"
+                          >
+                            Add Slot
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Court Rules &amp; Shoe Policy</label>
+                          <input
+                            type="text"
+                            value={courtRulesPolicy}
+                            onChange={(e) => setCourtRulesPolicy(e.target.value)}
+                            placeholder="Non-marking shoes mandatory"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1 text-[11px]">Cancellation / Reschedule Policy</label>
+                          <input
+                            type="text"
+                            value={courtCancellationPolicy}
+                            onChange={(e) => setCourtCancellationPolicy(e.target.value)}
+                            placeholder="Free reschedule up to 6 hrs before"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="p-4 bg-emerald-50/50 rounded-2xl border border-emerald-200 space-y-3">
+                      <div className="flex items-center gap-1.5 text-emerald-900 font-bold text-xs">
+                        <Palette className="w-4 h-4 text-emerald-600" />
+                        <span>Activity &amp; Workshop Specific Details</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Activity Focus / Theme
+                          </label>
+                          <input
+                            type="text"
+                            value={activityTheme}
+                            onChange={(e) => setActivityTheme(e.target.value)}
+                            placeholder="e.g. Pottery, Obstacle Course, Sensory Play"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block font-bold text-slate-700 mb-1">
+                            Supplies &amp; Equipment Provided
+                          </label>
+                          <input
+                            type="text"
+                            value={suppliesProvided}
+                            onChange={(e) => setSuppliesProvided(e.target.value)}
+                            placeholder="e.g. Clay, canvas, brushes, safety aprons"
+                            className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block font-bold text-slate-700 mb-1">
+                          What Kids Should Bring
+                        </label>
+                        <input
+                          type="text"
+                          value={thingsToBring}
+                          onChange={(e) => setThingsToBring(e.target.value)}
+                          placeholder="e.g. Water bottle, change of clothes, comfortable sneakers"
+                          className="w-full p-2 bg-white rounded-xl border border-slate-300 text-xs"
+                        />
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
 

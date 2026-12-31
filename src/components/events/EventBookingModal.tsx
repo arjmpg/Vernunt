@@ -15,7 +15,7 @@ import EventMenuComponent from './EventMenuComponent.tsx';
 import AdminEventAddOnsManager from './AdminEventAddOnsManager.tsx';
 import { getStoredEventCart, saveStoredEventCart, clearStoredEventCart, syncEventCartOrderToOutbox } from '../../utils/eventCartStorage.ts';
 import { getStoredWallet, debitFromWallet } from '../../utils/walletStorage.ts';
-import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
+import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
 import { openRazorpayCheckout } from '../../utils/razorpayCheckout.ts';
 import {
   validateCouponOnServer,
@@ -566,20 +566,27 @@ export default function EventBookingModal({
         {(() => {
           const subCategoryKey = getGatheringSubCategory(event);
           const subCategoryMeta = GATHERING_SUBCATEGORIES[subCategoryKey];
+          const isCourt = isSportsCourtEvent(event);
           return (
-            <div className="bg-gradient-to-r from-orange-600 to-amber-600 p-5 text-white flex items-center justify-between">
+            <div className={`p-5 text-white flex items-center justify-between ${
+              isCourt
+                ? 'bg-gradient-to-r from-teal-700 via-emerald-700 to-cyan-700'
+                : 'bg-gradient-to-r from-orange-600 to-amber-600'
+            }`}>
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center text-white border border-white/30">
-                  <Ticket className="w-5 h-5" />
+                  {isCourt ? <span className="text-lg">🏟️</span> : <Ticket className="w-5 h-5" />}
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[10px] uppercase tracking-widest font-extrabold text-orange-200 block">
-                      Vernunt Events Verified Checkout
+                    <span className={`text-[10px] uppercase tracking-widest font-extrabold block ${
+                      isCourt ? 'text-teal-100' : 'text-orange-200'
+                    }`}>
+                      {isCourt ? 'Vernunt Sports Court Slot Booking' : 'Vernunt Events Verified Checkout'}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/25 text-white border border-white/20">
-                      <span>{subCategoryMeta.emoji}</span>
-                      <span>{subCategoryMeta.badgeText}</span>
+                      <span>{isCourt ? '🎾' : subCategoryMeta.emoji}</span>
+                      <span>{isCourt ? (event.courtDetails?.sport || 'Sports Court') : subCategoryMeta.badgeText}</span>
                     </span>
                   </div>
                   <h3 className="text-base font-black leading-tight text-white line-clamp-1">
@@ -726,11 +733,45 @@ export default function EventBookingModal({
                 </div>
               )}
               
+              {/* Compact Court Info Strip for Sports Court Bookings */}
+              {isSportsCourtEvent(event) && event.courtDetails && (
+                <div className="p-3.5 rounded-2xl bg-teal-50 border border-teal-200 space-y-2 text-xs">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <span className="font-black text-teal-950 flex items-center gap-1.5">
+                      <span>🏟️</span>
+                      <span>
+                        {event.courtDetails.sport}
+                        {event.courtDetails.subType ? ` • ${event.courtDetails.subType}` : ''}
+                      </span>
+                    </span>
+                    <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-600 text-white uppercase">
+                      {event.courtDetails.indoorOutdoor || 'Outdoor'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-teal-900 font-medium">
+                    <span>Surface: <strong>{event.courtDetails.surfaceType}</strong></span>
+                    <span>Max Players: <strong>{event.courtDetails.maxPlayersPerSlot}</strong></span>
+                    <span>Slot: <strong>{event.courtDetails.slotDurationMinutes} mins</strong></span>
+                    {event.courtDetails.floodlightsAvailable && (
+                      <span className="text-emerald-700 font-bold">💡 Floodlights</span>
+                    )}
+                    {event.courtDetails.equipmentRentalAvailable && (
+                      <span className="text-emerald-700 font-bold">🎒 Gear Rental</span>
+                    )}
+                  </div>
+                  {event.courtDetails.rulesAndPolicy && (
+                    <p className="text-[10px] text-teal-800 bg-white/80 rounded-lg px-2.5 py-1.5 border border-teal-100">
+                      <strong>Rules / Shoe Policy:</strong> {event.courtDetails.rulesAndPolicy}
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Event Schedule & Time Slots */}
               {event.recurringSlots && event.recurringSlots.length > 0 && (
                 <div className="space-y-2">
                   <label className="block text-xs font-bold text-slate-700 uppercase">
-                    Select Event Session / Time Slot
+                    {isSportsCourtEvent(event) ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
                   </label>
                   <div className="grid grid-cols-2 gap-2">
                     {event.recurringSlots.map((slot, idx) => (
@@ -738,13 +779,15 @@ export default function EventBookingModal({
                         key={idx}
                         type="button"
                         onClick={() => setSelectedTimeSlot(slot)}
-                        className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center gap-2 ${
+                        className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center gap-2 cursor-pointer ${
                           selectedTimeSlot === slot
-                            ? 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20'
+                            ? isSportsCourtEvent(event)
+                              ? 'bg-teal-50 border-teal-600 text-teal-950 ring-2 ring-teal-500/20'
+                              : 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20'
                             : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                         }`}
                       >
-                        <Clock className="w-3.5 h-3.5 text-orange-500" />
+                        <Clock className={`w-3.5 h-3.5 ${isSportsCourtEvent(event) ? 'text-teal-600' : 'text-orange-500'}`} />
                         <span>{slot}</span>
                       </button>
                     ))}
@@ -820,7 +863,9 @@ export default function EventBookingModal({
                               `₹${tier.price.toLocaleString('en-IN')}`
                             )}
                           </div>
-                          <span className="text-[10px] text-slate-400">per student</span>
+                          <span className="text-[10px] text-slate-400">
+                            {isSportsCourtEvent(event) ? 'per slot' : 'per student'}
+                          </span>
                         </div>
                       </div>
                     </div>
@@ -872,7 +917,11 @@ export default function EventBookingModal({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-xs font-bold text-slate-800">
-                        {event.minBatchSize || selectedTier?.minPerOrder ? 'Number of Students' : 'Number of Attendees'}
+                        {isSportsCourtEvent(event)
+                          ? 'Number of Court Slots'
+                          : event.minBatchSize || selectedTier?.minPerOrder
+                          ? 'Number of Students'
+                          : 'Number of Attendees'}
                       </span>
                       {minBatchQuantity > 1 ? (
                         <span className="text-[10px] font-black bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded-md">
@@ -885,7 +934,9 @@ export default function EventBookingModal({
                       ) : null}
                     </div>
                     <span className="text-[11px] text-slate-500 block mt-0.5">
-                      {`₹${effectiveUnitPrice.toLocaleString('en-IN')}/student • Min ${minBatchQuantity}, Max ${maxOrderQuantity} ${event.minBatchSize ? 'students' : 'passes'}`}
+                      {isSportsCourtEvent(event)
+                        ? `₹${effectiveUnitPrice.toLocaleString('en-IN')}/slot • Min ${minBatchQuantity}, Max ${maxOrderQuantity} slots`
+                        : `₹${effectiveUnitPrice.toLocaleString('en-IN')}/student • Min ${minBatchQuantity}, Max ${maxOrderQuantity} ${event.minBatchSize ? 'students' : 'passes'}`}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-300 shrink-0">

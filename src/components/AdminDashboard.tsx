@@ -1874,6 +1874,53 @@ export default function AdminDashboard({
     }
   };
 
+  const handleAddEvent = async (newEvt: CommunityEvent) => {
+    try {
+      const evtRef = doc(db, 'events', newEvt.id);
+      await setDoc(evtRef, newEvt, { merge: true }).catch(e => console.debug("Firestore create event note:", e));
+      if (setEventsList) {
+        setEventsList(prev => [newEvt, ...prev.filter(e => e.id !== newEvt.id)]);
+      }
+      try {
+        const storedRaw = localStorage.getItem('vernunt_user_created_events');
+        const stored: CommunityEvent[] = storedRaw ? JSON.parse(storedRaw) : [];
+        localStorage.setItem(
+          'vernunt_user_created_events',
+          JSON.stringify([newEvt, ...stored.filter(e => e.id !== newEvt.id)])
+        );
+      } catch {
+        // ignore storage errors
+      }
+      showNotification('success', `Published "${newEvt.title}" successfully!`);
+    } catch (err: any) {
+      showNotification('error', `Failed to publish listing: ${err.message}`);
+    }
+  };
+
+  const handleDeleteEvent = async (eventId: string) => {
+    try {
+      await deleteDoc(doc(db, 'events', eventId)).catch(e => console.debug("Firestore delete event note:", e));
+      if (setEventsList) {
+        setEventsList(prev => prev.filter(e => e.id !== eventId));
+      }
+      try {
+        const storedRaw = localStorage.getItem('vernunt_user_created_events');
+        if (storedRaw) {
+          const stored: CommunityEvent[] = JSON.parse(storedRaw);
+          localStorage.setItem(
+            'vernunt_user_created_events',
+            JSON.stringify(stored.filter(e => e.id !== eventId))
+          );
+        }
+      } catch {
+        // ignore storage errors
+      }
+      showNotification('success', 'Listing deleted from catalog.');
+    } catch (err: any) {
+      showNotification('error', `Failed to delete listing: ${err.message}`);
+    }
+  };
+
   const handleSaveTicketingConfig = async (newConfig: AdminTicketingConfig) => {
     try {
       saveAdminTicketingConfig(newConfig);
@@ -5011,6 +5058,8 @@ export default function AdminDashboard({
               eventsList={eventsList}
               userProfile={userProfile}
               onUpdateEvent={handleUpdateEvent}
+              onAddEvent={handleAddEvent}
+              onDeleteEvent={handleDeleteEvent}
               ticketingConfig={ticketingConfig}
               onSaveConfig={handleSaveTicketingConfig}
               onToggleEventFeatured={handleToggleEventFeatured}

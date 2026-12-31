@@ -5,7 +5,7 @@ import {
   Sparkles, Flame, Users, Clock, Calendar, ArrowRight, QrCode, Share2 
 } from 'lucide-react';
 import { getEventStatus } from '../EventsTab.tsx';
-import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
+import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
 import { filterActiveEvents } from '../../utils/eventExpiry.ts';
 
 interface EventCarouselSectionProps {
@@ -135,6 +135,7 @@ export default function EventCarouselSection({
           const isPromoted = evt.featured || evt.isSponsored || defaultBadge === 'PROMOTED';
           const subCategoryKey = getGatheringSubCategory(evt);
           const subCategoryMeta = GATHERING_SUBCATEGORIES[subCategoryKey];
+          const isCourt = isSportsCourtEvent(evt);
 
           return (
             <div
@@ -158,16 +159,18 @@ export default function EventCarouselSection({
 
                 {/* Top Promoted / Status Badges & Quick Share */}
                 <div className="absolute top-2.5 left-2.5 right-2.5 flex items-start justify-between gap-1 z-10 flex-wrap">
-                  {/* Distinct Sub-Category Pill: Event (1-7 Days) vs Activity (Sports/Camp) vs Class (Permanent) */}
+                  {/* Distinct Sub-Category Pill: Event (1-7 Days) vs Activity / Court vs Class (Permanent) */}
                   <span className={`text-[8px] sm:text-[9px] font-black uppercase px-2 py-0.5 rounded-md shadow-md backdrop-blur-xs flex items-center gap-1 ${
-                    subCategoryKey === 'classes'
+                    isCourt
+                      ? 'bg-teal-700/95 text-white border border-teal-300/40'
+                      : subCategoryKey === 'classes'
                       ? 'bg-purple-700/90 text-white border border-purple-400/30'
                       : subCategoryKey === 'activity'
                       ? 'bg-emerald-700/90 text-white border border-emerald-400/30'
                       : 'bg-orange-600/90 text-white border border-orange-400/30'
                   }`}>
-                    <span>{subCategoryMeta.emoji}</span>
-                    <span>{subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : '1–7d Event'}</span>
+                    <span>{isCourt ? (evt.iconEmoji || '🎾') : subCategoryMeta.emoji}</span>
+                    <span>{isCourt ? 'Court Booking' : subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : '1–7d Event'}</span>
                   </span>
 
                   <div className="flex items-center gap-1 ml-auto">
@@ -211,7 +214,7 @@ export default function EventCarouselSection({
                     <Ticket className="w-3 h-3 text-orange-400" />
                     <span>
                       {evt.ticketPrice && evt.ticketPrice > 0
-                        ? `${evt.minBatchSize || (evt.eventAddOns && evt.eventAddOns.length > 0) ? 'Starts ' : ''}₹${evt.ticketPrice.toLocaleString('en-IN')}`
+                        ? `${evt.minBatchSize || (evt.eventAddOns && evt.eventAddOns.length > 0) ? 'Starts ' : ''}₹${evt.ticketPrice.toLocaleString('en-IN')}${isCourt ? '/hr' : ''}`
                         : 'FREE'}
                     </span>
                   </div>
@@ -230,16 +233,28 @@ export default function EventCarouselSection({
                 {/* Subcategory & Duration Pill */}
                 <div className="flex items-center gap-1.5 text-[10px] font-bold">
                   <span className={`px-1.5 py-0.2 rounded-md ${
-                    subCategoryKey === 'classes' 
+                    isCourt
+                      ? 'bg-teal-100 text-teal-800'
+                      : subCategoryKey === 'classes' 
                       ? 'bg-purple-100 text-purple-700' 
                       : subCategoryKey === 'activity' 
                       ? 'bg-emerald-100 text-emerald-700' 
                       : 'bg-orange-100 text-orange-700'
                   }`}>
-                    {subCategoryKey === 'classes' ? '🎓 Permanent Class' : subCategoryKey === 'activity' ? '🏊 Sports & Camp' : '🎪 1–7 Days Event'}
+                    {isCourt
+                      ? `${evt.iconEmoji || '🎾'} ${evt.courtDetails?.sportType || 'Sports Court'}`
+                      : subCategoryKey === 'classes'
+                      ? '🎓 Permanent Class'
+                      : subCategoryKey === 'activity'
+                      ? '🏊 Sports & Camp'
+                      : '🎪 1–7 Days Event'}
                   </span>
                   <span className="text-slate-300">•</span>
-                  <span className="text-slate-500 truncate">{evt.category || 'Gathering'}</span>
+                  <span className="text-slate-500 truncate">
+                    {isCourt
+                      ? evt.courtDetails?.courtSubType || evt.category || 'Court Slot'
+                      : evt.classSubCategory || evt.category || 'Gathering'}
+                  </span>
                 </div>
 
                 {/* Date */}

@@ -5,7 +5,7 @@ import {
   CheckCircle2, ShieldCheck, Users, ExternalLink, QrCode, 
   Copy, Check, ArrowRight, UserCheck, AlertCircle, Info, Heart
 } from 'lucide-react';
-import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
+import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
 import { copyRichLink, getRichMetaForPathOrTab, updatePageMetadata } from '../../utils/richLinkMeta.ts';
 
 interface EventDetailModalProps {
@@ -48,6 +48,7 @@ export default function EventDetailModal({
 
   const subCategoryKey = getGatheringSubCategory(event);
   const subCategoryMeta = GATHERING_SUBCATEGORIES[subCategoryKey];
+  const isCourt = isSportsCourtEvent(event);
   const isFree = !event.ticketPrice || event.ticketPrice === 0;
 
   const handleCopyLink = async () => {
@@ -120,24 +121,30 @@ export default function EventDetailModal({
             <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2 flex-wrap z-10">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`text-[10px] sm:text-xs font-black uppercase px-2.5 py-1 rounded-xl shadow-md backdrop-blur-md flex items-center gap-1.5 ${
-                  subCategoryKey === 'classes'
+                  isCourt
+                    ? 'bg-teal-600/95 text-white border border-teal-300/40'
+                    : subCategoryKey === 'classes'
                     ? 'bg-purple-600/90 text-white border border-purple-400/30'
                     : subCategoryKey === 'activity'
                     ? 'bg-emerald-600/90 text-white border border-emerald-400/30'
                     : 'bg-orange-600/90 text-white border border-orange-400/30'
                 }`}>
-                  <span>{subCategoryMeta.emoji}</span>
-                  <span>{subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : '1–7d Event'}</span>
+                  <span>{isCourt ? '🎾' : subCategoryMeta.emoji}</span>
+                  <span>{isCourt ? 'Court Booking' : subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : '1–7d Event'}</span>
                 </span>
 
                 <span className="text-[10px] sm:text-xs font-extrabold uppercase px-2.5 py-1 rounded-xl bg-slate-900/80 text-amber-300 border border-amber-400/30 backdrop-blur-md">
-                  {event.category || 'Community Gathering'}
+                  {isCourt
+                    ? `${event.courtDetails?.sport || event.category || 'Sports Court'}${event.courtDetails?.subType ? ` • ${event.courtDetails.subType}` : ''}`
+                    : event.classSubCategory
+                    ? `${event.classCategory || 'Class'} • ${event.classSubCategory}`
+                    : event.category || 'Community Gathering'}
                 </span>
 
                 {isBooked && (
                   <span className="text-[10px] sm:text-xs font-black uppercase px-2.5 py-1 rounded-xl bg-emerald-600 text-white shadow-md flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Pass Booked ✓</span>
+                    <span>{isCourt ? 'Slot Booked ✓' : 'Pass Booked ✓'}</span>
                   </span>
                 )}
               </div>
@@ -145,7 +152,7 @@ export default function EventDetailModal({
               {/* Price Pill */}
               <div className="px-3 py-1 rounded-xl bg-white text-slate-900 font-black text-sm shadow-lg flex items-center gap-1">
                 <Ticket className="w-3.5 h-3.5 text-orange-600" />
-                <span>{isFree ? 'FREE Entry' : `₹${event.ticketPrice}`}</span>
+                <span>{isFree ? 'FREE Entry' : isCourt ? `₹${event.ticketPrice}/hr` : `₹${event.ticketPrice}`}</span>
               </div>
             </div>
           </div>
@@ -249,10 +256,129 @@ export default function EventDetailModal({
               </div>
             )}
 
+            {/* Sports Court Specifications & Amenities */}
+            {isCourt && event.courtDetails && (
+              <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50 via-emerald-50/60 to-cyan-50 border border-teal-200 space-y-3.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-xs font-black uppercase tracking-wider text-teal-900 flex items-center gap-1.5">
+                    <span>🏟️</span>
+                    <span>Court Specifications &amp; Slot Details</span>
+                  </h3>
+                  <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-teal-600 text-white">
+                    {event.courtDetails.indoorOutdoor || 'Outdoor'} • {event.courtDetails.courtsCount || 1} Court{(event.courtDetails.courtsCount || 1) > 1 ? 's' : ''}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Sport</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.sport}</span>
+                    {event.courtDetails.subType && (
+                      <span className="text-[10px] text-slate-500 block">{event.courtDetails.subType}</span>
+                    )}
+                  </div>
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Surface</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.surfaceType}</span>
+                  </div>
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Max Players</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.maxPlayersPerSlot} players / slot</span>
+                  </div>
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Slot Duration</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.slotDurationMinutes} mins</span>
+                  </div>
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Standard Rate</span>
+                    <span className="font-black text-emerald-700">₹{event.courtDetails.hourlyRate} / slot</span>
+                  </div>
+                  <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
+                    <span className="text-[10px] font-bold uppercase text-teal-700 block">Peak Hour Rate</span>
+                    <span className="font-black text-amber-700">
+                      {event.courtDetails.peakHourRate ? `₹${event.courtDetails.peakHourRate} / slot` : `₹${event.courtDetails.hourlyRate} (Flat)`}
+                    </span>
+                    {event.courtDetails.peakHoursLabel && (
+                      <span className="text-[10px] text-slate-500 block">{event.courtDetails.peakHoursLabel}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2 text-[11px]">
+                  <span className="px-2.5 py-1 rounded-lg bg-white border border-teal-200 font-semibold text-slate-700">
+                    📅 {event.courtDetails.openDays || 'All Days'} • {event.courtDetails.openHours || '6:00 AM – 10:00 PM'}
+                  </span>
+                  {event.courtDetails.floodlightsAvailable && (
+                    <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold">
+                      💡 Floodlights Available
+                    </span>
+                  )}
+                  {event.courtDetails.equipmentRentalAvailable && (
+                    <span className="px-2.5 py-1 rounded-lg bg-blue-100 text-blue-900 font-bold">
+                      🎒 Equipment Rental{event.courtDetails.equipmentRentalNote ? `: ${event.courtDetails.equipmentRentalNote}` : ''}
+                    </span>
+                  )}
+                  {event.courtDetails.coachingAvailable && (
+                    <span className="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900 font-bold">
+                      🏅 Coaching Add-on{event.courtDetails.coachingFeePerHour ? ` (₹${event.courtDetails.coachingFeePerHour}/hr)` : ''}
+                    </span>
+                  )}
+                  {event.courtDetails.instantConfirmation && (
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-900 font-bold">
+                      ⚡ Instant Slot Confirmation
+                    </span>
+                  )}
+                </div>
+
+                {event.courtDetails.amenities && event.courtDetails.amenities.length > 0 && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-black uppercase text-teal-800 tracking-wider">Venue Amenities</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {event.courtDetails.amenities.map((amenity, idx) => (
+                        <span key={idx} className="px-2 py-0.5 rounded-md bg-white border border-teal-200 text-[11px] font-medium text-teal-900">
+                          ✓ {amenity}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {((event.courtDetails.availableTimeSlots && event.courtDetails.availableTimeSlots.length > 0) || (event.recurringSlots && event.recurringSlots.length > 0)) && (
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-black uppercase text-teal-800 tracking-wider">Available Bookable Slots</span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(event.courtDetails.availableTimeSlots?.length ? event.courtDetails.availableTimeSlots : event.recurringSlots || []).map((slot, idx) => (
+                        <span key={idx} className="px-2.5 py-1 rounded-lg bg-white border border-teal-300 text-[11px] font-bold text-slate-800">
+                          🕐 {slot}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {(event.courtDetails.rulesAndPolicy || event.courtDetails.cancellationPolicy) && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    {event.courtDetails.rulesAndPolicy && (
+                      <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200 text-amber-950">
+                        <span className="font-black block text-[10px] uppercase text-amber-800 mb-0.5">Rules &amp; Shoe Policy</span>
+                        <span>{event.courtDetails.rulesAndPolicy}</span>
+                      </div>
+                    )}
+                    {event.courtDetails.cancellationPolicy && (
+                      <div className="p-2.5 rounded-xl bg-white/90 border border-slate-200 text-slate-700">
+                        <span className="font-black block text-[10px] uppercase text-slate-500 mb-0.5">Cancellation Policy</span>
+                        <span>{event.courtDetails.cancellationPolicy}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* About / Description */}
             <div className="space-y-2">
               <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                About this {subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : 'Event'}
+                About this {isCourt ? 'Sports Court' : subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : 'Event'}
               </h3>
               <p className="text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line">
                 {event.description}
@@ -346,7 +472,7 @@ export default function EventDetailModal({
               <span className="text-lg sm:text-xl font-black text-slate-900">
                 {isFree ? 'FREE' : `₹${event.ticketPrice}`}
               </span>
-              {!isFree && <span className="text-[10px] text-slate-500 font-medium">/ child</span>}
+              {!isFree && <span className="text-[10px] text-slate-500 font-medium">{isCourt ? '/ slot' : '/ child'}</span>}
             </div>
           </div>
 
@@ -364,10 +490,24 @@ export default function EventDetailModal({
               type="button"
               id="btn-modal-action-book"
               onClick={() => onBookPass(event)}
-              className="px-5 sm:px-7 py-3 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs sm:text-sm shadow-md shadow-orange-500/25 transition transform hover:scale-102 active:scale-98 flex items-center gap-2 cursor-pointer"
+              className={`px-5 sm:px-7 py-3 rounded-2xl text-white font-black text-xs sm:text-sm shadow-md transition transform hover:scale-102 active:scale-98 flex items-center gap-2 cursor-pointer ${
+                isCourt
+                  ? 'bg-gradient-to-r from-teal-600 via-emerald-600 to-cyan-600 hover:from-teal-700 hover:to-emerald-700 shadow-teal-500/25'
+                  : 'bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:from-orange-600 hover:to-amber-600 shadow-orange-500/25'
+              }`}
             >
               <Ticket className="w-4 h-4" />
-              <span>{isBooked ? 'View My Pass 🎟️' : isFree ? 'Register for Free 🎟️' : 'Book Passes 🎟️'}</span>
+              <span>
+                {isBooked
+                  ? isCourt
+                    ? 'View My Booking'
+                    : 'View My Pass 🎟️'
+                  : isFree
+                  ? 'Register for Free 🎟️'
+                  : isCourt
+                  ? 'Book Court Slot 🎾'
+                  : 'Book Passes 🎟️'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>

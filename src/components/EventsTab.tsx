@@ -8,7 +8,13 @@ import {
   Navigation, Flame, CheckCircle2, ArrowUpDown, Globe, BellRing, Users,
   ChevronDown, SlidersHorizontal, RotateCcw, Filter, Layers, BookOpen, Trophy, BarChart3, FileSpreadsheet
 } from 'lucide-react';
-import { GatheringSubCategory, getGatheringSubCategory } from '../utils/gatheringCategories.ts';
+import {
+  GatheringSubCategory,
+  getGatheringSubCategory,
+  SPORTS_COURT_CATEGORIES,
+  CLASS_CATEGORIES,
+  isSportsCourtEvent
+} from '../utils/gatheringCategories.ts';
 import { SoftCategoryNavHeader, type SoftCategoryItem } from './common/SoftCategoryNavHeader.tsx';
 import { CategoryCoverLinkModal } from './common/CategoryCoverLinkModal.tsx';
 import {
@@ -98,7 +104,10 @@ export default function EventsTab({
   initialOpenCreateWizard = false,
   onOpenPushModal
 }: EventsTabProps) {
-  const handleRequestCreateEvent = (subCat: GatheringSubCategory) => {
+  const handleRequestCreateEvent = (
+    subCat: GatheringSubCategory,
+    activitySub?: 'sports_court' | 'general'
+  ) => {
     if (!isApprovedEventHost(userProfile)) {
       if (onNavigateToHostPortal) {
         onNavigateToHostPortal();
@@ -107,7 +116,8 @@ export default function EventsTab({
       }
       return;
     }
-    setWizardInitialSubCat(subCat);
+    setWizardInitialSubCat(subCat === 'all' ? 'event' : subCat);
+    setWizardInitialActivitySubType(activitySub || 'general');
     setShowCreateWizard(true);
   };
   // Core Filter and Sort States declared upfront to eliminate TDZ
@@ -134,6 +144,9 @@ export default function EventsTab({
   const [bookingModalEvent, setBookingModalEvent] = useState<CommunityEvent | null>(null);
   const [showCreateWizard, setShowCreateWizard] = useState<boolean>(initialOpenCreateWizard);
   const [wizardInitialSubCat, setWizardInitialSubCat] = useState<'event' | 'classes' | 'activity'>('event');
+  const [wizardInitialActivitySubType, setWizardInitialActivitySubType] = useState<'sports_court' | 'general'>('general');
+  const [activeCourtSportFilter, setActiveCourtSportFilter] = useState<string>('All');
+  const [activeClassCategoryFilter, setActiveClassCategoryFilter] = useState<string>('All');
   const [myTickets, setMyTickets] = useState<Booking[]>([]);
   const [showMyTicketsDrawer, setShowMyTicketsDrawer] = useState<boolean>(false);
   const [organizerRoleAlertEvent, setOrganizerRoleAlertEvent] = useState<CommunityEvent | null>(null);
@@ -1194,8 +1207,18 @@ export default function EventsTab({
     });
   }, [filteredEvents]);
 
+  const sportsCourtActivities = useMemo(() => {
+    const allCourts = filteredEvents.filter((e) => isSportsCourtEvent(e));
+    if (activeCourtSportFilter === 'All') return allCourts;
+    return allCourts.filter((e) => {
+      const sport = (e.courtDetails?.sportType || e.category || e.title || '').toLowerCase();
+      return sport.includes(activeCourtSportFilter.toLowerCase());
+    });
+  }, [filteredEvents, activeCourtSportFilter]);
+
   const sportsAndCampActivities = useMemo(() => {
     return filteredEvents.filter(e => {
+      if (isSportsCourtEvent(e)) return false;
       const matchText = `${e.title} ${e.description} ${(e.tags || []).join(' ')}`.toLowerCase();
       return /football|soccer|cricket|sports|agility|relay|camp|athletics|skating|badminton|tennis|adventure|obstacle|trail/i.test(matchText);
     });
@@ -1981,9 +2004,103 @@ ${deepLink}`;
             </>
           )}
 
-          {/* VIEW MODE 3: DEDICATED ACTIVITIES (SWIMMING, CHESS, SPORTS & CAMPS) */}
+          {/* VIEW MODE 3: DEDICATED ACTIVITIES (SPORTS COURTS, SWIMMING, CHESS, SPORTS & CAMPS) */}
           {activeSubCategory === 'activity' && (
             <>
+              {/* Sports Court Bookings Header + Category Filter Chips (Tennis, Football, Badminton, etc.) */}
+              <div className="bg-gradient-to-br from-teal-900 via-emerald-900 to-slate-900 rounded-3xl p-4 sm:p-5 text-white shadow-md space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-[10px] font-black uppercase tracking-wider bg-teal-400/20 border border-teal-300/30 text-teal-100 px-2.5 py-0.5 rounded-full">
+                        Sports Venue Bookings
+                      </span>
+                      <span className="text-[11px] text-emerald-200 font-bold">
+                        {sportsCourtActivities.length} {sportsCourtActivities.length === 1 ? 'Court' : 'Courts'} Available
+                      </span>
+                    </div>
+                    <h3 className="text-lg sm:text-xl font-black mt-1">
+                      🎾 Tennis, Football Turf &amp; Sports Court Bookings
+                    </h3>
+                    <p className="text-xs text-teal-100/90 mt-0.5">
+                      Book hourly slots with surface details, floodlights, equipment rental &amp; instant confirmation.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestCreateEvent('activity', 'sports_court')}
+                    className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs rounded-xl shadow-md transition flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 stroke-[3]" />
+                    <span>List Sports Court</span>
+                  </button>
+                </div>
+
+                {/* Sport Court Category Filter Pills */}
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCourtSportFilter('All')}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                      activeCourtSportFilter === 'All'
+                        ? 'bg-white text-slate-950 shadow-sm'
+                        : 'bg-white/10 text-white hover:bg-white/20 border border-white/15'
+                    }`}
+                  >
+                    All Sports Courts
+                  </button>
+                  {SPORTS_COURT_CATEGORIES.map((sc) => (
+                    <button
+                      key={sc.sportType}
+                      type="button"
+                      onClick={() => setActiveCourtSportFilter(sc.shortLabel)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+                        activeCourtSportFilter === sc.shortLabel
+                          ? 'bg-white text-slate-950 shadow-sm'
+                          : 'bg-white/10 text-white hover:bg-white/20 border border-white/15'
+                      }`}
+                    >
+                      <span>{sc.emoji}</span>
+                      <span>{sc.shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {sportsCourtActivities.length > 0 ? (
+                <EventCarouselSection
+                  title="🎾 Bookable Sports Courts & Turfs"
+                  subtitle="Hourly tennis courts, football turfs, badminton, box cricket, basketball & pickleball slots"
+                  events={sportsCourtActivities}
+                  defaultBadge="COURT BOOKING"
+                  onSelectEvent={(evt) => {
+                    setSelectedEventId(evt.id);
+                    setSelectedDetailEvent(evt);
+                  }}
+                  onBookEvent={(evt) => handleInitiateBooking(evt)}
+                  onShareEvent={(evt) => setSocialShareEvent(evt)}
+                  onShareQr={(evt) => setHostQrModalEvent(evt)}
+                  myTickets={myTickets}
+                />
+              ) : (
+                <div className="bg-teal-50/70 border border-dashed border-teal-300 rounded-2xl p-5 text-center space-y-2">
+                  <p className="text-sm font-black text-teal-950">
+                    No {activeCourtSportFilter === 'All' ? 'sports courts' : `${activeCourtSportFilter} courts`} listed yet
+                  </p>
+                  <p className="text-xs text-teal-800">
+                    Admins and approved hosts can list Tennis Courts, Football Turfs, Badminton, Cricket &amp; more with hourly slots and amenities.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestCreateEvent('activity', 'sports_court')}
+                    className="px-4 py-2 bg-teal-700 hover:bg-teal-800 text-white text-xs font-bold rounded-xl cursor-pointer inline-flex items-center gap-1.5"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ List Your Sports Court</span>
+                  </button>
+                </div>
+              )}
+
               {/* Swimming Activities */}
               {swimmingActivities.length > 0 && (
                 <EventCarouselSection
@@ -2059,6 +2176,84 @@ ${deepLink}`;
           {/* VIEW MODE 4: DEDICATED CLASSES (PERMANENT MUSIC, TUITION & ACADEMIES) */}
           {activeSubCategory === 'classes' && (
             <>
+              {/* Structured Class Category Filter Chips */}
+              <div className="bg-purple-50 border border-purple-200 rounded-2xl p-3.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-black text-purple-950">
+                    🎓 Browse Classes by Category &amp; Sub-Category
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleRequestCreateEvent('classes')}
+                    className="text-[11px] font-bold text-purple-800 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> List a Class
+                  </button>
+                </div>
+                <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setActiveClassCategoryFilter('All')}
+                    className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${
+                      activeClassCategoryFilter === 'All'
+                        ? 'bg-purple-700 text-white shadow-xs'
+                        : 'bg-white text-purple-900 border border-purple-200 hover:bg-purple-100'
+                    }`}
+                  >
+                    All Classes
+                  </button>
+                  {CLASS_CATEGORIES.map((cat) => (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveClassCategoryFilter(cat.label)}
+                      className={`px-3 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer flex items-center gap-1 ${
+                        activeClassCategoryFilter === cat.label
+                          ? 'bg-purple-700 text-white shadow-xs'
+                          : 'bg-white text-purple-900 border border-purple-200 hover:bg-purple-100'
+                      }`}
+                    >
+                      <span>{cat.emoji}</span>
+                      <span>{cat.shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
+                {activeClassCategoryFilter !== 'All' && (
+                  <div className="flex flex-wrap gap-1 pt-1">
+                    {(CLASS_CATEGORIES.find((c) => c.label === activeClassCategoryFilter)?.subCategories || []).map((sub) => (
+                      <span
+                        key={sub}
+                        className="text-[10px] font-semibold bg-white text-purple-800 border border-purple-200 px-2 py-0.5 rounded-full"
+                      >
+                        {sub}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {activeClassCategoryFilter !== 'All' && (
+                <EventCarouselSection
+                  title={`${CLASS_CATEGORIES.find((c) => c.label === activeClassCategoryFilter)?.emoji || '🎓'} ${activeClassCategoryFilter}`}
+                  subtitle="Permanent weekly classes & academies matching this category"
+                  events={permanentClassesPool.filter((e) => {
+                    const hay = `${e.classCategory || ''} ${e.classSubCategory || ''} ${e.category || ''} ${e.title || ''} ${(e.tags || []).join(' ')}`.toLowerCase();
+                    const catMeta = CLASS_CATEGORIES.find((c) => c.label === activeClassCategoryFilter);
+                    if (!catMeta) return true;
+                    return hay.includes(catMeta.shortLabel.toLowerCase()) || hay.includes(catMeta.label.toLowerCase()) || catMeta.subCategories.some((s) => hay.includes(s.toLowerCase().split(' ')[0]));
+                  })}
+                  defaultBadge="CLASS"
+                  onSelectEvent={(evt) => {
+                    setSelectedEventId(evt.id);
+                    setSelectedDetailEvent(evt);
+                  }}
+                  onBookEvent={(evt) => handleInitiateBooking(evt)}
+                  onShareEvent={(evt) => setSocialShareEvent(evt)}
+                  onShareQr={(evt) => setHostQrModalEvent(evt)}
+                  myTickets={myTickets}
+                />
+              )}
+
               {/* Music Permanent Classes */}
               {musicClasses.length > 0 && (
                 <EventCarouselSection
@@ -2979,6 +3174,7 @@ ${deepLink}`;
           userProfile={userProfile}
           customCategories={customCats}
           initialSubCategory={wizardInitialSubCat}
+          initialActivitySubType={wizardInitialActivitySubType}
           onClose={() => setShowCreateWizard(false)}
           onAddEvent={(newEvent) => {
             setEventsList(prev => [newEvent, ...prev]);
