@@ -12,6 +12,29 @@ import {
   createSignedAdminApiToken
 } from './securityShield.ts';
 import { getAdminFirestore } from './firestoreAdmin.ts';
+import { sendSmsMessage } from './smsService.ts';
+
+function resolveRecipientPhoneByEmail(email: string): string {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !clean.includes('@')) return '';
+  const files = [
+    path.resolve(process.cwd(), 'data', 'registered_users.json'),
+    path.resolve(process.cwd(), 'data', 'real-vendors.json'),
+  ];
+  for (const filePath of files) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+      const list = Array.isArray(raw) ? raw : [];
+      const found = list.find((u: any) => String(u?.email || '').trim().toLowerCase() === clean);
+      const phone = String(found?.phoneNumber || found?.phone || '').trim();
+      if (phone) return phone;
+    } catch {
+      // non-blocking lookup
+    }
+  }
+  return '';
+}
 
 // Firebase configuration for server-side Firestore synchronization
 interface FirebaseConfig {
@@ -1528,8 +1551,12 @@ export async function sendEmailMessage(options: {
   triggerSource?: string;
   otpCode?: string;
   attachments?: any[];
+  recipientPhone?: string;
+  smsSummary?: string;
+  skipSms?: boolean;
+  userId?: string;
   adminInstance?: any;
-}): Promise<{ success: boolean; logId?: string; deliveryStatus?: EmailDeliveryStatus; messageId?: string; previewUrl?: string; error?: string }> {
+}): Promise<{ success: boolean; logId?: string; deliveryStatus?: EmailDeliveryStatus; messageId?: string; previewUrl?: string; smsQueued?: boolean; error?: string }> {
   const cleanTo = sanitizeHeaderValue(options.to || '', 180).toLowerCase();
   const safeSubject = sanitizeHeaderValue(options.subject || 'Vernunt Notification', 220);
   const rawHtml =
@@ -1645,11 +1672,44 @@ export async function sendEmailMessage(options: {
     // Record in Firestore audit log collection
     await syncToFirestoreMail(options.adminInstance, cleanTo, safeSubject, trackedHtml, safeTextContent, logEntry);
 
+    // Universal Companion Firebase SMS: whenever an email notification is sent, also send SMS to recipient's mobile
+    let smsQueued = false;
+    if (!options.skipSms) {
+      const targetPhone = String(options.recipientPhone || '').trim() || resolveRecipientPhoneByEmail(cleanTo);
+      if (targetPhone) {
+        const smsText =
+          options.smsSummary ||
+          (options.otpCode
+            ? `Vernunt Verification Code: ${options.otpCode}. Valid for 10 minutes. Do not share this OTP.`
+            : `Vernunt: ${safeSubject}. ${textPreview}`.slice(0, 320));
+        const smsType =
+          safeType === 'profile_approved'
+            ? 'kyc_approved'
+            : safeType === 'profile_rejected'
+            ? 'kyc_rejected'
+            : 'general';
+        const smsRes = await sendSmsMessage({
+          to: targetPhone,
+          body: smsText,
+          type: smsType,
+          userId: options.userId || cleanTo,
+          metadata: {
+            companionToEmailLogId: logId,
+            emailType: safeType,
+            subject: safeSubject,
+          },
+          adminInstance: options.adminInstance,
+        }).catch(() => null);
+        smsQueued = Boolean(smsRes?.success || smsRes?.queued);
+      }
+    }
+
     return {
       success: deliveryStatus !== 'bounced',
       logId,
       deliveryStatus,
-      messageId: info?.messageId
+      messageId: info?.messageId,
+      smsQueued
     };
   } catch (err: any) {
     const durationMs = Date.now() - startedAt;

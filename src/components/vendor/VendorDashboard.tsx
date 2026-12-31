@@ -205,89 +205,49 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     };
   }, [vendorSession]);
 
-  // Current active vendor - strictly bound to the authenticated real vendor (zero fake defaults)
-  // Exception: Verified Admin previewing Vendor view via Admin Role Switcher sees first real vendor or read-only admin preview context.
-  const currentVendor = useMemo<VendorProfile | null>(() => {
-    if (resolvedIsAdmin && adminPreviewMode) {
-      const targetProfile = userProfile || currentUserProfile;
-      const targetEmail = targetProfile?.email?.toLowerCase().trim();
-      const targetId = targetProfile?.id;
-      const targetPhone = targetProfile?.phoneNumber ? targetProfile.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
-      const matchedTarget = vendors.find((v) =>
-        (targetId && ((v as any).ownerUid === targetId || v.id === targetId)) ||
-        (targetEmail && v.email?.toLowerCase().trim() === targetEmail) ||
-        (targetPhone && targetPhone.length >= 10 && v.phone?.replace(/[^\d]/g, '').slice(-10) === targetPhone)
-      );
-      if (matchedTarget) return matchedTarget;
-      if (!vendorSession && vendors.length > 0 && !targetProfile?.userRole?.includes('Vendor')) return vendors[0];
-      if (!vendorSession) {
-        const adminProfile = targetProfile;
-        return {
-          id: adminProfile?.id || 'admin-vendor-preview',
-          storeName: (adminProfile as any)?.companyName || `${adminProfile?.parentName || 'Vernunt Marketplace'} (Admin View)`,
-          ownerName: adminProfile?.parentName || 'Vernunt Administrator',
-          contactPerson: adminProfile?.parentName || 'Vernunt Administrator',
-          slug: 'vernunt-admin-preview',
-          email: adminProfile?.email || 'arjunmpgupta@gmail.com',
-          phone: adminProfile?.phoneNumber || '',
-          bio: 'Admin preview of the Marketplace Vendor Dashboard.',
-          logo: '',
-          bannerImage: '',
-          status: 'approved',
-          isVerified: true,
-          rating: 0,
-          totalReviews: 0,
-          joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
-          totalSales: 0,
-          totalEarnings: 0,
-          totalOrders: 0,
-          balance: 0,
-          commissionType: 'percentage',
-          commissionRate: 10,
-          defaultShippingFee: 0,
-          freeShippingThreshold: 0,
-          expressShippingFee: 0,
-          businessType: 'Limited Liability Partnership',
-          entityRegistrationDetails: {},
-          kycDocuments: {},
-          gstNumber: '',
-          panNumber: '',
-        } as unknown as VendorProfile;
-      }
+  // Current active vendor - strictly bound to the active real/impersonated vendor (zero fallback to other vendors)
+  const effectiveSessionProfile = useMemo(() => {
+    const propUser = userProfile || currentUserProfile;
+    if (propUser && (adminPreviewMode || propUser.userRole === 'Vendor' || (propUser as any).isVendor)) {
+      return propUser;
     }
-    if (!vendorSession) return null;
-    const sessionPhone = vendorSession.phoneNumber ? vendorSession.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
-    const sessionEmail = vendorSession.email?.toLowerCase().trim();
-    const sessionId = vendorSession.vendorId || vendorSession.id;
+    return vendorSession || propUser || null;
+  }, [userProfile, currentUserProfile, vendorSession, adminPreviewMode]);
 
-    // Match existing registered real vendor
-    const found = vendors.find(v =>
-      v.id === sessionId ||
-      (v as any).ownerUid === vendorSession.id ||
-      (v as any).userId === sessionId ||
-      (sessionPhone && v.phone && v.phone.replace(/[^\d]/g, '').slice(-10) === sessionPhone) ||
-      (sessionEmail && v.email && v.email.toLowerCase().trim() === sessionEmail)
+  const currentVendor = useMemo<VendorProfile | null>(() => {
+    const activeProfile = effectiveSessionProfile;
+    if (!activeProfile) return null;
+
+    const targetEmail = activeProfile.email?.toLowerCase().trim();
+    const targetId = activeProfile.vendorId || activeProfile.id;
+    const targetPhone = activeProfile.phoneNumber ? activeProfile.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
+
+    // Strictly match ONLY this vendor's own record (never fall back to vendors[0] or another vendor!)
+    const found = vendors.find((v) =>
+      (targetId && (v.id === targetId || (v as any).ownerUid === targetId || (v as any).userId === targetId)) ||
+      (targetEmail && v.email && v.email.toLowerCase().trim() === targetEmail) ||
+      (targetPhone && targetPhone.length === 10 && v.phone && v.phone.replace(/[^\d]/g, '').slice(-10) === targetPhone)
     );
     if (found) return found;
 
-    // Construct real vendor profile directly from authenticated session (no dummy bank/pincode/email values)
-    const storeTitle = vendorSession.companyName || vendorSession.parentName || '';
-    const sessionLoc = vendorSession.location || {};
-    const sessionBank = vendorSession.bankDetails || {};
+    // Fresh / newly signed-up vendor or impersonated vendor with 0 listings yet -> strictly zeroed stats
+    const storeTitle = activeProfile.companyName || activeProfile.storeName || activeProfile.parentName || 'My Store';
+    const sessionLoc = activeProfile.location || {};
+    const sessionBank = activeProfile.bankDetails || {};
     const sessionPin = sessionLoc.pincode ? String(sessionLoc.pincode).replace(/\D/g, '').slice(0, 6) : '';
     return {
-      id: sessionId || `vend_${sessionPhone || Date.now()}`,
+      id: targetId || `vend_${targetPhone || Date.now()}`,
       storeName: storeTitle,
-      ownerName: vendorSession.parentName || '',
-      contactPerson: vendorSession.parentName || '',
+      ownerName: activeProfile.parentName || '',
+      contactPerson: activeProfile.parentName || '',
       slug: storeTitle ? storeTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') : `vendor-${Date.now()}`,
-      email: vendorSession.email || '',
-      phone: vendorSession.phoneNumber || '',
+      email: activeProfile.email || '',
+      phone: activeProfile.phoneNumber || '',
       bio: '',
       logo: '',
       bannerImage: '',
-      status: 'pending',
-      isVerified: Boolean(vendorSession.phoneVerified || vendorSession.emailVerified),
+      status: resolvedIsAdmin && adminPreviewMode ? 'approved' : 'pending',
+      isVerified: Boolean(activeProfile.phoneVerified || activeProfile.emailVerified || (resolvedIsAdmin && adminPreviewMode)),
       rating: 0,
       totalReviews: 0,
       joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
@@ -300,16 +260,16 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
       defaultShippingFee: 0,
       freeShippingThreshold: 0,
       expressShippingFee: 0,
-      businessType: vendorSession.businessType || 'Sole Proprietorship',
-      entityRegistrationDetails: vendorSession.entityRegistrationDetails || {},
-      kycDocuments: vendorSession.kycDocuments || {},
-      gstNumber: vendorSession.entityRegistrationDetails?.gstin || vendorSession.companyRegNumber || '',
+      businessType: activeProfile.businessType || 'Sole Proprietorship',
+      entityRegistrationDetails: activeProfile.entityRegistrationDetails || {},
+      kycDocuments: activeProfile.kycDocuments || {},
+      gstNumber: activeProfile.entityRegistrationDetails?.gstin || activeProfile.companyRegNumber || '',
       panNumber:
-        vendorSession.entityRegistrationDetails?.individualPan ||
-        vendorSession.entityRegistrationDetails?.proprietorPan ||
-        vendorSession.entityRegistrationDetails?.firmPan ||
-        vendorSession.entityRegistrationDetails?.llpPan ||
-        vendorSession.entityRegistrationDetails?.companyPan ||
+        activeProfile.entityRegistrationDetails?.individualPan ||
+        activeProfile.entityRegistrationDetails?.proprietorPan ||
+        activeProfile.entityRegistrationDetails?.firmPan ||
+        activeProfile.entityRegistrationDetails?.llpPan ||
+        activeProfile.entityRegistrationDetails?.companyPan ||
         '',
       address: {
         street: sessionLoc.address || '',
@@ -334,8 +294,10 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         ifscCode: sessionBank.ifscCode || '',
         upiId: sessionBank.upiId || '',
       },
-    };
-  }, [vendors, vendorSession]);
+    } as unknown as VendorProfile;
+  }, [vendors, effectiveSessionProfile, resolvedIsAdmin, adminPreviewMode]);
+
+
 
   // Master Products, Orders & Settings (zero demo data)
   const [products, setProducts] = useState<StoreProduct[]>(getStoredProducts);
@@ -632,29 +594,31 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
     }
   }, [currentVendor]);
 
-  // Filtered Products for Current Vendor - ONLY real products added by or Admin-assigned to THIS vendor!
+  // Filtered Products for Current Vendor - ONLY real products belonging strictly to THIS vendor!
   const vendorProducts = useMemo(() => {
-    if (!vendorSession || !currentVendor) return [];
-    const currentPhone10 = (currentVendor.phone || vendorSession.phoneNumber || '').replace(/[^\d]/g, '').slice(-10);
+    if (!currentVendor) return [];
+    const activeSession = effectiveSessionProfile;
+    const currentPhone10 = (currentVendor.phone || activeSession?.phoneNumber || '').replace(/[^\d]/g, '').slice(-10);
+    const activeOwnerUid = !adminPreviewMode ? auth.currentUser?.uid : undefined;
     return products.filter(p => {
       if (p.vendorId && p.vendorId === currentVendor.id) return true;
-      if ((p as any).ownerUid && auth.currentUser?.uid && (p as any).ownerUid === auth.currentUser.uid) return true;
+      if (activeOwnerUid && (p as any).ownerUid && (p as any).ownerUid === activeOwnerUid) return true;
       if ((p as any).createdByUserId && (p as any).createdByUserId === currentVendor.id) return true;
-      if ((p as any).vendorUserId && (p as any).vendorUserId === vendorSession.id) return true;
+      if (activeSession?.id && (p as any).vendorUserId && (p as any).vendorUserId === activeSession.id) return true;
       if (p.vendorSlug && currentVendor.slug && p.vendorSlug === currentVendor.slug) return true;
       const assignedServicePhone = (p.serviceBookingConfig?.vendorPhone || '').replace(/[^\d]/g, '').slice(-10);
       if (currentPhone10.length === 10 && assignedServicePhone === currentPhone10) return true;
       return false;
     });
-  }, [products, currentVendor, vendorSession]);
+  }, [products, currentVendor, effectiveSessionProfile, adminPreviewMode]);
 
   // Filtered Orders for Current Vendor - ONLY orders containing THIS vendor's items!
   const vendorOrders = useMemo(() => {
-    if (!vendorSession || !currentVendor) return [];
+    if (!currentVendor) return [];
     return orders
       .filter(ord =>
-        ord.items.some(item => 
-          item.vendorId === currentVendor.id || 
+        ord.items.some(item =>
+          item.vendorId === currentVendor.id ||
           item.product?.vendorId === currentVendor.id
         )
       )
@@ -663,7 +627,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
         // Strip items belonging to other vendors!
         items: ord.items.filter(it => it.vendorId === currentVendor.id || it.product?.vendorId === currentVendor.id)
       }));
-  }, [orders, currentVendor, vendorSession]);
+  }, [orders, currentVendor]);
 
   // Filtered Withdrawals
   const vendorWithdrawals = useMemo(() => {

@@ -673,6 +673,12 @@ export interface CommunityEvent {
   isRecurring?: boolean;
   recurringSlots?: string[]; // e.g. ["10:00 AM - 11:30 AM", "03:00 PM - 04:30 PM"]
   blockedSlots?: string[]; // Slots temporarily blocked by host (cannot be booked until made available)
+  blockedDateSlots?: Record<string, string[]>; // Per-date blocked slots keyed by YYYY-MM-DD (supports "slot" or "courtIndex::slot")
+  approvalStatus?: 'pending' | 'approved' | 'rejected'; // Mandatory admin approval status for host-listed classes, courts, and events
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectionReason?: string;
+  organizerPhone?: string;
   featured?: boolean;
   eventType?: 'event' | 'class' | 'activity' | 'workshop' | 'competition' | 'carnival' | string;
   slug?: string;
@@ -740,6 +746,7 @@ export interface SportsCourtDetails {
   operatingHours?: string;
   bookingTimeSlots?: string[];
   blockedSlots?: string[];
+  blockedDateSlots?: Record<string, string[]>;
   allowCoachingAddon?: boolean;
   coachingAddonPrice?: number;
   instantConfirmation?: boolean;

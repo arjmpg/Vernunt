@@ -21,6 +21,7 @@ import {
   buildVernuntEmailTemplate
 } from "./server/emailService.ts";
 import {
+  sendSmsMessage,
   sendUserKycApprovedSms,
   sendUserKycRejectedSms,
   getSmsRuntimeInfo,
@@ -3100,6 +3101,142 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Admin Restore] Error:", err);
       return res.status(500).json({ success: false, error: err?.message || "Failed to restore selected user(s)." });
+    }
+  });
+
+  // Admin Host Listing Approval / Rejection Notification (Email + Companion Firebase SMS)
+  app.post("/api/events/approval-notify", requireAdmin(), async (req: AuthenticatedRequest, res) => {
+    try {
+      const body = req.body || {};
+      const eventId = String(body.eventId || "").trim();
+      const title = String(body.title || "Your Listing").trim();
+      const category = String(body.category || "Class / Sports Court").trim();
+      const hostName = String(body.hostName || "Partner Host").trim();
+      const hostId = String(body.hostId || "").trim();
+      const decision: "approved" | "rejected" = body.decision === "rejected" ? "rejected" : "approved";
+      const rejectionReason = String(body.rejectionReason || "").trim();
+      const approverEmail = req.authUser?.email || "admin@vernunt.com";
+
+      // Resolve host email & phone from payload or registered_users fallback
+      let hostEmail = String(body.hostEmail || "").trim().toLowerCase();
+      let hostPhone = String(body.hostPhone || "").trim();
+      try {
+        const users = loadRegisteredUsers();
+        const matched = users.find((u: any) =>
+          (hostId && String(u.id) === hostId) ||
+          (hostEmail && String(u.email || "").toLowerCase() === hostEmail) ||
+          (hostName &&
+            (String(u.companyName || "").toLowerCase() === hostName.toLowerCase() ||
+              String(u.parentName || "").toLowerCase() === hostName.toLowerCase()))
+        );
+        if (matched) {
+          if (!hostEmail && matched.email) hostEmail = String(matched.email).trim().toLowerCase();
+          if (!hostPhone && (matched.phoneNumber || matched.phone)) {
+            hostPhone = String(matched.phoneNumber || matched.phone).trim();
+          }
+        }
+      } catch {
+        // non-blocking
+      }
+
+      const adminInstance = await getFirebaseAdmin().catch(() => null);
+      const nowIso = new Date().toISOString();
+
+      // 1. Persist approval status in Firestore events/{eventId} via Admin SDK
+      if (eventId && adminInstance) {
+        try {
+          const fsDb = getAdminFirestore(adminInstance);
+          await fsDb
+            .collection("events")
+            .doc(eventId)
+            .set(
+              {
+                approvalStatus: decision,
+                approvedAt: decision === "approved" ? nowIso : null,
+                approvedBy: approverEmail,
+                rejectionReason: decision === "rejected" ? rejectionReason || "Needs updates before publishing" : null,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            );
+        } catch (fsErr) {
+          console.warn("[Event Approval] Firestore sync note:", fsErr);
+        }
+      }
+
+      const subject =
+        decision === "approved"
+          ? `Approved & Live: ${title} (${category}) on Vernunt`
+          : `Action Required: ${title} Listing Review Update — Vernunt`;
+
+      const smsBody =
+        decision === "approved"
+          ? `Vernunt: Hi ${hostName}, your ${category} listing "${title}" has been APPROVED by Admin and is now LIVE for bookings! Manage slots anytime at https://app.vernunt.com/host`
+          : `Vernunt: Hi ${hostName}, your listing "${title}" needs updates before going live${rejectionReason ? ` (${rejectionReason.slice(0, 100)})` : ""}. Check details at https://app.vernunt.com/host`;
+
+      const textBody =
+        decision === "approved"
+          ? `Hi ${hostName},\n\nGreat news! Your ${category} listing "${title}" has been approved by the Vernunt Admin team and is now live for parent and player bookings.\n\nManage your calendar, court slots, and bookings anytime at: https://app.vernunt.com/host\n\n— Team Vernunt`
+          : `Hi ${hostName},\n\nYour listing "${title}" (${category}) was reviewed by the Vernunt Admin team and requires updates before going live.\n\nNotes: ${rejectionReason || "Please review the listing details and resubmit."}\n\nVisit your Host Dashboard: https://app.vernunt.com/host\n\n— Team Vernunt`;
+
+      const htmlBody = buildVernuntEmailTemplate({
+        badge: decision === "approved" ? "LISTING APPROVED & LIVE" : "LISTING REVIEW UPDATE",
+        headline:
+          decision === "approved"
+            ? `${title} is Now Live!`
+            : `Updates Needed for ${title}`,
+        bodyHtml:
+          decision === "approved"
+            ? `<p>Hi <strong>${hostName}</strong>,</p><p>Your <strong>${category}</strong> listing <strong>${title}</strong> has been verified and approved by Vernunt Admin.</p><p>Parents and players can now discover it and book available slots immediately. You can manage daily slots, block maintenance hours, and check in guests from your Partner Calendar.</p>`
+            : `<p>Hi <strong>${hostName}</strong>,</p><p>Your listing <strong>${title}</strong> (${category}) was reviewed and could not be published yet.</p><p><strong>Admin Notes:</strong> ${rejectionReason || "Please verify schedule, venue, and pricing details."}</p>`,
+        ctaLabel: "Open Partner Dashboard",
+        ctaUrl: "https://app.vernunt.com/host",
+      });
+
+      let emailResult: any = { success: false, skipped: true };
+      if (hostEmail && hostEmail.includes("@")) {
+        emailResult = await sendEmailMessage({
+          to: hostEmail,
+          subject,
+          type: decision === "approved" ? "event_published" : "general",
+          htmlContent: htmlBody,
+          textContent: textBody,
+          triggerSource: decision === "approved" ? "Admin Listing Approval" : "Admin Listing Rejection",
+          recipientPhone: hostPhone || undefined,
+          smsSummary: smsBody,
+          skipSms: true, // Dispatched explicitly below so we return exact SMS status cleanly
+          adminInstance,
+        });
+      }
+
+      let smsResult: any = { success: false, status: "skipped", error: "Host phone number missing" };
+      if (hostPhone) {
+        smsResult = await sendSmsMessage({
+          to: hostPhone,
+          body: smsBody,
+          type: "general",
+          userId: hostId || hostEmail || "host",
+          metadata: {
+            event: decision === "approved" ? "listing_approved" : "listing_rejected",
+            eventId,
+            title,
+            category,
+          },
+          adminInstance,
+        });
+      }
+
+      return res.json({
+        success: true,
+        decision,
+        emailSent: Boolean(emailResult?.success),
+        smsSent: Boolean(smsResult?.success || smsResult?.queued),
+        hostEmail: hostEmail || null,
+        hostPhone: hostPhone || null,
+      });
+    } catch (err: any) {
+      console.error("[Event Approval Notify] Error:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Failed to dispatch approval notifications." });
     }
   });
 

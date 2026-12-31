@@ -79,7 +79,12 @@ export function isEventExpired(evt: CommunityEvent | null | undefined, now: Date
  */
 export function filterActiveEvents<T extends CommunityEvent>(events: T[], now: Date = new Date()): T[] {
   if (!Array.isArray(events)) return [];
-  return events.filter((evt) => !isEventExpired(evt, now));
+  return events.filter(
+    (evt) =>
+      !isEventExpired(evt, now) &&
+      evt.approvalStatus !== 'pending' &&
+      evt.approvalStatus !== 'rejected'
+  );
 }
 
 /**

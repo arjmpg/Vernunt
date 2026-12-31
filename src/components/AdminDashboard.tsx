@@ -4958,7 +4958,7 @@ export default function AdminDashboard({
                     <div>
                       <h3 className="text-sm font-bold text-rose-950">Deleted Users / Trash ({filteredDeletedUsers.length})</h3>
                       <p className="text-[11px] text-rose-800">
-                        Soft-deleted profiles stay archived in Firestore so you can inspect or restore any user in 1 click.
+                        Soft-deleted profiles stay safely archived in Vernunt Cloud so you can inspect or restore any user in 1 click.
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

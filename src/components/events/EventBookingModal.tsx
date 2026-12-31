@@ -80,6 +80,31 @@ export default function EventBookingModal({
   const initialMinQty = Math.max(1, defaultTiers[0]?.minPerOrder ?? event.minBatchSize ?? 1);
   const [selectedTierId, setSelectedTierId] = useState<string>(defaultTiers[0]?.id || 'tier-general');
   const [quantity, setQuantity] = useState<number>(initialMinQty);
+  const isCourtBooking = isSportsCourtEvent(event);
+  const courtsTotal = Math.max(1, Math.min(12, event.courtDetails?.courtsCount || 1));
+  const todayIsoDate = useMemo(() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  }, []);
+  const upcomingBookingDates = useMemo(() => {
+    const list: Array<{ iso: string; weekday: string; day: string; month: string }> = [];
+    const base = new Date();
+    for (let i = 0; i < 7; i += 1) {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      list.push({
+        iso,
+        weekday: i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' }),
+        day: String(d.getDate()).padStart(2, '0'),
+        month: d.toLocaleDateString('en-IN', { month: 'short' }),
+      });
+    }
+    return list;
+  }, []);
+
+  const [selectedBookingDate, setSelectedBookingDate] = useState<string>(todayIsoDate);
+  const [selectedCourtIndex, setSelectedCourtIndex] = useState<number>(1);
+
   const allConfiguredSlots = useMemo(() => {
     const raw =
       event.recurringSlots && event.recurringSlots.length > 0
@@ -91,18 +116,35 @@ export default function EventBookingModal({
   }, [event.recurringSlots, event.courtDetails?.bookingTimeSlots]);
 
   const blockedSlotSet = useMemo(() => {
+    const daySpecific = [
+      ...(Array.isArray(event.blockedDateSlots?.[selectedBookingDate]) ? event.blockedDateSlots![selectedBookingDate] : []),
+      ...(Array.isArray(event.courtDetails?.blockedDateSlots?.[selectedBookingDate]) ? event.courtDetails!.blockedDateSlots![selectedBookingDate] : []),
+    ];
     const combined = [
       ...(Array.isArray(event.blockedSlots) ? event.blockedSlots : []),
       ...(Array.isArray(event.courtDetails?.blockedSlots) ? event.courtDetails.blockedSlots : []),
+      ...daySpecific,
     ];
     return new Set(combined.map(s => String(s || '').trim()).filter(Boolean));
-  }, [event.blockedSlots, event.courtDetails?.blockedSlots]);
+  }, [event.blockedSlots, event.courtDetails?.blockedSlots, event.blockedDateSlots, event.courtDetails?.blockedDateSlots, selectedBookingDate]);
+
+  const isSlotBlockedForSelection = (slot: string) => {
+    return blockedSlotSet.has(slot) || blockedSlotSet.has(`${selectedCourtIndex}::${slot}`);
+  };
 
   const firstAvailableSlot =
-    allConfiguredSlots.find(s => !blockedSlotSet.has(s)) ||
+    allConfiguredSlots.find(s => !isSlotBlockedForSelection(s)) ||
     (allConfiguredSlots.length > 0 ? '' : event.time);
 
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(firstAvailableSlot);
+
+  useEffect(() => {
+    if (allConfiguredSlots.length === 0) return;
+    if (!selectedTimeSlot || isSlotBlockedForSelection(selectedTimeSlot)) {
+      const nextOpen = allConfiguredSlots.find(s => !isSlotBlockedForSelection(s)) || '';
+      setSelectedTimeSlot(nextOpen);
+    }
+  }, [selectedBookingDate, selectedCourtIndex, blockedSlotSet, allConfiguredSlots]);
 
   // Transport Opt-Out Discount & Event Add-Ons (Built-in + Admin Custom)
   const [transportOptedOut, setTransportOptedOut] = useState<boolean>(false);
@@ -446,8 +488,11 @@ export default function EventBookingModal({
       commissionPercentage: effectiveCommission,
       commissionEarned: commEarned,
       hostEarned: hostEarned,
-      dateStr: event.date,
-      timeSelected: selectedTimeSlot,
+      dateStr: allConfiguredSlots.length > 0 ? selectedBookingDate : event.date,
+      timeSelected:
+        isCourtBooking && courtsTotal > 1 && selectedTimeSlot
+          ? `Court ${selectedCourtIndex} · ${selectedTimeSlot}`
+          : selectedTimeSlot,
       paymentId: paymentId,
       paymentGateway: methodUsed === 'VernuntWallet' ? 'VernuntWallet' : (walletUsed > 0 ? 'Hybrid' : (onlinePaid === 0 ? 'Free' : 'OnlineGateway')),
       paymentStatus: onlinePaid === 0 && walletUsed === 0 ? 'NOT_REQUIRED' : 'PAID',
@@ -493,8 +538,11 @@ export default function EventBookingModal({
       eventId: event.id,
       eventTitle: event.title,
       eventType: event.category || 'Event Activity',
-      eventDate: event.date,
-      eventTime: selectedTimeSlot || event.time,
+      eventDate: allConfiguredSlots.length > 0 ? selectedBookingDate : event.date,
+      eventTime:
+        isCourtBooking && courtsTotal > 1 && selectedTimeSlot
+          ? `Court ${selectedCourtIndex} · ${selectedTimeSlot}`
+          : selectedTimeSlot || event.time,
       eventLocation: event.location,
       ticketTierName: selectedTier?.name || 'General Pass',
       ticketQuantity: quantity,
@@ -787,64 +835,122 @@ export default function EventBookingModal({
                 </div>
               )}
 
-              {/* Event Schedule & Time Slots */}
+              {/* Playo-Style Date, Court & Time Slot Selector */}
               {allConfiguredSlots.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="block text-xs font-bold text-slate-700 uppercase">
-                      {isSportsCourtEvent(event) ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
+                <div className="space-y-3">
+                  {/* Date Strip */}
+                  <div className="space-y-1.5">
+                    <label className="block text-xs font-bold text-slate-700">
+                      {isCourtBooking ? 'Select Play Date' : 'Select Session Date'}
                     </label>
-                    {blockedSlotSet.size > 0 && (
-                      <span className="text-[10px] font-semibold text-slate-500">
-                        {allConfiguredSlots.length - blockedSlotSet.size} of {allConfiguredSlots.length} available
+                    <div className="grid grid-cols-7 gap-1.5">
+                      {upcomingBookingDates.map((d) => {
+                        const active = selectedBookingDate === d.iso;
+                        return (
+                          <button
+                            key={d.iso}
+                            type="button"
+                            onClick={() => setSelectedBookingDate(d.iso)}
+                            className={`py-2 px-1 rounded-xl border text-center transition cursor-pointer flex flex-col items-center ${
+                              active
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400'
+                            }`}
+                          >
+                            <span className={`text-[10px] font-semibold ${active ? 'text-emerald-100' : 'text-slate-500'}`}>
+                              {d.weekday}
+                            </span>
+                            <span className="text-xs font-bold tabular-nums">{d.day}</span>
+                            <span className={`text-[9px] ${active ? 'text-emerald-100' : 'text-slate-400'}`}>
+                              {d.month}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Court Selector (for multi-court venues) */}
+                  {isCourtBooking && courtsTotal > 1 && (
+                    <div className="space-y-1.5">
+                      <label className="block text-xs font-bold text-slate-700">
+                        Select Court
+                      </label>
+                      <div className="flex flex-wrap gap-1.5">
+                        {Array.from({ length: courtsTotal }, (_, i) => i + 1).map((cIdx) => (
+                          <button
+                            key={cIdx}
+                            type="button"
+                            onClick={() => setSelectedCourtIndex(cIdx)}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer whitespace-nowrap ${
+                              selectedCourtIndex === cIdx
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400'
+                            }`}
+                          >
+                            Court {cIdx}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Time Slots Grid */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="block text-xs font-bold text-slate-700">
+                        {isCourtBooking ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
+                      </label>
+                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                        {allConfiguredSlots.filter((s) => !isSlotBlockedForSelection(s)).length} of {allConfiguredSlots.length} available
                       </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {allConfiguredSlots.map((slot, idx) => {
+                        const isBlocked = isSlotBlockedForSelection(slot);
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={isBlocked}
+                            onClick={() => !isBlocked && setSelectedTimeSlot(slot)}
+                            className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-2 ${
+                              isBlocked
+                                ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed line-through'
+                                : selectedTimeSlot === slot
+                                ? isCourtBooking
+                                  ? 'bg-emerald-50 border-emerald-600 text-emerald-950 ring-2 ring-emerald-500/20 cursor-pointer'
+                                  : 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20 cursor-pointer'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400 cursor-pointer'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5 min-w-0 truncate">
+                              <Clock
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  isBlocked
+                                    ? 'text-slate-400'
+                                    : isCourtBooking
+                                    ? 'text-emerald-600'
+                                    : 'text-orange-500'
+                                }`}
+                              />
+                              <span className="truncate tabular-nums">{slot}</span>
+                            </span>
+                            {isBlocked && (
+                              <span className="no-underline text-[10px] font-bold text-rose-700 shrink-0">
+                                Blocked
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {!selectedTimeSlot && allConfiguredSlots.every((s) => isSlotBlockedForSelection(s)) && (
+                      <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                        All slots for {selectedBookingDate} are blocked by the host. Try selecting another date or court.
+                      </p>
                     )}
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {allConfiguredSlots.map((slot, idx) => {
-                      const isBlocked = blockedSlotSet.has(slot);
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={isBlocked}
-                          onClick={() => !isBlocked && setSelectedTimeSlot(slot)}
-                          className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-2 ${
-                            isBlocked
-                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed line-through'
-                              : selectedTimeSlot === slot
-                              ? isSportsCourtEvent(event)
-                                ? 'bg-teal-50 border-teal-600 text-teal-950 ring-2 ring-teal-500/20 cursor-pointer'
-                                : 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20 cursor-pointer'
-                              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 cursor-pointer'
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 min-w-0 truncate">
-                            <Clock
-                              className={`w-3.5 h-3.5 shrink-0 ${
-                                isBlocked
-                                  ? 'text-slate-400'
-                                  : isSportsCourtEvent(event)
-                                  ? 'text-teal-600'
-                                  : 'text-orange-500'
-                              }`}
-                            />
-                            <span className="truncate">{slot}</span>
-                          </span>
-                          {isBlocked && (
-                            <span className="no-underline text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">
-                              Blocked
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                  {!selectedTimeSlot && allConfiguredSlots.every(s => blockedSlotSet.has(s)) && (
-                    <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-                      All slots for this listing are currently blocked by the host. Please check back soon.
-                    </p>
-                  )}
                 </div>
               )}
 

@@ -468,6 +468,16 @@ export default function CreateEventWizardModal({
         ])
       );
 
+      const isDirectAdminCreator = userProfile?.userRole === 'Admin';
+      const resolvedApprovalStatus: 'pending' | 'approved' = isDirectAdminCreator ? 'approved' : 'pending';
+      const resolvedHostTitle =
+        userProfile?.companyName ||
+        (userProfile as any)?.organizationName ||
+        (userProfile as any)?.hostOrganizationName ||
+        userProfile?.parentName ||
+        'Community Organizer';
+      const resolvedHostPhone = userProfile?.phoneNumber || userProfile?.phone || '';
+
       const newEvent: CommunityEvent = {
         id: isCourt ? `court-${Date.now()}` : `evt-${Date.now()}`,
         title: title.trim(),
@@ -482,9 +492,17 @@ export default function CreateEventWizardModal({
         endDate: endDate,
         time: time.trim() || courtOperatingHours.trim() || '06:00 AM – 10:00 PM',
         location: deliveryMode === 'virtual' ? 'Virtual (Online via Google Meet & Chat)' : location.trim(),
-        hostName: userProfile?.companyName || userProfile?.parentName || 'Community Organizer',
+        hostName: resolvedHostTitle,
         ...(userProfile?.id ? { hostId: userProfile.id } : {}),
         ...(userProfile?.email ? { organizerEmail: userProfile.email } : {}),
+        ...(resolvedHostPhone ? { organizerPhone: resolvedHostPhone } : {}),
+        approvalStatus: resolvedApprovalStatus,
+        ...(isDirectAdminCreator
+          ? {
+              approvedAt: new Date().toISOString(),
+              approvedBy: userProfile?.email || 'Admin',
+            }
+          : {}),
         attendeesCount: 0,
         attendeesUnitLabel: isCourt ? 'Slots Booked' : undefined,
         joined: false,
@@ -539,8 +557,8 @@ export default function CreateEventWizardModal({
         hostRole: hostRole,
         isMock: false, // Genuine user-created listing!
         organizerContact: {
-          name: userProfile?.companyName || userProfile?.parentName || 'Organizer',
-          phone: userProfile?.phoneNumber,
+          name: resolvedHostTitle,
+          phone: resolvedHostPhone,
           email: userProfile?.email
         }
       };
@@ -566,35 +584,37 @@ export default function CreateEventWizardModal({
         console.warn('Firestore event persist note:', fsErr);
       }
 
-      // 4. Send Organizer Confirmation Notification
-      if (userProfile?.email) {
+      // 4. Send Organizer Notification (Approved immediately if Admin, else Admin Approval Pending acknowledgement)
+      if (isDirectAdminCreator && userProfile?.email) {
         sendEventPublishedNotification(newEvent, userProfile.email).catch((err) => {
           console.warn('Organizer publishing alert note:', err);
         });
       }
 
-      // 5. Automatic Real-Time Google Search Console & IndexNow Indexing
-      try {
-        triggerAutoIndex({
-          type: 'event',
-          item: {
-            id: newEvent.id,
-            title: newEvent.title,
-            name: newEvent.title,
-            slug: (newEvent as any).slug || newEvent.id,
-            subcat: (newEvent as any).subCategory || 'event',
-            description: newEvent.description,
-            imageUrl: newEvent.imageUrl,
-            price: newEvent.price,
-            url: `https://app.vernunt.com/events/${(newEvent as any).subCategory || 'event'}/${(newEvent as any).slug || newEvent.id}`
-          }
-        }).catch(() => {});
-      } catch (autoErr) {
-        // Safe fallback
+      // 5. Automatic Real-Time Google Search Console & IndexNow Indexing (only once approved)
+      if (isDirectAdminCreator) {
+        try {
+          triggerAutoIndex({
+            type: 'event',
+            item: {
+              id: newEvent.id,
+              title: newEvent.title,
+              name: newEvent.title,
+              slug: (newEvent as any).slug || newEvent.id,
+              subcat: (newEvent as any).subCategory || 'event',
+              description: newEvent.description,
+              imageUrl: (newEvent as any).imageUrl || newEvent.photoUrl,
+              price: (newEvent as any).price ?? newEvent.ticketPrice,
+              url: `https://app.vernunt.com/events/${(newEvent as any).subCategory || 'event'}/${(newEvent as any).slug || newEvent.id}`
+            }
+          }).catch(() => {});
+        } catch {
+          // Safe fallback
+        }
       }
 
       setIsSubmitting(false);
-      // Present Host QR Pass Station so host can immediately share with others
+      // Present Host QR Pass Station (or Pending Approval confirmation for host submissions)
       setPublishedEvent(newEvent);
     } catch (err: any) {
       console.error('Failed to complete event creation:', err);
@@ -603,7 +623,38 @@ export default function CreateEventWizardModal({
     }
   };
 
-  // If newly published, render dedicated Host Event QR Code Station
+  // If newly submitted by a non-admin host, show clear Admin Approval Pending confirmation
+  if (publishedEvent && publishedEvent.approvalStatus === 'pending') {
+    return (
+      <div className="fixed inset-0 z-[130] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-lg font-bold text-slate-900">Submitted for Admin Approval</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              <strong className="text-slate-900">{publishedEvent.title}</strong> has been saved and queued for Vernunt Admin review. Once approved, it will go live for bookings and you will receive an instant notification via <strong>Email and SMS</strong>.
+            </p>
+          </div>
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-left text-xs text-slate-600 space-y-1">
+            <div><strong className="text-slate-800">Host / Academy:</strong> {publishedEvent.hostName}</div>
+            <div><strong className="text-slate-800">Category:</strong> {publishedEvent.category}</div>
+            <div><strong className="text-slate-800">Status:</strong> <span className="font-semibold text-amber-700">Pending Admin Review</span></div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition cursor-pointer"
+          >
+            Back to Dashboard
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // If newly published directly by Admin, render dedicated Host Event QR Code Station
   if (publishedEvent) {
     return (
       <EventHostQrShareModal

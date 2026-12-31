@@ -28,6 +28,7 @@ import {
 import { HostEventAgreementModal } from '../legal/HostEventAgreementModal.tsx';
 import { buildHostAgreementData, downloadHostAgreementPdf } from '../../utils/hostAgreementPdf.ts';
 import { auth, db } from '../../utils/firebase.ts';
+import { HostCalendarSlotBoard } from './HostCalendarSlotBoard.tsx';
 
 interface HostDashboardProps {
   currentUserProfile: ChildProfile | null;
@@ -42,7 +43,7 @@ interface HostDashboardProps {
   adminPreviewMode?: boolean;
 }
 
-type HostTab = 'overview' | 'listings' | 'bookings' | 'history' | 'reports' | 'checkin' | 'payouts';
+type HostTab = 'overview' | 'calendar' | 'listings' | 'bookings' | 'history' | 'reports' | 'checkin' | 'payouts';
 type ListingTypeFilter = 'all' | 'sports_court' | 'activity' | 'classes' | 'event';
 type BookingStatusValue = 'confirmed' | 'checked_in' | 'pending' | 'completed' | 'cancelled';
 
@@ -218,10 +219,19 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   });
 
   const effectiveHostProfile = currentUserProfile || localHostProfile;
-  const isAdmin = Boolean(effectiveHostProfile?.userRole === 'Admin' || adminPreviewMode);
+  const isSpecificHostUser = Boolean(effectiveHostProfile && effectiveHostProfile.userRole !== 'Admin');
+  const isAdmin = Boolean(effectiveHostProfile?.userRole === 'Admin' && !isSpecificHostUser);
   const canAccessHostDashboard = Boolean(adminPreviewMode || isApprovedEventHost(effectiveHostProfile));
 
+  const hostTitle =
+    effectiveHostProfile?.companyName?.trim() ||
+    (effectiveHostProfile as any)?.organizationName?.trim() ||
+    (effectiveHostProfile as any)?.hostOrganizationName?.trim() ||
+    effectiveHostProfile?.parentName?.trim() ||
+    'Host Partner Dashboard';
+
   const [activeTab, setActiveTab] = useState<HostTab>('overview');
+  const [calendarFocusEventId, setCalendarFocusEventId] = useState<string | null>(null);
   const [wizardState, setWizardState] = useState<{
     open: boolean;
     subCategory: 'event' | 'classes' | 'activity';
@@ -258,25 +268,34 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     evt: CommunityEvent,
     nextSlots: string[],
     nextBlocked: string[],
-    feedbackMsg: string
+    feedbackMsg: string,
+    nextBlockedDateSlots?: Record<string, string[]>
   ) => {
     setSavingSlots(true);
     try {
+      const resolvedDateSlots =
+        nextBlockedDateSlots !== undefined
+          ? nextBlockedDateSlots
+          : evt.blockedDateSlots || evt.courtDetails?.blockedDateSlots || {};
       const updatedEvent: CommunityEvent = {
         ...evt,
         recurringSlots: nextSlots,
         blockedSlots: nextBlocked,
+        blockedDateSlots: resolvedDateSlots,
         ...(evt.courtDetails
           ? {
               courtDetails: {
                 ...evt.courtDetails,
                 bookingTimeSlots: nextSlots,
                 blockedSlots: nextBlocked,
+                blockedDateSlots: resolvedDateSlots,
               },
             }
           : {}),
       };
-      setSlotManagerEvent(updatedEvent);
+      if (slotManagerEvent?.id === evt.id) {
+        setSlotManagerEvent(updatedEvent);
+      }
       onUpdateEvent?.(updatedEvent);
       if (evt.id) {
         await setDoc(doc(db, 'events', evt.id), updatedEvent, { merge: true }).catch((err) => {
@@ -357,23 +376,37 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     setTimeout(() => setToastMessage(null), 3000);
   };
 
-  // Host events scope (Admin sees all)
+  // Strictly scoped Host listings — ZERO data on fresh signup; never falls back to other hosts' listings
   const hostEvents = useMemo(() => {
-    if (isAdmin) return events;
     const hostName = effectiveHostProfile?.parentName?.toLowerCase().trim() || '';
-    const companyName = effectiveHostProfile?.companyName?.toLowerCase().trim() || '';
+    const companyName = (
+      effectiveHostProfile?.companyName ||
+      (effectiveHostProfile as any)?.organizationName ||
+      (effectiveHostProfile as any)?.hostOrganizationName ||
+      ''
+    )
+      .toLowerCase()
+      .trim();
     const hostEmail = effectiveHostProfile?.email?.toLowerCase().trim() || '';
     const hostId = effectiveHostProfile?.id || '';
-    if (!hostName && !companyName && !hostEmail && !hostId) return events.slice(0, 6);
-    const matched = events.filter(
-      (e) =>
-        (hostId && e.hostId && e.hostId === hostId) ||
-        (hostEmail && e.organizerEmail && e.organizerEmail.toLowerCase() === hostEmail) ||
-        (e.hostName && hostName && e.hostName.toLowerCase().includes(hostName)) ||
-        (e.hostName && companyName && e.hostName.toLowerCase().includes(companyName))
-    );
-    return matched.length > 0 ? matched : events;
-  }, [events, effectiveHostProfile, isAdmin]);
+    const hostPhone10 = (effectiveHostProfile?.phoneNumber || effectiveHostProfile?.phone || '')
+      .replace(/[^\d]/g, '')
+      .slice(-10);
+
+    if (!hostName && !companyName && !hostEmail && !hostId) return [];
+
+    return events.filter((e) => {
+      if (hostId && e.hostId && e.hostId === hostId) return true;
+      const evtEmail = (e.organizerEmail || e.organizerContact?.email || '').toLowerCase().trim();
+      if (hostEmail && evtEmail && evtEmail === hostEmail) return true;
+      const evtPhone10 = (e.organizerPhone || e.organizerContact?.phone || '').replace(/[^\d]/g, '').slice(-10);
+      if (hostPhone10.length === 10 && evtPhone10 === hostPhone10) return true;
+      const evtHostName = (e.hostName || '').toLowerCase().trim();
+      if (evtHostName && companyName && (evtHostName === companyName || evtHostName.includes(companyName))) return true;
+      if (evtHostName && hostName && evtHostName === hostName) return true;
+      return false;
+    });
+  }, [events, effectiveHostProfile]);
 
   const eventById = useMemo(() => {
     const map = new Map<string, CommunityEvent>();
@@ -385,7 +418,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     setIsRefreshingBookings(true);
     try {
       setLocalPurchases(getStoredEventPurchases());
-      if (isAdmin && auth.currentUser) {
+      if ((isAdmin || adminPreviewMode || auth.currentUser) && auth.currentUser) {
         const snap = await getDocs(query(collection(db, 'bookings'), limit(150)));
         const list: HostBookingRecord[] = [];
         snap.forEach((docSnap) => {
@@ -434,26 +467,19 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     if (canAccessHostDashboard) {
       loadBookings();
     }
-  }, [canAccessHostDashboard, isAdmin]);
+  }, [canAccessHostDashboard, isAdmin, adminPreviewMode]);
 
-  // Merged & de-duplicated bookings list scoped to host (Admin sees all)
+  // Merged & de-duplicated bookings strictly scoped to THIS host's own listings
   const allBookings = useMemo<HostBookingRecord[]>(() => {
+    if (hostEvents.length === 0) return [];
     const merged = new Map<string, HostBookingRecord>();
     const hostEventIds = new Set(hostEvents.map((e) => e.id));
-    const hostNameLower = (effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || '').toLowerCase().trim();
 
     const applyRecord = (rec: HostBookingRecord) => {
-      const dedupeKey = (rec.bookingRef || rec.id).toLowerCase();
-      if (!isAdmin) {
-        const belongsToHostEvent = hostEventIds.has(rec.eventId);
-        const matchesOrg =
-          hostNameLower &&
-          rec.organizerName &&
-          rec.organizerName.toLowerCase().includes(hostNameLower);
-        if (!belongsToHostEvent && !matchesOrg && hostEvents.length < events.length) {
-          return;
-        }
+      if (!hostEventIds.has(rec.eventId)) {
+        return;
       }
+      const dedupeKey = (rec.bookingRef || rec.id).toLowerCase();
       const override = statusOverrides[rec.id];
       merged.set(dedupeKey, override ? { ...rec, status: override } : rec);
     };
@@ -490,7 +516,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     return Array.from(merged.values()).sort(
       (a, b) => new Date(b.purchasedAt || b.eventDate).getTime() - new Date(a.purchasedAt || a.eventDate).getTime()
     );
-  }, [firestoreBookings, localPurchases, statusOverrides, eventById, hostEvents, events.length, isAdmin, effectiveHostProfile]);
+  }, [firestoreBookings, localPurchases, statusOverrides, eventById, hostEvents]);
 
   const handleUpdateBookingStatus = async (booking: HostBookingRecord, newStatus: BookingStatusValue) => {
     const nextOverrides = { ...statusOverrides, [booking.id]: newStatus };
@@ -838,24 +864,19 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         </div>
       )}
 
-      {/* Top Host Brand Header */}
-      <header className="bg-gradient-to-r from-amber-950 via-slate-900 to-teal-950 text-white sticky top-0 z-30 shadow-md border-b border-amber-900/40">
+      {/* Top Host / Academy Brand Header (Playo Sports Partner Style) */}
+      <header className="bg-gradient-to-r from-emerald-950 via-slate-900 to-teal-950 text-white sticky top-0 z-30 shadow-md border-b border-emerald-900/40">
         <div className="w-full px-3 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 flex items-center justify-center text-xl shrink-0">
-              🎪
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-300 font-black text-base shrink-0">
+              {hostTitle.slice(0, 2).toUpperCase()}
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-base sm:text-lg font-black tracking-tight">
-                  Vernunt Host &amp; Court Station
-                </h1>
-                <span className="text-[10px] font-black uppercase bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full">
-                  {isAdmin ? 'Admin Access' : 'Host Approved'}
-                </span>
-              </div>
-              <p className="text-xs text-amber-200/80">
-                Managed by {effectiveHostProfile?.companyName || effectiveHostProfile?.parentName || 'Approved Host'} • Fee {PLATFORM_FEE_PCT}% + {GST_ON_FEE_PCT}% GST
+            <div className="min-w-0">
+              <h1 className="text-base sm:text-xl font-black tracking-tight truncate">
+                {hostTitle}
+              </h1>
+              <p className="text-xs text-emerald-100/80 truncate">
+                Partner Dashboard · {effectiveHostProfile?.parentName || 'Verified Host'} · Platform Fee {PLATFORM_FEE_PCT}% + {GST_ON_FEE_PCT}% GST
               </p>
             </div>
           </div>
@@ -1010,7 +1031,8 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         <div className="flex items-center gap-1 p-1 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
           {([
             { id: 'overview', label: 'Overview', icon: TrendingUp },
-            { id: 'listings', label: `Listings & Courts (${hostEvents.length})`, icon: Layers },
+            { id: 'calendar', label: 'Calendar & Slots', icon: Calendar },
+            { id: 'listings', label: `My Listings (${hostEvents.length})`, icon: Layers },
             { id: 'bookings', label: `Bookings (${allBookings.length})`, icon: ClipboardList },
             { id: 'history', label: `History (${historyBookings.length})`, icon: History },
             { id: 'reports', label: 'Reports & Exports', icon: BarChart3 },
@@ -1023,9 +1045,11 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1.5 ${
                   activeTab === tab.id
-                    ? 'bg-slate-900 text-white shadow-2xs'
+                    ? tab.id === 'calendar'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-900 text-white shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
@@ -1035,6 +1059,38 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
             );
           })}
         </div>
+
+        {/* PLAYO-STYLE CALENDAR & SLOT MANAGEMENT TAB */}
+        {activeTab === 'calendar' && (
+          <HostCalendarSlotBoard
+            hostTitle={hostTitle}
+            hostEvents={hostEvents}
+            bookings={allBookings}
+            initialSelectedEventId={calendarFocusEventId}
+            savingSlots={savingSlots}
+            onUpdateEventSlots={async (evt, updates, feedbackMsg) => {
+              await persistEventSlotChanges(
+                evt,
+                updates.recurringSlots,
+                updates.blockedSlots,
+                feedbackMsg,
+                updates.blockedDateSlots
+              );
+            }}
+            onMarkBookingCheckedIn={(bookingId) => {
+              const target = allBookings.find((b) => b.id === bookingId);
+              if (target) {
+                void handleUpdateBookingStatus(target, 'checked_in');
+              }
+            }}
+            onOpenCreateCourt={() =>
+              setWizardState({ open: true, subCategory: 'activity', activitySubType: 'sports_court' })
+            }
+            onOpenCreateEvent={() =>
+              setWizardState({ open: true, subCategory: 'classes', activitySubType: 'general' })
+            }
+          />
+        )}
 
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (
@@ -1249,6 +1305,23 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
 
                       <h4 className="font-bold text-sm text-slate-900 line-clamp-2">{event.title}</h4>
 
+                      {/* Mandatory Admin Approval Status Notice */}
+                      <div className="text-[11px] font-semibold">
+                        {event.approvalStatus === 'pending' ? (
+                          <span className="text-amber-700">
+                            Pending Admin Approval — hidden from public until approved (Email + SMS sent on approval)
+                          </span>
+                        ) : event.approvalStatus === 'rejected' ? (
+                          <span className="text-rose-700">
+                            Rejected by Admin{event.rejectionReason ? `: ${event.rejectionReason}` : ''}
+                          </span>
+                        ) : (
+                          <span className="text-emerald-700">
+                            Approved &amp; Live
+                          </span>
+                        )}
+                      </div>
+
                       <div className="space-y-1 text-xs text-slate-600">
                         {isCourt && event.courtDetails && (
                           <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold text-teal-900">
@@ -1287,19 +1360,27 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                         const blocked = getEventBlockedSlots(event).filter((s) => slots.includes(s));
                         const openCount = Math.max(0, slots.length - blocked.length);
                         return (
-                          <button
-                            type="button"
-                            onClick={() => setSlotManagerEvent(event)}
-                            className="w-full py-1.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs rounded-lg transition flex items-center justify-between gap-2 cursor-pointer"
-                          >
-                            <span className="inline-flex items-center gap-1.5">
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCalendarFocusEventId(event.id);
+                                setActiveTab('calendar');
+                              }}
+                              className="py-1.5 px-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-lg transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <Calendar className="w-3.5 h-3.5" />
+                              <span>Calendar View</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSlotManagerEvent(event)}
+                              className="py-1.5 px-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs rounded-lg transition flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
                               <Clock className="w-3.5 h-3.5 text-indigo-600" />
-                              <span>Manage Slots (Block / Open)</span>
-                            </span>
-                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-white border border-indigo-200">
-                              {openCount}/{slots.length} Open
-                            </span>
-                          </button>
+                              <span>Slots ({openCount}/{slots.length})</span>
+                            </button>
+                          </div>
                         );
                       })()}
                       <div className="flex items-center gap-2">
@@ -2018,7 +2099,11 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
           onAddEvent={(newEvent) => {
             onAddEvent(newEvent);
             setWizardState((prev) => ({ ...prev, open: false }));
-            showToast(`Published "${newEvent.title}" successfully!`);
+            if (newEvent.approvalStatus === 'pending') {
+              showToast(`Submitted "${newEvent.title}" for Admin approval. Email & SMS will be sent once approved.`);
+            } else {
+              showToast(`Published "${newEvent.title}" successfully!`);
+            }
           }}
           userProfile={effectiveHostProfile}
         />
