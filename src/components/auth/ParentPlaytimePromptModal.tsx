@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { X, ShieldCheck, MapPin, Lock, ArrowRight } from 'lucide-react';
-import heroPlaymatesPark from '../../assets/images/hero_playmates_park_1797941935305.jpg';
+const heroPlaymatesPark = '/images/app/hero_playmates_park_1797941935305.jpg';
 
 export interface ParentPlaytimePromptModalProps {
   isOpen: boolean;

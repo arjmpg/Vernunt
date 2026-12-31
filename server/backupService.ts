@@ -3,6 +3,7 @@ import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { requireAdmin } from "./securityShield.ts";
+import { getAdminFirestore } from "./firestoreAdmin.ts";
 
 export interface BackupStatusInfo {
   enabled: boolean;
@@ -588,9 +589,9 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
       const databaseCollections: Record<string, any[]> = {};
       let totalDocs = 0;
 
-      if (admin && admin.apps.length > 0) {
+      if (admin) {
         try {
-          const db = admin.firestore();
+          const db = getAdminFirestore(admin);
           const targetCollections = [
             "childProfiles",
             "users",
@@ -997,9 +998,9 @@ export function registerBackupRoutes(app: Express, getFirebaseAdmin: () => Promi
       // Step B: Restore Database collections to live Firestore via Admin SDK
       if (database && typeof database === "object") {
         const admin = await getFirebaseAdmin();
-        if (admin && admin.apps.length > 0) {
+        if (admin) {
           try {
-            const db = admin.firestore();
+            const db = getAdminFirestore(admin);
             for (const [collName, docs] of Object.entries(database)) {
               if (Array.isArray(docs)) {
                 console.log(`[Backup Restore] Writing ${docs.length} documents into collection "${collName}"...`);

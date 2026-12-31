@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { getAdminFirestore } from './firestoreAdmin.ts';
 
 export type SmsProviderId = 'google_firebase';
 export type SmsDeliveryStatus = 'queued_firebase' | 'failed' | 'skipped';
@@ -99,7 +100,7 @@ export function getSmsLogs(limit = 50): SmsLogEntry[] {
 async function syncSmsDocToFirestore(adminInstance: any, docData: FirebaseSmsNotificationDoc): Promise<boolean> {
   if (!adminInstance) return false;
   try {
-    const db = adminInstance.firestore();
+    const db = getAdminFirestore(adminInstance);
     await db.collection('sms_notifications').doc(docData.id).set(docData, { merge: true });
     return true;
   } catch (err: any) {

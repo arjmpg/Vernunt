@@ -571,7 +571,7 @@ const SEARCH_AND_PREVIEW_BOT_UA_RE =
   /(googlebot|bingbot|slurp|duckduckbot|baiduspider|yandexbot|applebot|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|telegrambot|slackbot|discordbot|pinterest|ahrefsbot|semrushbot|mj12bot|dotbot|gptbot|chatgpt-user|claudebot|anthropic-ai|perplexitybot|ccbot|bytespider|petalbot|curl|wget|python-requests|scrapy|headlesschrome)/i;
 
 const STATIC_PORTAL_ASSET_RE =
-  /^\/(assets\/|src\/|@vite\/|@react-refresh|@fs\/|@id\/|node_modules\/|favicon\.ico|icon\.svg)/i;
+  /^\/(assets\/|images\/|uploads\/|src\/|@vite\/|@react-refresh|@fs\/|@id\/|node_modules\/|favicon\.(?:ico|png)|icon(?:-maskable)?\.svg|logo\.png|vernunt-logo\.png|apple-touch-icon\.png|pwa-[^/]+\.png)/i;
 
 /**
  * Enforces total stealth on restricted private hosts (all non-app.vernunt.com hosts):

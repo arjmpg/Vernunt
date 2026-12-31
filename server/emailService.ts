@@ -11,6 +11,7 @@ import {
   AUTHORIZED_ADMIN_EMAILS,
   createSignedAdminApiToken
 } from './securityShield.ts';
+import { getAdminFirestore } from './firestoreAdmin.ts';
 
 // Firebase configuration for server-side Firestore synchronization
 interface FirebaseConfig {
@@ -1014,9 +1015,7 @@ async function syncToFirestoreMail(
 ) {
   if (!adminInstance) return;
   try {
-    const db = firebaseConfig.firestoreDatabaseId
-      ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-      : adminInstance.firestore();
+    const db = getAdminFirestore(adminInstance);
 
     await db.collection('mail').add({
       to: [to],
@@ -1073,9 +1072,7 @@ async function syncToFirestoreMail(
 async function syncReadStatusToFirestore(adminInstance: any, logEntry: EmailLogEntry) {
   if (!adminInstance) return;
   try {
-    const db = firebaseConfig.firestoreDatabaseId
-      ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-      : adminInstance.firestore();
+    const db = getAdminFirestore(adminInstance);
     await db.collection('email_notifications').doc(logEntry.id).set({
       readStatus: logEntry.readStatus,
       readAt: logEntry.readAt || null,
@@ -1125,9 +1122,7 @@ async function syncOtpToFirestore(
 ) {
   if (!adminInstance) return;
   try {
-    const db = firebaseConfig.firestoreDatabaseId
-      ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-      : adminInstance.firestore();
+    const db = getAdminFirestore(adminInstance);
 
     const cleanEmail = email.trim().toLowerCase();
     await Promise.race([
@@ -2751,13 +2746,16 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       if (!runtimeInfo.smtpConfigured) {
         console.warn('[EmailService] SMTP_PASS is not set in environment variables — cannot send Email OTP until configured and redeployed.');
+        const isAdminReq = String(role || '').toLowerCase() === 'admin';
         return res.status(503).json({
           success: false,
           emailDelivered: false,
           smtpConfigured: false,
           deliveryTransport: runtimeInfo.transportMode,
           email: cleanEmail,
-          error: 'Email OTP is temporarily unavailable right now. Please use Continue with Google or SMS OTP to sign in.'
+          error: isAdminReq
+            ? 'Email OTP cannot be sent because SMTP_PASS (16-character Gmail App Password) is not configured in server settings yet. Please tap Verify Admin with Google to unlock immediately.'
+            : 'Email OTP is temporarily unavailable right now. Please use Continue with Google or SMS OTP to sign in.'
         });
       }
 
@@ -2837,9 +2835,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         try {
           const adminInstance = await getAdmin();
           if (adminInstance) {
-            const db = firebaseConfig.firestoreDatabaseId
-              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-              : adminInstance.firestore();
+            const db = getAdminFirestore(adminInstance);
             const snap: any = await Promise.race([
               db.collection('email_otps').doc(cleanEmail).get(),
               new Promise((_, reject) => setTimeout(() => reject(new Error('OTP cloud lookup timeout')), 3000))
@@ -2902,9 +2898,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       try {
         const adminInstance = await getAdmin();
         if (adminInstance) {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
           await Promise.race([
             db.collection('email_otps').doc(cleanEmail).update({
               verified: true,
@@ -2963,9 +2957,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         try {
           const adminInstance = await getAdmin();
           if (adminInstance) {
-            const db = firebaseConfig.firestoreDatabaseId
-              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-              : adminInstance.firestore();
+            const db = getAdminFirestore(adminInstance);
             const snap = await db.collection('email_otps').doc(cleanEmail).get();
             if (snap.exists) {
               const data = snap.data();
@@ -3020,9 +3012,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       try {
         const adminInstance = await getAdmin();
         if (adminInstance) {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
           await db.collection('email_otps').doc(cleanEmail).update({
             verified: true,
             magicToken: null,
@@ -3623,9 +3613,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       // Synchronize order notification status to Firestore `orders` document
       if (adminInstance && order.id) {
         try {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
 
           await db.collection('orders').doc(order.id).set({
             lastNotificationType: notificationType,
@@ -3939,9 +3927,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       try {
         const adminInstance = await getAdmin();
         if (adminInstance) {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
           await db.collection('system_config').doc('admin_email_triggers').set(updated, { merge: true });
         }
       } catch (fsErr) {
@@ -4090,9 +4076,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
       try {
         const adminInstance = await getAdmin();
         if (adminInstance) {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
           const snap = await db.collection('email_notifications').doc(String(req.params.id)).get();
           if (snap.exists) {
             const data: any = snap.data() || {};
@@ -4411,9 +4395,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
 
       if (adminInstance && userId) {
         try {
-          const db = firebaseConfig.firestoreDatabaseId
-            ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-            : adminInstance.firestore();
+          const db = getAdminFirestore(adminInstance);
           await db.collection('users').doc(String(userId)).set({
             ...emailSavePatch,
             kycReuploadRequestedAt: nowIso,
@@ -4689,9 +4671,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         }
         if (adminInstance && entityId) {
           try {
-            const db = firebaseConfig.firestoreDatabaseId
-              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-              : adminInstance.firestore();
+            const db = getAdminFirestore(adminInstance);
             await db.collection('vendors').doc(String(entityId)).set(metadataPatch, { merge: true });
           } catch (fsErr) {
             console.debug('[EmailService] Vendor missing-fields Firestore note:', fsErr);
@@ -4714,9 +4694,7 @@ export function registerEmailRoutes(app: Express, getAdmin: () => Promise<any>) 
         }
         if (adminInstance && entityId) {
           try {
-            const db = firebaseConfig.firestoreDatabaseId
-              ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-              : adminInstance.firestore();
+            const db = getAdminFirestore(adminInstance);
             await db.collection('users').doc(String(entityId)).set(userPatch, { merge: true });
           } catch (fsErr) {
             console.debug('[EmailService] User missing-fields Firestore note:', fsErr);

@@ -672,6 +672,7 @@ export interface CommunityEvent {
   };
   isRecurring?: boolean;
   recurringSlots?: string[]; // e.g. ["10:00 AM - 11:30 AM", "03:00 PM - 04:30 PM"]
+  blockedSlots?: string[]; // Slots temporarily blocked by host (cannot be booked until made available)
   featured?: boolean;
   eventType?: 'event' | 'class' | 'activity' | 'workshop' | 'competition' | 'carnival' | string;
   slug?: string;
@@ -738,6 +739,7 @@ export interface SportsCourtDetails {
   openDays?: string;
   operatingHours?: string;
   bookingTimeSlots?: string[];
+  blockedSlots?: string[];
   allowCoachingAddon?: boolean;
   coachingAddonPrice?: number;
   instantConfirmation?: boolean;

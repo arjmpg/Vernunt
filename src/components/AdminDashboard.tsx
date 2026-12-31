@@ -99,6 +99,7 @@ export default function AdminDashboard({
 }: AdminDashboardProps) {
   // Super Admin Cryptographic Verification & Live Auth Session Tracking
   const [liveAuthEmail, setLiveAuthEmail] = useState<string | null>(() => auth.currentUser?.email || null);
+  const [liveAuthReady, setLiveAuthReady] = useState<boolean>(() => Boolean(auth.currentUser));
   const [isReauthenticatingAdmin, setIsReauthenticatingAdmin] = useState<boolean>(false);
   const [verifyingUserIds, setVerifyingUserIds] = useState<Record<string, boolean>>({});
   const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
@@ -109,6 +110,7 @@ export default function AdminDashboard({
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       setLiveAuthEmail(fbUser?.email || null);
+      setLiveAuthReady(true);
     });
     return () => unsub();
   }, []);
@@ -128,7 +130,7 @@ export default function AdminDashboard({
 
   const hasOtpAdminSession = Boolean(adminOtpVerifiedTick >= 0 && getAdminSessionToken());
   const isVerifiedFirebaseAdmin = Boolean(
-    auth.currentUser?.emailVerified && isAuthorizedSystemAdmin(liveAuthEmail, undefined)
+    isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, undefined)
   );
   const isLiveAdminSession = isVerifiedFirebaseAdmin || hasOtpAdminSession;
   const isSuperAdminAuthorized = isAuthorizedSystemAdmin(liveAuthEmail || auth.currentUser?.email, userProfile?.userRole) || hasOtpAdminSession;
@@ -181,7 +183,6 @@ export default function AdminDashboard({
   const ensureLiveAdminSession = async (): Promise<boolean> => {
     if (
       auth.currentUser?.email &&
-      auth.currentUser.emailVerified &&
       isAuthorizedSystemAdmin(auth.currentUser.email, undefined)
     ) {
       try {
@@ -1787,7 +1788,7 @@ export default function AdminDashboard({
     }
   };
 
-  const executeDeleteUsers = async (targetIds: string[]) => {
+  const executeDeleteUsers = async (targetIds: string[], permanent = false) => {
     if (targetIds.length === 0) return;
     try {
       const hasAdminAuth = await ensureLiveAdminSession();
@@ -1796,8 +1797,9 @@ export default function AdminDashboard({
       setUpdateLoading(true);
       const uniqueIds = Array.from(new Set(targetIds.map(id => String(id).trim()).filter(Boolean)));
       const protectedEmails = new Set(['ardha@vernunt.com', 'arjunmpgupta@gmail.com']);
+      const lookupPool = [...allUsers, ...deletedUsers];
       const deletableIds = uniqueIds.filter((id) => {
-        const u = allUsers.find(item => item.id === id);
+        const u = lookupPool.find(item => item.id === id);
         const email = String(u?.email || '').trim().toLowerCase();
         return id !== userProfile?.id && !protectedEmails.has(email);
       });
@@ -1808,14 +1810,34 @@ export default function AdminDashboard({
         return;
       }
 
-      // 1. Delete from Firestore via authenticated Admin client (best-effort parallel)
-      await Promise.allSettled(deletableIds.map(id => deleteDoc(doc(db, 'users', id))));
+      const nowIso = new Date().toISOString();
+      const adminActor = String(auth.currentUser?.email || userProfile?.email || 'admin').toLowerCase();
 
-      // 2. Delete permanently on backend server + Admin SDK Firestore
+      // 1. Soft-delete or permanently delete in Firestore via authenticated Admin client
+      if (permanent) {
+        await Promise.allSettled(deletableIds.map(id => deleteDoc(doc(db, 'users', id))));
+      } else {
+        await Promise.allSettled(
+          deletableIds.map(id =>
+            setDoc(
+              doc(db, 'users', id),
+              {
+                isDeleted: true,
+                deletedAt: nowIso,
+                deletedBy: adminActor,
+                updatedAt: nowIso,
+              },
+              { merge: true }
+            )
+          )
+        );
+      }
+
+      // 2. Sync soft-delete (or permanent delete) on backend server + Admin SDK Firestore
       const resp = await authFetch('/api/admin/users/delete', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userIds: deletableIds })
+        body: JSON.stringify({ userIds: deletableIds, permanent })
       });
       const data = await resp.json().catch(() => ({}));
       const confirmedDeletedIds: string[] =
@@ -1828,6 +1850,15 @@ export default function AdminDashboard({
       }
 
       const deleteSet = new Set(confirmedDeletedIds);
+      const movedProfiles = allUsers
+        .filter(u => deleteSet.has(u.id))
+        .map(u => ({
+          ...u,
+          isDeleted: true,
+          deletedAt: nowIso,
+          deletedBy: adminActor,
+        } as ChildProfile));
+
       setDeletedUserIds(prev => {
         const next = new Set(prev);
         confirmedDeletedIds.forEach(id => next.add(id));
@@ -1846,8 +1877,26 @@ export default function AdminDashboard({
           // ignore
         }
       });
+
+      if (permanent) {
+        setServerDeletedUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
+        setFirestoreUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
+      } else {
+        setServerDeletedUsers(prev => {
+          const map = new Map<string, ChildProfile>(prev.map(u => [u.id, u]));
+          movedProfiles.forEach(u => map.set(u.id, u));
+          return Array.from(map.values());
+        });
+        setFirestoreUsers(prev =>
+          prev.map(u =>
+            deleteSet.has(u.id)
+              ? ({ ...u, isDeleted: true, deletedAt: nowIso, deletedBy: adminActor } as ChildProfile)
+              : u
+          )
+        );
+      }
+
       setServerUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
-      setFirestoreUsers(prev => prev.filter(u => !deleteSet.has(u.id)));
       setSelectedUserIds(prev => prev.filter(id => !deleteSet.has(id)));
       if (selectedUser && deleteSet.has(selectedUser.id)) {
         setSelectedUser(null);
@@ -1857,11 +1906,108 @@ export default function AdminDashboard({
 
       setConfirmDeleteUserIds(null);
       setBulkAction('-1');
-      showNotification('success', `Deleted ${confirmedDeletedIds.length} profile(s) permanently.`);
+      showNotification(
+        'success',
+        permanent
+          ? `Permanently deleted ${confirmedDeletedIds.length} profile(s).`
+          : `Moved ${confirmedDeletedIds.length} profile(s) to Deleted / Trash. You can view or restore them anytime.`
+      );
     } catch (err: any) {
       showNotification('error', `Could not delete profile(s): ${err?.message || err}`);
     } finally {
       setUpdateLoading(false);
+    }
+  };
+
+  const handleRestoreUsers = async (targetIds: string[]) => {
+    if (targetIds.length === 0) return;
+    try {
+      const hasAdminAuth = await ensureLiveAdminSession();
+      if (!hasAdminAuth) return;
+
+      const uniqueIds = Array.from(new Set(targetIds.map(id => String(id).trim()).filter(Boolean)));
+      setRestoringUserIds(prev => {
+        const next = { ...prev };
+        uniqueIds.forEach(id => { next[id] = true; });
+        return next;
+      });
+      setUpdateLoading(true);
+      const nowIso = new Date().toISOString();
+      const adminActor = String(auth.currentUser?.email || userProfile?.email || 'admin').toLowerCase();
+
+      // 1. Restore in Firestore directly via authenticated Admin client
+      await Promise.allSettled(
+        uniqueIds.map(id =>
+          setDoc(
+            doc(db, 'users', id),
+            {
+              isDeleted: false,
+              deletedAt: deleteField(),
+              restoredAt: nowIso,
+              restoredBy: adminActor,
+              updatedAt: nowIso,
+            },
+            { merge: true }
+          )
+        )
+      );
+
+      // 2. Restore on backend server + remove from deleted_user_ids guard
+      const resp = await authFetch('/api/admin/users/restore', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: uniqueIds })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok && data?.error) {
+        throw new Error(data.error);
+      }
+
+      const restoreSet = new Set(uniqueIds);
+      const restoredProfiles = deletedUsers
+        .filter(u => restoreSet.has(u.id))
+        .map(u => {
+          const copy: any = { ...u, isDeleted: false, restoredAt: nowIso, updatedAt: nowIso };
+          delete copy.deletedAt;
+          return copy as ChildProfile;
+        });
+
+      setDeletedUserIds(prev => {
+        const next = new Set(prev);
+        uniqueIds.forEach(id => next.delete(id));
+        try {
+          localStorage.setItem('vernunt_admin_deleted_user_ids', JSON.stringify(Array.from(next)));
+        } catch {
+          // ignore
+        }
+        return next;
+      });
+      setServerDeletedUsers(prev => prev.filter(u => !restoreSet.has(u.id)));
+      setFirestoreUsers(prev =>
+        prev.map(u =>
+          restoreSet.has(u.id)
+            ? ({ ...u, isDeleted: false, deletedAt: undefined, restoredAt: nowIso } as ChildProfile)
+            : u
+        )
+      );
+      setServerUsers(prev => {
+        const map = new Map<string, ChildProfile>(prev.map(u => [u.id, u]));
+        restoredProfiles.forEach(u => map.set(u.id, u));
+        return Array.from(map.values());
+      });
+      setSelectedUserIds(prev => prev.filter(id => !restoreSet.has(id)));
+      void fetchServerUsers();
+
+      showNotification('success', `Restored ${uniqueIds.length} user(s) back to Active Users.`);
+    } catch (err: any) {
+      showNotification('error', `Could not restore user(s): ${err?.message || err}`);
+    } finally {
+      setUpdateLoading(false);
+      setRestoringUserIds(prev => {
+        const next = { ...prev };
+        targetIds.forEach(id => { delete next[id]; });
+        return next;
+      });
     }
   };
 
@@ -2471,6 +2617,8 @@ export default function AdminDashboard({
   // Backend Server Users & KYC Submissions State
   // Backend Server & Real-time Cloud Users & KYC Submissions State
   const [serverUsers, setServerUsers] = useState<ChildProfile[]>([]);
+  const [serverDeletedUsers, setServerDeletedUsers] = useState<ChildProfile[]>([]);
+  const [restoringUserIds, setRestoringUserIds] = useState<Record<string, boolean>>({});
   const [firestoreUsers, setFirestoreUsers] = useState<ChildProfile[]>([]);
   const [isRefreshingUsers, setIsRefreshingUsers] = useState<boolean>(false);
 
@@ -2498,6 +2646,18 @@ export default function AdminDashboard({
     }
   }, []);
 
+  const fetchDeletedUsers = React.useCallback(async () => {
+    try {
+      const res = await authFetch('/api/admin/users/deleted');
+      const data = await res.json().catch(() => null);
+      if (data?.success && Array.isArray(data.users)) {
+        setServerDeletedUsers(data.users);
+      }
+    } catch (err) {
+      console.debug('[Admin] Error fetching deleted users:', err);
+    }
+  }, []);
+
   const fetchServerUsers = React.useCallback(async () => {
     setIsRefreshingUsers(true);
     try {
@@ -2506,12 +2666,13 @@ export default function AdminDashboard({
       if (data?.success && Array.isArray(data.users)) {
         setServerUsers(data.users);
       }
+      void fetchDeletedUsers();
     } catch (err) {
       console.debug('[Admin] Error fetching server users:', err);
     } finally {
       setIsRefreshingUsers(false);
     }
-  }, []);
+  }, [fetchDeletedUsers]);
 
   useEffect(() => {
     fetchServerUsers();
@@ -2747,8 +2908,43 @@ export default function AdminDashboard({
         map.set(overrideId, { ...existing, ...entry.patch });
       }
     }
-    return Array.from(map.values()).filter(u => u?.id && !deletedUserIds.has(u.id));
+    return Array.from(map.values()).filter(
+      u => u?.id && !(u as any).isDeleted && !deletedUserIds.has(u.id)
+    );
   }, [firestoreUsers, serverUsers, playmates, userProfile, isDemoOrGuest, mergeAdminUserRecords, deletedUserIds]);
+
+  // Soft-deleted users (Trash / Recycle Bin) merged from live Firestore + server archive
+  const deletedUsers = React.useMemo(() => {
+    const map = new Map<string, ChildProfile>();
+    for (const du of serverDeletedUsers) {
+      if (du?.id && !isDemoOrGuest(du.id)) {
+        map.set(du.id, du);
+      }
+    }
+    for (const fu of firestoreUsers) {
+      if (fu?.id && !isDemoOrGuest(fu.id) && (fu as any).isDeleted === true) {
+        map.set(fu.id, mergeAdminUserRecords(map.get(fu.id), fu));
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => {
+      const aTs = Date.parse(String((a as any).deletedAt || (a as any).updatedAt || 0)) || 0;
+      const bTs = Date.parse(String((b as any).deletedAt || (b as any).updatedAt || 0)) || 0;
+      return bTs - aTs;
+    });
+  }, [serverDeletedUsers, firestoreUsers, isDemoOrGuest, mergeAdminUserRecords]);
+
+  const filteredDeletedUsers = React.useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return deletedUsers;
+    return deletedUsers.filter(u =>
+      (u.parentName || '').toLowerCase().includes(term) ||
+      (u.childName || '').toLowerCase().includes(term) ||
+      (u.companyName || '').toLowerCase().includes(term) ||
+      (u.email || '').toLowerCase().includes(term) ||
+      (u.phoneNumber || '').toLowerCase().includes(term) ||
+      (u.id || '').toLowerCase().includes(term)
+    );
+  }, [deletedUsers, searchTerm]);
 
   const isEventHostApplicantOrRole = React.useCallback((u: ChildProfile) => {
     return (
@@ -3777,13 +3973,13 @@ export default function AdminDashboard({
           )}
 
           {/* Live Admin Session Verification Banner */}
-          {!isLiveAdminSession && (
+          {liveAuthReady && !isLiveAdminSession && (
             <div className="p-3 bg-amber-50 border border-amber-300 border-l-4 border-l-amber-600 rounded-xs shadow-2xs text-xs space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2 text-amber-950 font-medium">
                   <Lock className="w-4 h-4 text-amber-700 shrink-0" />
                   <span>
-                    Admin session verification is required so KYC approvals save permanently.
+                    Sign in once with your authorized Google Admin account ({adminOtpEmail}) so KYC approvals and document views save permanently.
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -3805,39 +4001,46 @@ export default function AdminDashboard({
                 </div>
               </div>
               {showInlineAdminOtpBox && (
-                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-200">
-                  <select
-                    value={adminOtpEmail}
-                    onChange={e => setAdminOtpEmail(e.target.value)}
-                    className="px-2 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-semibold text-[#1d2327]"
-                  >
-                    <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
-                    <option value="ardha@vernunt.com">ardha@vernunt.com</option>
-                  </select>
-                  <button
-                    type="button"
-                    disabled={adminOtpSending}
-                    onClick={() => { void handleSendAdminSessionOtp(); }}
-                    className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] disabled:opacity-60 text-white font-bold rounded-xs text-xs cursor-pointer"
-                  >
-                    {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
-                  </button>
-                  <input
-                    type="text"
-                    value={adminOtpCode}
-                    onChange={e => setAdminOtpCode(e.target.value)}
-                    placeholder="Enter 6-digit OTP"
-                    maxLength={8}
-                    className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-mono w-36"
-                  />
-                  <button
-                    type="button"
-                    disabled={adminOtpVerifying}
-                    onClick={() => { void handleVerifyAdminSessionOtp(); }}
-                    className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold rounded-xs text-xs cursor-pointer"
-                  >
-                    {adminOtpVerifying ? 'Verifying...' : 'Unlock Admin'}
-                  </button>
+                <div className="space-y-2 pt-2 border-t border-amber-200">
+                  {!smtpConfigured && (
+                    <div className="p-2 rounded-xs bg-white border border-amber-300 text-[11px] text-amber-950">
+                      <strong>Email OTP is not configured yet:</strong> Add your 16-character Gmail App Password as <code className="font-mono bg-amber-100 px-1 rounded">SMTP_PASS</code> in server settings to enable Email OTP &amp; outgoing emails. In the meantime, tap <strong>Verify Admin with Google</strong> above to unlock immediately.
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <select
+                      value={adminOtpEmail}
+                      onChange={e => setAdminOtpEmail(e.target.value)}
+                      className="px-2 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-semibold text-[#1d2327]"
+                    >
+                      <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
+                      <option value="ardha@vernunt.com">ardha@vernunt.com</option>
+                    </select>
+                    <button
+                      type="button"
+                      disabled={adminOtpSending || !smtpConfigured}
+                      onClick={() => { void handleSendAdminSessionOtp(); }}
+                      className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xs text-xs cursor-pointer"
+                    >
+                      {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
+                    </button>
+                    <input
+                      type="text"
+                      value={adminOtpCode}
+                      onChange={e => setAdminOtpCode(e.target.value)}
+                      placeholder="Enter 6-digit OTP"
+                      maxLength={8}
+                      className="px-2.5 py-1.5 bg-white border border-amber-300 rounded-xs text-xs font-mono w-36"
+                    />
+                    <button
+                      type="button"
+                      disabled={adminOtpVerifying}
+                      onClick={() => { void handleVerifyAdminSessionOtp(); }}
+                      className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold rounded-xs text-xs cursor-pointer"
+                    >
+                      {adminOtpVerifying ? 'Verifying...' : 'Unlock Admin'}
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -4594,6 +4797,22 @@ export default function AdminDashboard({
                   >
                     Administrators <span className="text-[#646970]">({adminCount})</span>
                   </button>
+                  <span className="mx-1 text-[#dcdcde]">|</span>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    id="admin-subtab-deleted-users"
+                    onClick={() => {
+                      setActiveSubTab('deleted');
+                      void fetchDeletedUsers();
+                    }}
+                    className={`hover:text-[#b32d2e] cursor-pointer ${
+                      activeSubTab === 'deleted' ? 'text-[#b32d2e] font-bold' : 'text-[#d63638]'
+                    }`}
+                  >
+                    Deleted / Trash <span className="font-bold">({deletedUsers.length})</span>
+                  </button>
                 </li>
               </ul>
 
@@ -4611,7 +4830,7 @@ export default function AdminDashboard({
                       <option value="verify">Approve KYC & Verify</option>
                       <option value="block">Block User Account</option>
                       <option value="unblock">Unblock / Unlock Account</option>
-                      <option value="delete">Delete Profiles Permanently</option>
+                      <option value="delete">Move Profiles to Trash</option>
                     </select>
                     <button
                       type="button"
@@ -4623,13 +4842,13 @@ export default function AdminDashboard({
                           : 'bg-[#f6f7f7] hover:bg-[#f0f0f1] border-[#8c8f94] text-[#2c3338]'
                       }`}
                     >
-                      {bulkAction === 'delete' ? `Delete (${selectedUserIds.length})` : 'Apply'}
+                      {bulkAction === 'delete' ? `Move to Trash (${selectedUserIds.length})` : 'Apply'}
                     </button>
                   </div>
                   {confirmDeleteUserIds && confirmDeleteUserIds.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 bg-red-50 border border-[#d63638] rounded-xs text-xs text-[#8a1c1d]">
                       <span className="font-semibold">
-                        Delete {confirmDeleteUserIds.length} profile(s) permanently?
+                        Move {confirmDeleteUserIds.length} profile(s) to Trash? (Restorable anytime)
                       </span>
                       <button
                         type="button"
@@ -4725,12 +4944,134 @@ export default function AdminDashboard({
 
                 <div className="flex items-center gap-2 text-xs text-[#646970] font-medium">
                   <span className="bg-[#f0f0f1] px-2 py-0.5 rounded-xs border border-[#dcdcde]">
-                    {filteredUsers.length} user(s) found
+                    {activeSubTab === 'deleted'
+                      ? `${filteredDeletedUsers.length} deleted user(s)`
+                      : `${filteredUsers.length} user(s) found`}
                   </span>
                 </div>
               </div>
 
+              {/* Deleted Users / Trash View with 1-Click Restore */}
+              {activeSubTab === 'deleted' && (
+                <div className="bg-white border border-rose-200 shadow-2xs rounded-xs overflow-hidden">
+                  <div className="px-4 py-3 bg-rose-50/70 border-b border-rose-200 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-rose-950">Deleted Users / Trash ({filteredDeletedUsers.length})</h3>
+                      <p className="text-[11px] text-rose-800">
+                        Soft-deleted profiles stay archived in Firestore so you can inspect or restore any user in 1 click.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {filteredDeletedUsers.length > 0 && (
+                        <button
+                          type="button"
+                          disabled={updateLoading}
+                          onClick={() => void handleRestoreUsers(filteredDeletedUsers.map(u => u.id))}
+                          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xs disabled:opacity-50 cursor-pointer"
+                        >
+                          Restore All ({filteredDeletedUsers.length})
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void fetchDeletedUsers()}
+                        className="px-2.5 py-1.5 bg-white border border-rose-300 text-rose-900 hover:bg-rose-50 text-xs font-semibold rounded-xs cursor-pointer"
+                      >
+                        ↻ Refresh Trash
+                      </button>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs border-collapse">
+                      <thead>
+                        <tr className="bg-[#f6f7f7] border-b border-[#c3c4c7] text-[#2c3338] font-semibold">
+                          <th className="py-2.5 px-3">User / Business</th>
+                          <th className="py-2.5 px-3">Email &amp; Phone</th>
+                          <th className="py-2.5 px-3">Role</th>
+                          <th className="py-2.5 px-3">Deleted At</th>
+                          <th className="py-2.5 px-3 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#f0f0f1]">
+                        {filteredDeletedUsers.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-[#646970]">
+                              No deleted users in Trash. When you delete a user from Active Users, they appear here so you can restore them anytime.
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredDeletedUsers.map((du) => {
+                            const deletedAtRaw = (du as any).deletedAt;
+                            const deletedByRaw = (du as any).deletedBy;
+                            const isRestoring = !!restoringUserIds[du.id];
+                            return (
+                              <tr key={du.id} className="hover:bg-rose-50/30">
+                                <td className="py-3 px-3">
+                                  <div className="font-bold text-[#1d2327]">
+                                    {du.companyName || du.parentName || du.childName || du.email || du.id}
+                                  </div>
+                                  {du.parentName && du.companyName && (
+                                    <div className="text-[11px] text-[#50575e]">{du.parentName}</div>
+                                  )}
+                                  <div className="text-[10px] text-[#646970] font-mono">ID: {du.id}</div>
+                                </td>
+                                <td className="py-3 px-3 text-[#2c3338]">
+                                  <div>{du.email || '—'}</div>
+                                  <div className="text-[11px] text-[#646970]">{du.phoneNumber || '—'}</div>
+                                </td>
+                                <td className="py-3 px-3">
+                                  <span className="inline-block px-2 py-0.5 bg-slate-100 border border-slate-200 rounded-xs text-[11px] font-semibold text-slate-700">
+                                    {du.userRole || 'Parent'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-[#50575e]">
+                                  <div>
+                                    {deletedAtRaw
+                                      ? new Date(deletedAtRaw).toLocaleString('en-IN', {
+                                          day: '2-digit',
+                                          month: 'short',
+                                          year: 'numeric',
+                                          hour: '2-digit',
+                                          minute: '2-digit',
+                                        })
+                                      : 'Recently deleted'}
+                                  </div>
+                                  {deletedByRaw && (
+                                    <div className="text-[10px] text-[#646970]">by {deletedByRaw}</div>
+                                  )}
+                                </td>
+                                <td className="py-3 px-3 text-right">
+                                  <div className="inline-flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={isRestoring || updateLoading}
+                                      onClick={() => void handleRestoreUsers([du.id])}
+                                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xs text-[11px] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      {isRestoring ? 'Restoring...' : 'Restore User'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={isRestoring || updateLoading}
+                                      onClick={() => void executeDeleteUsers([du.id], true)}
+                                      className="px-2.5 py-1.5 bg-white border border-rose-300 text-rose-700 hover:bg-rose-50 font-semibold rounded-xs text-[11px] disabled:opacity-50 cursor-pointer"
+                                    >
+                                      Delete Forever
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
               {/* WordPress Standard List Table (`wp-list-table widefat striped`) */}
+              {activeSubTab !== 'deleted' && (
               <div className="bg-white border border-[#c3c4c7] shadow-2xs overflow-x-auto rounded-xs">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
@@ -5210,6 +5551,7 @@ export default function AdminDashboard({
                   </tbody>
                 </table>
               </div>
+              )}
 
             </div>
           )}
@@ -8103,7 +8445,7 @@ export default function AdminDashboard({
             )}
 
             {/* Inline Admin OTP Quick-Verify inside KYC Drawer when Google popup isn't available */}
-            {!isLiveAdminSession && (
+            {liveAuthReady && !isLiveAdminSession && (
               <div className="p-2.5 bg-amber-50 border border-amber-300 rounded-xs space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-bold text-amber-950 text-[11px] flex items-center gap-1.5">
@@ -8129,39 +8471,46 @@ export default function AdminDashboard({
                   </div>
                 </div>
                 {showInlineAdminOtpBox && (
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-200">
-                    <select
-                      value={adminOtpEmail}
-                      onChange={e => setAdminOtpEmail(e.target.value)}
-                      className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-semibold"
-                    >
-                      <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
-                      <option value="ardha@vernunt.com">ardha@vernunt.com</option>
-                    </select>
-                    <button
-                      type="button"
-                      disabled={adminOtpSending}
-                      onClick={() => { void handleSendAdminSessionOtp(); }}
-                      className="px-2.5 py-1 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold rounded-xs text-[10px] cursor-pointer"
-                    >
-                      {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
-                    </button>
-                    <input
-                      type="text"
-                      value={adminOtpCode}
-                      onChange={e => setAdminOtpCode(e.target.value)}
-                      placeholder="6-digit OTP"
-                      maxLength={8}
-                      className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-mono w-28"
-                    />
-                    <button
-                      type="button"
-                      disabled={adminOtpVerifying}
-                      onClick={() => { void handleVerifyAdminSessionOtp(); }}
-                      className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xs text-[10px] cursor-pointer"
-                    >
-                      {adminOtpVerifying ? 'Checking...' : 'Unlock'}
-                    </button>
+                  <div className="space-y-1.5 pt-1 border-t border-amber-200">
+                    {!smtpConfigured && (
+                      <div className="p-2 rounded-xs bg-white border border-amber-300 text-[10px] text-amber-950">
+                        Email OTP requires <code className="font-mono bg-amber-100 px-1 rounded">SMTP_PASS</code> (Gmail App Password) in server settings. Use <strong>Google Sign-In</strong> above to unlock immediately.
+                      </div>
+                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <select
+                        value={adminOtpEmail}
+                        onChange={e => setAdminOtpEmail(e.target.value)}
+                        className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-semibold"
+                      >
+                        <option value="arjunmpgupta@gmail.com">arjunmpgupta@gmail.com</option>
+                        <option value="ardha@vernunt.com">ardha@vernunt.com</option>
+                      </select>
+                      <button
+                        type="button"
+                        disabled={adminOtpSending || !smtpConfigured}
+                        onClick={() => { void handleSendAdminSessionOtp(); }}
+                        className="px-2.5 py-1 bg-[#2271b1] hover:bg-[#135e96] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold rounded-xs text-[10px] cursor-pointer"
+                      >
+                        {adminOtpSending ? 'Sending...' : adminOtpSent ? 'Resend OTP' : 'Send OTP'}
+                      </button>
+                      <input
+                        type="text"
+                        value={adminOtpCode}
+                        onChange={e => setAdminOtpCode(e.target.value)}
+                        placeholder="6-digit OTP"
+                        maxLength={8}
+                        className="px-2 py-1 bg-white border border-amber-300 rounded-xs text-[10px] font-mono w-28"
+                      />
+                      <button
+                        type="button"
+                        disabled={adminOtpVerifying}
+                        onClick={() => { void handleVerifyAdminSessionOtp(); }}
+                        className="px-2.5 py-1 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-bold rounded-xs text-[10px] cursor-pointer"
+                      >
+                        {adminOtpVerifying ? 'Checking...' : 'Unlock'}
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>

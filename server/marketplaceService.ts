@@ -10,6 +10,7 @@ import { KIDS_3D_CASTING_PRODUCT_ID, KIDS_3D_CASTING_VENDOR_COORDS } from '../sr
 import { FREE_ENGLISH_ALPHABET_BOOK_ID, ALPHABET_BOOK_BANGALORE_SHIPPING } from '../src/utils/alphabetBookPricing.ts';
 import { authenticateRequest, requireAdmin } from './securityShield.ts';
 import { sendEmailMessage, sendAdminNewVendorSignupEmail, sendVendorApprovedEmail } from './emailService.ts';
+import { getAdminFirestore } from './firestoreAdmin.ts';
 
 const REAL_VENDORS_FILE = path.resolve(process.cwd(), 'data', 'real-vendors.json');
 const REAL_PRODUCTS_FILE = path.resolve(process.cwd(), 'data', 'real-products.json');
@@ -38,6 +39,40 @@ function loadPersistedArray<T>(filePath: string, fallback: T[]): T[] {
   return JSON.parse(JSON.stringify(fallback));
 }
 
+const FILE_TO_FIRESTORE_COLLECTION: Record<string, string> = {
+  [REAL_VENDORS_FILE]: 'vendors',
+  [REAL_PRODUCTS_FILE]: 'products',
+  [REAL_ORDERS_FILE]: 'orders',
+};
+
+function syncArrayToFirestoreBackground(collectionName: string, items: any[]): void {
+  if (!collectionName || !Array.isArray(items) || items.length === 0) return;
+  void (async () => {
+    try {
+      const db = getAdminFirestore();
+      const chunkSize = 200;
+      for (let i = 0; i < items.length; i += chunkSize) {
+        const chunk = items.slice(i, i + chunkSize);
+        const batch = db.batch();
+        let ops = 0;
+        for (const item of chunk) {
+          const docId = String(item?.id || '').trim();
+          if (!docId) continue;
+          // Skip oversized documents (>850KB) safely so a single doc never aborts the batch
+          if (Buffer.byteLength(JSON.stringify(item), 'utf8') > 850_000) continue;
+          batch.set(db.collection(collectionName).doc(docId), item, { merge: true });
+          ops += 1;
+        }
+        if (ops > 0) {
+          await batch.commit();
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[MarketplaceStore] Firestore write-through note (${collectionName}):`, err?.message || err);
+    }
+  })();
+}
+
 function savePersistedArray<T>(filePath: string, items: T[]): void {
   try {
     const dir = path.dirname(filePath);
@@ -45,6 +80,10 @@ function savePersistedArray<T>(filePath: string, items: T[]): void {
     fs.writeFileSync(filePath, JSON.stringify(items, null, 2), 'utf8');
   } catch (err) {
     console.warn(`[MarketplaceStore] Failed writing ${path.basename(filePath)}:`, err);
+  }
+  const coll = FILE_TO_FIRESTORE_COLLECTION[filePath];
+  if (coll) {
+    syncArrayToFirestoreBackground(coll, items as any[]);
   }
 }
 
@@ -820,6 +859,52 @@ export function checkOnePerUserEligibility(params: {
 
 export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () => Promise<any>) {
   console.log('[Marketplace Server] Registering Multi-Vendor Marketplace Endpoints...');
+
+  // Hydrate vendors, products & orders from Firestore on container startup so GitHub redeploys never reset marketplace state
+  void (async () => {
+    try {
+      const db = getAdminFirestore();
+      const [vendorSnap, productSnap, orderSnap] = await Promise.all([
+        db.collection('vendors').get().catch(() => null),
+        db.collection('products').get().catch(() => null),
+        db.collection('orders').get().catch(() => null),
+      ]);
+      if (vendorSnap && !vendorSnap.empty) {
+        const byId = new Map<string, VendorProfile>(vendorsList.map((v) => [v.id, v]));
+        vendorSnap.docs.forEach((docSnap) => {
+          const data = { id: docSnap.id, ...(docSnap.data() as any) } as VendorProfile;
+          if (data.id && !LEGACY_DEMO_VENDOR_IDS.has(data.id)) {
+            byId.set(data.id, data);
+          }
+        });
+        vendorsList.length = 0;
+        vendorsList.push(...Array.from(byId.values()));
+      }
+      if (productSnap && !productSnap.empty) {
+        const byId = new Map<string, StoreProduct>(productsList.map((p) => [p.id, p]));
+        productSnap.docs.forEach((docSnap) => {
+          const data = { id: docSnap.id, ...(docSnap.data() as any) } as StoreProduct;
+          if (data.id) byId.set(data.id, data);
+        });
+        productsList.length = 0;
+        productsList.push(...Array.from(byId.values()));
+      }
+      if (orderSnap && !orderSnap.empty) {
+        const byId = new Map<string, StoreOrder>(ordersList.map((o) => [o.id, o]));
+        orderSnap.docs.forEach((docSnap) => {
+          const data = { id: docSnap.id, ...(docSnap.data() as any) } as StoreOrder;
+          if (data.id && data.id !== 'ord-8901') byId.set(data.id, data);
+        });
+        ordersList.length = 0;
+        ordersList.push(...Array.from(byId.values()));
+      }
+      console.log(
+        `[Marketplace Server] Hydrated from Firestore: ${vendorsList.length} vendors, ${productsList.length} products, ${ordersList.length} orders`
+      );
+    } catch (hydrateErr: any) {
+      console.warn('[Marketplace Server] Firestore startup hydration note:', hydrateErr?.message || hydrateErr);
+    }
+  })();
 
   // Check if customer is eligible to purchase 1-per-user products
   app.post('/api/marketplace/products/check-purchase-limit', (req: Request, res: Response) => {
@@ -2303,17 +2388,9 @@ export function registerMarketplaceRoutes(app: Express, getFirebaseAdmin?: () =>
 
   const CATEGORY_COVERS_FILE = path.resolve(process.cwd(), 'data', 'category-covers.json');
   const getFirestoreDbForCovers = async () => {
-    if (!getFirebaseAdmin) return null;
     try {
-      const adminInstance = await getFirebaseAdmin().catch(() => null);
-      if (!adminInstance) return null;
-      const cfgPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-      let dbId = '';
-      if (fs.existsSync(cfgPath)) {
-        const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-        if (typeof cfg?.firestoreDatabaseId === 'string') dbId = cfg.firestoreDatabaseId.trim();
-      }
-      return dbId ? adminInstance.firestore(dbId) : adminInstance.firestore();
+      const adminInstance = getFirebaseAdmin ? await getFirebaseAdmin().catch(() => null) : null;
+      return getAdminFirestore(adminInstance);
     } catch {
       return null;
     }

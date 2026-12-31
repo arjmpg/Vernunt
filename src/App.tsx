@@ -1952,13 +1952,38 @@ export default function App() {
   const [selectedGuideSlug, setSelectedGuideSlug] = useState<string | undefined>(undefined);
 
   const handleAddEvent = (newEvent: CommunityEvent) => {
-    setEventsList(prev => [newEvent, ...prev]);
-    try {
-      localStorage.setItem('vernunt_community_events', JSON.stringify([newEvent, ...eventsList]));
-    } catch (e) {
-      console.debug('Failed to cache event:', e);
+    setEventsList(prev => {
+      const next = [newEvent, ...prev.filter(e => e.id !== newEvent.id)];
+      try {
+        localStorage.setItem('vernunt_community_events', JSON.stringify(next));
+      } catch (e) {
+        console.debug('Failed to cache event:', e);
+      }
+      return next;
+    });
+    if (newEvent.id) {
+      setDoc(doc(db, 'events', newEvent.id), newEvent, { merge: true }).catch((err) => {
+        console.debug('[Events] Firestore add sync note:', err);
+      });
     }
     triggerToast(`🎉 Event "${newEvent.title}" published!`);
+  };
+
+  const handleUpdateEvent = (updatedEvent: CommunityEvent) => {
+    setEventsList(prev => {
+      const next = prev.map(e => (e.id === updatedEvent.id ? updatedEvent : e));
+      try {
+        localStorage.setItem('vernunt_community_events', JSON.stringify(next));
+      } catch (e) {
+        console.debug('Failed to cache updated event:', e);
+      }
+      return next;
+    });
+    if (updatedEvent.id) {
+      setDoc(doc(db, 'events', updatedEvent.id), updatedEvent, { merge: true }).catch((err) => {
+        console.debug('[Events] Firestore update sync note:', err);
+      });
+    }
   };
 
   // Babysitting & Drop-in Daycare Playhome state
@@ -5486,6 +5511,7 @@ export default function App() {
                 events={eventsList}
                 adminPreviewMode={isSuperAdmin && (activeAdminViewAs === 'host' || Boolean(activeImpersonatedUser))}
                 onAddEvent={handleAddEvent}
+                onUpdateEvent={handleUpdateEvent}
                 onHostAuthenticated={(hostProfile) => {
                   setUserProfile(hostProfile);
                   const resolvedRole = (hostProfile.userRole || 'Event Organizer') as any;

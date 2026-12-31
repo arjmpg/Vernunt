@@ -8,11 +8,13 @@ let cachedAdminSessionToken: string | null = null;
 export function setAdminSessionToken(token: string | null): void {
   cachedAdminSessionToken = token || null;
   try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
+    if (typeof window !== 'undefined') {
       if (token) {
-        window.sessionStorage.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+        window.sessionStorage?.setItem(ADMIN_SESSION_STORAGE_KEY, token);
+        window.localStorage?.setItem(ADMIN_SESSION_STORAGE_KEY, token);
       } else {
-        window.sessionStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+        window.sessionStorage?.removeItem(ADMIN_SESSION_STORAGE_KEY);
+        window.localStorage?.removeItem(ADMIN_SESSION_STORAGE_KEY);
       }
     }
   } catch {
@@ -23,8 +25,10 @@ export function setAdminSessionToken(token: string | null): void {
 export function getAdminSessionToken(): string | null {
   if (cachedAdminSessionToken) return cachedAdminSessionToken;
   try {
-    if (typeof window !== 'undefined' && window.sessionStorage) {
-      const stored = window.sessionStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+    if (typeof window !== 'undefined') {
+      const stored =
+        window.sessionStorage?.getItem(ADMIN_SESSION_STORAGE_KEY) ||
+        window.localStorage?.getItem(ADMIN_SESSION_STORAGE_KEY);
       if (stored) {
         cachedAdminSessionToken = stored;
         return stored;
@@ -44,7 +48,7 @@ const ADMIN_EMAIL_ALLOWLIST = new Set([
 /**
  * Returns a fresh Firebase ID token for the currently signed-in user (if any),
  * preferring a verified Admin OTP/Magic-Link session token when the Firebase user
- * is missing, unverified, or not an authorized Admin account.
+ * is missing or not an authorized Admin account.
  */
 export async function getFirebaseBearerToken(): Promise<string | null> {
   const adminToken = getAdminSessionToken();
@@ -52,10 +56,10 @@ export async function getFirebaseBearerToken(): Promise<string | null> {
     const user = auth.currentUser;
     if (user) {
       const email = String(user.email || '').trim().toLowerCase();
-      const isVerifiedAdminFirebase = Boolean(user.emailVerified && ADMIN_EMAIL_ALLOWLIST.has(email));
-      // If a verified Admin OTP session token exists and the Firebase user is not a verified admin,
+      const isAuthorizedAdminFirebase = Boolean(ADMIN_EMAIL_ALLOWLIST.has(email));
+      // If a verified Admin OTP session token exists and the Firebase user is not an authorized admin,
       // prefer the Admin OTP token so Admin endpoints never fail with 401/403.
-      if (adminToken && !isVerifiedAdminFirebase) {
+      if (adminToken && !isAuthorizedAdminFirebase) {
         return adminToken;
       }
       return await user.getIdToken();

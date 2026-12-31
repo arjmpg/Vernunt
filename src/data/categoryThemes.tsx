@@ -78,18 +78,18 @@ import type { SwapRentCategory } from '../utils/swapRentApi.ts';
 import type { CategoryCoverConfig } from '../utils/categoryCoverApi.ts';
 import type { GatheringSubCategory } from '../utils/gatheringCategories.ts';
 
-// 6 high-resolution studio split banners generated via generate_image (ES-imported so esbuild & Vite bundle cleanly)
-import heroAllProducts from '../assets/images/shop_hero_all_products_1798423120120.jpg';
-import heroKidsClothing from '../assets/images/shop_hero_kids_clothing_1798423119812.jpg';
-import heroKidsJewellery from '../assets/images/shop_hero_kids_jewellery_1798423120075.jpg';
-import heroBabyCare from '../assets/images/shop_hero_baby_care_1798423121236.jpg';
-import heroKidsFood from '../assets/images/shop_hero_kids_food_1798423124757.jpg';
-import heroDigitalKits from '../assets/images/shop_hero_digital_kits_1798423124069.jpg';
+// 6 high-resolution studio split banners served from public/images/app/ for stable URLs across dev & production
+const heroAllProducts = '/images/app/shop_hero_all_products_1798423120120.jpg';
+const heroKidsClothing = '/images/app/shop_hero_kids_clothing_1798423119812.jpg';
+const heroKidsJewellery = '/images/app/shop_hero_kids_jewellery_1798423120075.jpg';
+const heroBabyCare = '/images/app/shop_hero_baby_care_1798423121236.jpg';
+const heroKidsFood = '/images/app/shop_hero_kids_food_1798423124757.jpg';
+const heroDigitalKits = '/images/app/shop_hero_digital_kits_1798423124069.jpg';
 // 4 local hero images for the Events tab
-import heroEventsAll from '../assets/images/hero_playmates_park_1797941935305.jpg';
-import heroEventsShortTerm from '../assets/images/parent_circle_meetup_1797941937185.jpg';
-import heroEventsActivities from '../assets/images/hero_outdoor_activities_1797941935710.jpg';
-import heroEventsClasses from '../assets/images/hero_creative_playdate_1797941934603.jpg';
+const heroEventsAll = '/images/app/hero_playmates_park_1797941935305.jpg';
+const heroEventsShortTerm = '/images/app/parent_circle_meetup_1797941937185.jpg';
+const heroEventsActivities = '/images/app/hero_outdoor_activities_1797941935710.jpg';
+const heroEventsClasses = '/images/app/hero_creative_playdate_1797941934603.jpg';
 
 interface CategoryThemeSpec {
   themeBg: string;

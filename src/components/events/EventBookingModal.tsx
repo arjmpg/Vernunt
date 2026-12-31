@@ -80,9 +80,29 @@ export default function EventBookingModal({
   const initialMinQty = Math.max(1, defaultTiers[0]?.minPerOrder ?? event.minBatchSize ?? 1);
   const [selectedTierId, setSelectedTierId] = useState<string>(defaultTiers[0]?.id || 'tier-general');
   const [quantity, setQuantity] = useState<number>(initialMinQty);
-  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(
-    event.recurringSlots && event.recurringSlots.length > 0 ? event.recurringSlots[0] : event.time
-  );
+  const allConfiguredSlots = useMemo(() => {
+    const raw =
+      event.recurringSlots && event.recurringSlots.length > 0
+        ? event.recurringSlots
+        : event.courtDetails?.bookingTimeSlots && event.courtDetails.bookingTimeSlots.length > 0
+        ? event.courtDetails.bookingTimeSlots
+        : [];
+    return Array.from(new Set(raw.map(s => String(s || '').trim()).filter(Boolean)));
+  }, [event.recurringSlots, event.courtDetails?.bookingTimeSlots]);
+
+  const blockedSlotSet = useMemo(() => {
+    const combined = [
+      ...(Array.isArray(event.blockedSlots) ? event.blockedSlots : []),
+      ...(Array.isArray(event.courtDetails?.blockedSlots) ? event.courtDetails.blockedSlots : []),
+    ];
+    return new Set(combined.map(s => String(s || '').trim()).filter(Boolean));
+  }, [event.blockedSlots, event.courtDetails?.blockedSlots]);
+
+  const firstAvailableSlot =
+    allConfiguredSlots.find(s => !blockedSlotSet.has(s)) ||
+    (allConfiguredSlots.length > 0 ? '' : event.time);
+
+  const [selectedTimeSlot, setSelectedTimeSlot] = useState<string>(firstAvailableSlot);
 
   // Transport Opt-Out Discount & Event Add-Ons (Built-in + Admin Custom)
   const [transportOptedOut, setTransportOptedOut] = useState<boolean>(false);
@@ -768,30 +788,63 @@ export default function EventBookingModal({
               )}
 
               {/* Event Schedule & Time Slots */}
-              {event.recurringSlots && event.recurringSlots.length > 0 && (
+              {allConfiguredSlots.length > 0 && (
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold text-slate-700 uppercase">
-                    {isSportsCourtEvent(event) ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
-                  </label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {event.recurringSlots.map((slot, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => setSelectedTimeSlot(slot)}
-                        className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center gap-2 cursor-pointer ${
-                          selectedTimeSlot === slot
-                            ? isSportsCourtEvent(event)
-                              ? 'bg-teal-50 border-teal-600 text-teal-950 ring-2 ring-teal-500/20'
-                              : 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20'
-                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
-                        }`}
-                      >
-                        <Clock className={`w-3.5 h-3.5 ${isSportsCourtEvent(event) ? 'text-teal-600' : 'text-orange-500'}`} />
-                        <span>{slot}</span>
-                      </button>
-                    ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="block text-xs font-bold text-slate-700 uppercase">
+                      {isSportsCourtEvent(event) ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
+                    </label>
+                    {blockedSlotSet.size > 0 && (
+                      <span className="text-[10px] font-semibold text-slate-500">
+                        {allConfiguredSlots.length - blockedSlotSet.size} of {allConfiguredSlots.length} available
+                      </span>
+                    )}
                   </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {allConfiguredSlots.map((slot, idx) => {
+                      const isBlocked = blockedSlotSet.has(slot);
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          disabled={isBlocked}
+                          onClick={() => !isBlocked && setSelectedTimeSlot(slot)}
+                          className={`p-2.5 rounded-xl text-xs font-semibold border transition-all text-left flex items-center justify-between gap-2 ${
+                            isBlocked
+                              ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed line-through'
+                              : selectedTimeSlot === slot
+                              ? isSportsCourtEvent(event)
+                                ? 'bg-teal-50 border-teal-600 text-teal-950 ring-2 ring-teal-500/20 cursor-pointer'
+                                : 'bg-orange-50 border-orange-500 text-orange-950 ring-2 ring-orange-500/20 cursor-pointer'
+                              : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300 cursor-pointer'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0 truncate">
+                            <Clock
+                              className={`w-3.5 h-3.5 shrink-0 ${
+                                isBlocked
+                                  ? 'text-slate-400'
+                                  : isSportsCourtEvent(event)
+                                  ? 'text-teal-600'
+                                  : 'text-orange-500'
+                              }`}
+                            />
+                            <span className="truncate">{slot}</span>
+                          </span>
+                          {isBlocked && (
+                            <span className="no-underline text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 shrink-0">
+                              Blocked
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {!selectedTimeSlot && allConfiguredSlots.every(s => blockedSlotSet.has(s)) && (
+                    <p className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+                      All slots for this listing are currently blocked by the host. Please check back soon.
+                    </p>
+                  )}
                 </div>
               )}
 

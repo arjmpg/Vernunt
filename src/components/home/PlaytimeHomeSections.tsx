@@ -30,11 +30,11 @@ import { BANGALORE_PARKS } from '../../data/bangaloreParks.ts';
 import type { LocalityItem } from '../../utils/geolocation.ts';
 import { AreaExpandingNotice } from '../playmates/AreaExpandingNotice.tsx';
 
-import heroPlaymatesParkImg from '../../assets/images/hero_playmates_park_1797941935305.jpg';
-import heroOutdoorActivitiesImg from '../../assets/images/hero_outdoor_activities_1797941935710.jpg';
-import heroCreativePlaydateImg from '../../assets/images/hero_creative_playdate_1797941934603.jpg';
-import parkPlaygroundFeatureImg from '../../assets/images/park_playground_feature_1797941935075.jpg';
-import parentCircleMeetupImg from '../../assets/images/parent_circle_meetup_1797941937185.jpg';
+const heroPlaymatesParkImg = '/images/app/hero_playmates_park_1797941935305.jpg';
+const heroOutdoorActivitiesImg = '/images/app/hero_outdoor_activities_1797941935710.jpg';
+const heroCreativePlaydateImg = '/images/app/hero_creative_playdate_1797941934603.jpg';
+const parkPlaygroundFeatureImg = '/images/app/park_playground_feature_1797941935075.jpg';
+const parentCircleMeetupImg = '/images/app/parent_circle_meetup_1797941937185.jpg';
 
 export const PLAYTIME_HERO_IMAGES = {
   playmatesPark: heroPlaymatesParkImg,

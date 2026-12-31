@@ -54,6 +54,9 @@ import { generateStoreSitemapXml } from "./src/utils/googleMerchantFeed.ts";
 import { getKnowledgeArticleBySlug } from "./src/data/knowledgeBase.ts";
 import { initializeApp as initializeClientApp, getApps as getClientApps } from "firebase/app";
 import { initializeFirestore as initializeClientFirestore, collection as clientCollection, getDocs as clientGetDocs, doc as clientDoc, setDoc as clientSetDoc, enableNetwork as clientEnableNetwork, disableNetwork as clientDisableNetwork, setLogLevel as setClientFirestoreLogLevel } from "firebase/firestore";
+import { getApp as getAdminApp, getApps as getAdminApps, initializeApp as initializeAdminApp } from "firebase-admin/app";
+import { getMessaging as getAdminMessaging } from "firebase-admin/messaging";
+import { getAdminFirestore, FIREBASE_DATABASE_ID, FIREBASE_PROJECT_ID } from "./server/firestoreAdmin.ts";
 
 // 100% FREE OFFLINE/LOCAL ARCHITECTURE: Zero external API calls, zero billed tokens.
 // Playdates, Daycare, KYC matching, and Multilingual Voice assistance run completely on-device/locally.
@@ -63,20 +66,21 @@ import { initializeFirestore as initializeClientFirestore, collection as clientC
 let firebaseAdminInstance: any = null;
 let firebaseAdminAttempted = false;
 async function getFirebaseAdmin() {
-  if (firebaseAdminAttempted) return firebaseAdminInstance;
+  if (firebaseAdminAttempted && firebaseAdminInstance) return firebaseAdminInstance;
   firebaseAdminAttempted = true;
   try {
-    const adminModule = await import("firebase-admin");
-    const admin = (adminModule as any).default || adminModule;
-    if (admin.apps.length === 0) {
-      admin.initializeApp({
-        projectId: "gen-lang-client-0519197985"
-      });
-    }
-    firebaseAdminInstance = admin;
-    console.log("[FCM Server] Firebase Admin SDK initialized for project gen-lang-client-0519197985");
+    const app =
+      getAdminApps().length > 0
+        ? getAdminApp()
+        : initializeAdminApp({
+            projectId: FIREBASE_PROJECT_ID
+          });
+    firebaseAdminInstance = app;
+    console.log(
+      `[Firebase Admin] Initialized for project ${FIREBASE_PROJECT_ID} (Firestore DB: ${FIREBASE_DATABASE_ID})`
+    );
   } catch (e: any) {
-    console.warn("[FCM Server] Firebase Admin lazy initialization note:", e?.message || e);
+    console.warn("[Firebase Admin] Lazy initialization note:", e?.message || e);
   }
   return firebaseAdminInstance;
 }
@@ -1152,9 +1156,7 @@ async function startServer() {
     try {
       const adminInstance = await getFirebaseAdmin();
       if (adminInstance) {
-        const db = firebaseConfig.firestoreDatabaseId
-          ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-          : adminInstance.firestore();
+        const db = getAdminFirestore(adminInstance);
         const b64 = storedBuf.toString("base64");
         const uploadedAt = new Date().toISOString();
         if (b64.length <= 580_000) {
@@ -1397,9 +1399,7 @@ async function startServer() {
       // Firestore fallback so documents survive container restarts/redeploys
       const adminInstance = await getFirebaseAdmin();
       if (adminInstance) {
-        const db = firebaseConfig.firestoreDatabaseId
-          ? adminInstance.firestore(firebaseConfig.firestoreDatabaseId)
-          : adminInstance.firestore();
+        const db = getAdminFirestore(adminInstance);
         const docSnap = await db.collection("kyc_document_files").doc(safeFileName).get();
         if (docSnap.exists) {
           const data = docSnap.data() || {};
@@ -1442,6 +1442,31 @@ async function startServer() {
     }
   });
 
+  // Always serve static /images and /assets/products from public/ in both dev and production
+  // so app images never fall through to Vite/SPA index.html (text/html)
+  const PUBLIC_IMAGES_DIR = path.join(process.cwd(), "public", "images");
+  if (fs.existsSync(PUBLIC_IMAGES_DIR)) {
+    app.use("/images", express.static(PUBLIC_IMAGES_DIR, { maxAge: "30d" }));
+  }
+  const PUBLIC_ASSETS_DIR = path.join(process.cwd(), "public", "assets");
+  if (fs.existsSync(PUBLIC_ASSETS_DIR)) {
+    app.use("/assets", express.static(PUBLIC_ASSETS_DIR, { maxAge: "30d" }));
+  }
+  const DIST_ASSETS_DIR = path.join(process.cwd(), "dist", "assets");
+  if (fs.existsSync(DIST_ASSETS_DIR)) {
+    app.use(
+      "/assets",
+      express.static(DIST_ASSETS_DIR, {
+        maxAge: "30d",
+        setHeaders: (res, filePath) => {
+          if (/\.(?:jpe?g|png|webp|gif|svg|ico)$/i.test(filePath)) {
+            res.setHeader("Cache-Control", "public, max-age=2592000");
+          }
+        }
+      })
+    );
+  }
+
   app.use("/uploads", express.static(path.join(process.cwd(), "uploads"), { maxAge: "30d" }));
   app.use("/uploads", (_req, res) => {
     return res.status(404).json({ success: false, error: "Uploaded file not found" });
@@ -1456,6 +1481,7 @@ async function startServer() {
   }
   const USERS_FILE = path.join(DATA_DIR, "registered_users.json");
   const DELETED_USERS_FILE = path.join(DATA_DIR, "deleted_user_ids.json");
+  const DELETED_USERS_ARCHIVE_FILE = path.join(DATA_DIR, "deleted_users_archive.json");
 
   function loadDeletedUserIds(): Set<string> {
     try {
@@ -1479,7 +1505,29 @@ async function startServer() {
     }
   }
 
-  // Helper to load users with realistic seed users awaiting KYC review if empty
+  function loadDeletedUsersArchive(): any[] {
+    try {
+      if (fs.existsSync(DELETED_USERS_ARCHIVE_FILE)) {
+        const list = JSON.parse(fs.readFileSync(DELETED_USERS_ARCHIVE_FILE, "utf-8"));
+        if (Array.isArray(list)) {
+          return list.filter((u: any) => u && u.id);
+        }
+      }
+    } catch (e) {
+      console.warn("[Users Storage] Error reading deleted users archive:", e);
+    }
+    return [];
+  }
+
+  function saveDeletedUsersArchive(records: any[]) {
+    try {
+      fs.writeFileSync(DELETED_USERS_ARCHIVE_FILE, JSON.stringify(records, null, 2));
+    } catch (e) {
+      console.warn("[Users Storage] Error saving deleted users archive:", e);
+    }
+  }
+
+  // Helper to load active users (never seeds fake demo users on fresh Cloud Run deploys)
   function loadRegisteredUsers(): any[] {
     const deletedIds = loadDeletedUserIds();
     try {
@@ -1487,115 +1535,13 @@ async function startServer() {
         const raw = fs.readFileSync(USERS_FILE, "utf-8");
         const list = JSON.parse(raw);
         if (Array.isArray(list)) {
-          return list.filter((u: any) => u?.id && !deletedIds.has(u.id));
+          return list.filter((u: any) => u?.id && !u?.isDeleted && !deletedIds.has(u.id));
         }
       }
     } catch (e) {
       console.warn("[Users Storage] Error reading users file:", e);
     }
-    // Seed initial realistic KYC pending submissions
-    const defaultPendingUsers = [
-      {
-        id: "user-pooja-hegde",
-        parentName: "Pooja Hegde",
-        parentGender: "Mother",
-        childName: "Kabir Hegde",
-        childAge: 5,
-        childGender: "Boy",
-        gradeLevel: "Kindergarten",
-        phoneNumber: "9845012345",
-        email: "pooja.hegde@gmail.com",
-        userRole: "Parent",
-        verificationStatus: "PENDING",
-        aadhaarVerified: false,
-        aadhaarNumber: "782390145612",
-        aadhaarDocName: "Aadhaar_Pooja_Hegde_Indiranagar.pdf",
-        aadhaarDocUrl: "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&q=80&w=600",
-        aadhaarDocSize: 1845200,
-        currentAddress: "Flat 402, Purva Belmont, 12th Main, Indiranagar, Bangalore",
-        apartmentCommunityName: "Purva Belmont",
-        addressProofDocName: "Aadhaar_Card_Indiranagar.pdf",
-        addressProofDocType: "Aadhaar Card",
-        kycSubmitted: true,
-        kycSubmittedAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-        location: { lat: 12.9784, lng: 77.6408, address: "Indiranagar, Bangalore" },
-        locationSharing: "PRECISE",
-        interests: ["Lego Building", "Drawing & Painting", "Outdoor Play"],
-        parentsIncome: "20 to 35 lakhs",
-        religion: "Hinduism",
-        caste: "General",
-        photoUrl: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&q=80&w=400",
-        selfiePhotoUrl: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=400",
-        faceVerificationStatus: "pending_admin",
-        faceVerificationScore: 94,
-        facialAuditRequired: true,
-        createdAt: new Date(Date.now() - 3600000 * 4).toISOString(),
-        registeredAt: new Date(Date.now() - 3600000 * 4).toISOString()
-      },
-      {
-        id: "daycare-bright-beginnings",
-        parentName: "Kavita Rao (Director)",
-        companyName: "Bright Beginnings Montessori Creche & Daycare",
-        childName: "N/A",
-        childAge: 0,
-        childGender: "Other",
-        gradeLevel: "N/A",
-        phoneNumber: "9880198765",
-        email: "admissions@brightbeginningscare.in",
-        userRole: "Daycare Center",
-        verificationStatus: "PENDING",
-        aadhaarVerified: false,
-        aadhaarNumber: "891234567890",
-        aadhaarDocName: "Director_Aadhaar_Kavita_Rao.pdf",
-        aadhaarDocUrl: "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&q=80&w=600",
-        companyDocName: "BB_Montessori_Govt_Reg_Deed_2026.pdf",
-        licenseNumber: "KA-BLR-DAYCARE-2024-8841",
-        hourlyRate: 180,
-        monthlyRate: 9500,
-        capacity: 25,
-        staffToChildRatio: "1:4",
-        currentAddress: "Plot 18, 5th Cross, 6th Block, Koramangala, Bangalore",
-        location: { lat: 12.9352, lng: 77.6245, address: "Koramangala, Bangalore" },
-        locationSharing: "PRECISE",
-        kycSubmitted: true,
-        kycSubmittedAt: new Date(Date.now() - 3600000 * 6).toISOString(),
-        photoUrl: "https://images.unsplash.com/photo-1576765608535-5f04d1e3f289?auto=format&fit=crop&q=80&w=600",
-        createdAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-        registeredAt: new Date(Date.now() - 3600000 * 8).toISOString()
-      },
-      {
-        id: "host-vikas-mehra",
-        parentName: "Vikas Mehra",
-        companyName: "RoboKids STEM Lab & Robotics Academy",
-        childName: "N/A",
-        childAge: 0,
-        childGender: "Other",
-        gradeLevel: "N/A",
-        phoneNumber: "9820543210",
-        email: "vikas@robokidsbangalore.com",
-        userRole: "Event Organizer",
-        verificationStatus: "PENDING",
-        aadhaarVerified: false,
-        aadhaarNumber: "453218765432",
-        aadhaarDocName: "Vikas_Mehra_Aadhaar_STEM.pdf",
-        aadhaarDocUrl: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=400",
-        currentAddress: "14/A, Sector 3, HSR Layout, Bangalore",
-        location: { lat: 12.9121, lng: 77.6446, address: "HSR Layout, Bangalore" },
-        locationSharing: "PRECISE",
-        interests: ["Lego Building & Robotics", "Science & STEM Camps"],
-        kycSubmitted: true,
-        kycSubmittedAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-        photoUrl: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&q=80&w=400",
-        createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-        registeredAt: new Date(Date.now() - 3600000 * 5).toISOString()
-      }
-    ];
-    try {
-      fs.writeFileSync(USERS_FILE, JSON.stringify(defaultPendingUsers, null, 2));
-    } catch (wErr) {
-      console.warn("[Users Storage] Error writing seed users:", wErr);
-    }
-    return defaultPendingUsers;
+    return [];
   }
 
   // Server-side Firestore client for permanent cloud persistence across container rebuilds/git pushes
@@ -1664,6 +1610,24 @@ async function startServer() {
   }
 
   async function syncUsersFromFirestore(): Promise<any[]> {
+    // 1. Prefer Firebase Admin SDK (targets Vernunt's named Firestore DB permanently across deploys)
+    try {
+      const adminInstance = await getFirebaseAdmin();
+      if (adminInstance) {
+        const adminDb = getAdminFirestore(adminInstance);
+        const snap: any = await Promise.race([
+          adminDb.collection("users").get(),
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Admin Firestore users sync timeout")), 4500))
+        ]);
+        if (snap && Array.isArray(snap.docs)) {
+          return snap.docs.map((d: any) => ({ id: d.id, ...d.data() }));
+        }
+      }
+    } catch (adminErr: any) {
+      console.warn("[Users Sync] Admin Firestore read fallback:", adminErr?.message || adminErr);
+    }
+
+    // 2. Fallback to client Firestore SDK
     try {
       const snap: any = await withServerFirestore((dbInstance) =>
         Promise.race([
@@ -1701,19 +1665,8 @@ async function startServer() {
     return input;
   }
 
-  function getConfiguredFirestoreDatabaseId(): string | undefined {
-    try {
-      const configPath = path.join(process.cwd(), "firebase-applet-config.json");
-      if (fs.existsSync(configPath)) {
-        const config = JSON.parse(fs.readFileSync(configPath, "utf-8"));
-        return typeof config?.firestoreDatabaseId === "string" && config.firestoreDatabaseId.trim()
-          ? config.firestoreDatabaseId.trim()
-          : undefined;
-      }
-    } catch {
-      // ignore
-    }
-    return undefined;
+  function getConfiguredFirestoreDatabaseId(): string {
+    return FIREBASE_DATABASE_ID;
   }
 
   async function persistUserToFirestore(user: any): Promise<boolean> {
@@ -1751,15 +1704,12 @@ async function startServer() {
     try {
       const adminInstance = await getFirebaseAdmin();
       if (adminInstance) {
-        const dbId = getConfiguredFirestoreDatabaseId();
-        const adminDb = dbId
-          ? adminInstance.firestore(dbId)
-          : adminInstance.firestore();
+        const adminDb = getAdminFirestore(adminInstance);
         await Promise.race([
           adminDb.collection("users").doc(String(cleanUser.id)).set(cleanUser, { merge: true }),
-          new Promise((_, reject) => setTimeout(() => reject(new Error("Admin Firestore write timeout")), 4000))
+          new Promise((_, reject) => setTimeout(() => reject(new Error("Admin Firestore write timeout")), 4500))
         ]);
-        console.log(`[Users Cloud Sync] User '${cleanUser.id}' saved permanently to Firestore via Admin SDK.`);
+        console.log(`[Users Cloud Sync] User '${cleanUser.id}' saved permanently to Firestore (${FIREBASE_DATABASE_ID}) via Admin SDK.`);
         return true;
       }
     } catch (adminErr: any) {
@@ -1897,10 +1847,10 @@ async function startServer() {
 
         const map = new Map<string, any>();
         localUsers.forEach((u: any) => {
-          if (u?.id && !deletedIds.has(u.id)) map.set(u.id, u);
+          if (u?.id && !u?.isDeleted && !deletedIds.has(u.id)) map.set(u.id, u);
         });
         firestoreUsers.forEach((u: any) => {
-          if (u?.id && !deletedIds.has(u.id)) map.set(u.id, mergeUserRecords(map.get(u.id), u));
+          if (u?.id && !u?.isDeleted && !deletedIds.has(u.id)) map.set(u.id, mergeUserRecords(map.get(u.id), u));
         });
 
         const merged = Array.from(map.values());
@@ -2900,7 +2850,7 @@ async function startServer() {
     }
   });
 
-  // Bulk / Single Profile Deletion by Verified Admin
+  // Bulk / Single Profile Soft-Delete (or Permanent Delete when permanent=true) by Verified Admin
   app.post("/api/admin/users/delete", requireAdmin(), async (req: AuthenticatedRequest, res) => {
     try {
       const rawIds = Array.isArray(req.body?.userIds)
@@ -2908,6 +2858,7 @@ async function startServer() {
         : req.body?.userId
           ? [req.body.userId]
           : [];
+      const permanent = Boolean(req.body?.permanent);
       const requestedIds = Array.from(
         new Set(rawIds.map((id: any) => String(id || "").trim()).filter(Boolean))
       ).slice(0, 500);
@@ -2917,9 +2868,14 @@ async function startServer() {
       }
 
       const users = loadRegisteredUsers();
-      const userById = new Map(users.map((u: any) => [String(u.id), u]));
+      const archivedBefore = loadDeletedUsersArchive();
+      const userById = new Map<string, any>([
+        ...archivedBefore.map((u: any): [string, any] => [String(u.id), u]),
+        ...users.map((u: any): [string, any] => [String(u.id), u]),
+      ]);
       const protectedEmails = new Set(["ardha@vernunt.com", "arjunmpgupta@gmail.com"]);
       const callerUid = req.user?.uid ? String(req.user.uid) : "";
+      const callerEmail = String(req.user?.email || "admin").trim().toLowerCase();
 
       const deletedIds: string[] = [];
       const skippedIds: string[] = [];
@@ -2942,45 +2898,85 @@ async function startServer() {
         });
       }
 
+      const nowIso = new Date().toISOString();
       const deleteSet = new Set(deletedIds);
       const remainingUsers = users.filter((u: any) => !deleteSet.has(String(u.id)));
       saveRegisteredUsers(remainingUsers);
 
-      // Remove associated password hashes for deleted user IDs
-      try {
-        const pwRecords = loadPasswordRecords();
-        const filteredPw = pwRecords.filter(r => !deleteSet.has(String(r.userId || "")));
-        if (filteredPw.length !== pwRecords.length) {
-          savePasswordRecords(filteredPw);
+      if (permanent) {
+        // Permanent delete: remove from trash archive + password hashes + Firestore doc
+        const remainingArchive = archivedBefore.filter((u: any) => !deleteSet.has(String(u.id)));
+        saveDeletedUsersArchive(remainingArchive);
+        try {
+          const pwRecords = loadPasswordRecords();
+          const filteredPw = pwRecords.filter(r => !deleteSet.has(String(r.userId || "")));
+          if (filteredPw.length !== pwRecords.length) {
+            savePasswordRecords(filteredPw);
+          }
+        } catch (pwErr) {
+          console.warn("[Admin Delete] Password record cleanup note:", pwErr);
         }
-      } catch (pwErr) {
-        console.warn("[Admin Delete] Password record cleanup note:", pwErr);
+      } else {
+        // Soft-delete: archive full user record so Admin can view & 1-click restore anytime
+        const archiveMap = new Map<string, any>(archivedBefore.map((u: any) => [String(u.id), u]));
+        for (const id of deletedIds) {
+          const existing = userById.get(id) || { id };
+          archiveMap.set(id, {
+            ...existing,
+            id,
+            isDeleted: true,
+            deletedAt: nowIso,
+            deletedBy: callerEmail,
+            updatedAt: nowIso,
+          });
+        }
+        saveDeletedUsersArchive(Array.from(archiveMap.values()));
       }
 
-      // Persist deleted IDs guard so deleted seed/Firestore profiles do not re-hydrate
+      // Persist deleted IDs guard so soft-deleted profiles stay hidden from active directory
       const deletedHistory = loadDeletedUserIds();
       deletedIds.forEach(id => {
         deletedHistory.add(id);
         notifiedNewSignupUserIds.delete(id);
       });
       saveDeletedUserIds(deletedHistory);
+      invalidateMergedUsersCache();
 
-      // Delete from Firestore cloud database via Admin SDK
+      // Update or delete in Firestore cloud database via Admin SDK
       try {
         const adminInstance = await getFirebaseAdmin();
         if (adminInstance) {
-          const fsDb = adminInstance.firestore(FIREBASE_DATABASE_ID);
+          const fsDb = getAdminFirestore(adminInstance);
           for (const id of deletedIds) {
-            await fsDb.collection("users").doc(id).delete().catch(() => {});
+            if (permanent) {
+              await fsDb.collection("users").doc(id).delete().catch(() => {});
+            } else {
+              await fsDb
+                .collection("users")
+                .doc(id)
+                .set(
+                  {
+                    isDeleted: true,
+                    deletedAt: nowIso,
+                    deletedBy: callerEmail,
+                    updatedAt: nowIso,
+                  },
+                  { merge: true }
+                )
+                .catch(() => {});
+            }
           }
         }
       } catch (fsDelErr) {
         console.warn("[Admin Delete] Firestore cleanup note:", fsDelErr);
       }
 
-      console.log(`[Admin Delete] Admin removed ${deletedIds.length} profile(s): ${deletedIds.join(", ")}`);
+      console.log(
+        `[Admin Delete] Admin ${permanent ? "permanently deleted" : "moved to Trash"} ${deletedIds.length} profile(s): ${deletedIds.join(", ")}`
+      );
       return res.json({
         success: true,
+        permanent,
         deletedIds,
         deletedCount: deletedIds.length,
         skippedIds
@@ -2988,6 +2984,122 @@ async function startServer() {
     } catch (err: any) {
       console.error("[Admin Delete] Error:", err);
       return res.status(500).json({ success: false, error: err?.message || "Failed to delete selected profile(s)." });
+    }
+  });
+
+  // View all soft-deleted users (Trash / Recycle Bin) for Admin Dashboard
+  app.get("/api/admin/users/deleted", requireAdmin(), async (_req: AuthenticatedRequest, res) => {
+    try {
+      const archive = loadDeletedUsersArchive();
+      const map = new Map<string, any>();
+      archive.forEach((u: any) => {
+        if (u?.id) map.set(String(u.id), { ...u, isDeleted: true });
+      });
+
+      const firestoreUsers = await syncUsersFromFirestore();
+      firestoreUsers.forEach((u: any) => {
+        if (u?.id && u?.isDeleted === true) {
+          map.set(String(u.id), mergeUserRecords(map.get(String(u.id)), u));
+        }
+      });
+
+      const deletedUsers = Array.from(map.values()).sort((a, b) => {
+        const aTs = Date.parse(String(a.deletedAt || a.updatedAt || 0)) || 0;
+        const bTs = Date.parse(String(b.deletedAt || b.updatedAt || 0)) || 0;
+        return bTs - aTs;
+      });
+
+      return res.json({ success: true, users: deletedUsers, count: deletedUsers.length });
+    } catch (err: any) {
+      console.error("[Admin Deleted Users] Error:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Failed to load deleted users." });
+    }
+  });
+
+  // Restore 1 or more soft-deleted users back to Active Users
+  app.post("/api/admin/users/restore", requireAdmin(), async (req: AuthenticatedRequest, res) => {
+    try {
+      const rawIds = Array.isArray(req.body?.userIds)
+        ? req.body.userIds
+        : req.body?.userId
+          ? [req.body.userId]
+          : [];
+      const requestedIds = Array.from(
+        new Set(rawIds.map((id: any) => String(id || "").trim()).filter(Boolean))
+      ).slice(0, 500);
+
+      if (requestedIds.length === 0) {
+        return res.status(400).json({ success: false, error: "Provide at least one valid userId to restore." });
+      }
+
+      const nowIso = new Date().toISOString();
+      const callerEmail = String(req.user?.email || "admin").trim().toLowerCase();
+      const restoreSet = new Set(requestedIds);
+
+      // 1. Remove from deleted_user_ids guard
+      const deletedHistory = loadDeletedUserIds();
+      requestedIds.forEach((id) => deletedHistory.delete(id));
+      saveDeletedUserIds(deletedHistory);
+
+      // 2. Pull archived records and move them back into active registered_users.json
+      const archive = loadDeletedUsersArchive();
+      const toRestore = archive.filter((u: any) => restoreSet.has(String(u.id)));
+      const remainingArchive = archive.filter((u: any) => !restoreSet.has(String(u.id)));
+      saveDeletedUsersArchive(remainingArchive);
+
+      const activeUsers = loadRegisteredUsers();
+      const activeById = new Map<string, any>(activeUsers.map((u: any) => [String(u.id), u]));
+      for (const rec of toRestore) {
+        const cleaned = {
+          ...rec,
+          isDeleted: false,
+          deletedAt: null,
+          restoredAt: nowIso,
+          restoredBy: callerEmail,
+          updatedAt: nowIso,
+        };
+        activeById.set(String(rec.id), cleaned);
+      }
+      saveRegisteredUsers(Array.from(activeById.values()));
+      invalidateMergedUsersCache();
+
+      // 3. Clear isDeleted in Firestore cloud database via Admin SDK
+      try {
+        const adminInstance = await getFirebaseAdmin();
+        if (adminInstance) {
+          const fsDb = getAdminFirestore(adminInstance);
+          for (const id of requestedIds) {
+            const archivedRec = toRestore.find((u: any) => String(u.id) === id);
+            await fsDb
+              .collection("users")
+              .doc(id)
+              .set(
+                {
+                  ...(archivedRec ? stripUndefinedForFirestore(archivedRec) : {}),
+                  isDeleted: false,
+                  deletedAt: null,
+                  restoredAt: nowIso,
+                  restoredBy: callerEmail,
+                  updatedAt: nowIso,
+                },
+                { merge: true }
+              )
+              .catch(() => {});
+          }
+        }
+      } catch (fsRestErr) {
+        console.warn("[Admin Restore] Firestore restore note:", fsRestErr);
+      }
+
+      console.log(`[Admin Restore] Admin restored ${requestedIds.length} user(s): ${requestedIds.join(", ")}`);
+      return res.json({
+        success: true,
+        restoredIds: requestedIds,
+        restoredCount: requestedIds.length,
+      });
+    } catch (err: any) {
+      console.error("[Admin Restore] Error:", err);
+      return res.status(500).json({ success: false, error: err?.message || "Failed to restore selected user(s)." });
     }
   });
 
@@ -6951,13 +7063,14 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       let fcmDeliveryStatus = "dispatched_locally";
       const admin = await getFirebaseAdmin();
 
-      if (admin && admin.messaging && recipients.length > 0) {
+      if (admin && recipients.length > 0) {
         try {
           const validTokens = recipients
             .map((r: any) => r.token)
             .filter((t: string) => t && !t.startsWith("dev-token-"));
 
           if (validTokens.length > 0) {
+            const messaging = getAdminMessaging(admin);
             const messagePayload = {
               notification: {
                 title,
@@ -6993,13 +7106,13 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
             };
 
             if (validTokens.length === 1) {
-              await admin.messaging().send({
+              await messaging.send({
                 ...messagePayload,
                 token: validTokens[0]
               });
               fcmDeliveryStatus = "fcm_delivered";
             } else {
-              await admin.messaging().sendEachForMulticast({
+              await messaging.sendEachForMulticast({
                 ...messagePayload,
                 tokens: validTokens
               });
@@ -9312,6 +9425,10 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       app.use(express.static(publicPath, staticOptions));
     }
     app.get("*all", (req, res) => {
+      // Never serve HTML for missing image/media/static assets (prevents broken image caching)
+      if (/\.(?:jpe?g|png|webp|gif|svg|ico|woff2?|ttf|eot|mp4|webm|pdf|map)$/i.test(req.path || "")) {
+        return res.status(404).end();
+      }
       const ogMeta = resolveProductShareOgMeta(req);
       if (ogMeta?.redirect301 && !isRestrictedPrivateHost(req)) {
         return res.redirect(301, ogMeta.redirect301);

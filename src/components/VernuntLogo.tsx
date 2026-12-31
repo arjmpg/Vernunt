@@ -1,5 +1,5 @@
 import React from 'react';
-import vernuntLogoImg from '../assets/images/vernunt_logo_1786894730028.jpg';
+const vernuntLogoImg = '/images/app/vernunt_logo_1786894730028.jpg';
 
 interface VernuntLogoProps {
   className?: string;

@@ -7,7 +7,7 @@ import {
   Filter, Mail, Phone, RefreshCw
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import { collection, getDocs, limit, query, doc, updateDoc } from 'firebase/firestore';
+import { collection, getDocs, limit, query, doc, setDoc, updateDoc } from 'firebase/firestore';
 import { CommunityEvent, ChildProfile, EventTicketPurchase } from '../../types.ts';
 import CreateEventWizardModal from '../events/CreateEventWizardModal.tsx';
 import EventOrganizerCheckInStation from '../events/EventOrganizerCheckInStation.tsx';
@@ -33,6 +33,7 @@ interface HostDashboardProps {
   currentUserProfile: ChildProfile | null;
   events: CommunityEvent[];
   onAddEvent: (event: CommunityEvent) => void;
+  onUpdateEvent?: (event: CommunityEvent) => void;
   onHostAuthenticated?: (profile: ChildProfile) => void;
   onProfileUpdated?: (profile: ChildProfile) => void;
   onSignOut?: () => void;
@@ -198,6 +199,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   currentUserProfile,
   events,
   onAddEvent,
+  onUpdateEvent,
   onHostAuthenticated,
   onProfileUpdated,
   onSignOut,
@@ -228,6 +230,107 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
 
   const [showCheckInStation, setShowCheckInStation] = useState<boolean>(false);
   const [checkInStationEvent, setCheckInStationEvent] = useState<CommunityEvent | null>(null);
+  const [slotManagerEvent, setSlotManagerEvent] = useState<CommunityEvent | null>(null);
+  const [newCustomSlotInput, setNewCustomSlotInput] = useState<string>('');
+  const [savingSlots, setSavingSlots] = useState<boolean>(false);
+
+  const getEventSlotsList = (evt: CommunityEvent): string[] => {
+    const raw =
+      evt.recurringSlots && evt.recurringSlots.length > 0
+        ? evt.recurringSlots
+        : evt.courtDetails?.bookingTimeSlots && evt.courtDetails.bookingTimeSlots.length > 0
+        ? evt.courtDetails.bookingTimeSlots
+        : evt.time
+        ? [evt.time]
+        : ['09:00 AM - 10:00 AM', '10:00 AM - 11:00 AM', '04:00 PM - 05:00 PM', '05:00 PM - 06:00 PM'];
+    return Array.from(new Set(raw.map((s) => String(s || '').trim()).filter(Boolean)));
+  };
+
+  const getEventBlockedSlots = (evt: CommunityEvent): string[] => {
+    const combined = [
+      ...(Array.isArray(evt.blockedSlots) ? evt.blockedSlots : []),
+      ...(Array.isArray(evt.courtDetails?.blockedSlots) ? evt.courtDetails.blockedSlots : []),
+    ];
+    return Array.from(new Set(combined.map((s) => String(s || '').trim()).filter(Boolean)));
+  };
+
+  const persistEventSlotChanges = async (
+    evt: CommunityEvent,
+    nextSlots: string[],
+    nextBlocked: string[],
+    feedbackMsg: string
+  ) => {
+    setSavingSlots(true);
+    try {
+      const updatedEvent: CommunityEvent = {
+        ...evt,
+        recurringSlots: nextSlots,
+        blockedSlots: nextBlocked,
+        ...(evt.courtDetails
+          ? {
+              courtDetails: {
+                ...evt.courtDetails,
+                bookingTimeSlots: nextSlots,
+                blockedSlots: nextBlocked,
+              },
+            }
+          : {}),
+      };
+      setSlotManagerEvent(updatedEvent);
+      onUpdateEvent?.(updatedEvent);
+      if (evt.id) {
+        await setDoc(doc(db, 'events', evt.id), updatedEvent, { merge: true }).catch((err) => {
+          console.debug('[HostDashboard] Slot update Firestore note:', err);
+        });
+      }
+      showToast(feedbackMsg);
+    } finally {
+      setSavingSlots(false);
+    }
+  };
+
+  const handleToggleSlotBlocked = async (evt: CommunityEvent, slotLabel: string) => {
+    const currentSlots = getEventSlotsList(evt);
+    const currentBlocked = new Set(getEventBlockedSlots(evt));
+    const willBlock = !currentBlocked.has(slotLabel);
+    if (willBlock) currentBlocked.add(slotLabel);
+    else currentBlocked.delete(slotLabel);
+    await persistEventSlotChanges(
+      evt,
+      currentSlots,
+      Array.from(currentBlocked),
+      willBlock
+        ? `Blocked slot "${slotLabel}" — hidden from new bookings.`
+        : `Made slot "${slotLabel}" available for booking.`
+    );
+  };
+
+  const handleBulkSetAllSlots = async (evt: CommunityEvent, blockAll: boolean) => {
+    const currentSlots = getEventSlotsList(evt);
+    const nextBlocked = blockAll ? [...currentSlots] : [];
+    await persistEventSlotChanges(
+      evt,
+      currentSlots,
+      nextBlocked,
+      blockAll
+        ? `Blocked all ${currentSlots.length} slot(s) for "${evt.title}".`
+        : `Made all ${currentSlots.length} slot(s) available for "${evt.title}".`
+    );
+  };
+
+  const handleAddCustomSlot = async (evt: CommunityEvent) => {
+    const trimmed = newCustomSlotInput.trim();
+    if (!trimmed) return;
+    const currentSlots = getEventSlotsList(evt);
+    if (currentSlots.includes(trimmed)) {
+      showToast(`Slot "${trimmed}" already exists.`);
+      return;
+    }
+    const nextSlots = [...currentSlots, trimmed];
+    const currentBlocked = getEventBlockedSlots(evt).filter((s) => s !== trimmed);
+    setNewCustomSlotInput('');
+    await persistEventSlotChanges(evt, nextSlots, currentBlocked, `Added available slot "${trimmed}".`);
+  };
   const [selectedShareQrEvent, setSelectedShareQrEvent] = useState<CommunityEvent | null>(null);
   const [showHostAgreementModal, setShowHostAgreementModal] = useState<boolean>(false);
 
@@ -1178,25 +1281,47 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-200/80 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCheckInStationEvent(event);
-                          setShowCheckInStation(true);
-                        }}
-                        className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
-                      >
-                        <QrCode className="w-3.5 h-3.5" />
-                        <span>Check-In</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedShareQrEvent(event)}
-                        className="py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs rounded-lg transition cursor-pointer"
-                      >
-                        Share QR
-                      </button>
+                    <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                      {(() => {
+                        const slots = getEventSlotsList(event);
+                        const blocked = getEventBlockedSlots(event).filter((s) => slots.includes(s));
+                        const openCount = Math.max(0, slots.length - blocked.length);
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setSlotManagerEvent(event)}
+                            className="w-full py-1.5 px-3 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-bold text-xs rounded-lg transition flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <Clock className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Manage Slots (Block / Open)</span>
+                            </span>
+                            <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-white border border-indigo-200">
+                              {openCount}/{slots.length} Open
+                            </span>
+                          </button>
+                        );
+                      })()}
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCheckInStationEvent(event);
+                            setShowCheckInStation(true);
+                          }}
+                          className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs rounded-lg transition flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <QrCode className="w-3.5 h-3.5" />
+                          <span>Check-In</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedShareQrEvent(event)}
+                          className="py-1.5 px-3 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 font-bold text-xs rounded-lg transition cursor-pointer"
+                        >
+                          Share QR
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
@@ -1914,6 +2039,139 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
           event={selectedShareQrEvent}
           onClose={() => setSelectedShareQrEvent(null)}
         />
+      )}
+
+      {/* Host Slot Availability Manager Modal (Block / Make Available) */}
+      {slotManagerEvent && (
+        <div
+          className="fixed inset-0 z-[130] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSlotManagerEvent(null);
+          }}
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[88vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-black">Manage Slot Availability</h3>
+                <p className="text-xs text-slate-300 line-clamp-1">{slotManagerEvent.title}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSlotManagerEvent(null)}
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                aria-label="Close slot manager"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {(() => {
+              const slots = getEventSlotsList(slotManagerEvent);
+              const blockedSet = new Set(getEventBlockedSlots(slotManagerEvent));
+              const availableCount = slots.filter((s) => !blockedSet.has(s)).length;
+              const blockedCount = slots.length - availableCount;
+              return (
+                <div className="p-5 overflow-y-auto space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs">
+                    <div className="flex items-center gap-3 font-bold">
+                      <span className="text-emerald-700">Available: {availableCount}</span>
+                      <span className="text-rose-700">Blocked: {blockedCount}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={savingSlots || blockedCount === 0}
+                        onClick={() => void handleBulkSetAllSlots(slotManagerEvent, false)}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Make All Available
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingSlots || availableCount === 0}
+                        onClick={() => void handleBulkSetAllSlots(slotManagerEvent, true)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Block All Slots
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-slate-700 uppercase tracking-wide">
+                      Click any slot to block or open for parents
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {slots.map((slot) => {
+                        const isBlocked = blockedSet.has(slot);
+                        return (
+                          <div
+                            key={slot}
+                            className={`flex items-center justify-between gap-2 p-3 rounded-xl border text-xs transition ${
+                              isBlocked
+                                ? 'bg-rose-50/70 border-rose-200'
+                                : 'bg-emerald-50/60 border-emerald-200'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className={`font-bold truncate ${isBlocked ? 'text-rose-900 line-through' : 'text-slate-900'}`}>
+                                {slot}
+                              </div>
+                              <div className={`text-[10px] font-bold uppercase ${isBlocked ? 'text-rose-600' : 'text-emerald-700'}`}>
+                                {isBlocked ? 'Blocked by Host' : 'Available to Book'}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={savingSlots}
+                              onClick={() => void handleToggleSlotBlocked(slotManagerEvent, slot)}
+                              className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 cursor-pointer disabled:opacity-50 ${
+                                isBlocked
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                  : 'bg-rose-600 hover:bg-rose-700 text-white'
+                              }`}
+                            >
+                              {isBlocked ? 'Make Available' : 'Block Slot'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-200 space-y-2">
+                    <label className="block text-xs font-bold text-slate-700">
+                      Add a New Time Slot
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={newCustomSlotInput}
+                        onChange={(e) => setNewCustomSlotInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            void handleAddCustomSlot(slotManagerEvent);
+                          }
+                        }}
+                        placeholder="e.g. 06:00 PM - 07:00 PM"
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-300 text-xs outline-none focus:border-indigo-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={savingSlots || !newCustomSlotInput.trim()}
+                        onClick={() => void handleAddCustomSlot(slotManagerEvent)}
+                        className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold disabled:opacity-40 cursor-pointer"
+                      >
+                        Add Slot
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
       )}
 
       {showHostAgreementModal && (

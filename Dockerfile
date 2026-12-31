@@ -34,6 +34,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/index.html ./index.html
+COPY --from=builder /app/firebase-applet-config.json ./firebase-applet-config.json
 COPY --from=builder /app/firebase-blueprint.json ./firebase-blueprint.json
 COPY --from=builder /app/firestore.rules ./firestore.rules
 COPY --from=builder /app/server.ts ./server.ts
