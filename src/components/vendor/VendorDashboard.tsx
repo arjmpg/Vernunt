@@ -208,13 +208,23 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   // Current active vendor - strictly bound to the authenticated real vendor (zero fake defaults)
   // Exception: Verified Admin previewing Vendor view via Admin Role Switcher sees first real vendor or read-only admin preview context.
   const currentVendor = useMemo<VendorProfile | null>(() => {
-    if (!vendorSession) {
-      if (resolvedIsAdmin && adminPreviewMode) {
-        if (vendors.length > 0) return vendors[0];
-        const adminProfile = userProfile || currentUserProfile;
+    if (resolvedIsAdmin && adminPreviewMode) {
+      const targetProfile = userProfile || currentUserProfile;
+      const targetEmail = targetProfile?.email?.toLowerCase().trim();
+      const targetId = targetProfile?.id;
+      const targetPhone = targetProfile?.phoneNumber ? targetProfile.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
+      const matchedTarget = vendors.find((v) =>
+        (targetId && ((v as any).ownerUid === targetId || v.id === targetId)) ||
+        (targetEmail && v.email?.toLowerCase().trim() === targetEmail) ||
+        (targetPhone && targetPhone.length >= 10 && v.phone?.replace(/[^\d]/g, '').slice(-10) === targetPhone)
+      );
+      if (matchedTarget) return matchedTarget;
+      if (!vendorSession && vendors.length > 0 && !targetProfile?.userRole?.includes('Vendor')) return vendors[0];
+      if (!vendorSession) {
+        const adminProfile = targetProfile;
         return {
           id: adminProfile?.id || 'admin-vendor-preview',
-          storeName: 'Vernunt Marketplace (Admin Preview)',
+          storeName: (adminProfile as any)?.companyName || `${adminProfile?.parentName || 'Vernunt Marketplace'} (Admin View)`,
           ownerName: adminProfile?.parentName || 'Vernunt Administrator',
           contactPerson: adminProfile?.parentName || 'Vernunt Administrator',
           slug: 'vernunt-admin-preview',
@@ -244,8 +254,8 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
           panNumber: '',
         } as unknown as VendorProfile;
       }
-      return null;
     }
+    if (!vendorSession) return null;
     const sessionPhone = vendorSession.phoneNumber ? vendorSession.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
     const sessionEmail = vendorSession.email?.toLowerCase().trim();
     const sessionId = vendorSession.vendorId || vendorSession.id;

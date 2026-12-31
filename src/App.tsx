@@ -499,7 +499,6 @@ export default function App() {
     phoneNumber: '9876543210'
   }), []);
 
-  const effectiveProfile = userProfile || guestProfile;
   const isSuperAdmin = Boolean(
     isAuthorizedSystemAdmin(auth.currentUser?.email || userProfile?.email, userProfile?.userRole || userRole, userProfile?.id)
   );
@@ -514,14 +513,31 @@ export default function App() {
     }
     return 'admin';
   });
+  const [adminImpersonatedUser, setAdminImpersonatedUser] = useState<ChildProfile | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const saved = sessionStorage.getItem('vernunt_admin_impersonated_user');
+      if (saved) return JSON.parse(saved) as ChildProfile;
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
+  const activeImpersonatedUser: ChildProfile | null = isSuperAdmin ? adminImpersonatedUser : null;
+  const actingUserProfile: ChildProfile | null = activeImpersonatedUser || userProfile;
+  const effectiveProfile = actingUserProfile || guestProfile;
   const activeAdminViewAs: AdminViewAsRole = isSuperAdmin ? adminViewAs : 'admin';
-  const showAdminChrome = isSuperAdmin && activeAdminViewAs === 'admin';
+  const showAdminChrome = isSuperAdmin && activeAdminViewAs === 'admin' && !activeImpersonatedUser;
   const handleSwitchRoleView = useCallback((nextRole: AdminViewAsRole) => {
     if (!isSuperAdmin) return;
     setAdminViewAs(nextRole);
+    if (nextRole === 'admin') {
+      setAdminImpersonatedUser(null);
+    }
     try {
       if (nextRole === 'admin') {
         sessionStorage.removeItem('vernunt_admin_view_as');
+        sessionStorage.removeItem('vernunt_admin_impersonated_user');
       } else {
         sessionStorage.setItem('vernunt_admin_view_as', nextRole);
       }
@@ -542,6 +558,47 @@ export default function App() {
       setActiveTab('radar');
       window.history.pushState({}, '', '/');
     }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [isSuperAdmin]);
+
+  const handleImpersonateUser = useCallback((targetUser: ChildProfile) => {
+    if (!isSuperAdmin || !targetUser?.id) return;
+    setAdminImpersonatedUser(targetUser);
+    const role = String(targetUser.userRole || 'Parent');
+    let nextRoleView: AdminViewAsRole = 'parent';
+    let nextTab: 'host' | 'vendor' | 'care' | 'portfolio' | 'profile' = 'profile';
+    let nextPath = '/profile';
+    if (role === 'Event Organizer' || targetUser.isApprovedEventHost || targetUser.hostApprovalStatus === 'pending' || targetUser.hostApprovalStatus === 'approved') {
+      nextRoleView = 'host';
+      nextTab = 'host';
+      nextPath = '/host';
+    } else if (role === 'Vendor') {
+      nextRoleView = 'vendor';
+      nextTab = 'vendor';
+      nextPath = '/vendor';
+    } else if (role === 'Daycare Center') {
+      nextRoleView = 'parent';
+      nextTab = 'care';
+      nextPath = '/care';
+    } else if (role === 'Portfolio Professional') {
+      nextRoleView = 'parent';
+      nextTab = 'portfolio';
+      nextPath = '/portfolio';
+    }
+    setAdminViewAs(nextRoleView);
+    try {
+      sessionStorage.setItem('vernunt_admin_view_as', nextRoleView);
+      // Store compact clone so sessionStorage quota is never blown by huge data URLs
+      const compactClone = { ...targetUser };
+      delete (compactClone as any).aadhaarDocUrl;
+      delete (compactClone as any).childBirthCertUrl;
+      sessionStorage.setItem('vernunt_admin_impersonated_user', JSON.stringify(compactClone));
+    } catch {
+      // ignore storage errors
+    }
+    setAppMode('dashboard');
+    setActiveTab(nextTab);
+    window.history.pushState({}, '', nextPath);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [isSuperAdmin]);
   const [appMode, setAppMode] = useState<'landing' | 'register' | 'dashboard'>(() => {
@@ -5295,6 +5352,7 @@ export default function App() {
                 eventsList={eventsList}
                 setEventsList={setEventsList}
                 onSwitchRoleView={isSuperAdmin ? handleSwitchRoleView : undefined}
+                onImpersonateUser={isSuperAdmin ? handleImpersonateUser : undefined}
                 onDeleteUsers={(deletedIds) => {
                   const delSet = new Set(deletedIds);
                   setPlaymates(prev => {
@@ -5405,10 +5463,10 @@ export default function App() {
             {/* Dedicated Portal: Vendor / Seller Dashboard (https://app.vernunt.com/vendor) */}
             {activeTab === 'vendor' && (
               <VendorDashboard
-                userProfile={userProfile}
-                currentUserProfile={userProfile}
+                userProfile={actingUserProfile}
+                currentUserProfile={actingUserProfile}
                 isAdmin={isSuperAdmin}
-                adminPreviewMode={isSuperAdmin && activeAdminViewAs === 'vendor'}
+                adminPreviewMode={isSuperAdmin && (activeAdminViewAs === 'vendor' || Boolean(activeImpersonatedUser))}
                 onNavigateHome={() => {
                   window.history.pushState({}, '', '/');
                   setActiveTab('home');
@@ -5424,9 +5482,9 @@ export default function App() {
             {/* Dedicated Portal: Event Host & Activity Station (https://app.vernunt.com/host) */}
             {activeTab === 'host' && (
               <HostDashboard
-                currentUserProfile={userProfile}
+                currentUserProfile={actingUserProfile}
                 events={eventsList}
-                adminPreviewMode={isSuperAdmin && activeAdminViewAs === 'host'}
+                adminPreviewMode={isSuperAdmin && (activeAdminViewAs === 'host' || Boolean(activeImpersonatedUser))}
                 onAddEvent={handleAddEvent}
                 onHostAuthenticated={(hostProfile) => {
                   setUserProfile(hostProfile);
@@ -7183,11 +7241,14 @@ export default function App() {
         </OptionalChunkErrorBoundary>
       )}
 
-      {/* Strictly Admin-only Floating Role Switcher Bar (Host / Vendor / Parent / Back to Admin) */}
+      {/* Strictly Admin-only Floating Role & Registered-User Switcher Bar */}
       <AdminRoleSwitcherBar
         isSuperAdmin={isSuperAdmin}
         activeView={activeAdminViewAs}
         onSwitchView={handleSwitchRoleView}
+        impersonatedUser={activeImpersonatedUser}
+        availableUsers={playmates}
+        onSwitchAsUser={handleImpersonateUser}
       />
 
       {/* Zero-Cost Onboarding & App Guide Chat (100% Local · No External AI or API Charges) */}

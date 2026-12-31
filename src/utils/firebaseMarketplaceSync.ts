@@ -12,6 +12,7 @@ import {
 import { auth, db } from './firebase.ts';
 import type { VendorProfile } from '../types/vendor.ts';
 import type { StoreProduct } from '../types/store.ts';
+import { uploadAndPersistKycDoc } from './kycDocStorage.ts';
 
 function stripUndefinedDeep<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -38,26 +39,103 @@ function compactKycDocumentsForFirestore(
   const compacted: Record<string, any> = {};
   Object.entries(kycDocs).forEach(([key, docObj]) => {
     if (!docObj || typeof docObj !== 'object') return;
-    const rawUrl =
-      typeof docObj.dataUrl === 'string' && docObj.dataUrl
-        ? docObj.dataUrl
-        : typeof docObj.fileUrl === 'string'
-        ? docObj.fileUrl
+    const candidateFileUrl =
+      typeof docObj.fileUrl === 'string' && docObj.fileUrl !== 'stored_on_verified_upload'
+        ? docObj.fileUrl.trim()
         : '';
-    // Keep compact previews/URLs while protecting Firestore 1 MiB document size limit
-    const safeUrl = rawUrl.length <= 120000 ? rawUrl : 'stored_on_verified_upload';
+    const candidateDataUrl =
+      typeof docObj.dataUrl === 'string' && docObj.dataUrl !== 'stored_on_verified_upload'
+        ? docObj.dataUrl.trim()
+        : '';
+    const rawUrl = candidateFileUrl || candidateDataUrl;
+    const isRemoteOrCloudPointer =
+      rawUrl.startsWith('/uploads/') ||
+      rawUrl.startsWith('https://') ||
+      rawUrl.startsWith('http://');
+    // Never overwrite real URLs with placeholder text. Keep compact inline data URLs <= 220 KB.
+    const safeFileUrl = isRemoteOrCloudPointer
+      ? rawUrl
+      : rawUrl.length <= 220000
+      ? rawUrl
+      : undefined;
+    const safeDataUrl =
+      candidateDataUrl && !candidateDataUrl.startsWith('data:')
+        ? candidateDataUrl
+        : candidateDataUrl && candidateDataUrl.length <= 180000
+        ? candidateDataUrl
+        : undefined;
     compacted[key] = {
-      documentId: String(docObj.documentId || key),
+      documentId: String(docObj.documentId || docObj.docId || key),
+      docId: typeof docObj.docId === 'string' ? docObj.docId : undefined,
       label: String(docObj.label || key),
       fileName: String(docObj.fileName || ''),
       fileSizeKB: Number(docObj.fileSizeKB || 0) || undefined,
       mimeType: String(docObj.mimeType || ''),
       uploadedAt: String(docObj.uploadedAt || new Date().toISOString()),
-      fileUrl: safeUrl,
-      dataUrl: safeUrl || undefined,
+      fileUrl: safeFileUrl || undefined,
+      dataUrl: safeDataUrl || (isRemoteOrCloudPointer ? rawUrl : undefined),
     };
   });
   return compacted;
+}
+
+async function offloadLargeKycDocsForFirestore(
+  kycDocs?: Record<string, any>
+): Promise<Record<string, any> | undefined> {
+  if (!kycDocs || typeof kycDocs !== 'object') return undefined;
+  const entries = Object.entries(kycDocs);
+  const out: Record<string, any> = {};
+  for (const [key, docObj] of entries) {
+    if (!docObj || typeof docObj !== 'object') continue;
+    const rawFileUrl =
+      typeof docObj.fileUrl === 'string' && docObj.fileUrl !== 'stored_on_verified_upload'
+        ? docObj.fileUrl.trim()
+        : '';
+    const rawDataUrl =
+      typeof docObj.dataUrl === 'string' && docObj.dataUrl !== 'stored_on_verified_upload'
+        ? docObj.dataUrl.trim()
+        : '';
+    const dataSource = rawDataUrl.startsWith('data:')
+      ? rawDataUrl
+      : rawFileUrl.startsWith('data:')
+      ? rawFileUrl
+      : '';
+    const alreadyPointer =
+      rawFileUrl.startsWith('/uploads/') ||
+      rawFileUrl.startsWith('https://') ||
+      rawFileUrl.startsWith('http://');
+
+    if (!alreadyPointer && dataSource && dataSource.length > 100_000) {
+      try {
+        const mimeType =
+          String(docObj.mimeType || '').trim() ||
+          (dataSource.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg');
+        const uploaded = await uploadAndPersistKycDoc({
+          rawDataUrl: dataSource,
+          fileName: String(docObj.fileName || `${key}.pdf`),
+          mimeType,
+          docPrefix: `kyc_${key.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'doc'}`,
+        });
+        out[key] = {
+          ...docObj,
+          docId: uploaded.docId,
+          mimeType,
+          fileUrl: uploaded.docUrl,
+          dataUrl:
+            uploaded.previewUrl.startsWith('data:') && uploaded.previewUrl.length <= 180_000
+              ? uploaded.previewUrl
+              : uploaded.cloudBackedUp
+              ? undefined
+              : uploaded.docUrl,
+        };
+        continue;
+      } catch (err) {
+        console.warn('[FirestoreSync] Could not offload large KYC doc:', key, err);
+      }
+    }
+    out[key] = docObj;
+  }
+  return compactKycDocumentsForFirestore(out);
 }
 
 function sanitizeFirestoreDocId(rawId: string): string {
@@ -302,18 +380,39 @@ export async function saveRealUserProfileToFirestore(
   }
 
   try {
+    const offloadedKycDocs = await offloadLargeKycDocsForFirestore(profile.kycDocuments);
+    let safeCompanyDocUrl =
+      typeof profile.companyDocUrl === 'string' && profile.companyDocUrl !== 'stored_on_verified_upload'
+        ? profile.companyDocUrl
+        : undefined;
+    if (safeCompanyDocUrl && safeCompanyDocUrl.startsWith('data:') && safeCompanyDocUrl.length > 120000) {
+      const up = await uploadAndPersistKycDoc({
+        rawDataUrl: safeCompanyDocUrl,
+        fileName: String(profile.companyDocName || 'company_doc.pdf'),
+        mimeType: safeCompanyDocUrl.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg',
+        docPrefix: 'company',
+      }).catch(() => null);
+      safeCompanyDocUrl = up?.docUrl || undefined;
+    }
+    let safeIdDocUrl =
+      typeof profile.idDocUrl === 'string' && profile.idDocUrl !== 'stored_on_verified_upload'
+        ? profile.idDocUrl
+        : undefined;
+    if (safeIdDocUrl && safeIdDocUrl.startsWith('data:') && safeIdDocUrl.length > 120000) {
+      const up = await uploadAndPersistKycDoc({
+        rawDataUrl: safeIdDocUrl,
+        fileName: String(profile.idDocumentName || 'id_doc.pdf'),
+        mimeType: safeIdDocUrl.startsWith('data:application/pdf') ? 'application/pdf' : 'image/jpeg',
+        docPrefix: 'id_doc',
+      }).catch(() => null);
+      safeIdDocUrl = up?.docUrl || undefined;
+    }
     const cleanProfile = stripUndefinedDeep({
       ...profile,
       id: targetUid,
-      kycDocuments: compactKycDocumentsForFirestore(profile.kycDocuments),
-      companyDocUrl:
-        typeof profile.companyDocUrl === 'string' && profile.companyDocUrl.length <= 120000
-          ? profile.companyDocUrl
-          : undefined,
-      idDocUrl:
-        typeof profile.idDocUrl === 'string' && profile.idDocUrl.length <= 120000
-          ? profile.idDocUrl
-          : undefined,
+      kycDocuments: offloadedKycDocs,
+      companyDocUrl: safeCompanyDocUrl,
+      idDocUrl: safeIdDocUrl,
       updatedAt: new Date().toISOString(),
     });
     // Prevent non-admin client writes from attempting privileged field escalation
@@ -352,11 +451,12 @@ export async function saveRealVendorToFirestore(
   }
 
   try {
+    const offloadedKycDocs = await offloadLargeKycDocsForFirestore(vendor.kycDocuments);
     const payload = stripUndefinedDeep({
       ...vendor,
       id: vendor.id,
       ownerUid: (vendor as any).ownerUid || currentUid,
-      kycDocuments: compactKycDocumentsForFirestore(vendor.kycDocuments),
+      kycDocuments: offloadedKycDocs,
       updatedAt: new Date().toISOString(),
       createdAt: (vendor as any).createdAt || new Date().toISOString(),
     });
@@ -399,19 +499,20 @@ export async function saveRealPartnerToFirestore(
       String(partner.organizationName || partner.representativeName || 'Event Host').trim().slice(0, 200) ||
       'Event Host';
     const safeEmail = String(partner.email || '').trim().slice(0, 180);
+    const offloadedKycDocs = await offloadLargeKycDocsForFirestore(partner.kycDocuments);
     const payload = stripUndefinedDeep({
       ...partner,
       id: partnerId,
       ownerUid: partner.ownerUid || currentUid,
       organizationName: safeOrgName,
       email: safeEmail,
-      kycDocuments: compactKycDocumentsForFirestore(partner.kycDocuments),
+      kycDocuments: offloadedKycDocs,
       companyDocUrl:
-        typeof partner.companyDocUrl === 'string' && partner.companyDocUrl.length <= 120000
+        typeof partner.companyDocUrl === 'string' && partner.companyDocUrl !== 'stored_on_verified_upload'
           ? partner.companyDocUrl
           : undefined,
       idDocUrl:
-        typeof partner.idDocUrl === 'string' && partner.idDocUrl.length <= 120000
+        typeof partner.idDocUrl === 'string' && partner.idDocUrl !== 'stored_on_verified_upload'
           ? partner.idDocUrl
           : undefined,
       updatedAt: new Date().toISOString(),

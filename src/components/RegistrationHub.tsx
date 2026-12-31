@@ -2285,7 +2285,7 @@ export default function RegistrationHub({
         companyDocName:
           companyDocName || Object.values(hostKycDocs)[0]?.fileName || undefined,
         companyDocUrl:
-          companyDocUrl || Object.values(hostKycDocs)[0]?.dataUrl || undefined,
+          companyDocUrl || Object.values(hostKycDocs)[0]?.fileUrl || Object.values(hostKycDocs)[0]?.dataUrl || undefined,
         addressProofDocName: isCorp ? addressProofDocName : undefined,
         addressProofDocUrl: isCorp ? (addressProofDocUrl || undefined) : undefined,
 

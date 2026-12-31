@@ -20,7 +20,7 @@ import { recordFirebaseSmsNotification } from '../utils/firebaseMarketplaceSync.
 import { fetchKycDocFromFirestore } from '../utils/kycDocStorage.ts';
 import { getRealEmail, isSyntheticPlaceholderEmail, isValidRealEmail } from '../utils/contactValidation.ts';
 import { onAuthStateChanged } from 'firebase/auth';
-import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, collection, onSnapshot, deleteDoc, deleteField, getDocs, limit, query, where } from 'firebase/firestore';
 import { ChildProfile, VerificationStatus, CommunityEvent, SubscriptionPlan, AdminCouponCode, UserRole } from '../types.ts';
 import type { VendorProfile } from '../types/vendor.ts';
 import { 
@@ -84,6 +84,7 @@ interface AdminDashboardProps {
   onDeleteUsers?: (deletedIds: string[]) => void;
   initialMenu?: 'dashboard' | 'b2b-partners';
   onSwitchRoleView?: (role: 'admin' | 'host' | 'vendor' | 'parent') => void;
+  onImpersonateUser?: (targetUser: ChildProfile) => void;
 }
 
 export default function AdminDashboard({ 
@@ -93,13 +94,16 @@ export default function AdminDashboard({
   setEventsList,
   onDeleteUsers,
   initialMenu = 'dashboard',
-  onSwitchRoleView
+  onSwitchRoleView,
+  onImpersonateUser
 }: AdminDashboardProps) {
   // Super Admin Cryptographic Verification & Live Auth Session Tracking
   const [liveAuthEmail, setLiveAuthEmail] = useState<string | null>(() => auth.currentUser?.email || null);
   const [isReauthenticatingAdmin, setIsReauthenticatingAdmin] = useState<boolean>(false);
   const [verifyingUserIds, setVerifyingUserIds] = useState<Record<string, boolean>>({});
   const [failedAvatarIds, setFailedAvatarIds] = useState<Record<string, boolean>>({});
+  const [showUserSwitchModal, setShowUserSwitchModal] = useState<boolean>(false);
+  const [userSwitchSearch, setUserSwitchSearch] = useState<string>('');
   const localUserOverridesRef = useRef<Map<string, { patch: Partial<ChildProfile>; appliedAt: number }>>(new Map());
 
   useEffect(() => {
@@ -652,10 +656,101 @@ export default function AdminDashboard({
     setSendingReuploadMail(false);
 
     const rawUrl = String(params.url || '').trim();
-    if (!rawUrl || rawUrl === '#' || rawUrl === 'about:blank') {
+    const isLegacyPlaceholder = !rawUrl || rawUrl === '#' || rawUrl === 'about:blank' || rawUrl === 'stored_on_verified_upload';
+    if (isLegacyPlaceholder) {
+      // Attempt durable recovery from kyc_document_files, partners, or vendors before showing missing state
+      const targetUserId = String(params.userId || '').trim();
+      const targetEmail = String(params.userEmail || '').trim().toLowerCase();
+      const targetFileName = String(params.fileName || '').trim().toLowerCase();
+
+      const tryDisplayDataUrl = async (dataUrl: string, mimeHint?: string) => {
+        const isPdf = (mimeHint || '').toLowerCase().includes('pdf') || dataUrl.startsWith('data:application/pdf') || targetFileName.endsWith('.pdf');
+        if (isPdf) {
+          const resp = await fetch(dataUrl);
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          inspectedBlobUrlRef.current = blobUrl;
+          setInspectedDocState({ status: 'pdf', resolvedUrl: blobUrl });
+        } else {
+          setInspectedDocState({ status: 'image', resolvedUrl: dataUrl });
+        }
+      };
+
+      try {
+        // Recovery A: Check Admin-readable kyc_document_files by ownerUid or filename
+        if (targetUserId) {
+          const kycSnap = await getDocs(query(collection(db, 'kyc_document_files'), where('ownerUid', '==', targetUserId), limit(25)));
+          const matchDoc = kycSnap.docs.find((d) => {
+            const fn = String(d.data()?.fileName || '').trim().toLowerCase();
+            return targetFileName && (fn === targetFileName || fn.includes(targetFileName) || targetFileName.includes(fn));
+          });
+          if (matchDoc) {
+            const fetched = await fetchKycDocFromFirestore(matchDoc.id);
+            if (fetched?.dataUrl) {
+              await tryDisplayDataUrl(fetched.dataUrl, fetched.mimeType);
+              return;
+            }
+          }
+        }
+        if (targetFileName) {
+          const allKycSnap = await getDocs(query(collection(db, 'kyc_document_files'), where('fileName', '==', params.fileName || ''), limit(5)));
+          const matchDoc = allKycSnap.docs[0];
+          if (matchDoc) {
+            const fetched = await fetchKycDocFromFirestore(matchDoc.id);
+            if (fetched?.dataUrl) {
+              await tryDisplayDataUrl(fetched.dataUrl, fetched.mimeType);
+              return;
+            }
+          }
+        }
+
+        // Recovery B: Check partners / vendors docs for a valid fileUrl or dataUrl
+        const candidateCols = ['partners', 'vendors'] as const;
+        for (const colName of candidateCols) {
+          const qRef = targetUserId
+            ? query(collection(db, colName), where('ownerUid', '==', targetUserId), limit(5))
+            : targetEmail
+            ? query(collection(db, colName), where('email', '==', params.userEmail || ''), limit(5))
+            : null;
+          if (!qRef) continue;
+          const snap = await getDocs(qRef).catch(() => null);
+          if (!snap) continue;
+          for (const d of snap.docs) {
+            const data = d.data() || {};
+            const kycObj = data.kycDocuments;
+            if (kycObj && typeof kycObj === 'object') {
+              for (const entry of Object.values(kycObj)) {
+                if (!entry || typeof entry !== 'object') continue;
+                const e = entry as Record<string, any>;
+                const eName = String(e.fileName || '').trim().toLowerCase();
+                if (targetFileName && eName && eName !== targetFileName) continue;
+                const eUrl = [e.fileUrl, e.dataUrl, e.url].find(
+                  (v) => typeof v === 'string' && v.trim() && v.trim() !== 'stored_on_verified_upload'
+                ) as string | undefined;
+                if (!eUrl) continue;
+                if (eUrl.startsWith('data:')) {
+                  await tryDisplayDataUrl(eUrl, e.mimeType);
+                  return;
+                }
+                const cloudDoc = await fetchKycDocFromFirestore(eUrl);
+                if (cloudDoc?.dataUrl) {
+                  await tryDisplayDataUrl(cloudDoc.dataUrl, cloudDoc.mimeType);
+                  return;
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        console.warn('[AdminDocInspector] Recovery scan note:', err);
+      }
+
       setInspectedDocState({
         status: 'missing',
-        errorDetail: 'No previewable document URL or file bytes were stored for this record.'
+        errorDetail:
+          rawUrl === 'stored_on_verified_upload'
+            ? 'This older upload was saved before durable cloud PDF storage was enabled, so the original file bytes were not retained. Please click the button below to email the applicant for a quick 1-click re-upload.'
+            : 'No previewable document URL or file bytes were stored for this record. Please request a re-upload using the button below.'
       });
       return;
     }
@@ -2905,6 +3000,19 @@ export default function AdminDashboard({
                   <Users className="w-3.5 h-3.5 text-rose-400" />
                   <span>Parent App</span>
                 </button>
+                {onImpersonateUser && (
+                  <>
+                    <div className="my-1 border-t border-[#3c434a]" />
+                    <button
+                      type="button"
+                      onClick={() => setShowUserSwitchModal(true)}
+                      className="w-full text-left px-3 py-1.5 hover:bg-purple-600 hover:text-white text-xs font-bold flex items-center gap-2 cursor-pointer text-purple-200"
+                    >
+                      <UserCheck className="w-3.5 h-3.5 text-purple-300" />
+                      <span>Switch as Any User...</span>
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -5064,7 +5172,18 @@ export default function AdminDashboard({
                                   </button>
                                 </div>
                               )}
-                              <div className="flex items-center justify-end gap-1 mt-1.5">
+                              <div className="flex items-center justify-end gap-1 mt-1.5 flex-wrap">
+                                {isSuperAdminAuthorized && onImpersonateUser && (
+                                  <button
+                                    type="button"
+                                    onClick={() => onImpersonateUser(u)}
+                                    className="px-2 py-0.5 bg-purple-600 hover:bg-purple-700 text-white font-bold text-[10px] rounded-xs cursor-pointer inline-flex items-center gap-1"
+                                    title={`Switch and act as ${u.parentName || u.email || 'this user'}`}
+                                  >
+                                    <UserCheck className="w-2.5 h-2.5" />
+                                    <span>Act as User</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => setMissingFieldsUser(u)}
@@ -8933,6 +9052,20 @@ export default function AdminDashboard({
                   <span>{verifyingUserIds[selectedUser.id] ? 'Approving...' : 'Approve & Verify'}</span>
                 </button>
               )}
+              {isSuperAdminAuthorized && onImpersonateUser && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = selectedUser;
+                    setShowKycDrawer(false);
+                    onImpersonateUser(target);
+                  }}
+                  className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-bold rounded-xs transition cursor-pointer inline-flex items-center gap-1.5"
+                >
+                  <UserCheck className="w-4 h-4" />
+                  <span>Act as This User</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleSaveUserChanges}
@@ -8991,11 +9124,27 @@ export default function AdminDashboard({
               )}
 
               {inspectedDocState.status === 'pdf' && inspectedDocState.resolvedUrl && (
-                <iframe
-                  src={inspectedDocState.resolvedUrl}
-                  title={inspectedDoc.fileName || inspectedDoc.title}
-                  className="w-full h-[65vh] border border-[#c3c4c7] bg-white rounded-xs"
-                />
+                <div className="w-full space-y-2">
+                  <div className="flex items-center justify-between gap-2 bg-white border border-[#dcdcde] px-3 py-2 rounded-xs">
+                    <span className="text-[11px] font-semibold text-[#2c3338] truncate">
+                      PDF Ready — on mobile, tap Open PDF if preview is blank
+                    </span>
+                    <a
+                      href={inspectedDocState.resolvedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold text-[11px] rounded-xs inline-flex items-center gap-1 shrink-0"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>Open PDF</span>
+                    </a>
+                  </div>
+                  <iframe
+                    src={inspectedDocState.resolvedUrl}
+                    title={inspectedDoc.fileName || inspectedDoc.title}
+                    className="w-full h-[60vh] border border-[#c3c4c7] bg-white rounded-xs"
+                  />
+                </div>
               )}
 
               {inspectedDocState.status === 'missing' && (
@@ -9090,14 +9239,25 @@ export default function AdminDashboard({
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 {inspectedDocState.resolvedUrl && (
-                  <a
-                    href={inspectedDocState.resolvedUrl}
-                    download={inspectedDoc.fileName || 'vernunt-kyc-document'}
-                    className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold rounded-xs text-xs inline-flex items-center gap-1"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download File</span>
-                  </a>
+                  <>
+                    <a
+                      href={inspectedDocState.resolvedUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white font-bold rounded-xs text-xs inline-flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open</span>
+                    </a>
+                    <a
+                      href={inspectedDocState.resolvedUrl}
+                      download={inspectedDoc.fileName || 'vernunt-kyc-document'}
+                      className="px-3 py-1.5 bg-[#2271b1] hover:bg-[#135e96] text-white font-bold rounded-xs text-xs inline-flex items-center gap-1"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Download File</span>
+                    </a>
+                  </>
                 )}
                 <button
                   type="button"
@@ -9107,6 +9267,78 @@ export default function AdminDashboard({
                   Close Viewer
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Admin-Only Searchable Switch-as-Any-User Modal */}
+      {showUserSwitchModal && isSuperAdminAuthorized && onImpersonateUser && (
+        <div
+          className="fixed inset-0 z-[80] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setShowUserSwitchModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white border border-[#c3c4c7] rounded-xs shadow-2xl overflow-hidden flex flex-col max-h-[80vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 bg-[#1d2327] text-white flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <UserCheck className="w-4 h-4 text-amber-400" />
+                <span className="text-xs font-bold">Switch &amp; Act as Any Registered User</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUserSwitchModal(false)}
+                className="text-[#a7aaad] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3 border-b border-[#dcdcde] bg-[#f6f7f7]">
+              <input
+                type="text"
+                value={userSwitchSearch}
+                onChange={(e) => setUserSwitchSearch(e.target.value)}
+                placeholder="Search name, email, phone, company, or role..."
+                className="w-full px-3 py-2 text-xs bg-white border border-[#8c8f94] rounded-xs focus:outline-hidden focus:border-[#2271b1]"
+                autoFocus
+              />
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#f0f0f1]">
+              {allUsers
+                .filter((u) => {
+                  const q = userSwitchSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  const hay = `${u.parentName || ''} ${u.childName || ''} ${u.email || ''} ${u.phoneNumber || ''} ${u.userRole || ''} ${(u as any).companyName || ''}`.toLowerCase();
+                  return hay.includes(q);
+                })
+                .slice(0, 50)
+                .map((u) => (
+                  <button
+                    key={u.id}
+                    type="button"
+                    onClick={() => {
+                      setShowUserSwitchModal(false);
+                      setUserSwitchSearch('');
+                      onImpersonateUser(u);
+                    }}
+                    className="w-full px-4 py-2.5 text-left flex items-center justify-between gap-2 hover:bg-purple-50 transition cursor-pointer bg-white"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#1d2327] truncate">
+                        {u.parentName || u.childName || 'Unnamed User'}
+                        {(u as any).companyName ? ` • ${(u as any).companyName}` : ''}
+                      </p>
+                      <p className="text-[11px] text-[#646970] truncate">
+                        {u.email || u.phoneNumber || u.id}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded-xs bg-purple-100 text-purple-800">
+                      {u.userRole || 'Parent'}
+                    </span>
+                  </button>
+                ))}
             </div>
           </div>
         </div>

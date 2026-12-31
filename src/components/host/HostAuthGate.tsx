@@ -442,7 +442,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       hostingSpecialties: [hostCategory],
       experienceYears: experienceYears ? Number(experienceYears) : undefined,
       idDocumentName: idDocName || firstUploadedDoc?.fileName || base?.idDocumentName || undefined,
-      idDocUrl: idDocUrl || firstUploadedDoc?.dataUrl || base?.idDocUrl || undefined,
+      idDocUrl: idDocUrl || firstUploadedDoc?.fileUrl || firstUploadedDoc?.dataUrl || base?.idDocUrl || undefined,
       // Strict Admin Approval required before hosting privileges activate
       hostApprovalStatus: 'pending',
       isApprovedEventHost: false,
@@ -491,7 +491,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
       },
       taxOrRegNumber: derivedRegOrTax,
       idDocumentName: idDocName || firstUploadedDoc?.fileName || undefined,
-      idDocUrl: idDocUrl || firstUploadedDoc?.dataUrl || undefined,
+      idDocUrl: idDocUrl || firstUploadedDoc?.fileUrl || firstUploadedDoc?.dataUrl || undefined,
       slaAccepted: true,
       slaAcceptedAt: signedAgreement.acceptedAt,
       slaType: 'Events, Activities & Classes Host Master Agreement',

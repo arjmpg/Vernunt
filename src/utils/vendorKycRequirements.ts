@@ -581,6 +581,9 @@ export interface UploadedKycDoc {
   fileSizeKB: number;
   uploadedAt: string;
   dataUrl?: string;
+  fileUrl?: string;
+  mimeType?: string;
+  docId?: string;
 }
 
 export function validateEntityKycCompletion(

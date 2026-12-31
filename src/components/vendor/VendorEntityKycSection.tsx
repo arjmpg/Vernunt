@@ -8,6 +8,8 @@ import {
   Trash2,
   Upload,
   AlertCircle,
+  Loader2,
+  Eye,
 } from 'lucide-react';
 import {
   VENDOR_BUSINESS_ENTITY_OPTIONS,
@@ -16,6 +18,7 @@ import {
   type UploadedKycDoc,
   type VendorBusinessEntityType,
 } from '../../utils/vendorKycRequirements.ts';
+import { uploadAndPersistKycDoc } from '../../utils/kycDocStorage.ts';
 
 interface VendorEntityKycSectionProps {
   businessType: string;
@@ -43,6 +46,7 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
   validationError,
 }) => {
   const [fileError, setFileError] = React.useState<string>('');
+  const [uploadingDocId, setUploadingDocId] = React.useState<string | null>(null);
   const normalizedType = normalizeBusinessEntityType(businessType);
   const spec = VENDOR_ENTITY_ONBOARDING_SPECS[normalizedType];
 
@@ -61,20 +65,73 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
     setFileError('');
 
     const sizeKB = Math.max(1, Math.round(file.size / 1024));
+    const mimeType =
+      file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+    const isPdf = mimeType.toLowerCase().includes('pdf') || file.name.toLowerCase().endsWith('.pdf');
+    setUploadingDocId(docId);
+
     const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' && file.size <= 1.2 * 1024 * 1024
-        ? reader.result
-        : undefined;
-      onUploadedDocsChange({
-        ...uploadedDocs,
-        [docId]: {
+    reader.onerror = () => {
+      setUploadingDocId(null);
+      setFileError(`Could not read "${file.name}". Please try selecting the file again.`);
+    };
+    reader.onload = async () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) {
+        setUploadingDocId(null);
+        setFileError(`Could not read "${file.name}". Please try selecting the file again.`);
+        return;
+      }
+
+      try {
+        const persisted = await uploadAndPersistKycDoc({
+          rawDataUrl,
           fileName: file.name,
-          fileSizeKB: sizeKB,
-          uploadedAt: new Date().toISOString(),
-          dataUrl,
-        },
-      });
+          mimeType,
+          docPrefix: `kyc_${docId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'doc'}`,
+        });
+
+        // Always store the durable fileUrl so admins can view PDFs & large images anytime.
+        // Keep compact inline dataUrl only for small images (<= 180 KB) for instant thumbnails.
+        const inlinePreview =
+          !isPdf && persisted.previewUrl.startsWith('data:') && persisted.previewUrl.length <= 180_000
+            ? persisted.previewUrl
+            : persisted.docUrl.startsWith('data:') && persisted.docUrl.length <= 220_000
+            ? persisted.docUrl
+            : undefined;
+
+        onUploadedDocsChange({
+          ...uploadedDocs,
+          [docId]: {
+            fileName: file.name,
+            fileSizeKB: sizeKB,
+            uploadedAt: new Date().toISOString(),
+            mimeType,
+            docId: persisted.docId,
+            fileUrl: persisted.docUrl,
+            dataUrl: inlinePreview || (persisted.cloudBackedUp ? undefined : persisted.docUrl),
+          },
+        });
+      } catch {
+        // Fallback: retain inline dataUrl if small enough so user never loses their file silently
+        if (rawDataUrl.length <= 580_000) {
+          onUploadedDocsChange({
+            ...uploadedDocs,
+            [docId]: {
+              fileName: file.name,
+              fileSizeKB: sizeKB,
+              uploadedAt: new Date().toISOString(),
+              mimeType,
+              fileUrl: rawDataUrl,
+              dataUrl: rawDataUrl,
+            },
+          });
+        } else {
+          setFileError(`Upload failed for "${file.name}". Please check your connection and try again.`);
+        }
+      } finally {
+        setUploadingDocId(null);
+      }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -219,10 +276,25 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
                     </div>
                     <p className="text-[11px] text-slate-500 mt-0.5">{doc.description}</p>
                     {uploaded && (
-                      <div className="mt-1.5 flex items-center gap-2 text-[11px] text-emerald-700 font-semibold">
-                        <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
-                        <span className="truncate max-w-[260px]">{uploaded.fileName}</span>
-                        <span className="text-slate-400 font-mono">({uploaded.fileSizeKB} KB)</span>
+                      <div className="mt-1.5 flex items-center gap-2 text-[11px] font-semibold flex-wrap">
+                        <span className="inline-flex items-center gap-1 text-emerald-700">
+                          <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate max-w-[240px]">{uploaded.fileName}</span>
+                          <span className="text-slate-400 font-mono">({uploaded.fileSizeKB} KB)</span>
+                        </span>
+                        {(uploaded.fileUrl || uploaded.dataUrl) &&
+                          (uploaded.fileUrl || uploaded.dataUrl) !== 'stored_on_verified_upload' && (
+                            <span className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded inline-flex items-center gap-1">
+                              <Eye className="w-2.5 h-2.5" />
+                              Saved for Admin Review
+                            </span>
+                          )}
+                      </div>
+                    )}
+                    {uploadingDocId === doc.id && (
+                      <div className="mt-1.5 flex items-center gap-1.5 text-[11px] text-teal-700 font-semibold">
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Uploading securely to cloud storage...</span>
                       </div>
                     )}
                   </div>
@@ -230,21 +302,28 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
                   <div className="flex items-center gap-2 shrink-0">
                     <label
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border flex items-center gap-1.5 cursor-pointer transition whitespace-nowrap ${
-                        uploaded
+                        uploadingDocId === doc.id
+                          ? 'bg-teal-100 text-teal-700 border-teal-200 pointer-events-none opacity-80'
+                          : uploaded
                           ? 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-300'
                           : 'bg-teal-700 hover:bg-teal-800 text-white border-teal-700'
                       }`}
                     >
-                      <Upload className="w-3.5 h-3.5" />
-                      <span>{uploaded ? 'Replace' : 'Upload File'}</span>
+                      {uploadingDocId === doc.id ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      <span>{uploadingDocId === doc.id ? 'Uploading...' : uploaded ? 'Replace' : 'Upload File'}</span>
                       <input
                         type="file"
                         accept={doc.acceptedFormats}
                         onChange={(e) => handleFileChange(doc.id, e)}
                         className="hidden"
+                        disabled={uploadingDocId === doc.id}
                       />
                     </label>
-                    {uploaded && (
+                    {uploaded && uploadingDocId !== doc.id && (
                       <button
                         type="button"
                         onClick={() => handleRemoveDoc(doc.id)}

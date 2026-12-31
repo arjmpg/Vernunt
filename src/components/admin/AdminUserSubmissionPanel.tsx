@@ -178,18 +178,27 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
 
   const entityKycDocEntries = useMemo(() => {
     const raw = anyUser.kycDocuments;
-    if (!raw || typeof raw !== 'object') return [] as Array<{ id: string; label: string; fileName: string; fileSizeKB?: number; dataUrl?: string; uploadedAt?: string }>;
+    if (!raw || typeof raw !== 'object') return [] as Array<{ id: string; label: string; fileName: string; fileSizeKB?: number; dataUrl?: string; docId?: string; uploadedAt?: string; isPlaceholder?: boolean }>;
     return Object.entries(raw)
       .filter(([, docVal]) => docVal && typeof docVal === 'object' && (docVal as any).fileName)
       .map(([docId, docVal]) => {
         const d = docVal as any;
+        const rawCandidates = [d.fileUrl, d.dataUrl, d.url];
+        const validUrl = rawCandidates.find(
+          (v) => typeof v === 'string' && v.trim() && v.trim() !== 'stored_on_verified_upload'
+        ) as string | undefined;
+        const wasTruncated =
+          !validUrl &&
+          rawCandidates.some((v) => typeof v === 'string' && v.trim() === 'stored_on_verified_upload');
         return {
           id: docId,
-          label: humanizeKey(docId),
+          label: humanizeKey(d.label || docId),
           fileName: String(d.fileName || docId),
           fileSizeKB: typeof d.fileSizeKB === 'number' ? d.fileSizeKB : undefined,
-          dataUrl: typeof d.dataUrl === 'string' ? d.dataUrl : (typeof d.url === 'string' ? d.url : undefined),
+          dataUrl: validUrl ? validUrl.trim() : undefined,
+          docId: typeof d.docId === 'string' ? d.docId : (typeof d.documentId === 'string' ? d.documentId : undefined),
           uploadedAt: typeof d.uploadedAt === 'string' ? d.uploadedAt : undefined,
+          isPlaceholder: wasTruncated,
         };
       });
   }, [anyUser]);
@@ -415,6 +424,15 @@ export const AdminUserSubmissionPanel: React.FC<AdminUserSubmissionPanelProps> =
                         <span className="text-[9.5px] text-[#646970] block truncate">
                           {doc.fileName}{doc.fileSizeKB ? ` (${doc.fileSizeKB} KB)` : ''}
                         </span>
+                        {doc.dataUrl ? (
+                          <span className="text-[9px] font-bold text-emerald-700 block">
+                            ✓ Cloud Document Available
+                          </span>
+                        ) : (
+                          <span className="text-[9px] font-bold text-amber-700 block">
+                            {doc.isPlaceholder ? '⚠ Legacy upload — click View to request re-upload' : '⚠ Checking cloud backup...'}
+                          </span>
+                        )}
                       </div>
                     </div>
                     <button
