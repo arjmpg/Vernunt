@@ -161,7 +161,8 @@ export function buildHostFieldsWorkbook(): XLSX.WorkBook {
     ['Fee Revision Right', 'Changeable anytime as per Vernunt decision', 'Notified via registered Host Email ID or Mobile SMS'],
     ['', '', ''],
     ['FEE / TAX ITEM', 'EXACT RATE', 'DETAILS & EXAMPLE ON ₹100.00 BOOKING'],
-    ['Vernunt Platform Fee', `Flat ${HOST_PLATFORM_FEE_PERCENT}%`, '₹10.00 on a ₹100 booking (covers tech, listing, QR pass & standard PG facilitation)'],
+    ['Vernunt Platform Fee (Events, Activities & Courts)', `Flat ${HOST_PLATFORM_FEE_PERCENT}%`, '₹10.00 on a ₹100 booking (covers tech, listing, QR pass & standard PG facilitation)'],
+    ['Coaching Classes & Recurring Academies Fee', '10% on First Month Fees + 18% GST', '₹100.00 fee + ₹18.00 GST = ₹118.00 on ₹1,000 first month fee (Month 2+ = 0% Vernunt fee unless notified)'],
     ['GST on Vernunt Platform Fee', `${HOST_PLATFORM_FEE_GST_PERCENT}% (9% CGST + 9% SGST intra-state / 18% IGST inter-state)`, '₹1.80 on ₹10.00 fee → Total platform charge = ₹11.80 (11.8% effective)'],
     ['GST TCS (CGST Act § 52)', '0.5% (0.25% CGST + 0.25% SGST / 0.5% IGST)', 'Applies ONLY to GST-registered hosts on net taxable value (filed via GSTR-8; credited to host GST Cash Ledger)'],
     ['Income-tax TDS (§ 194-O / Act 2025 § 393(1))', '0.1% on gross booking value', 'From ₹1 for Companies/LLPs/Firms; exempt up to ₹5L/FY for resident Individuals/HUFs with valid PAN'],
@@ -182,7 +183,7 @@ export function buildHostFieldsWorkbook(): XLSX.WorkBook {
   const templateHeaders = [
     'Representative / Host Full Name *',
     'Organization / Studio Name *',
-    'Entity Type (Individual/Company) *',
+    'Entity Type (Individual / Sole Prop / Partnership / LLP / Pvt Ltd / Public Ltd) *',
     'Primary Category *',
     'Mobile Number (+91) *',
     'Email ID (for PDF Copy & Notices) *',

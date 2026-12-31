@@ -35,7 +35,7 @@ export default function EventDetailModal({
     updatePageMetadata({
       title: `${event.title} | Vernunt`,
       description: event.description || `${event.date || ''} • ${event.location || 'Bengaluru'}`,
-      image: event.imageUrl,
+      image: event.photoUrl,
       url: `${origin}/?tab=events&eventId=${event.id}`,
       type: 'website',
     });
@@ -135,7 +135,7 @@ export default function EventDetailModal({
 
                 <span className="text-[10px] sm:text-xs font-extrabold uppercase px-2.5 py-1 rounded-xl bg-slate-900/80 text-amber-300 border border-amber-400/30 backdrop-blur-md">
                   {isCourt
-                    ? `${event.courtDetails?.sport || event.category || 'Sports Court'}${event.courtDetails?.subType ? ` • ${event.courtDetails.subType}` : ''}`
+                    ? `${event.courtDetails?.sportType || event.category || 'Sports Court'}${event.courtDetails?.courtSubType ? ` • ${event.courtDetails.courtSubType}` : ''}`
                     : event.classSubCategory
                     ? `${event.classCategory || 'Class'} • ${event.classSubCategory}`
                     : event.category || 'Community Gathering'}
@@ -265,16 +265,16 @@ export default function EventDetailModal({
                     <span>Court Specifications &amp; Slot Details</span>
                   </h3>
                   <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-teal-600 text-white">
-                    {event.courtDetails.indoorOutdoor || 'Outdoor'} • {event.courtDetails.courtsCount || 1} Court{(event.courtDetails.courtsCount || 1) > 1 ? 's' : ''}
+                    {event.courtDetails.environment || 'Outdoor'} • {event.courtDetails.courtsCount || 1} Court{(event.courtDetails.courtsCount || 1) > 1 ? 's' : ''}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                   <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
                     <span className="text-[10px] font-bold uppercase text-teal-700 block">Sport</span>
-                    <span className="font-black text-slate-900">{event.courtDetails.sport}</span>
-                    {event.courtDetails.subType && (
-                      <span className="text-[10px] text-slate-500 block">{event.courtDetails.subType}</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.sportType}</span>
+                    {event.courtDetails.courtSubType && (
+                      <span className="text-[10px] text-slate-500 block">{event.courtDetails.courtSubType}</span>
                     )}
                   </div>
                   <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
@@ -283,7 +283,7 @@ export default function EventDetailModal({
                   </div>
                   <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
                     <span className="text-[10px] font-bold uppercase text-teal-700 block">Max Players</span>
-                    <span className="font-black text-slate-900">{event.courtDetails.maxPlayersPerSlot} players / slot</span>
+                    <span className="font-black text-slate-900">{event.courtDetails.maxPlayersPerCourt} players / slot</span>
                   </div>
                   <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
                     <span className="text-[10px] font-bold uppercase text-teal-700 block">Slot Duration</span>
@@ -296,7 +296,7 @@ export default function EventDetailModal({
                   <div className="bg-white/90 border border-teal-100 rounded-xl p-2.5">
                     <span className="text-[10px] font-bold uppercase text-teal-700 block">Peak Hour Rate</span>
                     <span className="font-black text-amber-700">
-                      {event.courtDetails.peakHourRate ? `₹${event.courtDetails.peakHourRate} / slot` : `₹${event.courtDetails.hourlyRate} (Flat)`}
+                      {event.courtDetails.peakHourlyRate ? `₹${event.courtDetails.peakHourlyRate} / slot` : `₹${event.courtDetails.hourlyRate} (Flat)`}
                     </span>
                     {event.courtDetails.peakHoursLabel && (
                       <span className="text-[10px] text-slate-500 block">{event.courtDetails.peakHoursLabel}</span>
@@ -306,9 +306,9 @@ export default function EventDetailModal({
 
                 <div className="flex flex-wrap gap-2 text-[11px]">
                   <span className="px-2.5 py-1 rounded-lg bg-white border border-teal-200 font-semibold text-slate-700">
-                    📅 {event.courtDetails.openDays || 'All Days'} • {event.courtDetails.openHours || '6:00 AM – 10:00 PM'}
+                    📅 {event.courtDetails.openDays || 'All Days'} • {event.courtDetails.operatingHours || '6:00 AM – 10:00 PM'}
                   </span>
-                  {event.courtDetails.floodlightsAvailable && (
+                  {event.courtDetails.lightingAvailable && (
                     <span className="px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 font-bold">
                       💡 Floodlights Available
                     </span>
@@ -318,9 +318,9 @@ export default function EventDetailModal({
                       🎒 Equipment Rental{event.courtDetails.equipmentRentalNote ? `: ${event.courtDetails.equipmentRentalNote}` : ''}
                     </span>
                   )}
-                  {event.courtDetails.coachingAvailable && (
+                  {event.courtDetails.allowCoachingAddon && (
                     <span className="px-2.5 py-1 rounded-lg bg-purple-100 text-purple-900 font-bold">
-                      🏅 Coaching Add-on{event.courtDetails.coachingFeePerHour ? ` (₹${event.courtDetails.coachingFeePerHour}/hr)` : ''}
+                      🏅 Coaching Add-on{event.courtDetails.coachingAddonPrice ? ` (₹${event.courtDetails.coachingAddonPrice}/hr)` : ''}
                     </span>
                   )}
                   {event.courtDetails.instantConfirmation && (
@@ -343,11 +343,11 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {((event.courtDetails.availableTimeSlots && event.courtDetails.availableTimeSlots.length > 0) || (event.recurringSlots && event.recurringSlots.length > 0)) && (
+                {((event.courtDetails.bookingTimeSlots && event.courtDetails.bookingTimeSlots.length > 0) || (event.recurringSlots && event.recurringSlots.length > 0)) && (
                   <div className="space-y-1">
                     <span className="text-[10px] font-black uppercase text-teal-800 tracking-wider">Available Bookable Slots</span>
                     <div className="flex flex-wrap gap-1.5">
-                      {(event.courtDetails.availableTimeSlots?.length ? event.courtDetails.availableTimeSlots : event.recurringSlots || []).map((slot, idx) => (
+                      {(event.courtDetails.bookingTimeSlots?.length ? event.courtDetails.bookingTimeSlots : event.recurringSlots || []).map((slot: string, idx: number) => (
                         <span key={idx} className="px-2.5 py-1 rounded-lg bg-white border border-teal-300 text-[11px] font-bold text-slate-800">
                           🕐 {slot}
                         </span>
@@ -356,12 +356,12 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {(event.courtDetails.rulesAndPolicy || event.courtDetails.cancellationPolicy) && (
+                {(event.courtDetails.rulesAndShoePolicy || event.courtDetails.cancellationPolicy) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    {event.courtDetails.rulesAndPolicy && (
+                    {event.courtDetails.rulesAndShoePolicy && (
                       <div className="p-2.5 rounded-xl bg-white/90 border border-amber-200 text-amber-950">
                         <span className="font-black block text-[10px] uppercase text-amber-800 mb-0.5">Rules &amp; Shoe Policy</span>
-                        <span>{event.courtDetails.rulesAndPolicy}</span>
+                        <span>{event.courtDetails.rulesAndShoePolicy}</span>
                       </div>
                     )}
                     {event.courtDetails.cancellationPolicy && (

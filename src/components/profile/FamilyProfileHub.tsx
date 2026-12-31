@@ -10,6 +10,7 @@ import { updatePassword } from 'firebase/auth';
 import { auth } from '../../utils/firebase.ts';
 import type { ChildProfile, Booking } from '../../types.ts';
 import { PaymentHistorySection } from './PaymentHistorySection.tsx';
+import { AgreementsDownloadLibrary } from '../legal/AgreementsDownloadLibrary.tsx';
 
 export interface FamilyProfileHubProps {
   userProfile: ChildProfile;
@@ -967,6 +968,11 @@ export const FamilyProfileHub: React.FC<FamilyProfileHubProps> = ({
           onNavigateToStore={() => onNavigateToTab('store')}
         />
       )}
+
+      {/* Lifetime Agreements & PDF Downloads Library (Always Accessible) */}
+      <div className="bg-white rounded-3xl border border-slate-200/80 shadow-xs p-4 sm:p-5">
+        <AgreementsDownloadLibrary userProfile={userProfile} compact={true} />
+      </div>
 
       {/* Footer Support & Policy Actions */}
       <div className="flex items-center justify-between text-xs text-slate-500 pt-4 px-2">

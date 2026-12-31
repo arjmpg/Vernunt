@@ -42,6 +42,7 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
   showDocuments = true,
   validationError,
 }) => {
+  const [fileError, setFileError] = React.useState<string>('');
   const normalizedType = normalizeBusinessEntityType(businessType);
   const spec = VENDOR_ENTITY_ONBOARDING_SPECS[normalizedType];
 
@@ -53,8 +54,11 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
+      setFileError(`"${file.name}" is larger than 5 MB. Please upload a PDF, JPG, or PNG under 5 MB.`);
+      e.target.value = '';
       return;
     }
+    setFileError('');
 
     const sizeKB = Math.max(1, Math.round(file.size / 1024));
     const reader = new FileReader();
@@ -177,6 +181,12 @@ export const VendorEntityKycSection: React.FC<VendorEntityKycSectionProps> = ({
               <p className="text-[11px] text-slate-500 mt-0.5">
                 Upload clear PDF, JPG, or PNG copies (max 5 MB each). Document checklist updates automatically by entity type.
               </p>
+              {fileError && (
+                <p className="mt-1.5 text-[11px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{fileError}</span>
+                </p>
+              )}
             </div>
             <span
               className={`text-xs font-mono font-bold tabular-nums px-2.5 py-1 rounded-lg border ${

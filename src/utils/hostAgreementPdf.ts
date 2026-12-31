@@ -4,6 +4,7 @@ import {
   HOST_AGREEMENT_EFFECTIVE_DATE,
   HOST_AGREEMENT_SECTIONS,
   HOST_AGREEMENT_VERSION,
+  HOST_COACHING_FIRST_MONTH_FEE_PERCENT,
   HOST_PLATFORM_FEE_GST_PERCENT,
   HOST_PLATFORM_FEE_PERCENT,
   type HostAgreementData,
@@ -40,7 +41,7 @@ export function buildHostAgreementData(params: {
     address: (params.address || '').trim() || undefined,
     taxOrRegNumber: (params.taxOrRegNumber || '').trim() || undefined,
     feePercent: HOST_PLATFORM_FEE_PERCENT,
-    feeTerms: `Flat ${HOST_PLATFORM_FEE_PERCENT}% platform fee + applicable taxes (${HOST_PLATFORM_FEE_GST_PERCENT}% GST on fee = 11.8% effective) on gross booking value. Statutory pass-through deductions where applicable: GST TCS 0.5% (§ 52), Income-tax TDS 0.1% (§ 194-O / § 393(1); 5% penal rate under § 206AA if PAN is missing). Vernunt may change the fee anytime via Email or SMS notice.`,
+    feeTerms: `Events/Activities/Sports Courts: Flat ${HOST_PLATFORM_FEE_PERCENT}% + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% effective). Coaching Classes & Recurring Academies: ${HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on FIRST MONTH'S FEES + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% of Month 1 fee; 0% Month 2+ unless notified). Statutory deductions where applicable: GST TCS 0.5% (§ 52), Income-tax TDS 0.1% (§ 194-O / § 393(1); 5% penal rate under § 206AA if PAN is missing). Vernunt may change fees anytime via Email or SMS notice.`,
     acceptedAt,
     acceptanceHash,
     version: HOST_AGREEMENT_VERSION,
@@ -173,24 +174,24 @@ export async function generateHostAgreementPdfDoc(data: HostAgreementData): Prom
   // ==================== COMMERCIAL FEE HIGHLIGHT BOX ====================
   doc.setFillColor(255, 251, 235);
   doc.setDrawColor(245, 158, 11);
-  doc.roundedRect(marginX, y, contentWidth, 23, 2, 2, 'FD');
+  doc.roundedRect(marginX, y, contentWidth, 27, 2, 2, 'FD');
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(8.5);
+  doc.setFontSize(8.3);
   doc.setTextColor(146, 64, 14);
   doc.text(
-    `COMMERCIAL FEE: FLAT ${data.feePercent}% + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% EFFECTIVE) & STATUTORY TAX SUMMARY`,
+    `COMMERCIAL FEES: FLAT ${data.feePercent}% + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST  |  COACHING: ${HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% ON 1ST MONTH FEES`,
     marginX + 4,
-    y + 5.8
+    y + 5.6
   );
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.4);
+  doc.setFontSize(7.3);
   doc.setTextColor(120, 53, 15);
   const feeLines = doc.splitTextToSize(
-    `Vernunt charges a flat ${data.feePercent}% platform fee PLUS ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (9% CGST + 9% SGST intra-state Karnataka / 18% IGST inter-state) on gross booking value (e.g., on Rs.100: Rs.10.00 fee + Rs.1.80 GST = Rs.11.80). Statutory deductions where applicable: GST TCS 0.5% (Sec 52, GST-registered hosts only) and Income-tax TDS 0.1% (Sec 194-O / Sec 393(1); 5% penalty rate under Sec 206AA if PAN is missing/inoperative). Vernunt may change this fee anytime and will notify via Email (${data.email}) or SMS.`,
+    `Events, Activities & Sports Courts: Flat ${data.feePercent}% + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (= 11.8% effective; on Rs.100: Rs.10.00 fee + Rs.1.80 GST = Rs.11.80). Coaching Classes & Recurring Academies: ${HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on FIRST MONTH'S FEES + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (= 11.8% of Month 1; on Rs.1,000: Rs.100.00 + Rs.18.00 = Rs.118.00; Month 2+ = 0% unless notified). Statutory deductions: GST TCS 0.5% (Sec 52, GST-registered hosts only) & Income-tax TDS 0.1% (Sec 194-O / Sec 393(1); 5% penalty under Sec 206AA if PAN is missing). Fees revisable anytime via Email (${data.email}) or SMS. See final page for Quick Overview of Charges.`,
     contentWidth - 8
   );
-  doc.text(feeLines, marginX + 4, y + 10.4);
-  y += 28;
+  doc.text(feeLines, marginX + 4, y + 10.2);
+  y += 32;
 
   // ==================== ALL 18 LEGAL ARTICLES ====================
   for (const section of HOST_AGREEMENT_SECTIONS) {
@@ -285,6 +286,158 @@ export async function generateHostAgreementPdfDoc(data: HostAgreementData): Prom
   doc.setFontSize(6.8);
   doc.setTextColor(5, 150, 105);
   doc.text(`Digital Hash: ${data.acceptanceHash}`, marginX + 4, y + 35.8);
+
+  // ==================== FINAL PAGE: QUICK OVERVIEW OF CHARGES TO HOST ====================
+  addPageWithHeader();
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(marginX, y, contentWidth, 16, 2, 2, 'F');
+  doc.setFillColor(245, 158, 11);
+  doc.rect(marginX, y + 14.5, contentWidth, 1.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  doc.setTextColor(251, 191, 36);
+  doc.text('QUICK OVERVIEW OF CHARGES, TAXES & PENALTIES TO HOST', marginX + 4, y + 7);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.6);
+  doc.setTextColor(226, 232, 240);
+  doc.text(
+    `Summary Reference for ${data.organizationName} (${data.entityType})  •  Agreement Version ${data.version}  •  Ref: ${data.agreementId}`,
+    marginX + 4,
+    y + 12.2
+  );
+  y += 21;
+
+  const overviewRows: Array<{ label: string; rate: string; example: string; accent?: [number, number, number] }> = [
+    {
+      label: 'Events, Workshops, Activities & Sports Court Bookings',
+      rate: `Flat ${HOST_PLATFORM_FEE_PERCENT}% + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% effective)`,
+      example: 'On Rs.100 booking: Rs.10.00 fee + Rs.1.80 GST = Rs.11.80 deducted. Host receives Rs.88.20 (before TCS/TDS if applicable).',
+    },
+    {
+      label: 'Coaching Classes & Recurring Academies',
+      rate: `${HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on 1st Month Fees + ${HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% of M1)`,
+      example: 'On Rs.1,000 first-month fee: Rs.100.00 fee + Rs.18.00 GST = Rs.118.00 one-time. Month 2+ renewals: 0% Vernunt fee unless notified.',
+      accent: [180, 83, 9],
+    },
+    {
+      label: 'GST on Vernunt Platform Fee',
+      rate: `${HOST_PLATFORM_FEE_GST_PERCENT}% (9% CGST + 9% SGST / 18% IGST)`,
+      example: 'Charged over and above the 10% platform fee. Tax invoice issued by Vernunt Ventures LLP (ITC claimable by GST-registered hosts).',
+    },
+    {
+      label: 'GST TCS (Sec 52, CGST Act, 2017)',
+      rate: '0.5% on net taxable supply',
+      example: 'Applicable ONLY to GST-registered hosts (0.25% CGST + 0.25% SGST / 0.5% IGST). Filed in GSTR-8; credited to your GST Cash Ledger.',
+    },
+    {
+      label: 'Income-tax TDS (Sec 194-O / Sec 393(1))',
+      rate: '0.1% on gross booking value',
+      example: 'From Rs.1 for Companies, LLPs & Partnership Firms. Exempt up to Rs.5,00,000/FY for resident Individuals/HUFs with valid PAN.',
+    },
+    {
+      label: 'Penalty Rate — Missing / Invalid PAN (Sec 206AA)',
+      rate: '5.0% TDS on gross value',
+      example: 'Rs.5.00 per Rs.100 booking (50x higher than 0.1%) if valid, Aadhaar-linked PAN is not furnished.',
+      accent: [185, 28, 28],
+    },
+    {
+      label: 'GST Registration Threshold (Notif. 65/2017)',
+      rate: 'Below Rs.20 Lakh/FY exempt',
+      example: 'Service providers below Rs.20L all-India annual turnover (Rs.10L special-category states) need not register until threshold is crossed.',
+    },
+    {
+      label: 'Tax Non-Compliance Recovery',
+      rate: 'Actual interest / penalty / late fee',
+      example: 'Any statutory demand levied on Vernunt due to wrong or missing host tax details is recoverable from payouts or payable within 7 days.',
+    },
+    {
+      label: 'Fee Revision & Notice Policy',
+      rate: 'Revisable anytime by Vernunt',
+      example: `Prospective fee updates will be notified via registered Email (${data.email}) or Mobile SMS before taking effect.`,
+    },
+    {
+      label: 'Payout Settlement & Refund Timelines',
+      rate: 'T+3 to T+7 business days',
+      example: 'Post verified completion & KYC. Reschedule notice: 48 hrs min. Host cancellation: 100% attendee refund within 48 hrs.',
+    },
+  ];
+
+  // Table header
+  const col1W = 52;
+  const col2W = 46;
+  const col3W = contentWidth - col1W - col2W;
+  doc.setFillColor(241, 245, 249);
+  doc.setDrawColor(203, 213, 225);
+  doc.rect(marginX, y, contentWidth, 7.5, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('CHARGE / TAX / TERM', marginX + 2.5, y + 5);
+  doc.text('EXACT RATE', marginX + col1W + 2.5, y + 5);
+  doc.text('HOW IT APPLIES & EXAMPLE', marginX + col1W + col2W + 2.5, y + 5);
+  y += 7.5;
+
+  overviewRows.forEach((row, idx) => {
+    const labelLines: string[] = doc.splitTextToSize(row.label, col1W - 5);
+    const rateLines: string[] = doc.splitTextToSize(row.rate, col2W - 5);
+    const exLines: string[] = doc.splitTextToSize(row.example, col3W - 5);
+    const maxLines = Math.max(labelLines.length, rateLines.length, exLines.length);
+    const rowH = Math.max(11, maxLines * 3.5 + 4);
+
+    if (idx % 2 === 1) {
+      doc.setFillColor(248, 250, 252);
+    } else {
+      doc.setFillColor(255, 255, 255);
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.rect(marginX, y, contentWidth, rowH, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.3);
+    doc.setTextColor(row.accent ? row.accent[0] : 15, row.accent ? row.accent[1] : 23, row.accent ? row.accent[2] : 42);
+    doc.text(labelLines, marginX + 2.5, y + 4.3);
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.2);
+    doc.setTextColor(row.accent ? row.accent[0] : 146, row.accent ? row.accent[1] : 64, row.accent ? row.accent[2] : 14);
+    doc.text(rateLines, marginX + col1W + 2.5, y + 4.3);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.0);
+    doc.setTextColor(51, 65, 85);
+    doc.text(exLines, marginX + col1W + col2W + 2.5, y + 4.3);
+
+    y += rowH;
+  });
+
+  // Entity Type & Quick Worked Example Footer Box
+  y += 6;
+  doc.setFillColor(255, 251, 235);
+  doc.setDrawColor(245, 158, 11);
+  doc.roundedRect(marginX, y, contentWidth, 25, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.2);
+  doc.setTextColor(146, 64, 14);
+  doc.text('SIDE-BY-SIDE ILLUSTRATIVE EXAMPLE (HOST PAYOUT BEFORE TCS/TDS)', marginX + 4, y + 6);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.4);
+  doc.setTextColor(120, 53, 15);
+  doc.text(
+    '• Event / Workshop / Court (Rs.100 booking): Gross Rs.100.00  −  Fee Rs.10.00  −  GST (18%) Rs.1.80  =  Rs.88.20 Net',
+    marginX + 4,
+    y + 11.5
+  );
+  doc.text(
+    '• Coaching Class (Rs.1,000/month): Month 1 Gross Rs.1,000.00  −  Fee Rs.100.00  −  GST Rs.18.00  =  Rs.882.00 Net  |  Month 2+: Rs.0 Vernunt fee',
+    marginX + 4,
+    y + 16.5
+  );
+  doc.setFont('helvetica', 'bold');
+  doc.text(
+    `Registered Legal Entity Type on Record: ${data.entityType}  (exact legal constitution governs TDS/GST rules)`,
+    marginX + 4,
+    y + 21.8
+  );
 
   // ==================== FOOTERS WITH PAGE X OF Y ====================
   const totalPages = doc.getNumberOfPages();

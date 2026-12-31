@@ -38,16 +38,23 @@ function compactKycDocumentsForFirestore(
   const compacted: Record<string, any> = {};
   Object.entries(kycDocs).forEach(([key, docObj]) => {
     if (!docObj || typeof docObj !== 'object') return;
-    const rawUrl = typeof docObj.fileUrl === 'string' ? docObj.fileUrl : '';
+    const rawUrl =
+      typeof docObj.dataUrl === 'string' && docObj.dataUrl
+        ? docObj.dataUrl
+        : typeof docObj.fileUrl === 'string'
+        ? docObj.fileUrl
+        : '';
     // Keep compact previews/URLs while protecting Firestore 1 MiB document size limit
     const safeUrl = rawUrl.length <= 120000 ? rawUrl : 'stored_on_verified_upload';
     compacted[key] = {
       documentId: String(docObj.documentId || key),
       label: String(docObj.label || key),
       fileName: String(docObj.fileName || ''),
+      fileSizeKB: Number(docObj.fileSizeKB || 0) || undefined,
       mimeType: String(docObj.mimeType || ''),
       uploadedAt: String(docObj.uploadedAt || new Date().toISOString()),
       fileUrl: safeUrl,
+      dataUrl: safeUrl || undefined,
     };
   });
   return compacted;
@@ -388,10 +395,17 @@ export async function saveRealPartnerToFirestore(
   }
 
   try {
+    const safeOrgName =
+      String(partner.organizationName || partner.representativeName || 'Event Host').trim().slice(0, 200) ||
+      'Event Host';
+    const safeEmail = String(partner.email || '').trim().slice(0, 180);
     const payload = stripUndefinedDeep({
       ...partner,
       id: partnerId,
       ownerUid: partner.ownerUid || currentUid,
+      organizationName: safeOrgName,
+      email: safeEmail,
+      kycDocuments: compactKycDocumentsForFirestore(partner.kycDocuments),
       companyDocUrl:
         typeof partner.companyDocUrl === 'string' && partner.companyDocUrl.length <= 120000
           ? partner.companyDocUrl

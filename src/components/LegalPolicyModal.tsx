@@ -20,12 +20,15 @@ import {
   Store,
   MessageSquare,
   Share2,
-  Cookie
+  Cookie,
+  Download
 } from 'lucide-react';
 import VernuntLogo from './VernuntLogo.tsx';
 import { VERNUNT_SLA_DEFINITIONS } from '../data/slaAgreements.ts';
+import { AgreementsDownloadLibrary } from './legal/AgreementsDownloadLibrary.tsx';
+import type { ChildProfile } from '../types.ts';
 
-export type LegalPolicyTab = 'terms' | 'privacy' | 'cookie' | 'safety' | 'shipping' | 'refund' | 'disclaimer' | 'grievance' | 'child-safety' | 'seller-terms' | 'groups-privacy' | 'b2b-sla';
+export type LegalPolicyTab = 'terms' | 'privacy' | 'cookie' | 'safety' | 'shipping' | 'refund' | 'disclaimer' | 'grievance' | 'child-safety' | 'seller-terms' | 'groups-privacy' | 'b2b-sla' | 'agreements';
 
 interface LegalPolicyModalProps {
   isOpen?: boolean;
@@ -33,6 +36,7 @@ interface LegalPolicyModalProps {
   onClose?: () => void;
   onKeepClose?: () => void;
   onOpenShare?: (tab: LegalPolicyTab) => void;
+  userProfile?: ChildProfile | null;
 }
 
 export default function LegalPolicyModal({ 
@@ -40,7 +44,8 @@ export default function LegalPolicyModal({
   initialTab = 'terms', 
   onClose,
   onKeepClose,
-  onOpenShare
+  onOpenShare,
+  userProfile = null
 }: LegalPolicyModalProps) {
   const [activeTab, setActiveTab] = useState<LegalPolicyTab>(initialTab);
 
@@ -281,6 +286,19 @@ export default function LegalPolicyModal({
           >
             <Scale className={`w-3.5 h-3.5 ${activeTab === 'b2b-sla' ? 'text-amber-300' : 'text-indigo-600'}`} />
             <span>B2B &amp; Portfolio SLAs</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('agreements')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shrink-0 cursor-pointer ${
+              activeTab === 'agreements'
+                ? 'bg-emerald-600 text-white shadow-xs font-extrabold'
+                : 'text-emerald-900 bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200'
+            }`}
+          >
+            <Download className={`w-3.5 h-3.5 ${activeTab === 'agreements' ? 'text-white' : 'text-emerald-600'}`} />
+            <span>Agreements &amp; PDF Downloads</span>
           </button>
         </div>
 
@@ -967,6 +985,12 @@ export default function LegalPolicyModal({
                   </div>
                 ))}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'agreements' && (
+            <div className="animate-fadeIn">
+              <AgreementsDownloadLibrary userProfile={userProfile} />
             </div>
           )}
 

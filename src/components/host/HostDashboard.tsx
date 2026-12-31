@@ -25,6 +25,8 @@ import {
   HOST_PLATFORM_FEE_GST_PERCENT,
   HOST_PLATFORM_FEE_PERCENT
 } from '../../data/hostAgreement.ts';
+import { HostEventAgreementModal } from '../legal/HostEventAgreementModal.tsx';
+import { buildHostAgreementData, downloadHostAgreementPdf } from '../../utils/hostAgreementPdf.ts';
 import { auth, db } from '../../utils/firebase.ts';
 
 interface HostDashboardProps {
@@ -36,6 +38,7 @@ interface HostDashboardProps {
   onSignOut?: () => void;
   onNavigateHome?: () => void;
   onOpenHelpSop?: () => void;
+  adminPreviewMode?: boolean;
 }
 
 type HostTab = 'overview' | 'listings' | 'bookings' | 'history' | 'reports' | 'checkin' | 'payouts';
@@ -199,7 +202,8 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   onProfileUpdated,
   onSignOut,
   onNavigateHome,
-  onOpenHelpSop
+  onOpenHelpSop,
+  adminPreviewMode = false
 }) => {
   const [localHostProfile, setLocalHostProfile] = useState<ChildProfile | null>(() => {
     try {
@@ -212,8 +216,8 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   });
 
   const effectiveHostProfile = currentUserProfile || localHostProfile;
-  const canAccessHostDashboard = isApprovedEventHost(effectiveHostProfile);
-  const isAdmin = effectiveHostProfile?.userRole === 'Admin';
+  const isAdmin = Boolean(effectiveHostProfile?.userRole === 'Admin' || adminPreviewMode);
+  const canAccessHostDashboard = Boolean(adminPreviewMode || isApprovedEventHost(effectiveHostProfile));
 
   const [activeTab, setActiveTab] = useState<HostTab>('overview');
   const [wizardState, setWizardState] = useState<{
@@ -225,6 +229,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
   const [showCheckInStation, setShowCheckInStation] = useState<boolean>(false);
   const [checkInStationEvent, setCheckInStationEvent] = useState<CommunityEvent | null>(null);
   const [selectedShareQrEvent, setSelectedShareQrEvent] = useState<CommunityEvent | null>(null);
+  const [showHostAgreementModal, setShowHostAgreementModal] = useState<boolean>(false);
 
   // Filters
   const [listingSearch, setListingSearch] = useState<string>('');
@@ -255,7 +260,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     const hostName = effectiveHostProfile?.parentName?.toLowerCase().trim() || '';
     const companyName = effectiveHostProfile?.companyName?.toLowerCase().trim() || '';
     const hostEmail = effectiveHostProfile?.email?.toLowerCase().trim() || '';
-    const hostId = effectiveHostProfile?.uid || '';
+    const hostId = effectiveHostProfile?.id || '';
     if (!hostName && !companyName && !hostEmail && !hostId) return events.slice(0, 6);
     const matched = events.filter(
       (e) =>
@@ -442,7 +447,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         !q ||
         evt.title.toLowerCase().includes(q) ||
         evt.location.toLowerCase().includes(q) ||
-        (evt.courtDetails?.sport || '').toLowerCase().includes(q) ||
+        (evt.courtDetails?.sportType || '').toLowerCase().includes(q) ||
         (evt.classCategory || '').toLowerCase().includes(q) ||
         (evt.classSubCategory || '').toLowerCase().includes(q);
       return matchesType && matchesQuery;
@@ -625,15 +630,15 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         ID: e.id,
         Title: e.title,
         ListingType: isCourt ? 'Sports Court' : subCat === 'classes' ? 'Class' : subCat === 'activity' ? 'Activity' : 'Event',
-        Category: isCourt ? (e.courtDetails?.sport || e.category) : (e.classCategory || e.category),
-        SubCategory: isCourt ? (e.courtDetails?.subType || '') : (e.classSubCategory || ''),
+        Category: isCourt ? (e.courtDetails?.sportType || e.category) : (e.classCategory || e.category),
+        SubCategory: isCourt ? (e.courtDetails?.courtSubType || '') : (e.classSubCategory || ''),
         Surface: e.courtDetails?.surfaceType || '',
         CourtsCount: e.courtDetails?.courtsCount || '',
         Date: e.date,
-        TimeOrHours: e.courtDetails?.openHours || e.time,
+        TimeOrHours: e.courtDetails?.operatingHours || e.time,
         Location: e.location,
         PriceINR: e.ticketPrice || 0,
-        PeakRateINR: e.courtDetails?.peakHourRate || '',
+        PeakRateINR: e.courtDetails?.peakHourlyRate || '',
         SlotMinutes: e.courtDetails?.slotDurationMinutes || '',
         AttendeesOrBookings: e.attendeesCount || 0,
         MaxCapacity: e.maxCapacity || '',
@@ -791,6 +796,16 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span className="hidden lg:inline">Host Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowHostAgreementModal(true)}
+              className="px-3 py-2 bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer border border-amber-300/30"
+              title="View or Download Your Lifetime Host Master Agreement PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Agreement &amp; PDF</span>
             </button>
 
             {onNavigateHome && (
@@ -1119,7 +1134,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                           }`}
                         >
                           {isCourt
-                            ? `Court • ${event.courtDetails?.sport || 'Sports'}`
+                            ? `Court • ${event.courtDetails?.sportType || 'Sports'}`
                             : event.classSubCategory
                             ? `${event.classCategory || 'Class'} • ${event.classSubCategory}`
                             : event.category || 'Event'}
@@ -1147,7 +1162,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
                         )}
                         <div className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{event.courtDetails?.openHours || `${event.date} • ${event.time}`}</span>
+                          <span>{event.courtDetails?.operatingHours || `${event.date} • ${event.time}`}</span>
                         </div>
                         <div className="flex items-center gap-1.5 truncate">
                           <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -1683,12 +1698,60 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 space-y-1.5 flex items-start gap-2.5">
                 <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold text-slate-900">Platform Fee &amp; Tax Note (Flat 10% + Applicable Taxes)</p>
+                  <p className="font-bold text-slate-900">Platform Fee &amp; Tax Note (Flat 10% + Taxes • Coaching: 10% on 1st Month Fees)</p>
                   <p>
                     Per Host Master Agreement <strong>{HOST_AGREEMENT_VERSION}</strong>, Vernunt charges a flat{' '}
-                    <strong>{PLATFORM_FEE_PCT}% platform fee + {GST_ON_FEE_PCT}% GST on the fee ({EFFECTIVE_FEE_PCT.toFixed(1)}% total deduction)</strong>.
-                    TCS (Sec 52 CGST Act) and TDS (Sec 194-O Income Tax Act) apply strictly where statutory thresholds are met.
+                    <strong>{PLATFORM_FEE_PCT}% platform fee + {GST_ON_FEE_PCT}% GST ({EFFECTIVE_FEE_PCT.toFixed(1)}% total)</strong> on events, workshops, activities &amp; sports courts.
+                    For <strong>coaching classes &amp; recurring academies</strong>, Vernunt charges <strong>10% on the first month&apos;s fees + {GST_ON_FEE_PCT}% GST</strong> (0% from Month 2 onwards unless notified via Email/SMS).
+                    TCS (Sec 52 CGST Act) and TDS (Sec 194-O / Sec 393(1)) apply strictly where statutory thresholds are met.
                   </p>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl bg-indigo-50 border border-indigo-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs font-extrabold text-indigo-950 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-indigo-600" />
+                    <span>Executed Host Master Agreement (Lifetime Copy)</span>
+                  </p>
+                  <p className="text-[11px] text-indigo-800">
+                    Version {HOST_AGREEMENT_VERSION} • Always available to view and download anytime, forever.
+                    {(effectiveHostProfile as any)?.hostAgreementId ? ` Ref: ${(effectiveHostProfile as any).hostAgreementId}` : ''}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setShowHostAgreementModal(true)}
+                    className="px-3 py-2 bg-white hover:bg-indigo-100 text-indigo-900 border border-indigo-200 font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const pAny = effectiveHostProfile as any;
+                      const data = buildHostAgreementData({
+                        hostName: effectiveHostProfile?.parentName || effectiveHostProfile?.childName || 'Host Signatory',
+                        organizationName: pAny?.organizationName || pAny?.hostOrganizationName || effectiveHostProfile?.parentName || '',
+                        entityType: pAny?.businessType || effectiveHostProfile?.hostingEntityType || 'Individual',
+                        category: pAny?.hostCategory || 'Events, Activities, Sports Courts & Coaching Classes',
+                        email: effectiveHostProfile?.email || '',
+                        phone: effectiveHostProfile?.phone || '',
+                        address: [effectiveHostProfile?.area, effectiveHostProfile?.city, effectiveHostProfile?.state, effectiveHostProfile?.pincode].filter(Boolean).join(', '),
+                        taxOrRegNumber: pAny?.gstNumber || pAny?.panNumber || '',
+                        acceptedAt: pAny?.hostAgreementAcceptedAt || effectiveHostProfile?.slaAcceptedAt,
+                        agreementId: pAny?.hostAgreementId,
+                        acceptanceHash: pAny?.hostAgreementHash,
+                      });
+                      downloadHostAgreementPdf(data);
+                    }}
+                    className="px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download PDF</span>
+                  </button>
                 </div>
               </div>
 
@@ -1850,6 +1913,25 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
         <EventHostQrShareModal
           event={selectedShareQrEvent}
           onClose={() => setSelectedShareQrEvent(null)}
+        />
+      )}
+
+      {showHostAgreementModal && (
+        <HostEventAgreementModal
+          isOpen={showHostAgreementModal}
+          onClose={() => setShowHostAgreementModal(false)}
+          isAccepted={Boolean((effectiveHostProfile as any)?.hostAgreementAccepted || (effectiveHostProfile as any)?.hostAgreementId || effectiveHostProfile?.slaAccepted)}
+          hostName={effectiveHostProfile?.parentName || effectiveHostProfile?.childName || 'Host Signatory'}
+          organizationName={(effectiveHostProfile as any)?.organizationName || (effectiveHostProfile as any)?.hostOrganizationName || effectiveHostProfile?.parentName || ''}
+          entityType={(effectiveHostProfile as any)?.businessType || effectiveHostProfile?.hostingEntityType || 'Individual'}
+          category={(effectiveHostProfile as any)?.hostCategory || 'Events, Activities, Sports Courts & Coaching Classes'}
+          email={effectiveHostProfile?.email || ''}
+          phone={effectiveHostProfile?.phone || ''}
+          address={[effectiveHostProfile?.area, effectiveHostProfile?.city, effectiveHostProfile?.state, effectiveHostProfile?.pincode].filter(Boolean).join(', ')}
+          taxOrRegNumber={(effectiveHostProfile as any)?.gstNumber || (effectiveHostProfile as any)?.panNumber || ''}
+          acceptedAt={(effectiveHostProfile as any)?.hostAgreementAcceptedAt || effectiveHostProfile?.slaAcceptedAt}
+          agreementId={(effectiveHostProfile as any)?.hostAgreementId}
+          acceptanceHash={(effectiveHostProfile as any)?.hostAgreementHash}
         />
       )}
     </div>

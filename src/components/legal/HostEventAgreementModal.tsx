@@ -18,6 +18,7 @@ import {
   HOST_AGREEMENT_EFFECTIVE_DATE,
   HOST_AGREEMENT_SECTIONS,
   HOST_AGREEMENT_VERSION,
+  HOST_COACHING_FIRST_MONTH_FEE_PERCENT,
   HOST_PLATFORM_FEE_GST_PERCENT,
   HOST_PLATFORM_FEE_PERCENT,
   type HostAgreementData,
@@ -37,6 +38,9 @@ interface HostEventAgreementModalProps {
   phone?: string;
   address?: string;
   taxOrRegNumber?: string;
+  acceptedAt?: string;
+  agreementId?: string;
+  acceptanceHash?: string;
 }
 
 export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = ({
@@ -52,6 +56,9 @@ export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = (
   phone = '',
   address = '',
   taxOrRegNumber = '',
+  acceptedAt,
+  agreementId,
+  acceptanceHash,
 }) => {
   const [activeTab, setActiveTab] = useState<'full' | 'acts' | 'summary'>('full');
   const [confirmChecked, setConfirmChecked] = useState<boolean>(isAccepted);
@@ -68,8 +75,11 @@ export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = (
         phone,
         address,
         taxOrRegNumber,
+        acceptedAt,
+        agreementId,
+        acceptanceHash,
       }),
-    [hostName, organizationName, entityType, category, email, phone, address, taxOrRegNumber]
+    [hostName, organizationName, entityType, category, email, phone, address, taxOrRegNumber, acceptedAt, agreementId, acceptanceHash]
   );
 
   if (!isOpen) return null;
@@ -230,7 +240,10 @@ export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = (
                   </div>
                   <div className="text-xl font-black text-slate-900">Flat {HOST_PLATFORM_FEE_PERCENT}% + {HOST_PLATFORM_FEE_GST_PERCENT}% GST</div>
                   <p className="text-[11.5px] text-slate-700">
-                    Effective <strong>11.8%</strong> on gross booking value (e.g., on ₹100: ₹10.00 fee + ₹1.80 GST = ₹11.80). Covers listing, ticketing, QR pass check-in, notifications, and standard payment-gateway facilitation.
+                    <strong>Events, Activities &amp; Courts:</strong> Effective <strong>11.8%</strong> on gross booking value (on ₹100: ₹10.00 fee + ₹1.80 GST = ₹11.80).
+                  </p>
+                  <p className="text-[11.5px] text-amber-950 font-semibold pt-1 border-t border-amber-200/80">
+                    Coaching Classes &amp; Academies: <strong>{HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on 1st Month&apos;s Fees</strong> + {HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% of Month 1; 0% Month 2+ unless notified).
                   </p>
                 </div>
                 <div className="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-1">
@@ -327,6 +340,68 @@ export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = (
                   ))}
                 </div>
               </section>
+
+              {/* Final Section: Quick Overview of Charges to Host (mirrors PDF last page) */}
+              <section className="border-2 border-amber-400 rounded-2xl overflow-hidden bg-white shadow-sm">
+                <div className="px-4 py-3 bg-slate-900 text-amber-400 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-extrabold text-xs uppercase tracking-wider">
+                      Quick Overview of Charges, Taxes &amp; Penalties to Host
+                    </h3>
+                    <p className="text-[10.5px] text-slate-300 font-medium mt-0.5">
+                      Party B Legal Entity Type: <strong className="text-white">{entityType || 'Individual'}</strong> • Version {HOST_AGREEMENT_VERSION}
+                    </p>
+                  </div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px] border-collapse">
+                    <thead>
+                      <tr className="bg-slate-100 border-b border-slate-200 text-slate-800">
+                        <th className="py-2 px-3 font-extrabold">Charge / Tax / Term</th>
+                        <th className="py-2 px-3 font-extrabold">Exact Rate</th>
+                        <th className="py-2 px-3 font-extrabold">Example &amp; Notes</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      <tr>
+                        <td className="py-2 px-3 font-bold text-slate-900">Events, Workshops, Activities &amp; Sports Courts</td>
+                        <td className="py-2 px-3 font-bold text-amber-800">Flat {HOST_PLATFORM_FEE_PERCENT}% + {HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8%)</td>
+                        <td className="py-2 px-3 text-slate-700">₹100 booking → ₹10.00 fee + ₹1.80 GST = ₹11.80 deducted (₹88.20 net before TCS/TDS).</td>
+                      </tr>
+                      <tr className="bg-amber-50/60">
+                        <td className="py-2 px-3 font-bold text-amber-950">Coaching Classes &amp; Recurring Academies</td>
+                        <td className="py-2 px-3 font-bold text-amber-900">{HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on 1st Month Fees + {HOST_PLATFORM_FEE_GST_PERCENT}% GST</td>
+                        <td className="py-2 px-3 text-amber-950">₹1,000/mo → ₹100.00 + ₹18.00 GST = ₹118.00 one-time. Month 2+ = 0% Vernunt fee unless notified.</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 font-bold text-slate-900">GST on Platform Fee</td>
+                        <td className="py-2 px-3 font-bold text-slate-800">18% (9% CGST + 9% SGST / 18% IGST)</td>
+                        <td className="py-2 px-3 text-slate-700">Added over and above the 10% platform fee; tax invoice issued.</td>
+                      </tr>
+                      <tr className="bg-slate-50/70">
+                        <td className="py-2 px-3 font-bold text-slate-900">GST TCS (§ 52 CGST Act)</td>
+                        <td className="py-2 px-3 font-bold text-slate-800">0.5%</td>
+                        <td className="py-2 px-3 text-slate-700">GST-registered Hosts only; credited to your GST Cash Ledger.</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 font-bold text-slate-900">Income-tax TDS (§ 194-O / § 393(1))</td>
+                        <td className="py-2 px-3 font-bold text-slate-800">0.1%</td>
+                        <td className="py-2 px-3 text-slate-700">From ₹1 for Companies/LLPs/Firms; exempt up to ₹5L/FY for Individuals/HUFs with PAN.</td>
+                      </tr>
+                      <tr className="bg-rose-50/70">
+                        <td className="py-2 px-3 font-bold text-rose-900">Missing / Invalid PAN Penalty (§ 206AA)</td>
+                        <td className="py-2 px-3 font-black text-rose-800">5.0% TDS</td>
+                        <td className="py-2 px-3 text-rose-950">₹5.00 per ₹100 booking (50× higher) if valid PAN is missing/inoperative.</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 font-bold text-slate-900">Payouts, Refunds &amp; Fee Updates</td>
+                        <td className="py-2 px-3 font-bold text-slate-800">T+3 to T+7 business days</td>
+                        <td className="py-2 px-3 text-slate-700">Host cancellation: 100% refund in 48 hrs. Fees revisable anytime via Email/SMS notice.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </section>
             </div>
           )}
         </div>
@@ -342,7 +417,7 @@ export const HostEventAgreementModal: React.FC<HostEventAgreementModalProps> = (
                 className="mt-0.5 w-4 h-4 accent-amber-600 shrink-0 cursor-pointer"
               />
               <span className="text-[11px] sm:text-xs font-semibold text-slate-800 leading-snug">
-                I have read and accept this complete <strong>Events, Activities &amp; Classes Host Master Agreement</strong>, including the <strong>flat {HOST_PLATFORM_FEE_PERCENT}% + applicable taxes ({HOST_PLATFORM_FEE_GST_PERCENT}% GST = 11.8% effective)</strong> fee (revisable anytime via Email/SMS notice), statutory tax rates (TCS 0.5%, TDS 0.1%, <strong>5% no-PAN penalty under § 206AA</strong>), all applicable Indian Acts, and agree to receive a signed PDF copy at <strong>{email || 'my sign-up email address'}</strong>.
+                I have read and accept this complete <strong>Events, Activities &amp; Classes Host Master Agreement</strong>, including the <strong>flat {HOST_PLATFORM_FEE_PERCENT}% + {HOST_PLATFORM_FEE_GST_PERCENT}% GST (11.8% effective)</strong> fee for events/activities/courts, <strong>{HOST_COACHING_FIRST_MONTH_FEE_PERCENT}% on first month&apos;s fees + {HOST_PLATFORM_FEE_GST_PERCENT}% GST</strong> for coaching classes (revisable anytime via Email/SMS notice), statutory tax rates (TCS 0.5%, TDS 0.1%, <strong>5% no-PAN penalty under § 206AA</strong>), and agree to receive a signed PDF copy at <strong>{email || 'my sign-up email address'}</strong>.
               </span>
             </label>
           )}

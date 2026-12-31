@@ -2285,7 +2285,7 @@ export default function RegistrationHub({
         companyDocName:
           companyDocName || Object.values(hostKycDocs)[0]?.fileName || undefined,
         companyDocUrl:
-          companyDocUrl || Object.values(hostKycDocs)[0]?.fileUrl || undefined,
+          companyDocUrl || Object.values(hostKycDocs)[0]?.dataUrl || undefined,
         addressProofDocName: isCorp ? addressProofDocName : undefined,
         addressProofDocUrl: isCorp ? (addressProofDocUrl || undefined) : undefined,
 
@@ -2444,59 +2444,67 @@ export default function RegistrationHub({
     }
 
     if (preferredRole === 'Event Organizer') {
-      const hostEmailTarget = (finalProfile.email || '').trim().toLowerCase();
-      const signedAgreement =
-        acceptedHostAgreement && (!hostEmailTarget || acceptedHostAgreement.email === hostEmailTarget)
-          ? acceptedHostAgreement
-          : buildHostAgreementData({
-              hostName: finalProfile.parentName || 'Host Signatory',
-              organizationName: finalProfile.companyName || finalProfile.parentName || 'Event Host',
-              entityType: (finalProfile as any).businessType || hostBusinessType,
-              category: (finalProfile.interests || []).join(', ') || 'Events, Activities & Classes',
-              email: hostEmailTarget,
-              phone: finalProfile.phoneNumber ? `+91${finalProfile.phoneNumber.replace(/\D/g, '').slice(-10)}` : '',
-              address: finalProfile.location?.address || '',
-              taxOrRegNumber: finalProfile.companyRegNumber || '',
-              acceptedAt: (finalProfile as any).hostAgreementAcceptedAt || new Date().toISOString(),
-              agreementId: (finalProfile as any).hostAgreementId,
-              acceptanceHash: (finalProfile as any).hostAgreementHash,
-            });
-      setAcceptedHostAgreement(signedAgreement);
-      if (!((finalProfile as any).hostAgreementId)) {
-        (finalProfile as any).hostAgreementId = signedAgreement.agreementId;
-        (finalProfile as any).hostAgreementHash = signedAgreement.acceptanceHash;
-      }
-
-      if (hostEmailTarget && isValidRealEmail(hostEmailTarget)) {
-        setHostAgreementEmailState({
-          status: 'sending',
-          message: `Sending PDF copy of signed Host Agreement to ${hostEmailTarget}...`,
-        });
-        generateAndEmailHostAgreement(signedAgreement)
-          .then((res) => {
-            if (res.success) {
-              setHostAgreementEmailState({
-                status: 'sent',
-                message: `Signed Host Agreement PDF copy sent to ${hostEmailTarget}.`,
+      try {
+        const hostEmailTarget = (finalProfile.email || '').trim().toLowerCase();
+        const signedAgreement =
+          acceptedHostAgreement && (!hostEmailTarget || acceptedHostAgreement.email === hostEmailTarget)
+            ? acceptedHostAgreement
+            : buildHostAgreementData({
+                hostName: finalProfile.parentName || 'Host Signatory',
+                organizationName: finalProfile.companyName || finalProfile.parentName || 'Event Host',
+                entityType: (finalProfile as any).businessType || hostBusinessType,
+                category: (finalProfile.interests || []).join(', ') || 'Events, Activities & Classes',
+                email: hostEmailTarget,
+                phone: finalProfile.phoneNumber ? `+91${finalProfile.phoneNumber.replace(/\D/g, '').slice(-10)}` : '',
+                address: finalProfile.location?.address || '',
+                taxOrRegNumber: finalProfile.companyRegNumber || '',
+                acceptedAt: (finalProfile as any).hostAgreementAcceptedAt || new Date().toISOString(),
+                agreementId: (finalProfile as any).hostAgreementId,
+                acceptanceHash: (finalProfile as any).hostAgreementHash,
               });
-            } else {
+        setAcceptedHostAgreement(signedAgreement);
+        if (!((finalProfile as any).hostAgreementId)) {
+          (finalProfile as any).hostAgreementId = signedAgreement.agreementId;
+          (finalProfile as any).hostAgreementHash = signedAgreement.acceptanceHash;
+        }
+
+        if (hostEmailTarget && isValidRealEmail(hostEmailTarget)) {
+          setHostAgreementEmailState({
+            status: 'sending',
+            message: `Sending PDF copy of signed Host Agreement to ${hostEmailTarget}...`,
+          });
+          generateAndEmailHostAgreement(signedAgreement)
+            .then((res) => {
+              if (res.success) {
+                setHostAgreementEmailState({
+                  status: 'sent',
+                  message: `Signed Host Agreement PDF copy sent to ${hostEmailTarget}.`,
+                });
+              } else {
+                setHostAgreementEmailState({
+                  status: 'error',
+                  message: `Could not email PDF automatically (${res.error || 'please retry'}). Download your copy below.`,
+                });
+              }
+            })
+            .catch(() => {
               setHostAgreementEmailState({
                 status: 'error',
-                message: `Could not email PDF automatically (${res.error || 'please retry'}). Download your copy below.`,
+                message: 'Could not email PDF automatically. Download your signed copy below.',
               });
-            }
-          })
-          .catch(() => {
-            setHostAgreementEmailState({
-              status: 'error',
-              message: 'Could not email PDF automatically. Download your signed copy below.',
             });
-          });
-      }
+        }
 
-      setIsSubmittingForm(false);
-      setCompletedEventOrganizerProfile(finalProfile);
-      setShowEventPostRegistrationModal(true);
+        setCompletedEventOrganizerProfile(finalProfile);
+        setShowEventPostRegistrationModal(true);
+      } catch (hostSubmitErr: any) {
+        console.error('[RegistrationHub] Host submit finalization error:', hostSubmitErr);
+        setFormSubmitError(
+          hostSubmitErr?.message || 'Unable to finish Host registration right now. Please try submitting again.'
+        );
+      } finally {
+        setIsSubmittingForm(false);
+      }
       return;
     }
 
@@ -5738,10 +5746,10 @@ export default function RegistrationHub({
                   <div className="p-2 bg-amber-50 rounded-xl border border-amber-300 text-center shadow-2xs col-span-2 sm:col-span-4">
                     <span className="font-black text-amber-900 text-[11px] flex items-center justify-center gap-1">
                       <Percent className="w-3.5 h-3.5 text-amber-600" />
-                      <span>Flat {HOST_PLATFORM_FEE_PERCENT}% Platform Fee + Taxes (18% GST)</span>
+                      <span>Flat {HOST_PLATFORM_FEE_PERCENT}% + 18% GST • Coaching: 10% on 1st Month Fees</span>
                     </span>
                     <span className="text-amber-800 text-[10px] block mt-0.5">
-                      Effective 11.8% + TCS 0.5% / TDS 0.1% where applicable (5% penalty if no PAN). Fee may change anytime via Email or SMS notice. Signed PDF copy is emailed to your sign-up email ID.
+                      Events/Courts: 11.8% effective • Coaching classes: 10% + GST on first month&apos;s fees (0% Month 2+) • TCS 0.5% / TDS 0.1% (5% penalty if no PAN). Fee revisable anytime via Email/SMS. Signed PDF copy is emailed to your sign-up email ID.
                     </span>
                   </div>
                   <div className="p-2 bg-white rounded-xl border border-indigo-100 text-center shadow-2xs">
@@ -5837,7 +5845,7 @@ export default function RegistrationHub({
                       : `Vernunt ${preferredRole} Service Level Agreement (SLA)`}
                   </button>
                   {preferredRole === 'Event Organizer'
-                    ? `, including the flat ${HOST_PLATFORM_FEE_PERCENT}% platform fee + applicable taxes (18% GST = 11.8% effective) revisable anytime as per Vernunt's decision with Email or SMS notice, TCS 0.5% / TDS 0.1% (5% no-PAN penalty), and agree to receive a signed PDF copy at ${hostEmail.trim() || email.trim() || 'my sign-up email ID'}.`
+                    ? `, including the flat ${HOST_PLATFORM_FEE_PERCENT}% + 18% GST (11.8% effective) fee on events/activities/courts, 10% on first month's fees + 18% GST for coaching classes (revisable anytime via Email/SMS notice), TCS 0.5% / TDS 0.1% (5% no-PAN penalty), and agree to receive a signed PDF copy at ${hostEmail.trim() || email.trim() || 'my sign-up email ID'}.`
                     : '. I understand that breach of emergency response times, safety ratios, or child protection standards entails platform penalties and legal deregistration.'}{' '}
                   <span className="text-rose-500">*</span>
                 </span>
@@ -5986,7 +5994,7 @@ export default function RegistrationHub({
               <div className="flex items-center justify-between">
                 <span className="text-slate-500 font-medium">Platform Fee</span>
                 <span className="font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                  Flat {HOST_PLATFORM_FEE_PERCENT}% + 18% GST
+                  10% + GST (Coaching: 10% 1st Mo)
                 </span>
               </div>
             </div>

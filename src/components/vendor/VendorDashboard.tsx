@@ -91,6 +91,7 @@ interface VendorDashboardProps {
   userProfile?: any;
   currentUserProfile?: any;
   isAdmin?: boolean;
+  adminPreviewMode?: boolean;
   onBackToStore?: () => void;
   onOpenStorefront?: (vendor: VendorProfile) => void;
   onNavigateHome?: () => void;
@@ -103,6 +104,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   userProfile,
   currentUserProfile,
   isAdmin = false,
+  adminPreviewMode = false,
   onBackToStore,
   onOpenStorefront,
   onNavigateHome,
@@ -204,8 +206,46 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   }, [vendorSession]);
 
   // Current active vendor - strictly bound to the authenticated real vendor (zero fake defaults)
+  // Exception: Verified Admin previewing Vendor view via Admin Role Switcher sees first real vendor or read-only admin preview context.
   const currentVendor = useMemo<VendorProfile | null>(() => {
-    if (!vendorSession) return null;
+    if (!vendorSession) {
+      if (resolvedIsAdmin && adminPreviewMode) {
+        if (vendors.length > 0) return vendors[0];
+        const adminProfile = userProfile || currentUserProfile;
+        return {
+          id: adminProfile?.id || 'admin-vendor-preview',
+          storeName: 'Vernunt Marketplace (Admin Preview)',
+          ownerName: adminProfile?.parentName || 'Vernunt Administrator',
+          contactPerson: adminProfile?.parentName || 'Vernunt Administrator',
+          slug: 'vernunt-admin-preview',
+          email: adminProfile?.email || 'arjunmpgupta@gmail.com',
+          phone: adminProfile?.phoneNumber || '',
+          bio: 'Admin preview of the Marketplace Vendor Dashboard.',
+          logo: '',
+          bannerImage: '',
+          status: 'approved',
+          isVerified: true,
+          rating: 0,
+          totalReviews: 0,
+          joinedDate: new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+          totalSales: 0,
+          totalEarnings: 0,
+          totalOrders: 0,
+          balance: 0,
+          commissionType: 'percentage',
+          commissionRate: 10,
+          defaultShippingFee: 0,
+          freeShippingThreshold: 0,
+          expressShippingFee: 0,
+          businessType: 'Limited Liability Partnership',
+          entityRegistrationDetails: {},
+          kycDocuments: {},
+          gstNumber: '',
+          panNumber: '',
+        } as unknown as VendorProfile;
+      }
+      return null;
+    }
     const sessionPhone = vendorSession.phoneNumber ? vendorSession.phoneNumber.replace(/[^\d]/g, '').slice(-10) : '';
     const sessionEmail = vendorSession.email?.toLowerCase().trim();
     const sessionId = vendorSession.vendorId || vendorSession.id;
@@ -1501,7 +1541,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   // ---------------------------------------------------------------------------
   // SECURITY GATE: RESTRICT ACCESS TO AUTHENTICATED SELLERS ONLY
   // ---------------------------------------------------------------------------
-  if (!vendorSession || !currentVendor) {
+  if ((!vendorSession && !(resolvedIsAdmin && adminPreviewMode)) || !currentVendor) {
     return (
       <div className="min-h-screen bg-slate-900 text-white flex flex-col justify-between selection:bg-teal-500 selection:text-white">
         {/* Top Header */}
@@ -1673,6 +1713,16 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
                 {currentVendor.status}
               </span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowVendorAgreementModal(true)}
+              className="flex items-center gap-1.5 text-xs font-bold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/30 px-3 py-1.5 rounded-xl shadow-xs transition cursor-pointer"
+              title="View or Download Lifetime Vendor Master Agreement PDF"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline">Agreement &amp; PDF</span>
+            </button>
 
             {onOpenStorefront && currentVendor && (
               <button
@@ -4802,19 +4852,19 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
           setShowVendorAgreementModal(false);
           showToast(`Agreement signed! PDF copy sent to ${agData.email}`);
         }}
-        isAccepted={regForm.slaAccepted}
-        storeName={regForm.storeName}
-        ownerName={regForm.ownerName || regForm.contactPerson}
-        email={regForm.email}
-        phone={regForm.phone}
-        gstNumber={regForm.gstNumber}
-        panNumber={regForm.panNumber}
-        businessType={regForm.businessType}
+        isAccepted={Boolean(regForm.slaAccepted || currentVendor?.slaAccepted)}
+        storeName={regForm.storeName || currentVendor?.storeName || ''}
+        ownerName={regForm.ownerName || regForm.contactPerson || currentVendor?.ownerName || currentVendor?.contactPerson || ''}
+        email={regForm.email || currentVendor?.email || ''}
+        phone={regForm.phone || currentVendor?.phone || ''}
+        gstNumber={regForm.gstNumber || currentVendor?.gstNumber || ''}
+        panNumber={regForm.panNumber || currentVendor?.panNumber || ''}
+        businessType={regForm.businessType || currentVendor?.businessType || 'Individual'}
         pickupAddress={{
-          street: regForm.pickupStreet || regForm.street,
-          city: regForm.pickupCity || regForm.city,
-          state: regForm.pickupState || regForm.state,
-          pincode: regForm.pickupPincode || regForm.pincode
+          street: regForm.pickupStreet || regForm.street || currentVendor?.pickupAddress?.street || '',
+          city: regForm.pickupCity || regForm.city || currentVendor?.pickupAddress?.city || '',
+          state: regForm.pickupState || regForm.state || currentVendor?.pickupAddress?.state || '',
+          pincode: regForm.pickupPincode || regForm.pincode || currentVendor?.pickupAddress?.pincode || ''
         }}
       />
     </div>

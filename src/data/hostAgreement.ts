@@ -1,6 +1,7 @@
 export const HOST_PLATFORM_FEE_PERCENT = 10;
+export const HOST_COACHING_FIRST_MONTH_FEE_PERCENT = 10;
 export const HOST_PLATFORM_FEE_GST_PERCENT = 18;
-export const HOST_AGREEMENT_VERSION = '2026-v3.1';
+export const HOST_AGREEMENT_VERSION = '2026-v3.2';
 export const HOST_AGREEMENT_EFFECTIVE_DATE = 'October 1, 2026';
 
 export interface HostAgreementData {
@@ -46,8 +47,20 @@ export const HOST_AGREEMENT_APPLICABLE_ACTS: ApplicableActEntry[] = [
     relevance: 'Mandates truthful event/class descriptions, transparent pricing, refund obligations, prohibition of unfair trade practices, and grievance redressal timelines.'
   },
   {
-    act: 'Digital Personal Data Protection Act, 2023 (DPDP Act)',
-    relevance: 'Governs lawful collection, retention, security, and deletion of parent/attendee personal data and strict protection of children’s data (§ 9 verifiable parental consent).'
+    act: 'Digital Personal Data Protection Act, 2023 (DPDP Act) & DPDP Rules, 2025',
+    relevance: 'Governs lawful collection, purpose limitation, security safeguards, notice, erasure, breach reporting (Data Protection Board of India), and strict protection of children’s data (§ 9 verifiable parental consent & ban on tracking/targeted ads).'
+  },
+  {
+    act: 'IT (Reasonable Security Practices & Sensitive Personal Data — SPDI) Rules, 2011',
+    relevance: 'Transitional Indian data-security framework governing reasonable security practices, privacy policies, and sensitive personal data (financial/health/ID details) until fully superseded by DPDP Rules.'
+  },
+  {
+    act: 'CERT-In Cyber Security Directions, 2022 (under IT Act, 2000 § 70B(6))',
+    relevance: 'Mandates 6-hour cybersecurity incident reporting for covered entities, NTP clock sync, and 180-day rolling log retention for digital booking, check-in, and access systems.'
+  },
+  {
+    act: 'Aadhaar Act, 2016 & Aadhaar Data Security Regulations',
+    relevance: 'Restricts collection, photocopying, storage, and disclosure of raw 12-digit Aadhaar numbers or biometrics; requires masked/consent-based identity checks only and prohibits unauthorized sharing.'
   },
   {
     act: 'Protection of Children from Sexual Offences (POCSO) Act, 2012',
@@ -98,8 +111,8 @@ export const HOST_AGREEMENT_APPLICABLE_ACTS: ApplicableActEntry[] = [
     relevance: 'Applies to any kits, merchandise, uniforms, books, or packaged materials sold or bundled with classes, camps, or workshops.'
   },
   {
-    act: 'Companies Act, 2013 / LLP Act, 2008 / Shops & Establishments Acts',
-    relevance: 'Governs corporate authority, entity registration, employment compliance, and commercial premises operation for institutional Hosts and academies.'
+    act: 'Companies Act, 2013 / LLP Act, 2008 / Indian Partnership Act, 1932 / Shops & Establishments Acts',
+    relevance: 'Governs corporate, LLP, and partnership firm legal identity, signing authority, entity registration, employment compliance, and commercial premises operation for Hosts and academies.'
   },
   {
     act: 'Arbitration and Conciliation Act, 1996 (as amended)',
@@ -115,7 +128,7 @@ export const HOST_AGREEMENT_SECTIONS: HostAgreementSection[] = [
   {
     number: '1',
     title: 'Preamble, Contracting Parties, Legal Capacity & Binding Effect',
-    statutes: ['Indian Contract Act, 1872 (§§ 10, 11, 13, 14)', 'Companies Act, 2013', 'LLP Act, 2008'],
+    statutes: ['Indian Contract Act, 1872 (§§ 10, 11, 13, 14)', 'Companies Act, 2013', 'LLP Act, 2008', 'Indian Partnership Act, 1932'],
     clauses: [
       '1.1 This Events, Activities & Classes Host Master Service Agreement ("Agreement") is an electronic record and legally binding contract entered into between Vernunt Ventures LLP ("Vernunt", "Platform", "We", "Us", or "Our"), having its registered office at Ground Floor, 7th Main, Narayana Nagar 2nd Block, Bengaluru, Karnataka – 560062, India, and the registering individual, instructor, academy, studio, event organizer, or legal entity ("Host", "Organizer", "You", or "Your") submitting registration credentials on Vernunt.',
       '1.2 This Agreement governs Your right to list, promote, market, accept registrations, sell tickets, enroll students/participants, collect digital payments, verify QR check-ins, and conduct kids’ or family events, workshops, camps, sports meets, cultural programs, activities, and recurring/one-time classes (collectively, "Listings" or "Programs") via the Vernunt web, mobile, and partner applications.',
@@ -139,8 +152,9 @@ export const HOST_AGREEMENT_SECTIONS: HostAgreementSection[] = [
     title: 'Commercial Terms — Flat 10% + Taxes Platform Fee, Exact Tax Rates, Penalties & Fee Revision Rights',
     statutes: ['Indian Contract Act, 1872 (§ 25)', 'CGST / SGST / IGST Acts, 2017 (§ 52, Notif. 12/2017 & 65/2017)', 'Income-tax Act, 1961 (§§ 194-O, 206AA)', 'Income-tax Act, 2025 (§ 393(1))'],
     clauses: [
-      '3.1 Flat 10% + Applicable Taxes Platform Fee: For every confirmed, paid booking, ticket purchase, pass sale, trial session, workshop seat, camp registration, or class enrollment transacted through Vernunt, Vernunt charges a FLAT 10% (ten percent) platform fee PLUS applicable taxes ("Platform Fee & Taxes") calculated on the gross transaction/booking value paid by the parent, guardian, or attendee. Specifically, Goods and Services Tax (GST) at 18% (9% CGST + 9% SGST for intra-state Karnataka supplies, or 18% IGST for inter-state supplies) is charged OVER AND ABOVE the flat 10% Platform Fee (effective total platform charge of 11.8% of gross booking value, i.e., on a ₹100.00 booking: ₹10.00 Platform Fee + ₹1.80 GST = ₹11.80). The base 10% Platform Fee covers Vernunt platform technology, discovery listing, ticketing, QR pass generation, notification, and standard payment-gateway facilitation charges (unless a separate written add-on agreement applies for optional paid ads, SMS packs, or hardware).',
-      '3.2 Automatic Deduction & Settlement Statement: The applicable Platform Fee (10%), GST on the Platform Fee (18% of fee = 1.8% of gross booking), any refunds/chargebacks, and applicable statutory deductions (GST TCS § 52 and/or Income-tax TDS § 194-O / § 393(1)) shall be deducted automatically at source from the gross booking proceeds prior to computing Net Host Payouts. Vernunt shall issue a digital settlement summary and tax invoice reflecting each line item.',
+      '3.1 Flat 10% + Applicable Taxes Platform Fee (Events, Workshops, Activities & Sports Court Bookings): For every confirmed, paid booking, ticket purchase, pass sale, trial session, workshop seat, camp registration, or sports court slot transacted through Vernunt, Vernunt charges a FLAT 10% (ten percent) platform fee PLUS applicable taxes ("Platform Fee & Taxes") calculated on the gross transaction/booking value paid by the parent, guardian, or attendee. Specifically, Goods and Services Tax (GST) at 18% (9% CGST + 9% SGST for intra-state Karnataka supplies, or 18% IGST for inter-state supplies) is charged OVER AND ABOVE the flat 10% Platform Fee (effective total platform charge of 11.8% of gross booking value, i.e., on a ₹100.00 booking: ₹10.00 Platform Fee + ₹1.80 GST = ₹11.80). The base 10% Platform Fee covers Vernunt platform technology, discovery listing, ticketing, QR pass generation, notification, and standard payment-gateway facilitation charges (unless a separate written add-on agreement applies for optional paid ads, SMS packs, or hardware).',
+      '3.1(b) Coaching Classes & Recurring Academies — 10% on First Month’s Fees: For all ongoing/recurring coaching classes, sports coaching academies, tuition, music, dance, art, STEM/robotics, chess, skating, martial arts, and similar monthly programs, Vernunt charges a ONE-TIME Platform Fee of 10% (ten percent) on the FIRST MONTH’S FEES PLUS 18% GST on the fee (effective 11.8% of the first month’s fee, i.e., on a ₹1,000.00 first-month class fee: ₹100.00 Platform Fee + ₹18.00 GST = ₹118.00) per newly enrolled student/participant acquired through Vernunt. From Month 2 onwards of continuous enrollment for the same student in the same batch, Vernunt charges ZERO (0%) recurring platform commission unless revised via prior Email/SMS notice under Clause 3.4. For clarity, any one-time trial class, standalone workshop, or sports court booking remains subject to Clause 3.1 above.',
+      '3.2 Automatic Deduction & Settlement Statement: The applicable Platform Fee (10% on bookings, or 10% on the first month’s fee for coaching classes), GST on the Platform Fee (18% of fee = 1.8% of gross amount), any refunds/chargebacks, and applicable statutory deductions (GST TCS § 52 and/or Income-tax TDS § 194-O / § 393(1)) shall be deducted automatically at source from the gross booking proceeds prior to computing Net Host Payouts. Vernunt shall issue a digital settlement summary and tax invoice reflecting each line item.',
       '3.3 Right to Change Platform Fee Anytime at Vernunt’s Sole Discretion: YOU EXPRESSLY ACKNOWLEDGE AND AGREE THAT THE PLATFORM FEE (CURRENTLY FLAT 10% + APPLICABLE TAXES) IS SUBJECT TO CHANGE AT ANY TIME, INCLUDING INCREASES, DECREASES, TIERED STRUCTURES, CATEGORY-SPECIFIC RATES, MINIMUM FEES, OR CONVENIENCE CHARGES, SOLELY AS PER VERNUNT’S BUSINESS DECISION. Vernunt may revise the fee structure whenever it deems necessary (for example, due to regulatory updates, payment network costs, tax changes, feature upgrades, or market conditions).',
       '3.4 Notification of Fee Changes via Email or SMS: Whenever Vernunt modifies the Platform Fee or commercial fee structure, Vernunt will notify You via the registered Email ID and/or registered Mobile Number (SMS) linked to Your Host account. Such notice shall constitute valid, sufficient, and binding notice under this Agreement. It is Your sole responsibility to keep Your Email ID and Mobile Number active, valid, and monitored. Any revised fee shall apply prospectively to bookings created on or after the effective date stated in the Email/SMS notice. If You continue to keep Listings live, accept new bookings, or access Host services after the notified effective date, You shall be deemed to have unconditionally accepted the revised fee. If You disagree with a revised fee, Your sole remedy is to pause or withdraw future Listings and request account closure prior to the effective date (all pre-existing confirmed bookings must still be honored at the fee applicable when booked).',
       '3.5 Exact Statutory Tax Rates (GST, TCS & TDS — Pass-Through Deductions): (a) GST on Platform Fee: 18% (9% CGST + 9% SGST intra-state Karnataka / 18% IGST inter-state) charged in addition to the flat 10% fee; (b) GST Tax Collected at Source (TCS) under Section 52 of the CGST Act, 2017: 0.5% (0.25% CGST + 0.25% SGST intra-state; 0.5% IGST inter-state) on the net taxable value of supplies by GST-registered Hosts, deposited by Vernunt via Form GSTR-8 by the 10th of the succeeding month (claimable as credit in Your GST Electronic Cash Ledger). TCS is NOT deducted from unregistered service-provider Hosts exempt under Notification No. 65/2017; (c) Income-tax TDS under Section 194-O of the Income-tax Act, 1961 (re-codified as Section 393(1) of the Income-tax Act, 2025, effective April 1, 2026): 0.1% on gross booking value — applicable from ₹1 for Companies, LLPs, Partnership Firms, and other non-individual entities, and exempt up to ₹5,00,000 per financial year for resident Individuals/HUFs who furnish a valid, active PAN or Aadhaar (claimable as credit in Form 26AS / AIS).',
@@ -220,13 +234,14 @@ export const HOST_AGREEMENT_SECTIONS: HostAgreementSection[] = [
   },
   {
     number: '10',
-    title: 'Personal Data Protection, Children’s Privacy & DPDP Act, 2023 Compliance',
-    statutes: ['Digital Personal Data Protection Act, 2023 (§ 9 Children’s Data)', 'IT (SPDI) Rules, 2011'],
+    title: 'Personal Data Protection, Children’s Privacy, Aadhaar Masking & Cybersecurity',
+    statutes: ['DPDP Act, 2023 (§ 9 Children’s Data) & DPDP Rules, 2025', 'IT (SPDI) Rules, 2011', 'CERT-In Directions, 2022 (§ 70B(6))', 'Aadhaar Act, 2016'],
     clauses: [
       '10.1 Limited Purpose Data License: Attendee and parent data shared with You through Vernunt (such as name, child age, emergency contact, booking notes, allergy alerts) is provided strictly and exclusively for delivering the booked event/class and handling emergencies.',
       '10.2 Prohibition on Misuse & Spam: You shall NOT sell, rent, disclose, export, transfer, or share attendee/parent contact data with any third party, sponsor, marketer, WhatsApp broadcast list, or external database without explicit, separate, informed consent from the parent.',
-      '10.3 Strict Protection of Children’s Data (DPDP Act § 9): You shall NOT undertake tracking, behavioral monitoring, profiling, or targeted advertising directed at children, nor process any child’s personal data in a manner likely to cause detrimental effect on the well-being of the child.',
-      '10.4 Breach Notification & Deletion: You must implement reasonable technical and physical safeguards to protect attendee lists. Any suspected data leak, unauthorized access, or lost device containing attendee details must be reported to Vernunt (support@vernunt.com) within twelve (12) hours. Attendee data must be permanently deleted/shredded once no longer legally required for program delivery or statutory retention.'
+      '10.3 Strict Protection of Children’s Data (DPDP Act § 9 & DPDP Rules, 2025): You shall NOT undertake tracking, behavioral monitoring, profiling, or targeted advertising directed at children, nor process any child’s personal data in a manner likely to cause detrimental effect on the well-being of the child.',
+      '10.4 Aadhaar Masking & KYC Minimization (Aadhaar Act, 2016): Where identity verification is necessary at the gate or during onboarding, You shall rely solely on Vernunt QR pass verification or masked/consent-based ID viewing. You strictly shall NOT photocopy, photograph, store, share, or retain raw 12-digit Aadhaar numbers or biometric data of parents, guardians, or children.',
+      '10.5 Cybersecurity Incident Reporting, Log Retention & Breach Notice (CERT-In Directions, 2022 & DPDP Rules): You must implement reasonable technical and physical safeguards (IT SPDI Rules, 2011). Any suspected data leak, unauthorized access, ransomware/cyber incident, or lost device containing attendee details must be reported immediately to Vernunt (support@vernunt.com) within six (6) hours so statutory CERT-In / Data Protection Board notifications can be met where applicable. Booking/access logs must be kept secure for at least 180 days (synchronized clocks) and attendee personal data must be permanently deleted/shredded once no longer legally required.'
     ]
   },
   {
@@ -245,7 +260,7 @@ export const HOST_AGREEMENT_SECTIONS: HostAgreementSection[] = [
     title: 'Non-Circumvention, Anti-Fraud, Anti-Money Laundering & Prohibited Activities',
     statutes: ['Prevention of Money Laundering Act, 2002 (PMLA)', 'Indian Contract Act, 1872 (§ 23)'],
     clauses: [
-      '12.1 Non-Circumvention of Platform Fee: You shall NOT use Vernunt solely to generate leads and then solicit, induce, or redirect Vernunt users to book, pay offline/via personal UPI, or register outside Vernunt in order to evade or circumvent the applicable Platform Fee (currently flat 10% + applicable taxes) for the same event, workshop, or ongoing class batch discovered via Vernunt.',
+      '12.1 Non-Circumvention of Platform Fee: You shall NOT use Vernunt solely to generate leads and then solicit, induce, or redirect Vernunt users to book, pay offline/via personal UPI, or register outside Vernunt in order to evade or circumvent the applicable Platform Fee (currently flat 10% + applicable taxes on events/activities/courts, and 10% + applicable taxes on the first month’s fees for coaching classes and recurring academies) for any student, attendee, event, workshop, or coaching enrollment discovered via Vernunt.',
       '12.2 Prohibited Activities & Content: You strictly shall NOT list or permit: (a) alcohol, tobacco, vaping, narcotics, weapons, fireworks, or hazardous materials at kids/family events; (b) gambling, lotteries, unauthorized raffles, or illegal wagering; (c) hate speech, sexually explicit content, dangerous unregulated stunts, or exploitation; (d) fake reviews, dummy bookings, artificial price inflation, or money laundering transactions; or (e) misleading medical/clinical claims without active statutory medical registration.',
       '12.3 Audit Cooperation: Vernunt may audit booking discrepancies, refund spikes, or circumvention complaints, and You agree to cooperate in good faith by providing supporting attendance or receipt records within five (5) business days.'
     ]
@@ -306,7 +321,8 @@ export const HOST_AGREEMENT_SECTIONS: HostAgreementSection[] = [
     title: 'Schedule B — Commercial Fee, Exact Tax Rates, Penalties & Settlement Matrix',
     statutes: ['CGST Act, 2017 (§ 52)', 'Income-tax Act, 1961 (§§ 194-O, 206AA)', 'Income-tax Act, 2025 (§ 393(1))', 'RBI Guidelines'],
     clauses: [
-      '• Standard Platform Fee: FLAT 10% + APPLICABLE TAXES (18% GST on platform fee = 9% CGST + 9% SGST intra-state Karnataka / 18% IGST inter-state; effective total 11.8% on Gross Booking Value). Example on ₹100.00 booking: ₹10.00 fee + ₹1.80 GST = ₹11.80.',
+      '• Standard Platform Fee (Events, Workshops, Activities & Sports Courts): FLAT 10% + APPLICABLE TAXES (18% GST on platform fee = 9% CGST + 9% SGST intra-state Karnataka / 18% IGST inter-state; effective total 11.8% on Gross Booking Value). Example on ₹100.00 booking: ₹10.00 fee + ₹1.80 GST = ₹11.80.',
+      '• Coaching Classes & Recurring Academies Fee: 10% ON FIRST MONTH’S FEES + 18% GST on the fee (effective 11.8% of Month 1 fee per newly enrolled student). Example on ₹1,000.00 first month fee: ₹100.00 fee + ₹18.00 GST = ₹118.00. Month 2+ renewals: 0% Vernunt commission unless notified via Email/SMS.',
       '• GST TCS (CGST Act § 52): 0.5% (0.25% CGST + 0.25% SGST intra-state; 0.5% IGST inter-state) on net taxable value — applicable ONLY to GST-registered Hosts (deposited via Form GSTR-8 by the 10th of next month; claimable as GST Cash Ledger credit).',
       '• Income-tax TDS (§ 194-O / § 393(1) of Income-tax Act, 2025): 0.1% on gross booking value — from ₹1 for Companies/LLPs/Firms; exempt up to ₹5,00,000/FY for resident Individuals/HUFs with valid PAN/Aadhaar (claimable in Form 26AS / AIS).',
       '• Missing / Invalid PAN Penalty Rate (§ 206AA): 5% TDS on gross booking value (instead of 0.1%) if valid, active PAN/Aadhaar is not furnished.',

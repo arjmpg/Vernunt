@@ -929,7 +929,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                       buildHostAgreementData({
                         hostName: currentUserProfile.parentName || 'Host Signatory',
                         organizationName: currentUserProfile.companyName || organizationName || 'Event Host',
-                        entityType: currentUserProfile.hostingEntityType || hostingEntityType,
+                        entityType: (currentUserProfile as any).businessType || hostBusinessType || currentUserProfile.hostingEntityType || hostingEntityType,
                         category: currentUserProfile.hostCategory || hostCategory,
                         email: currentUserProfile.email || cleanEmail || '',
                         phone: currentUserProfile.phoneNumber || '',
@@ -1678,7 +1678,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                   <div className="flex items-start gap-2 text-[11px] text-amber-950">
                     <Percent className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <p className="leading-snug">
-                      <strong>Flat {HOST_PLATFORM_FEE_PERCENT}% Platform Fee + Taxes (18% GST = 11.8% effective):</strong> Plus TCS 0.5% / TDS 0.1% where applicable (<strong>5% penalty if no PAN</strong>). Fee may change anytime as per Vernunt&apos;s decision via <strong>Email or SMS</strong> notice. Signed PDF copy is emailed to your sign-up email.
+                      <strong>Flat {HOST_PLATFORM_FEE_PERCENT}% + 18% GST (11.8% effective)</strong> for events/activities/courts • <strong>10% on 1st Month&apos;s Fees + 18% GST</strong> for coaching classes. Plus TCS 0.5% / TDS 0.1% where applicable (<strong>5% penalty if no PAN</strong>). Revisable anytime via <strong>Email or SMS</strong> notice. Signed PDF copy is emailed to your sign-up email.
                     </p>
                   </div>
                   <button
@@ -1715,7 +1715,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
                     >
                       Events, Activities &amp; Classes Host Master Agreement
                     </button>{' '}
-                    (covering all applicable Indian Acts, flat {HOST_PLATFORM_FEE_PERCENT}% + applicable taxes fee revisable anytime via Email/SMS notice, TCS/TDS &amp; 5% no-PAN penalty, and Child Safety Guidelines), and agree to receive a signed PDF copy at my email ID. <span className="text-rose-600 font-bold">*</span>
+                    (covering all applicable Indian Acts, flat {HOST_PLATFORM_FEE_PERCENT}% + taxes fee, 10% on first month&apos;s fees for coaching classes, revisable anytime via Email/SMS notice, TCS/TDS &amp; 5% no-PAN penalty, and Child Safety Guidelines), and agree to receive a signed PDF copy at my email ID. <span className="text-rose-600 font-bold">*</span>
                   </span>
                 </label>
               </div>
@@ -1759,8 +1759,8 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
         </div>
       </div>
 
-      {/* Invisible reCAPTCHA container for Firebase Phone Auth */}
-      <div id="host-auth-recaptcha-container" className="hidden" />
+      {/* Invisible reCAPTCHA container for Firebase Phone Auth (kept in layout tree so reCAPTCHA initializes reliably) */}
+      <div id="host-auth-recaptcha-container" className="fixed bottom-0 left-0 w-px h-px overflow-hidden pointer-events-none opacity-0" aria-hidden="true" />
 
       <HostEventAgreementModal
         isOpen={showHostAgreementModal}
@@ -1768,7 +1768,7 @@ export const HostAuthGate: React.FC<HostAuthGateProps> = ({
         isAccepted={slaAccepted}
         hostName={representativeName || currentUserProfile?.parentName || 'Host Signatory'}
         organizationName={organizationName || representativeName || 'Event Host'}
-        entityType={hostingEntityType}
+        entityType={hostBusinessType || hostingEntityType}
         category={hostCategory || 'Events, Activities & Classes'}
         email={cleanEmail || currentUserProfile?.email || ''}
         phone={cleanPhone ? `+91${cleanPhone}` : currentUserProfile?.phoneNumber || ''}

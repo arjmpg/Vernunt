@@ -586,7 +586,7 @@ export default function EventBookingModal({
                     </span>
                     <span className="inline-flex items-center gap-1 text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-black/25 text-white border border-white/20">
                       <span>{isCourt ? '🎾' : subCategoryMeta.emoji}</span>
-                      <span>{isCourt ? (event.courtDetails?.sport || 'Sports Court') : subCategoryMeta.badgeText}</span>
+                      <span>{isCourt ? (event.courtDetails?.sportType || 'Sports Court') : subCategoryMeta.badgeText}</span>
                     </span>
                   </div>
                   <h3 className="text-base font-black leading-tight text-white line-clamp-1">
@@ -740,28 +740,28 @@ export default function EventBookingModal({
                     <span className="font-black text-teal-950 flex items-center gap-1.5">
                       <span>🏟️</span>
                       <span>
-                        {event.courtDetails.sport}
-                        {event.courtDetails.subType ? ` • ${event.courtDetails.subType}` : ''}
+                        {event.courtDetails.sportType}
+                        {event.courtDetails.courtSubType ? ` • ${event.courtDetails.courtSubType}` : ''}
                       </span>
                     </span>
                     <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-teal-600 text-white uppercase">
-                      {event.courtDetails.indoorOutdoor || 'Outdoor'}
+                      {event.courtDetails.environment || 'Outdoor'}
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-teal-900 font-medium">
                     <span>Surface: <strong>{event.courtDetails.surfaceType}</strong></span>
-                    <span>Max Players: <strong>{event.courtDetails.maxPlayersPerSlot}</strong></span>
+                    <span>Max Players: <strong>{event.courtDetails.maxPlayersPerCourt}</strong></span>
                     <span>Slot: <strong>{event.courtDetails.slotDurationMinutes} mins</strong></span>
-                    {event.courtDetails.floodlightsAvailable && (
+                    {event.courtDetails.lightingAvailable && (
                       <span className="text-emerald-700 font-bold">💡 Floodlights</span>
                     )}
                     {event.courtDetails.equipmentRentalAvailable && (
                       <span className="text-emerald-700 font-bold">🎒 Gear Rental</span>
                     )}
                   </div>
-                  {event.courtDetails.rulesAndPolicy && (
+                  {event.courtDetails.rulesAndShoePolicy && (
                     <p className="text-[10px] text-teal-800 bg-white/80 rounded-lg px-2.5 py-1.5 border border-teal-100">
-                      <strong>Rules / Shoe Policy:</strong> {event.courtDetails.rulesAndPolicy}
+                      <strong>Rules / Shoe Policy:</strong> {event.courtDetails.rulesAndShoePolicy}
                     </p>
                   )}
                 </div>

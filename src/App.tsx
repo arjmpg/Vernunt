@@ -158,6 +158,7 @@ import { PageCustomBlocksSection } from './components/admin/visual/PageCustomBlo
 import { AboutUsModal } from './components/about/AboutUsModal.tsx';
 import { AboutUsTab } from './components/about/AboutUsTab.tsx';
 import UniversalSocialShareModal, { PLATFORM_SHAREABLE_LINKS, ShareableItem } from './components/social/UniversalSocialShareModal.tsx';
+import { AdminRoleSwitcherBar, type AdminViewAsRole } from './components/admin/AdminRoleSwitcherBar.tsx';
 
 // Icons
 import { 
@@ -502,6 +503,47 @@ export default function App() {
   const isSuperAdmin = Boolean(
     isAuthorizedSystemAdmin(auth.currentUser?.email || userProfile?.email, userProfile?.userRole || userRole, userProfile?.id)
   );
+  // Strictly Admin-only preview switcher state (never honored for non-admin accounts, never mutates real auth/role)
+  const [adminViewAs, setAdminViewAs] = useState<AdminViewAsRole>(() => {
+    if (typeof window === 'undefined') return 'admin';
+    try {
+      const saved = sessionStorage.getItem('vernunt_admin_view_as');
+      if (saved === 'host' || saved === 'vendor' || saved === 'parent') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'admin';
+  });
+  const activeAdminViewAs: AdminViewAsRole = isSuperAdmin ? adminViewAs : 'admin';
+  const showAdminChrome = isSuperAdmin && activeAdminViewAs === 'admin';
+  const handleSwitchRoleView = useCallback((nextRole: AdminViewAsRole) => {
+    if (!isSuperAdmin) return;
+    setAdminViewAs(nextRole);
+    try {
+      if (nextRole === 'admin') {
+        sessionStorage.removeItem('vernunt_admin_view_as');
+      } else {
+        sessionStorage.setItem('vernunt_admin_view_as', nextRole);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setAppMode('dashboard');
+    if (nextRole === 'admin') {
+      setActiveTab('admin');
+      window.history.pushState({}, '', '/admin');
+    } else if (nextRole === 'host') {
+      setActiveTab('host');
+      window.history.pushState({}, '', '/host');
+    } else if (nextRole === 'vendor') {
+      setActiveTab('vendor');
+      window.history.pushState({}, '', '/vendor');
+    } else {
+      setActiveTab('radar');
+      window.history.pushState({}, '', '/');
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [isSuperAdmin]);
   const [appMode, setAppMode] = useState<'landing' | 'register' | 'dashboard'>(() => {
     if (typeof window !== 'undefined') {
       try {
@@ -3177,6 +3219,7 @@ export default function App() {
         if (path.includes('child-safety')) return 'child-safety';
         if (path.includes('seller')) return 'seller-terms';
         if (path.includes('b2b-sla')) return 'b2b-sla';
+        if (path.includes('agreements')) return 'agreements';
         if (path.includes('safety')) return 'safety';
       } catch (_e) {
         // Fallback to default terms tab
@@ -3311,6 +3354,7 @@ export default function App() {
       case 'seller-terms':
       case 'groups-privacy':
       case 'b2b-sla':
+      case 'agreements':
         setLegalModalTab(item.id as LegalPolicyTab);
         setShowLegalModal(true);
         window.history.pushState({}, '', item.path);
@@ -4433,7 +4477,7 @@ export default function App() {
       {/* Sub-Header Pills Carousel: Community Hosting, Kids Stories, Vernunt Groups & Admin Dashboard (exclusively for verified admin) */}
       <SubHeaderPillsCarousel
         activeTab={activeTab}
-        isAdmin={isSuperAdmin}
+        isAdmin={showAdminChrome}
         onNavigateToTab={(tab) => {
           setActiveTab(tab as any);
           window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -5250,6 +5294,7 @@ export default function App() {
                 playmates={playmates}
                 eventsList={eventsList}
                 setEventsList={setEventsList}
+                onSwitchRoleView={isSuperAdmin ? handleSwitchRoleView : undefined}
                 onDeleteUsers={(deletedIds) => {
                   const delSet = new Set(deletedIds);
                   setPlaymates(prev => {
@@ -5363,6 +5408,7 @@ export default function App() {
                 userProfile={userProfile}
                 currentUserProfile={userProfile}
                 isAdmin={isSuperAdmin}
+                adminPreviewMode={isSuperAdmin && activeAdminViewAs === 'vendor'}
                 onNavigateHome={() => {
                   window.history.pushState({}, '', '/');
                   setActiveTab('home');
@@ -5380,6 +5426,7 @@ export default function App() {
               <HostDashboard
                 currentUserProfile={userProfile}
                 events={eventsList}
+                adminPreviewMode={isSuperAdmin && activeAdminViewAs === 'host'}
                 onAddEvent={handleAddEvent}
                 onHostAuthenticated={(hostProfile) => {
                   setUserProfile(hostProfile);
@@ -5907,6 +5954,19 @@ export default function App() {
                     Groups &amp; Chat Safe Harbor
                   </button>
                 </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLegalModalTab('agreements');
+                      setShowLegalModal(true);
+                      window.history.pushState({}, '', '/legal/agreements');
+                    }}
+                    className="text-emerald-300 hover:text-emerald-200 font-semibold transition-colors cursor-pointer text-left leading-snug"
+                  >
+                    Agreements &amp; PDF Downloads
+                  </button>
+                </li>
               </ul>
             </div>
 
@@ -6051,6 +6111,7 @@ export default function App() {
           onClose={() => setShowLegalModal(false)}
           onKeepClose={() => setShowLegalModal(false)}
           onOpenShare={(tab) => handleOpenShare(tab)}
+          userProfile={userProfile}
         />
       )}
 
@@ -7109,18 +7170,25 @@ export default function App() {
         />
       )}
 
-      {/* Admin Visual Frontend CMS & In-Place Page Editor (Available ONLY to authorized administrators, and NEVER inside admin dashboard itself) */}
-      {isSuperAdmin && activeTab !== 'admin' && (
+      {/* Admin Visual Frontend CMS & In-Place Page Editor (Available ONLY to authorized administrators in Admin view) */}
+      {showAdminChrome && activeTab !== 'admin' && (
         <OptionalChunkErrorBoundary>
           <Suspense fallback={null}>
             <AdminVisualPageEditor 
               currentPageId={activeTab || 'home'} 
-              isAdmin={isSuperAdmin} 
+              isAdmin={showAdminChrome} 
               onNavigateTab={(tab) => setActiveTab(tab as any)} 
             />
           </Suspense>
         </OptionalChunkErrorBoundary>
       )}
+
+      {/* Strictly Admin-only Floating Role Switcher Bar (Host / Vendor / Parent / Back to Admin) */}
+      <AdminRoleSwitcherBar
+        isSuperAdmin={isSuperAdmin}
+        activeView={activeAdminViewAs}
+        onSwitchView={handleSwitchRoleView}
+      />
 
       {/* Zero-Cost Onboarding & App Guide Chat (100% Local · No External AI or API Charges) */}
       {activeTab !== 'admin' && (

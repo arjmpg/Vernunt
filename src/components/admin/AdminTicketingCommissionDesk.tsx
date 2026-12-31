@@ -194,7 +194,7 @@ export default function AdminTicketingCommissionDesk({
       evt.title.toLowerCase().includes(q) ||
       evt.hostName.toLowerCase().includes(q) ||
       evt.location.toLowerCase().includes(q) ||
-      (evt.courtDetails?.sport || '').toLowerCase().includes(q) ||
+      (evt.courtDetails?.sportType || '').toLowerCase().includes(q) ||
       (evt.classCategory || '').toLowerCase().includes(q) ||
       (evt.classSubCategory || '').toLowerCase().includes(q);
     const isInf = evt.isInfluencerHost || evt.hostRole === 'influencer';
@@ -500,7 +500,7 @@ export default function AdminTicketingCommissionDesk({
                                 <span className="font-bold text-slate-900 line-clamp-1">{evt.title}</span>
                                 {isSportsCourtEvent(evt) ? (
                                   <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-xs bg-teal-100 text-teal-800 border border-teal-200">
-                                    Court • {evt.courtDetails?.sport || 'Sports'}
+                                    Court • {evt.courtDetails?.sportType || 'Sports'}
                                   </span>
                                 ) : getGatheringSubCategory(evt) === 'classes' ? (
                                   <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded-xs bg-purple-100 text-purple-800 border border-purple-200">
@@ -648,7 +648,7 @@ export default function AdminTicketingCommissionDesk({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
               {SPORTS_COURT_CATEGORIES.map((sport) => (
-                <div key={sport.id} className="border border-teal-200 bg-teal-50/40 rounded-lg p-3.5 space-y-2 text-xs">
+                <div key={sport.sportType} className="border border-teal-200 bg-teal-50/40 rounded-lg p-3.5 space-y-2 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="text-xl">{sport.emoji}</span>

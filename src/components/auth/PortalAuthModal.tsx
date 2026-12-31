@@ -538,7 +538,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
         companyDocUrl:
           businessDocUrl ||
           (portalType === 'vendor' || portalType === 'host'
-            ? Object.values(vendorKycDocs)[0]?.fileUrl
+            ? Object.values(vendorKycDocs)[0]?.dataUrl
             : undefined) ||
           undefined,
         idDocumentName: idDocName || undefined,
@@ -636,7 +636,7 @@ export const PortalAuthModal: React.FC<PortalAuthModalProps> = ({
           companyDocName:
             businessDocName || (portalType === 'host' ? firstHostDoc?.fileName : undefined) || undefined,
           companyDocUrl:
-            businessDocUrl || (portalType === 'host' ? firstHostDoc?.fileUrl : undefined) || undefined,
+            businessDocUrl || (portalType === 'host' ? firstHostDoc?.dataUrl : undefined) || undefined,
           idDocumentName: idDocName || undefined,
           idDocUrl: idDocUrl || undefined,
           ...(portalType === 'host'

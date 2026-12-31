@@ -5,21 +5,40 @@
     "schedule": "0 2 * * *",
     "timezone": "Asia/Kolkata",
     "enabled": true,
-    "lastRunAt": "2026-12-28T03:16:54.560Z",
-    "nextRunAt": "2026-12-28T20:30:00.000Z",
+    "lastRunAt": "2026-12-31T05:13:31.554Z",
+    "nextRunAt": "2026-12-31T20:30:00.000Z",
     "lastRunStatus": "Regenerated Merchant Center 5909118279 XML/JSON feed (47 products)",
-    "totalRuns": 2
+    "totalRuns": 3
   },
   "eventsCron": {
     "schedule": "15 2 * * *",
     "timezone": "Asia/Kolkata",
     "enabled": true,
-    "lastRunAt": "2026-12-28T03:16:54.563Z",
-    "nextRunAt": "2026-12-28T20:45:00.000Z",
+    "lastRunAt": "2026-12-31T05:13:31.556Z",
+    "nextRunAt": "2026-12-31T20:45:00.000Z",
     "lastRunStatus": "Updated google-events-feed.json (30 events, 24 in stock)",
-    "totalRuns": 2
+    "totalRuns": 3
   },
   "logs": [
+    {
+      "target": "google_events",
+      "mode": "daily_cron",
+      "itemsSynced": 30,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "Updated google-events-feed.json (30 events, 24 in stock)",
+      "id": "gsync-1798694011560-upjr",
+      "timestamp": "2026-12-31T05:13:31.560Z"
+    },
+    {
+      "target": "merchant_center",
+      "mode": "daily_cron",
+      "merchantCenterId": "5909118279",
+      "itemsSynced": 47,
+      "apiPushStatus": "feed_updated_ready_for_fetch",
+      "summary": "Regenerated Merchant Center 5909118279 XML/JSON feed (47 products)",
+      "id": "gsync-1798694011556-i3kf",
+      "timestamp": "2026-12-31T05:13:31.556Z"
+    },
     {
       "target": "google_events",
       "mode": "daily_cron",

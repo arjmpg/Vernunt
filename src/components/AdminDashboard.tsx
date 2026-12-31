@@ -83,6 +83,7 @@ interface AdminDashboardProps {
   setEventsList?: React.Dispatch<React.SetStateAction<CommunityEvent[]>>;
   onDeleteUsers?: (deletedIds: string[]) => void;
   initialMenu?: 'dashboard' | 'b2b-partners';
+  onSwitchRoleView?: (role: 'admin' | 'host' | 'vendor' | 'parent') => void;
 }
 
 export default function AdminDashboard({ 
@@ -91,7 +92,8 @@ export default function AdminDashboard({
   eventsList = [], 
   setEventsList,
   onDeleteUsers,
-  initialMenu = 'dashboard'
+  initialMenu = 'dashboard',
+  onSwitchRoleView
 }: AdminDashboardProps) {
   // Super Admin Cryptographic Verification & Live Auth Session Tracking
   const [liveAuthEmail, setLiveAuthEmail] = useState<string | null>(() => auth.currentUser?.email || null);
@@ -2862,8 +2864,51 @@ export default function AdminDashboard({
 
         </div>
 
-        {/* Right Side: Howdy, Admin & Gravatar */}
+        {/* Right Side: Admin-Only Role View Switcher, Howdy Admin & Gravatar */}
         <div className="flex items-center gap-2">
+          {isSuperAdminAuthorized && onSwitchRoleView && (
+            <div className="group relative">
+              <button
+                type="button"
+                className="flex items-center gap-1 px-2.5 py-1 bg-[#2271b1] hover:bg-[#135e96] text-white rounded-xs text-[11px] font-bold transition cursor-pointer"
+                title="Switch view as Host, Vendor, or Parent (Admin only)"
+              >
+                <Eye className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden sm:inline">Switch View</span>
+                <ChevronDown className="w-3 h-3 shrink-0" />
+              </button>
+              <div className="hidden group-hover:block absolute right-0 top-full bg-[#2c3338] text-[#f0f0f1] py-1 w-48 shadow-xl rounded-b-xs border border-[#3c434a] z-50">
+                <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-amber-300 border-b border-[#3c434a]">
+                  Admin Preview As
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSwitchRoleView('host')}
+                  className="w-full text-left px-3 py-1.5 hover:bg-amber-600 hover:text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                >
+                  <Calendar className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Host Dashboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchRoleView('vendor')}
+                  className="w-full text-left px-3 py-1.5 hover:bg-teal-600 hover:text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                >
+                  <Store className="w-3.5 h-3.5 text-teal-400" />
+                  <span>Vendor Dashboard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSwitchRoleView('parent')}
+                  className="w-full text-left px-3 py-1.5 hover:bg-rose-600 hover:text-white text-xs font-semibold flex items-center gap-2 cursor-pointer"
+                >
+                  <Users className="w-3.5 h-3.5 text-rose-400" />
+                  <span>Parent App</span>
+                </button>
+              </div>
+            </div>
+          )}
+
           {emergencyLockdown && (
             <span className="bg-[#d63638] text-white font-bold text-[10px] px-2 py-0.5 rounded-xs animate-pulse flex items-center gap-1">
               <Lock className="w-3 h-3" /> LOCKDOWN ACTIVE
