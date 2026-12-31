@@ -469,7 +469,7 @@ const AndroidPlayStoreModalContent: React.FC<{ onClose: () => void }> = ({ onClo
                   <span>"Can AI automatically publish my app to the Google Play Store?"</span>
                 </h3>
                 <p className="text-xs text-amber-900 leading-relaxed">
-                  <strong>Why Google requires your account:</strong> Google requires every published app to belong to a verified <strong>Google Play Developer Account</strong> ($25 one-time registration fee paid directly to Google). Google verifies your personal government identity and requires two-factor authentication (2FA). 
+                  <strong>Why Google requires your account:</strong> Google requires every published app to belong to a verified <strong>Google Play Developer Account</strong> (approx. ₹2,100 one-time registration fee paid directly to Google). Google verifies your personal government identity and requires two-factor authentication (2FA). 
                   For legal and security reasons, automated assistants cannot log into your personal Google account.
                 </p>
                 <p className="text-xs text-amber-950 font-bold leading-relaxed pt-1">

@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { DaycarePlayhomeProfile, ChildProfile, CareBookingRequest } from '../types.ts';
 import { 
   X, Calendar, Clock, MapPin, ShieldCheck, Shield, Heart, 
-  Baby, DollarSign, AlertCircle, CheckCircle2, Phone, Sparkles, Lock,
+  Baby, AlertCircle, CheckCircle2, Phone, Sparkles, Lock,
   Camera, Utensils, Award, Home, Navigation, Briefcase
 } from 'lucide-react';
 import confetti from 'canvas-confetti';

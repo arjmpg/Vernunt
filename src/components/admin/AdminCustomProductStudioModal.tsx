@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   X, Save, Plus, Trash2, Upload, Image as ImageIcon, Star, Package,
   Layers, Sliders, Truck, Link2, Calendar, Users, Settings, Sparkles,
-  Check, Copy, AlertCircle, Globe, Shield, Tag, DollarSign, Box,
+  Check, Copy, AlertCircle, Globe, Shield, Tag, IndianRupee, Box,
   ChevronRight, RefreshCw, Eye, FileText, MapPin
 } from 'lucide-react';
 import {
@@ -893,7 +893,7 @@ export const AdminCustomProductStudioModal: React.FC<AdminCustomProductStudioMod
   };
 
   const STUDIO_TABS: Array<{ key: StudioTabKey; label: string; icon: any; count?: number }> = [
-    { key: 'general', label: 'General & Pricing', icon: DollarSign },
+    { key: 'general', label: 'General & Pricing', icon: IndianRupee },
     { key: 'inventory', label: 'Inventory', icon: Box },
     { key: 'shipping', label: 'Shipping & Geo-Area', icon: Truck },
     { key: 'linked', label: 'Linked Products', icon: Link2, count: upsellProductIds.length + crossSellProductIds.length + groupedProductIds.length },

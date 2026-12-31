@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  DollarSign, TrendingUp, Users, Link2, Share2, Copy, Check, 
+  IndianRupee, TrendingUp, Users, Link2, Share2, Copy, Check, 
   Sparkles, Award, Wallet, ArrowUpRight, CheckCircle2, 
   ExternalLink, Layers, ShieldCheck, Smartphone, Clock, Filter,
   BarChart3, RefreshCw, Send, ChevronRight, AlertCircle, QrCode
@@ -313,7 +313,7 @@ export default function AffiliateDashboard({
           <div className="flex items-center justify-between">
             <span className="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Total Commissions</span>
             <div className="p-2 bg-emerald-50 rounded-xl text-emerald-600">
-              <DollarSign className="w-4 h-4" />
+              <IndianRupee className="w-4 h-4" />
             </div>
           </div>
           <div>

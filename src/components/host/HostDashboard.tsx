@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Calendar, Users, QrCode, Plus, DollarSign, CheckCircle2,
+  Calendar, Users, QrCode, Plus, IndianRupee, CheckCircle2,
   Clock, MapPin, Search, TrendingUp, LogOut, ExternalLink,
   FileText, FileSpreadsheet, Download, History, BarChart3,
   ClipboardList, X, Eye, Trophy, Layers, AlertCircle, Ban,
@@ -994,7 +994,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
             <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
               <span>Gross Revenue</span>
-              <DollarSign className="w-4 h-4 text-emerald-600" />
+              <IndianRupee className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl font-black text-slate-900 font-mono">
               ₹{analytics.grossRevenue.toLocaleString('en-IN')}
@@ -1037,7 +1037,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
             { id: 'history', label: `History (${historyBookings.length})`, icon: History },
             { id: 'reports', label: 'Reports & Exports', icon: BarChart3 },
             { id: 'checkin', label: 'QR Check-In', icon: QrCode },
-            { id: 'payouts', label: 'Payouts & Tax', icon: DollarSign }
+            { id: 'payouts', label: 'Payouts & Tax', icon: IndianRupee }
           ] as Array<{ id: HostTab; label: string; icon: React.ComponentType<{ className?: string }> }>).map((tab) => {
             const Icon = tab.icon;
             return (

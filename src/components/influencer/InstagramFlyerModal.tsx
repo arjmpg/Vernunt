@@ -36,7 +36,7 @@ Vernunt is partnering with top child-friendly brands, activity centers, daycares
 ✨ Why register with Vernunt?
 💼 Direct Brand Collaboration Deals
 🎁 Product Gifting, Samples & Event VIP Passes
-💰 Fast & Transparent Payouts (Direct UPI / Bank)
+₹ Fast & Transparent Payouts (Direct UPI / Bank)
 🛡️ 100% Free Registration — Zero agency lock-ins
 
 👉 How to join?

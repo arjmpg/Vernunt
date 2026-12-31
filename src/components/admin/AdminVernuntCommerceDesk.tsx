@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import {
   ShoppingCart, Package, Tag, FileText, Plus, Search, Filter,
   CheckCircle2, AlertCircle, Clock, Truck, Download, Eye, Edit, Trash2,
-  DollarSign, Sparkles, Check, X, Printer, ShieldCheck, Box, RefreshCw, BarChart2,
+  IndianRupee, Sparkles, Check, X, Printer, ShieldCheck, Box, RefreshCw, BarChart2,
   Store, ToggleLeft, ToggleRight, CreditCard, Send, AlertTriangle, Building,
   ArrowUpRight, Users, ChevronRight, Settings, Sliders, Bell, Layers, Palette,
   Scale, Upload, Image as ImageIcon, Link as LinkIcon, HardDrive, HelpCircle, MapPin, Mail
@@ -1770,7 +1770,7 @@ export const AdminVernuntCommerceDesk: React.FC<AdminVernuntCommerceDeskProps> =
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">
-                    <DollarSign className="w-4 h-4 text-emerald-600" />
+                    <IndianRupee className="w-4 h-4 text-emerald-600" />
                     <strong className="text-xs text-slate-900 font-bold">Cash on Delivery (COD)</strong>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">Allow parents to pay cash on doorstep delivery</p>

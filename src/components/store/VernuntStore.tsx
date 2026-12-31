@@ -3,7 +3,7 @@ import {
   ShoppingBag, Search, Filter, Star, Heart, Check, ShieldCheck,
   Truck, ArrowRight, X, Plus, Minus, Trash2, Tag, Sparkles, AlertCircle,
   Package, ChevronRight, CheckCircle2, RotateCcw, MapPin, Eye,
-  CreditCard, Smartphone, DollarSign, Clock, HelpCircle, MessageCircle,
+  CreditCard, Smartphone, IndianRupee, Clock, HelpCircle, MessageCircle,
   ChevronDown, ThumbsUp, Send, FileText, ArrowLeft, ExternalLink, Box,
   Store, Building, CheckSquare, MessageSquare, AlertTriangle, Users, Award,
   Lock, Barcode, Printer, Zap, RefreshCw, Mail, Scale, Radio, Camera
@@ -3616,7 +3616,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                                 <option value="featured">✨ Featured First</option>
                                 <option value="bestselling">🔥 Best Sellers</option>
                                 <option value="rating">⭐ Highest Rated</option>
-                                <option value="price-low">💰 Price: Low to High</option>
+                                <option value="price-low">₹ Price: Low to High</option>
                                 <option value="price-high">💎 Price: High to Low</option>
                               </select>
                             </div>
@@ -6851,7 +6851,7 @@ export const VernuntStore: React.FC<VernuntStoreProps> = ({
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-xl bg-amber-600 text-white flex items-center justify-center shadow-xs">
-                                  <DollarSign className="w-5 h-5" />
+                                  <IndianRupee className="w-5 h-5" />
                                 </div>
                                 <div>
                                   <div className="flex items-center gap-2">

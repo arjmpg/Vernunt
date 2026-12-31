@@ -19,7 +19,7 @@ import {
   Mail,
   MapPin,
   ClipboardList,
-  DollarSign,
+  IndianRupee,
   Camera,
   AlertCircle,
   RefreshCw,
@@ -4742,7 +4742,7 @@ export default function RegistrationHub({
                 {/* Rates / Charges */}
                 <div className="bg-amber-50/60 p-4 rounded-2xl border border-amber-200/70 space-y-3">
                   <h4 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <DollarSign className="w-4 h-4 text-amber-600" /> Transparent Care Rates & Drop-In Charges
+                    <IndianRupee className="w-4 h-4 text-amber-600" /> Transparent Care Rates & Drop-In Charges
                   </h4>
                   
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">

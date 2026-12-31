@@ -8,7 +8,7 @@ import {
 } from '../types.ts';
 import { 
   MapPin, Clock, Calendar, ShieldCheck, Heart, Star, 
-  Baby, DollarSign, Sparkles, Filter, Plus, Search, 
+  Baby, Sparkles, Filter, Plus, Search, 
   CheckCircle2, ArrowRight, Eye, Phone, MessageSquare, 
   AlertCircle, ChevronDown, ChevronRight, Lock, Award, Users, Home,
   Share2, Check, Radio, SlidersHorizontal, BellRing

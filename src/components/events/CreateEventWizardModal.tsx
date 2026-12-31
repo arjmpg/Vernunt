@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { CommunityEvent, TicketTier, EventScheduleItem, SportsCourtDetails } from '../../types.ts';
 import { 
   X, Plus, Trash2, Calendar, Clock, MapPin, Ticket, 
-  Sparkles, Image, Tag, ShieldCheck, DollarSign, Check, Users,
+  Sparkles, Image, Tag, ShieldCheck, Check, Users,
   Video, Link2, ExternalLink, BookOpen, Palette, Trophy, AlertCircle, Laptop, CalendarRange
 } from 'lucide-react';
 import AestheticImageUploader from '../AestheticImageUploader.tsx';

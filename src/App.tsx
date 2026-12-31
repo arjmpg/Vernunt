@@ -6473,7 +6473,7 @@ export default function App() {
                   { id: 'all', label: 'All' },
                   { id: 'play', label: '🧸 Social' },
                   { id: 'learning', label: '🎪 Learning' },
-                  { id: 'finance', label: '💰 Family' },
+                  { id: 'finance', label: '₹ Family' },
                   { id: 'tools', label: '🛡️ Tools' },
                 ].map((cat) => (
                   <button

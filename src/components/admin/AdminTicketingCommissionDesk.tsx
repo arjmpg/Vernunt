@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { 
   Ticket, Percent, Users, Award, Sliders, Calculator, Plus, 
   Trash2, Edit3, Save, CheckCircle, RefreshCw, AlertTriangle, 
-  HelpCircle, ChevronRight, ArrowRight, ShieldCheck, Sparkles, X, DollarSign, Check, FileSpreadsheet, Trophy, Layers
+  HelpCircle, ChevronRight, ArrowRight, ShieldCheck, Sparkles, X, Check, FileSpreadsheet, Trophy, Layers
 } from 'lucide-react';
 import { CommunityEvent, ChildProfile } from '../../types.ts';
 import EventWiseUsersManager from '../events/EventWiseUsersManager.tsx';

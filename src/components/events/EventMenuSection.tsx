@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  Utensils, Plus, Trash2, Image as ImageIcon, Check, DollarSign, 
+  Utensils, Plus, Trash2, Image as ImageIcon, Check, 
   ShoppingCart, AlertCircle, Sparkles, ChevronDown, ChevronUp, Leaf
 } from 'lucide-react';
 import { EventMenuItem, EventSelectedMenuItem } from '../../types.ts';

@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import {
-  Store, Package, ShoppingCart, DollarSign, Tag, MessageSquare, Settings,
+  Store, Package, ShoppingCart, IndianRupee, Tag, MessageSquare, Settings,
   Plus, Search, Filter, CheckCircle2, AlertCircle, Clock, Truck, Download,
   Eye, Edit, Trash2, ShieldCheck, ArrowUpRight, ArrowLeft, Users, Building,
   CreditCard, Sparkles, X, Check, Bell, Printer, Share2, AlertTriangle, ChevronRight,
@@ -1482,7 +1482,7 @@ export const VendorDashboard: React.FC<VendorDashboardProps> = ({
   // NAVIGATION TABS DEFINITIONS (18 ITEMS)
   const NAV_ITEMS: { id: VendorTabKey; label: string; icon: any; count?: number; group: string }[] = [
     // Group 1: Core
-    { id: 'overview', label: 'Dashboard Overview', icon: DollarSign, group: 'Core' },
+    { id: 'overview', label: 'Dashboard Overview', icon: IndianRupee, group: 'Core' },
     { id: 'profile', label: 'Vendor Profile & KYC', icon: Building, group: 'Core' },
     
     // Group 2: Catalog

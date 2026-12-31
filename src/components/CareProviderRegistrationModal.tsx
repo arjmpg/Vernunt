@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { DaycarePlayhomeProfile, ChildProfile, CareProviderType } from '../types.ts';
 import { 
-  X, ShieldCheck, MapPin, DollarSign, Clock, Baby, 
+  X, ShieldCheck, MapPin, Clock, Baby, 
   Home, Check, Sparkles, Plus, Trash2, Camera, Info, Eye,
   Navigation, UserCheck, HeartHandshake, Briefcase, Zap,
   Scale, FileText, AlertTriangle
@@ -319,7 +319,7 @@ export default function CareProviderRegistrationModal({
               💼 Care Jobs &amp; Earning Creator
             </span>
             <span className="text-[10px] font-extrabold bg-amber-400 text-slate-950 px-2.5 py-0.5 rounded-full shadow-2xs">
-              💰 Host at Home or Visit Parents
+              ₹ Host at Home or Visit Parents
             </span>
           </div>
 

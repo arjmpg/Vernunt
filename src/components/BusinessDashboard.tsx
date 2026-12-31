@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { CommunityEvent, Booking, ChildProfile } from '../types.ts';
-import { Award, ShieldCheck, TrendingUp, DollarSign, Percent, Settings, Edit3, Save, Users, CreditCard, Layers, ArrowRight, Sparkles, Check, FileText, Trash2, ShieldAlert, CheckCircle, XCircle, QrCode, UserCheck, Clock, FileSpreadsheet } from 'lucide-react';
+import { Award, ShieldCheck, TrendingUp, Percent, Settings, Edit3, Save, Users, CreditCard, Layers, ArrowRight, Sparkles, Check, FileText, Trash2, ShieldAlert, CheckCircle, XCircle, QrCode, UserCheck, Clock, FileSpreadsheet } from 'lucide-react';
 import confettiDefault from 'canvas-confetti';
 import { db, auth, handleFirestoreError, OperationType } from '../utils/firebase.ts';
 import { doc, updateDoc, deleteDoc, collection, onSnapshot, setDoc } from 'firebase/firestore';
