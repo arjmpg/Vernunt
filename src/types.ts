@@ -622,6 +622,12 @@ export interface CommunityEvent {
   joined: boolean;
   category: string;
   photoUrl: string;
+  videoUrl?: string;
+  galleryImages?: string[];
+  minAge?: number;
+  accompanyingParentFee?: number; // Extra fee per accompanying parent / extra person (0 extra when solo)
+  accompanyingParentLabel?: string;
+  safetyFeatures?: string[];
   tags?: string[];
   ticketPrice?: number; // Base Price in INR (0 means FREE)
   commissionPercentage?: number; // Custom admin override percentage (default e.g. 10%)
@@ -734,7 +740,7 @@ export interface SportsCourtDetails {
   lightingAvailable: boolean;
   courtsCount: number;
   maxPlayersPerCourt: number;
-  slotDurationMinutes: 30 | 60 | 90 | 120;
+  slotDurationMinutes: 30 | 45 | 60 | 90 | 120;
   hourlyRate: number;
   peakHourlyRate?: number;
   peakHoursLabel?: string;
@@ -864,6 +870,8 @@ export interface Booking {
   addOnsSubtotal?: number; // Net total of selected event add-ons
   transportOptedOut?: boolean; // Whether buyer opted out of included transport
   transportDiscountAmount?: number; // Total discount applied for opting out of transport
+  accompanyingParentCount?: number; // Number of accompanying parents / extra persons added
+  accompanyingParentFeeTotal?: number; // Extra charge for accompanying parents / extra persons
   walletAmountUsed?: number; // Amount debited from wallet
   onlineAmountPaid?: number; // Remainder paid online through payment gateway
   paymentMethodUsed?: 'OnlineGateway' | 'VernuntWallet' | 'Hybrid' | 'Free';

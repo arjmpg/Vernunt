@@ -3,7 +3,7 @@ import { CommunityEvent, ChildProfile } from '../../types.ts';
 import { 
   X, Calendar, Clock, MapPin, Share2, Ticket, Sparkles, 
   CheckCircle2, ShieldCheck, Users, ExternalLink, QrCode, 
-  Copy, Check, ArrowRight, UserCheck, AlertCircle, Info, Heart
+  Copy, Check, ArrowRight, UserCheck, AlertCircle, Info, Heart, Play, Image as ImageIcon
 } from 'lucide-react';
 import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
 import { copyRichLink, getRichMetaForPathOrTab, updatePageMetadata } from '../../utils/richLinkMeta.ts';
@@ -28,6 +28,11 @@ export default function EventDetailModal({
   isBooked = false
 }: EventDetailModalProps) {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [heroMediaMode, setHeroMediaMode] = useState<'photo' | 'video'>('photo');
+
+  React.useEffect(() => {
+    setHeroMediaMode('photo');
+  }, [event?.id]);
 
   React.useEffect(() => {
     if (!event) return;
@@ -107,54 +112,94 @@ export default function EventDetailModal({
 
         {/* Scrollable Content Body */}
         <div className="overflow-y-auto flex-1">
-          {/* Hero Poster Banner */}
-          <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-slate-900 overflow-hidden">
-            <img
-              src={event.photoUrl}
-              alt={event.title}
-              className="w-full h-full object-cover"
-              referrerPolicy="no-referrer"
-            />
-            <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+          {/* Hero Poster / Video Tour Banner */}
+          <div className="relative aspect-[16/9] w-full bg-slate-900 overflow-hidden">
+            {event.videoUrl && heroMediaMode === 'video' ? (
+              <video
+                src={event.videoUrl}
+                poster={event.photoUrl}
+                controls
+                autoPlay
+                muted
+                playsInline
+                preload="metadata"
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <>
+                <img
+                  src={event.photoUrl}
+                  alt={event.title}
+                  className="w-full h-full object-cover"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/20 to-transparent pointer-events-none" />
+              </>
+            )}
 
-            {/* Badges on bottom of Hero Image */}
-            <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2 flex-wrap z-10">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className={`text-[10px] sm:text-xs font-black uppercase px-2.5 py-1 rounded-xl shadow-md backdrop-blur-md flex items-center gap-1.5 ${
-                  isCourt
-                    ? 'bg-teal-600/95 text-white border border-teal-300/40'
-                    : subCategoryKey === 'classes'
-                    ? 'bg-purple-600/90 text-white border border-purple-400/30'
-                    : subCategoryKey === 'activity'
-                    ? 'bg-emerald-600/90 text-white border border-emerald-400/30'
-                    : 'bg-orange-600/90 text-white border border-orange-400/30'
-                }`}>
-                  <span>{isCourt ? '🎾' : subCategoryMeta.emoji}</span>
-                  <span>{isCourt ? 'Court Booking' : subCategoryKey === 'classes' ? 'Class' : subCategoryKey === 'activity' ? 'Activity' : '1–7d Event'}</span>
-                </span>
+            {/* Media Switcher (Photo / Aerial Video Tour) */}
+            {event.videoUrl && (
+              <div className="absolute top-14 left-4 z-20 inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950/70 backdrop-blur-md border border-white/15">
+                <button
+                  type="button"
+                  onClick={() => setHeroMediaMode('photo')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                    heroMediaMode === 'photo'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-white/90 hover:text-white'
+                  }`}
+                >
+                  <ImageIcon className="w-3.5 h-3.5" />
+                  <span>Photo</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHeroMediaMode('video')}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                    heroMediaMode === 'video'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-white/90 hover:text-white'
+                  }`}
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Video Tour</span>
+                </button>
+              </div>
+            )}
 
-                <span className="text-[10px] sm:text-xs font-extrabold uppercase px-2.5 py-1 rounded-xl bg-slate-900/80 text-amber-300 border border-amber-400/30 backdrop-blur-md">
-                  {isCourt
-                    ? `${event.courtDetails?.sportType || event.category || 'Sports Court'}${event.courtDetails?.courtSubType ? ` • ${event.courtDetails.courtSubType}` : ''}`
-                    : event.classSubCategory
-                    ? `${event.classCategory || 'Class'} • ${event.classSubCategory}`
-                    : event.category || 'Community Gathering'}
-                </span>
-
-                {isBooked && (
-                  <span className="text-[10px] sm:text-xs font-black uppercase px-2.5 py-1 rounded-xl bg-emerald-600 text-white shadow-md flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{isCourt ? 'Slot Booked ✓' : 'Pass Booked ✓'}</span>
+            {/* Bottom Hero Overlay Info (kept minimal when video is playing so controls stay clear) */}
+            {heroMediaMode !== 'video' && (
+              <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between gap-2 flex-wrap z-10">
+                <div className="flex items-center gap-2 text-xs text-white/95 font-semibold">
+                  <span>
+                    {isCourt
+                      ? `${event.courtDetails?.sportType || 'Sports Court'} · ${event.courtDetails?.courtsCount || 1} Court${(event.courtDetails?.courtsCount || 1) > 1 ? 's' : ''}`
+                      : subCategoryKey === 'classes'
+                      ? `${event.classSubCategory || event.category || 'Coaching Class'}`
+                      : event.category || 'Event'}
                   </span>
-                )}
-              </div>
+                  {(event.minAge || event.targetAgeRange) && (
+                    <>
+                      <span aria-hidden="true" className="text-white/50">·</span>
+                      <span>Ages {event.minAge ? `${event.minAge}+` : event.targetAgeRange}</span>
+                    </>
+                  )}
+                  {isBooked && (
+                    <>
+                      <span aria-hidden="true" className="text-white/50">·</span>
+                      <span className="inline-flex items-center gap-1 text-emerald-300 font-bold">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        Booked
+                      </span>
+                    </>
+                  )}
+                </div>
 
-              {/* Price Pill */}
-              <div className="px-3 py-1 rounded-xl bg-white text-slate-900 font-black text-sm shadow-lg flex items-center gap-1">
-                <Ticket className="w-3.5 h-3.5 text-orange-600" />
-                <span>{isFree ? 'FREE Entry' : isCourt ? `₹${event.ticketPrice}/hr` : `₹${event.ticketPrice}`}</span>
+                <div className="px-3 py-1 rounded-xl bg-white text-slate-900 font-black text-sm shadow-lg tabular-nums">
+                  {isFree ? 'Free' : isCourt ? `₹${event.ticketPrice}/hr` : `From ₹${event.ticketPrice}`}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Main Details Body */}
@@ -186,38 +231,81 @@ export default function EventDetailModal({
               </div>
             </div>
 
-            {/* Key Information Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl">
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-orange-100/80 text-orange-600 flex items-center justify-center shrink-0">
-                  <Calendar className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Date</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-800 block">{event.date}</span>
-                </div>
+            {/* Quick-Scan Pricing & Venue Summary */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 bg-slate-50 border border-slate-200/80 rounded-2xl text-xs">
+              <div>
+                <span className="text-[11px] font-medium text-slate-500 block">Age Group</span>
+                <span className="font-bold text-slate-900 mt-0.5 block">
+                  {event.minAge ? `${event.minAge}+ Years` : event.targetAgeRange || 'All Ages'}
+                </span>
               </div>
-
-              <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-xl bg-amber-100/80 text-amber-600 flex items-center justify-center shrink-0">
-                  <Clock className="w-4 h-4" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Time & Duration</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-800 block">{event.time || '10:00 AM onwards'}</span>
-                </div>
+              <div>
+                <span className="text-[11px] font-medium text-slate-500 block">Timing</span>
+                <span className="font-bold text-slate-900 mt-0.5 block truncate" title={event.time}>
+                  {event.courtDetails?.operatingHours || event.time || '6:00 AM – 9:00 PM'}
+                </span>
               </div>
-
-              <div className="flex items-start gap-3 sm:col-span-2 pt-2 border-t border-slate-200/60">
-                <div className="w-9 h-9 rounded-xl bg-rose-100/80 text-rose-600 flex items-center justify-center shrink-0">
-                  <MapPin className="w-4 h-4" />
+              <div>
+                <span className="text-[11px] font-medium text-slate-500 block">Solo / Normal</span>
+                <span className="font-bold text-emerald-700 mt-0.5 block tabular-nums">
+                  {isFree ? 'Free' : `₹${event.ticketPrice}${isCourt ? ' / hr' : ''}`}
+                </span>
+              </div>
+              <div>
+                <span className="text-[11px] font-medium text-slate-500 block">Accompanying Parent</span>
+                <span className="font-bold text-slate-900 mt-0.5 block tabular-nums">
+                  {event.accompanyingParentFee ? `+₹${event.accompanyingParentFee} / person` : 'Included'}
+                </span>
+              </div>
+              <div className="col-span-2 sm:col-span-4 pt-2.5 mt-0.5 border-t border-slate-200/70 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MapPin className="w-4 h-4 text-slate-500 shrink-0" />
+                  <span className="font-semibold text-slate-800 truncate">{event.venueAddressDetails || event.location}</span>
                 </div>
-                <div className="min-w-0 flex-1">
-                  <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block">Venue Location</span>
-                  <span className="text-xs sm:text-sm font-bold text-slate-800 block">{event.location}</span>
-                </div>
+                {event.googleMapsUrl && (
+                  <a
+                    href={event.googleMapsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-semibold text-emerald-700 hover:underline shrink-0 whitespace-nowrap"
+                  >
+                    Map ↗
+                  </a>
+                )}
               </div>
             </div>
+
+            {/* Accompanying Parent Fee Clarity Strip */}
+            {event.accompanyingParentFee && event.accompanyingParentFee > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 rounded-2xl bg-emerald-50/70 border border-emerald-200/80 text-xs">
+                <div className="text-slate-800">
+                  <span className="font-bold text-slate-900">Simple per-person pricing: </span>
+                  Solo booking is charged at the normal rate. Add an accompanying parent or extra person for{' '}
+                  <strong className="text-emerald-800 tabular-nums">+₹{event.accompanyingParentFee} per person</strong>.
+                </div>
+              </div>
+            )}
+
+            {/* Kid Safety & First-Aid Checklist */}
+            {event.safetyFeatures && event.safetyFeatures.length > 0 && (
+              <div className="space-y-2.5">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Kid Safety &amp; Care on Site</span>
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {event.safetyFeatures.map((item, idx) => (
+                    <div
+                      key={idx}
+                      className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-medium text-slate-800"
+                    >
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* External Online Class Notice (e.g. Learn Geeta) */}
             {event.externalRegistrationUrl && (
@@ -343,18 +431,20 @@ export default function EventDetailModal({
                   </div>
                 )}
 
-                {((event.courtDetails.bookingTimeSlots && event.courtDetails.bookingTimeSlots.length > 0) || (event.recurringSlots && event.recurringSlots.length > 0)) && (
-                  <div className="space-y-1">
-                    <span className="text-[10px] font-black uppercase text-teal-800 tracking-wider">Available Bookable Slots</span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {(event.courtDetails.bookingTimeSlots?.length ? event.courtDetails.bookingTimeSlots : event.recurringSlots || []).map((slot: string, idx: number) => (
-                        <span key={idx} className="px-2.5 py-1 rounded-lg bg-white border border-teal-300 text-[11px] font-bold text-slate-800">
-                          🕐 {slot}
-                        </span>
-                      ))}
+                <div className="p-3 rounded-xl bg-white border border-teal-200 flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-teal-600 shrink-0" />
+                    <div>
+                      <span className="text-[10px] font-black uppercase text-teal-800 tracking-wider block">Slot Timing</span>
+                      <span className="text-sm font-black text-slate-900 tabular-nums">
+                        {event.courtDetails.operatingHours || '6:00 AM – 9:00 PM'}
+                      </span>
                     </div>
                   </div>
-                )}
+                  <span className="text-[11px] font-semibold text-teal-800">
+                    Hourly slot &amp; players selected at booking
+                  </span>
+                </div>
 
                 {(event.courtDetails.rulesAndShoePolicy || event.courtDetails.cancellationPolicy) && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
@@ -385,30 +475,32 @@ export default function EventDetailModal({
               </p>
             </div>
 
-            {/* What's Included / Highlights */}
-            <div className="space-y-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
-                Event Features & Verification
-              </h3>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Age-Appropriate & Safe</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Instant Digital QR Pass</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>WhatsApp & SMS Updates</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                  <span>Verified Organizer Gate Desk</span>
+            {/* What's Included / Highlights (skip when dedicated safetyFeatures list is shown) */}
+            {(!event.safetyFeatures || event.safetyFeatures.length === 0) && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+                  Event Features &amp; Verification
+                </h3>
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Age-Appropriate &amp; Safe</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Instant Digital QR Pass</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>WhatsApp &amp; SMS Updates</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-2 text-slate-700 font-medium">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <span>Verified Organizer Gate Desk</span>
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
             {/* Tags row */}
             {event.tags && event.tags.length > 0 && (
@@ -424,41 +516,43 @@ export default function EventDetailModal({
               </div>
             )}
 
-            {/* Social Share Callout Box */}
-            <div className="p-3.5 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/50 rounded-2xl border border-orange-200 flex items-center justify-between gap-3 flex-wrap">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0">
-                  <Share2 className="w-4 h-4" />
+            {/* Social Share Callout Box (hidden on focused court/coaching listings to keep view clean) */}
+            {!isCourt && !event.videoUrl && (
+              <div className="p-3.5 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/50 rounded-2xl border border-orange-200 flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0">
+                    <Share2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <span className="text-xs font-black text-slate-900 block leading-tight">
+                      Invite Friends &amp; Family
+                    </span>
+                    <span className="text-[11px] text-slate-600 block">
+                      Share directly on WhatsApp, X, Facebook or copy link
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-xs font-black text-slate-900 block leading-tight">
-                    Invite Friends & Family
-                  </span>
-                  <span className="text-[11px] text-slate-600 block">
-                    Share directly on WhatsApp, X, Facebook or copy link
-                  </span>
-                </div>
-              </div>
 
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyLink}
-                  className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
-                >
-                  {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onShare(event)}
-                  className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-xs"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                  <span>Share 📤</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopyLink}
+                    className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-slate-900 text-xs font-bold transition flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedLink ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedLink ? 'Copied!' : 'Copy Link'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onShare(event)}
+                    className="px-3 py-1.5 rounded-lg bg-orange-600 hover:bg-orange-700 text-white text-xs font-black transition flex items-center gap-1 cursor-pointer shadow-xs"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share</span>
+                  </button>
+                </div>
               </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -501,12 +595,14 @@ export default function EventDetailModal({
                 {isBooked
                   ? isCourt
                     ? 'View My Booking'
-                    : 'View My Pass 🎟️'
+                    : 'View My Pass'
                   : isFree
-                  ? 'Register for Free 🎟️'
+                  ? 'Register for Free'
                   : isCourt
-                  ? 'Book Court Slot 🎾'
-                  : 'Book Passes 🎟️'}
+                  ? 'Book Court Slot'
+                  : subCategoryKey === 'classes'
+                  ? 'Book Class / Trial'
+                  : 'Book Passes'}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>

@@ -6677,6 +6677,40 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       const passId = String(ticketNumber || booking?.ticketNumber || `VERN-EVT-${booking?.id?.slice(-6) || Date.now().toString().slice(-6)}`).toUpperCase();
       const viewUrl = String(ticketViewUrl || `https://app.vernunt.com/?tab=events&ticket=${encodeURIComponent(passId)}`);
 
+      // Server-side private host contact lookup (released ONLY after successful payment & booking confirmation)
+      const bookingStatusLower = String(booking?.status || 'confirmed').toLowerCase();
+      const paymentStatusLower = String(booking?.paymentStatus || '').toLowerCase();
+      const isConfirmedAndPaid =
+        !['pending', 'failed', 'cancelled', 'refunded'].includes(bookingStatusLower) &&
+        !['pending', 'failed', 'cancelled', 'refunded'].includes(paymentStatusLower) &&
+        (isFree || Boolean(booking?.paymentId) || paymentStatusLower === 'paid' || bookingStatusLower === 'confirmed');
+      const isTopspinBooking =
+        String(event?.id || booking?.itemId || '').toLowerCase().includes('topspin') ||
+        eventTitle.toLowerCase().includes('topspin') ||
+        hostName.toLowerCase().includes('topspin');
+      const confirmedHostPhone = isConfirmedAndPaid
+        ? String(
+            (isTopspinBooking ? '+91 98443 27980' : '') ||
+              event?.organizerPhone ||
+              event?.organizerContact?.phone ||
+              event?.bookingHelpPhone ||
+              ''
+          ).trim()
+        : '';
+      const confirmedHostEmail = isConfirmedAndPaid
+        ? String(
+            (isTopspinBooking
+              ? eventTitle.toLowerCase().includes('coaching')
+                ? 'playersbox.topspin@gmail.com'
+                : 'info@topspintennis.in'
+              : '') ||
+              event?.organizerEmail ||
+              event?.organizerContact?.email ||
+              ''
+          ).trim()
+        : '';
+      const confirmedHostWebsite = isConfirmedAndPaid && isTopspinBooking ? 'https://topspintennis.in' : '';
+
       console.log(`[Ticket Notification Engine] 📧 Generating PDF Ticket + QR Code for ${targetEmail} (#${passId})`);
 
       // Generate real PDF Admission Pass with embedded scannable QR code
@@ -6717,6 +6751,9 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
           <div class="details-row"><span class="details-label">Attendee</span><span class="details-value">${escapeHtml(attendeeDisplay)}</span></div>
           <div class="details-row"><span class="details-label">Tier &amp; Quantity</span><span class="details-value">${escapeHtml(tierName)} × ${quantity}</span></div>
           <div class="details-row"><span class="details-label">Organizer</span><span class="details-value">${escapeHtml(hostName)}</span></div>
+          ${confirmedHostPhone ? `<div class="details-row"><span class="details-label">Host Phone</span><span class="details-value"><a href="tel:${escapeHtml(confirmedHostPhone.replace(/[^+\d]/g, ''))}" style="color:#0f172a;text-decoration:none;font-weight:700;">${escapeHtml(confirmedHostPhone)}</a></span></div>` : ''}
+          ${confirmedHostEmail ? `<div class="details-row"><span class="details-label">Host Email</span><span class="details-value"><a href="mailto:${escapeHtml(confirmedHostEmail)}" style="color:#0f172a;text-decoration:none;font-weight:700;">${escapeHtml(confirmedHostEmail)}</a></span></div>` : ''}
+          ${confirmedHostWebsite ? `<div class="details-row"><span class="details-label">Host Website</span><span class="details-value"><a href="${escapeHtml(confirmedHostWebsite)}" style="color:#0f172a;text-decoration:none;">${escapeHtml(confirmedHostWebsite)}</a></span></div>` : ''}
           <div class="details-row"><span class="details-label">Admission Fee</span><span class="details-value"><span class="status-pill status-paid">${escapeHtml(feeDisplay)}</span></span></div>
         </div>
 
@@ -6754,6 +6791,9 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         `Attendee: ${attendeeDisplay}`,
         `Ticket Tier: ${tierName} x ${quantity}`,
         `Admission Fee: ${feeDisplay}`,
+        ...(confirmedHostPhone ? [`Host Phone: ${confirmedHostPhone}`] : []),
+        ...(confirmedHostEmail ? [`Host Email: ${confirmedHostEmail}`] : []),
+        ...(confirmedHostWebsite ? [`Host Website: ${confirmedHostWebsite}`] : []),
         '',
         `Open Live Digital Pass: ${viewUrl}`,
         '',
@@ -6844,10 +6884,50 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
       const eventTime = booking?.timeSelected || event?.time || "";
       const passId = ticketNumber || booking?.ticketNumber || `VERN-EVT-${booking?.id?.slice(-6) || "PASS"}`;
       const viewUrl = ticketViewUrl || `https://app.vernunt.com/?tab=events&ticket=${passId}`;
+      const rawTitle = String(booking?.itemTitle || event?.title || "");
+      const rawHost = String(event?.hostName || "");
+      const smsBookingStatusLower = String(booking?.status || "confirmed").toLowerCase();
+      const smsPaymentStatusLower = String(booking?.paymentStatus || "").toLowerCase();
+      const smsIsFree = Number(booking?.amountPaid || 0) === 0;
+      const smsIsConfirmedAndPaid =
+        !["pending", "failed", "cancelled", "refunded"].includes(smsBookingStatusLower) &&
+        !["pending", "failed", "cancelled", "refunded"].includes(smsPaymentStatusLower) &&
+        (smsIsFree || Boolean(booking?.paymentId) || smsPaymentStatusLower === "paid" || smsBookingStatusLower === "confirmed");
+      const isTopspinSms =
+        String(event?.id || booking?.itemId || "").toLowerCase().includes("topspin") ||
+        rawTitle.toLowerCase().includes("topspin") ||
+        rawHost.toLowerCase().includes("topspin");
+      const smsHostPhone = smsIsConfirmedAndPaid
+        ? String(
+            (isTopspinSms ? "+91 98443 27980" : "") ||
+              event?.organizerPhone ||
+              event?.organizerContact?.phone ||
+              event?.bookingHelpPhone ||
+              ""
+          ).trim()
+        : "";
+      const smsHostEmail = smsIsConfirmedAndPaid
+        ? String(
+            (isTopspinSms
+              ? rawTitle.toLowerCase().includes("coaching")
+                ? "playersbox.topspin@gmail.com"
+                : "info@topspintennis.in"
+              : "") ||
+              event?.organizerEmail ||
+              event?.organizerContact?.email ||
+              ""
+          ).trim()
+        : "";
+      const contactSnippet = [
+        smsHostPhone ? `Host: ${smsHostPhone}` : "",
+        smsHostEmail ? smsHostEmail : "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
 
       console.log(`[Ticket Notification Engine] 📱 Dispatching Gate SMS to ${targetPhone} for #${passId}`);
 
-      const smsText = `🎉 Vernunt: Pass #${passId} confirmed for "${eventTitle}" on ${eventDate} @ ${eventTime}. View & Save PDF Pass: ${viewUrl}`;
+      const smsText = `Vernunt: Pass #${passId} confirmed for "${eventTitle}" on ${eventDate} @ ${eventTime}.${contactSnippet ? ` ${contactSnippet}.` : ""} View & Save PDF Pass: ${viewUrl}`;
 
       return res.json({
         success: true,
@@ -6855,6 +6935,7 @@ Thank you for asking about **"${message.slice(0, 60)}${message.length > 60 ? '..
         ticketNumber: passId,
         smsText,
         viewUrl,
+        hostContactIncluded: Boolean(contactSnippet),
         message: `Gate SMS pass sent to ${targetPhone}.`,
         timestamp: new Date().toISOString()
       });

@@ -4,9 +4,10 @@ import {
   X, Calendar, Clock, MapPin, Ticket, Share2, 
   UserCheck, ExternalLink, Sparkles, Navigation, 
   CheckCircle2, ShieldCheck, Tag, Users, ArrowRight,
-  Layers, Info, Award, Bus, Compass, Phone, Utensils, CalendarPlus, ChevronDown, Download
+  Layers, Info, Award, Bus, Compass, Phone, Utensils, CalendarPlus, ChevronDown, Download,
+  Play, Image as ImageIcon, Minus, Plus
 } from 'lucide-react';
-import { getGatheringSubCategory, GATHERING_SUBCATEGORIES } from '../../utils/gatheringCategories.ts';
+import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
 import { generateEventJsonLd } from '../../utils/eventUrls.ts';
 import { buildGoogleCalendarUrl, downloadAppleCalendarIcs } from '../../utils/calendarExport.ts';
 import AdminEventAddOnsManager from './AdminEventAddOnsManager.tsx';
@@ -69,10 +70,14 @@ export default function EventDetailCardModal({
   );
   const [showCalendarOptions, setShowCalendarOptions] = useState(false);
   const [icsDownloaded, setIcsDownloaded] = useState(false);
+  const [heroMediaMode, setHeroMediaMode] = useState<'photo' | 'video'>('photo');
+  const [selectedPlayers, setSelectedPlayers] = useState<number>(1);
 
   useEffect(() => {
     setShowCalendarOptions(false);
     setIcsDownloaded(false);
+    setHeroMediaMode('photo');
+    setSelectedPlayers(1);
   }, [event?.id]);
 
   useEffect(() => {
@@ -102,13 +107,17 @@ export default function EventDetailCardModal({
 
   const subCategoryKey = getGatheringSubCategory(event);
   const subCategoryMeta = GATHERING_SUBCATEGORIES[subCategoryKey];
+  const isCourt = isSportsCourtEvent(event) || !!event.courtDetails?.operatingHours;
+  const maxPlayers = Math.max(1, event.courtDetails?.maxPlayersPerCourt || 4);
+  const slotHoursLabel = event.courtDetails?.operatingHours || event.time || '6:00 AM – 9:00 PM';
 
-  const isFree = !event.ticketPrice || event.ticketPrice === 0;
+  const ticketPriceValue = event.ticketPrice ?? 0;
+  const isFree = ticketPriceValue === 0;
   const priceDisplay = isFree
     ? 'FREE Entry'
     : event.minBatchSize
-    ? `Starts ₹${event.ticketPrice.toLocaleString('en-IN')}`
-    : `₹${event.ticketPrice.toLocaleString('en-IN')}`;
+    ? `Starts ₹${ticketPriceValue.toLocaleString('en-IN')}`
+    : `₹${ticketPriceValue.toLocaleString('en-IN')}`;
   const isFull = (event as any).status === 'Full';
   const isPast = isEventExpired(event);
 
@@ -140,15 +149,57 @@ export default function EventDetailCardModal({
       >
         {/* Visual Poster & Header Hero */}
         <div className="relative aspect-[16/9] sm:aspect-[21/9] w-full bg-slate-900 overflow-hidden shrink-0">
-          <img 
-            src={event.photoUrl || '/bhagavad-geeta-class.svg'} 
-            alt={event.title}
-            className="w-full h-full object-cover"
-            onError={(e) => {
-              (e.target as HTMLImageElement).src = '/bhagavad-geeta-class.svg';
-            }}
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent" />
+          {event.videoUrl && heroMediaMode === 'video' ? (
+            <video
+              src={event.videoUrl}
+              poster={event.photoUrl}
+              controls
+              autoPlay
+              muted
+              playsInline
+              loop
+              className="w-full h-full object-cover bg-black"
+            />
+          ) : (
+            <img 
+              src={event.photoUrl || '/bhagavad-geeta-class.svg'} 
+              alt={event.title}
+              className="w-full h-full object-cover"
+              onError={(e) => {
+                (e.target as HTMLImageElement).src = '/bhagavad-geeta-class.svg';
+              }}
+            />
+          )}
+          <div className={`absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent ${heroMediaMode === 'video' ? 'pointer-events-none opacity-65' : ''}`} />
+
+          {event.videoUrl && (
+            <div className="absolute bottom-3 right-4 z-20 flex items-center gap-1 bg-slate-950/80 backdrop-blur-md p-1 rounded-xl border border-white/20">
+              <button
+                type="button"
+                onClick={() => setHeroMediaMode('photo')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                  heroMediaMode === 'photo'
+                    ? 'bg-white text-slate-950'
+                    : 'text-white/80 hover:text-white'
+                }`}
+              >
+                <ImageIcon className="w-3 h-3" />
+                <span>Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setHeroMediaMode('video')}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer ${
+                  heroMediaMode === 'video'
+                    ? 'bg-emerald-500 text-white'
+                    : 'text-white/80 hover:text-white'
+                }`}
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>Video Tour</span>
+              </button>
+            </div>
+          )}
 
           {/* Floating Top Controls */}
           <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
@@ -253,7 +304,9 @@ export default function EventDetailCardModal({
               </div>
               <div className="min-w-0 flex-1">
                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Timing</span>
-                <span className="text-xs font-black text-slate-800 block leading-snug break-words">{event.time || 'Schedule in info'}</span>
+                <span className="text-xs font-black text-slate-800 block leading-snug break-words">
+                  {isCourt ? slotHoursLabel : (event.time || 'Schedule in info')}
+                </span>
               </div>
             </div>
 
@@ -389,15 +442,28 @@ export default function EventDetailCardModal({
               </div>
             </div>
 
-            <a
-              href={mapsUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shrink-0 shadow-2xs cursor-pointer"
-            >
-              <Navigation className="w-3.5 h-3.5 text-amber-600" />
-              <span>Get Directions ↗</span>
-            </a>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              {event.externalPortalUrl && (
+                <a
+                  href={event.externalPortalUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-slate-600" />
+                  <span>Website ↗</span>
+                </a>
+              )}
+              <a
+                href={mapsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-2 rounded-xl bg-white hover:bg-amber-100 text-amber-800 border border-amber-300 font-extrabold text-xs transition flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+              >
+                <Navigation className="w-3.5 h-3.5 text-amber-600" />
+                <span>Get Directions ↗</span>
+              </a>
+            </div>
           </div>
 
           {/* External Official Checkout / Registration Banner */}
@@ -504,18 +570,128 @@ export default function EventDetailCardModal({
             </div>
           )}
 
-          {/* Recurring Schedule / Sessions (if available) */}
-          {event.recurringSlots && event.recurringSlots.length > 0 && (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-blue-500" />
-                <span>Available Batches &amp; Time Slots</span>
-              </h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {event.recurringSlots.map((slot, idx) => (
-                  <div key={idx} className="p-2.5 rounded-xl bg-blue-50/50 border border-blue-200 text-xs font-semibold text-blue-950 flex items-center gap-2">
-                    <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    <span>{slot}</span>
+          {/* Slot Timing & Number of Players */}
+          {isCourt ? (
+            <div className="space-y-3">
+              <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                    <Clock className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block">
+                      Slot Timing
+                    </span>
+                    <span className="text-sm sm:text-base font-black text-slate-900 tabular-nums block">
+                      {slotHoursLabel}
+                    </span>
+                  </div>
+                </div>
+                <span className="text-[11px] font-semibold text-emerald-800 bg-white border border-emerald-200 px-2.5 py-1 rounded-lg shrink-0">
+                  Pick exact hour at booking
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Users className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+                      Number of Players
+                    </span>
+                  </div>
+                  <span className="text-xs font-black text-emerald-700 tabular-nums">
+                    {selectedPlayers} {selectedPlayers === 1 ? 'Player' : 'Players'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {Array.from({ length: maxPlayers }, (_, idx) => idx + 1).map((num) => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setSelectedPlayers(num)}
+                        className={`min-w-[44px] h-9 px-3 rounded-xl text-xs font-black border transition cursor-pointer tabular-nums ${
+                          selectedPlayers === num
+                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-400'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlayers((p) => Math.max(1, p - 1))}
+                      disabled={selectedPlayers <= 1}
+                      className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      aria-label="Decrease players"
+                    >
+                      <Minus className="w-3.5 h-3.5 text-slate-700" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedPlayers((p) => Math.min(maxPlayers, p + 1))}
+                      disabled={selectedPlayers >= maxPlayers}
+                      className="w-8 h-8 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center cursor-pointer"
+                      aria-label="Increase players"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-slate-700" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : (
+            event.recurringSlots && event.recurringSlots.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-blue-500" />
+                  <span>Available Batches &amp; Time Slots</span>
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {event.recurringSlots.map((slot, idx) => (
+                    <div key={idx} className="p-2.5 rounded-xl bg-blue-50/50 border border-blue-200 text-xs font-semibold text-blue-950 flex items-center gap-2">
+                      <Clock className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                      <span>{slot}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )
+          )}
+
+          {/* Accompanying Parent Pricing Note */}
+          {event.accompanyingParentFee && event.accompanyingParentFee > 0 && (
+            <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 flex items-start gap-2.5 text-xs">
+              <Users className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="space-y-0.5">
+                <span className="font-extrabold text-amber-950 block">
+                  Solo Player: Normal Rate · +{`₹${event.accompanyingParentFee}`}/person for {event.accompanyingParentLabel || 'Accompanying Parent'}
+                </span>
+                <p className="text-[11px] text-amber-900/80">
+                  {event.minAge ? `Ages ${event.minAge}+ yrs. ` : ''}Normal charges apply if attending alone; add accompanying parents during booking.
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* Kid Safety & First-Aid Checklist */}
+          {event.safetyFeatures && event.safetyFeatures.length > 0 && (
+            <div className="p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                <h3 className="text-xs font-black uppercase tracking-wider text-emerald-900">
+                  Kid Safety &amp; Care on Site
+                </h3>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {event.safetyFeatures.map((item, idx) => (
+                  <div key={idx} className="flex items-start gap-2 text-xs text-emerald-950">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span className="leading-snug">{item}</span>
                   </div>
                 ))}
               </div>
@@ -710,12 +886,14 @@ export default function EventDetailCardModal({
           )}
 
           {/* Trust & Safety Assurance */}
-          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3 text-xs text-slate-600">
-            <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
-            <p className="text-[11px] leading-relaxed">
-              <strong>Vernunt Community Protection:</strong> All listed organizers undergo identity validation and safety audits. Digital tickets with dynamic QR security are delivered instantly to your account.
-            </p>
-          </div>
+          {!(event.safetyFeatures && event.safetyFeatures.length > 0) && (
+            <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 flex items-center gap-3 text-xs text-slate-600">
+              <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0" />
+              <p className="text-[11px] leading-relaxed">
+                <strong>Vernunt Community Protection:</strong> All listed organizers undergo identity validation and safety audits. Digital tickets with dynamic QR security are delivered instantly to your account.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Sticky Action Footer */}
@@ -769,13 +947,28 @@ export default function EventDetailCardModal({
                 type="button"
                 id="btn-detail-proceed-booking"
                 onClick={() => {
+                  try {
+                    if (isCourt) {
+                      sessionStorage.setItem(`vernunt_prefill_players_${event.id}`, String(selectedPlayers));
+                    }
+                  } catch {
+                    // ignore storage errors
+                  }
                   onClose();
                   onBookEvent(event);
                 }}
                 className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-xs sm:text-sm shadow-md shadow-orange-500/25 transition flex items-center gap-2 cursor-pointer active:scale-95"
               >
                 <Ticket className="w-4 h-4" />
-                <span>{isFree ? 'Book Free Pass' : `Book Pass (${priceDisplay})`}</span>
+                <span>
+                  {isFree
+                    ? 'Book Free Pass'
+                    : isCourt
+                    ? `Book Court Slot (${priceDisplay})`
+                    : subCategoryKey === 'classes'
+                    ? `Book Class (${priceDisplay})`
+                    : `Book Pass (${priceDisplay})`}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             )}

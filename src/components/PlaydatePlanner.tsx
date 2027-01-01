@@ -12,6 +12,7 @@ import { PlaydateActivitySuggestions } from './PlaydateActivitySuggestions.tsx';
 import { sendPlaydateRequestPush, sendPlaydateConfirmedPush } from '../utils/fcmMessaging.ts';
 import { recordParentMlFeedback, getParentMlState } from '../utils/parentMlEngine.ts';
 import { dispatchEmailNotification } from '../utils/firebaseEmailAuth.ts';
+import { deduplicatePlaymates } from '../utils/deduplicatePlaymates.ts';
 
 export interface PlayLocation {
   id: string;
@@ -1010,7 +1011,7 @@ export default function PlaydatePlanner({
                     onChange={(e) => setGuestId(e.target.value)}
                     className="px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-4 focus:ring-orange-200 focus:bg-white transition"
                   >
-                    {playmates.map(p => (
+                    {deduplicatePlaymates(playmates, { excludeInvalidChildren: true }).map(p => (
                       <option key={p.id} value={p.id}>{p.childName} ({p.gradeLevel})</option>
                     ))}
                   </select>

@@ -102,8 +102,24 @@ export default function EventBookingModal({
     return list;
   }, []);
 
+  const maxPlayersPerCourt = Math.max(1, event.courtDetails?.maxPlayersPerCourt || 4);
   const [selectedBookingDate, setSelectedBookingDate] = useState<string>(todayIsoDate);
   const [selectedCourtIndex, setSelectedCourtIndex] = useState<number>(1);
+  const [playerCount, setPlayerCount] = useState<number>(() => {
+    try {
+      const saved = sessionStorage.getItem(`vernunt_prefill_players_${event.id}`);
+      if (saved) {
+        sessionStorage.removeItem(`vernunt_prefill_players_${event.id}`);
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed) && parsed >= 1) {
+          return Math.min(maxPlayersPerCourt, Math.round(parsed));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 1;
+  });
 
   const allConfiguredSlots = useMemo(() => {
     const raw =
@@ -146,8 +162,9 @@ export default function EventBookingModal({
     }
   }, [selectedBookingDate, selectedCourtIndex, blockedSlotSet, allConfiguredSlots]);
 
-  // Transport Opt-Out Discount & Event Add-Ons (Built-in + Admin Custom)
+  // Transport Opt-Out Discount, Accompanying Parent / Extra Person Fee & Event Add-Ons
   const [transportOptedOut, setTransportOptedOut] = useState<boolean>(false);
+  const [accompanyingParentCount, setAccompanyingParentCount] = useState<number>(0);
   const [customAddOns, setCustomAddOns] = useState<EventAddOn[]>(() => getCachedCustomAddOns(event.id));
   const [addOnQuantities, setAddOnQuantities] = useState<Record<string, number>>({});
 
@@ -178,7 +195,7 @@ export default function EventBookingModal({
   const [buyerEmail, setBuyerEmail] = useState(userProfile?.email || 'parent@vernunt.org');
   const [buyerPhone, setBuyerPhone] = useState(userProfile?.phoneNumber || '+91 98765 43210');
   const [childName, setChildName] = useState(userProfile?.childName || '');
-  const [childAge, setChildAge] = useState<number>(userProfile?.childAge || 5);
+  const [childAge, setChildAge] = useState<number>(Math.max(event.minAge || 1, userProfile?.childAge || 5));
   const [specialNotes, setSpecialNotes] = useState('');
   const [emergencyPhone, setEmergencyPhone] = useState(userProfile?.phoneNumber || '');
 
@@ -264,9 +281,11 @@ export default function EventBookingModal({
     return list;
   }, [allEventAddOns, addOnQuantities, quantity]);
 
+  const accompanyingParentUnitFee = event.accompanyingParentFee && event.accompanyingParentFee > 0 ? event.accompanyingParentFee : 0;
+  const accompanyingParentTotal = accompanyingParentUnitFee * accompanyingParentCount;
   const addOnsSubtotal = selectedAddOns.reduce((acc, item) => acc + item.lineTotal, 0);
   const menuSubtotal = selectedMenuItems.reduce((acc, curr) => acc + (curr.price * curr.quantity), 0);
-  const subtotal = Math.max(0, ticketsSubtotal - transportDiscountAmount + addOnsSubtotal + menuSubtotal);
+  const subtotal = Math.max(0, ticketsSubtotal - transportDiscountAmount + accompanyingParentTotal + addOnsSubtotal + menuSubtotal);
 
   // Calculate Discounts
   let discountAmount = 0;
@@ -502,7 +521,15 @@ export default function EventBookingModal({
       tierId: selectedTier.id,
       childName: childName,
       childAge: childAge,
-      specialRequirements: specialNotes,
+      specialRequirements: [
+        isCourtBooking ? `Players: ${playerCount}` : '',
+        accompanyingParentCount > 0
+          ? `${event.accompanyingParentLabel || 'Accompanying Parent'}: ${accompanyingParentCount} (+₹${accompanyingParentTotal})`
+          : '',
+        specialNotes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' • '),
       emergencyPhone: emergencyPhone || buyerPhone,
       eventVenue: event.location,
       checkedIn: false,
@@ -513,6 +540,8 @@ export default function EventBookingModal({
       addOnsSubtotal: addOnsSubtotal !== 0 ? addOnsSubtotal : undefined,
       transportOptedOut: transportOptedOut || undefined,
       transportDiscountAmount: transportDiscountAmount > 0 ? transportDiscountAmount : undefined,
+      accompanyingParentCount: accompanyingParentCount > 0 ? accompanyingParentCount : undefined,
+      accompanyingParentFeeTotal: accompanyingParentTotal > 0 ? accompanyingParentTotal : undefined,
       walletAmountUsed: walletUsed > 0 ? walletUsed : undefined,
       onlineAmountPaid: onlinePaid > 0 ? onlinePaid : undefined,
       paymentMethodUsed: methodUsed,
@@ -552,11 +581,21 @@ export default function EventBookingModal({
       buyerPhone: buyerPhone || userProfile?.phoneNumber || '+91 9876543210',
       buyerEmail: buyerEmail || userProfile?.email || 'attendee@vernunt.com',
       buyerRole: userProfile?.userRole || 'eventbuyers',
+      status: 'confirmed',
       qrPassCode: ticketNum,
       bookingReference: ticketNum,
       childName: childName || buyerName || userProfile?.childName,
       childAge: childAge,
-      organizerName: event.hostName
+      organizerName: event.hostName,
+      notes: [
+        isCourtBooking ? `Players: ${playerCount}` : '',
+        accompanyingParentCount > 0
+          ? `${event.accompanyingParentLabel || 'Accompanying Parent'}: ${accompanyingParentCount} (+₹${accompanyingParentTotal})`
+          : '',
+        specialNotes.trim(),
+      ]
+        .filter(Boolean)
+        .join(' • ') || undefined
     });
 
     setStep('confirmed');
@@ -688,16 +727,16 @@ export default function EventBookingModal({
 
         {/* Step Progress Bar */}
         <div className="bg-slate-100 px-6 py-2 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-500">
-          <span className={step === 'tier_selection' ? 'text-orange-600 font-bold' : ''}>
-            1. Select Tickets
+          <span className={step === 'tier_selection' ? 'text-emerald-700 font-bold' : ''}>
+            {isCourtBooking ? '1. Slot & Players' : '1. Select Plan'}
           </span>
           <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          <span className={step === 'attendee_info' ? 'text-orange-600 font-bold' : ''}>
-            2. Attendee Details
+          <span className={step === 'attendee_info' ? 'text-emerald-700 font-bold' : ''}>
+            {isCourtBooking ? '2. Player Details' : '2. Attendee Details'}
           </span>
           <ChevronRight className="w-3.5 h-3.5 text-slate-300" />
-          <span className={step === 'otp_verify' || step === 'confirmed' ? 'text-orange-600 font-bold' : ''}>
-            3. E-Ticket Pass
+          <span className={step === 'otp_verify' || step === 'confirmed' ? 'text-emerald-700 font-bold' : ''}>
+            3. Confirmed Pass
           </span>
         </div>
 
@@ -707,29 +746,28 @@ export default function EventBookingModal({
           {/* STEP 1: Tier Selection & Quantity */}
           {step === 'tier_selection' && (
             <div className="space-y-4">
-              {/* Quick Social Share Action Banner */}
-              {onShare && (
-                <div className="p-3 sm:p-3.5 bg-gradient-to-r from-orange-50 via-amber-50 to-orange-100/60 rounded-2xl border border-orange-200 shadow-2xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-8 h-8 rounded-xl bg-orange-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                      <Share2 className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="block text-xs font-black text-orange-950 leading-tight">
-                        Spread the Word with Friends
-                      </span>
-                      <p className="text-[11px] text-orange-800/80 truncate">
-                        Invite families via WhatsApp, Instagram, X, or download flyer
-                      </p>
-                    </div>
+              {/* Quiet Quick-Scan Age & Solo Pricing Bar (zero promo clutter) */}
+              {(event.minAge || (event.safetyFeatures && event.safetyFeatures.length > 0)) && (
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-slate-900">
+                      Ages {event.minAge ? `${event.minAge}+` : event.targetAgeRange || 'All Ages'}
+                    </span>
+                    {event.safetyFeatures && event.safetyFeatures.length > 0 && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300">·</span>
+                        <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          First-aid kit &amp; safe campus
+                        </span>
+                      </>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => onShare(event)}
-                    className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-extrabold shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer active:scale-95"
-                  >
-                    <span>Share Event ↗</span>
-                  </button>
+                  {accompanyingParentUnitFee > 0 && (
+                    <span className="text-[11px] text-slate-500 tabular-nums">
+                      Solo normal rate · +₹{accompanyingParentUnitFee}/parent
+                    </span>
+                  )}
                 </div>
               )}
 
@@ -895,14 +933,46 @@ export default function EventBookingModal({
                     </div>
                   )}
 
+                  {/* Number of Players Selector (for sports courts) */}
+                  {isCourtBooking && (
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="block text-xs font-bold text-slate-700">
+                          Number of Players
+                        </label>
+                        <span className="text-[11px] font-bold text-emerald-700 tabular-nums">
+                          {playerCount} {playerCount === 1 ? 'Player' : 'Players'} (Max {maxPlayersPerCourt})
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {Array.from({ length: maxPlayersPerCourt }, (_, i) => i + 1).map((num) => (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => setPlayerCount(num)}
+                            className={`min-w-[44px] h-9 px-3 rounded-xl text-xs font-bold border transition cursor-pointer tabular-nums ${
+                              playerCount === num
+                                ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                                : 'bg-white border-slate-200 text-slate-700 hover:border-emerald-400'
+                            }`}
+                          >
+                            {num}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Time Slots Grid */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2">
                       <label className="block text-xs font-bold text-slate-700">
-                        {isCourtBooking ? 'Select Court Time Slot' : 'Select Event Session / Time Slot'}
+                        {isCourtBooking
+                          ? `Select Court Time Slot (${event.courtDetails?.operatingHours || '6:00 AM – 9:00 PM'})`
+                          : 'Select Event Session / Time Slot'}
                       </label>
-                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                        {allConfiguredSlots.filter((s) => !isSlotBlockedForSelection(s)).length} of {allConfiguredSlots.length} available
+                      <span className="text-[11px] font-semibold text-slate-500 tabular-nums shrink-0">
+                        {allConfiguredSlots.filter((s) => !isSlotBlockedForSelection(s)).length} of {allConfiguredSlots.length} open
                       </span>
                     </div>
                     <div className="grid grid-cols-2 gap-2">
@@ -1146,6 +1216,78 @@ export default function EventBookingModal({
                 )}
               </div>
 
+              {/* Solo vs Accompanying Parent / Extra Person Pricing Selector */}
+              {accompanyingParentUnitFee > 0 && (
+                <div className="bg-white p-4 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-slate-900 block">
+                        {event.accompanyingParentLabel || 'Accompanying Parent / Extra Person'}
+                      </span>
+                      <span className="text-[11px] text-slate-500 block mt-0.5">
+                        {accompanyingParentCount === 0
+                          ? 'Solo booking — normal rate applies (₹0 extra).'
+                          : `+₹${accompanyingParentUnitFee} × ${accompanyingParentCount} accompanying person${accompanyingParentCount > 1 ? 's' : ''}`}
+                      </span>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-700 tabular-nums shrink-0">
+                      {accompanyingParentCount === 0 ? 'Normal Rate' : `+₹${accompanyingParentTotal.toLocaleString('en-IN')}`}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 border border-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => setAccompanyingParentCount(0)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          accompanyingParentCount === 0
+                            ? 'bg-white text-slate-900 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        Solo (Normal)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAccompanyingParentCount((c) => Math.max(1, c))}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                          accompanyingParentCount > 0
+                            ? 'bg-white text-emerald-800 shadow-2xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        + Parent / Guest
+                      </button>
+                    </div>
+
+                    {accompanyingParentCount > 0 && (
+                      <div className="flex items-center gap-1.5 bg-slate-50 p-1 rounded-xl border border-slate-300 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setAccompanyingParentCount((c) => Math.max(0, c - 1))}
+                          className="w-7 h-7 rounded-lg bg-white hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                          aria-label="Decrease accompanying persons"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <span className="w-8 text-center font-bold text-sm text-slate-900 tabular-nums">
+                          {accompanyingParentCount}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setAccompanyingParentCount((c) => Math.min(6, c + 1))}
+                          className="w-7 h-7 rounded-lg bg-white hover:bg-slate-200 text-slate-700 flex items-center justify-center cursor-pointer"
+                          aria-label="Increase accompanying persons"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* Transport Opt-Out Discount Option (-₹400/student if transport not required) */}
               {event.transportOptOutDiscount && event.transportOptOutDiscount > 0 && (
                 <div className={`p-3.5 rounded-2xl border-2 transition ${
@@ -1331,15 +1473,17 @@ export default function EventBookingModal({
                 compact
               />
 
-              {/* Event Host Refreshments & Menu Pre-order List View (Offline-First) */}
-              <EventMenuComponent
-                eventId={event.id}
-                eventTitle={event.title}
-                initialMenuItems={event.menuItems}
-                isHost={userProfile?.id === (event as any).hostId || userProfile?.parentName === event.hostName}
-                selectedItems={selectedMenuItems}
-                onCartChange={(items) => handleSelectedMenuItemsChange(items)}
-              />
+              {/* Event Host Refreshments & Menu Pre-order (only shown when host configured menu items or non-court/non-class events) */}
+              {((event.menuItems && event.menuItems.length > 0) || (!isCourtBooking && getGatheringSubCategory(event) !== 'classes')) && (
+                <EventMenuComponent
+                  eventId={event.id}
+                  eventTitle={event.title}
+                  initialMenuItems={event.menuItems}
+                  isHost={userProfile?.id === (event as any).hostId || userProfile?.parentName === event.hostName}
+                  selectedItems={selectedMenuItems}
+                  onCartChange={(items) => handleSelectedMenuItemsChange(items)}
+                />
+              )}
 
               {/* Promo Code & Google Pay Rewards Input */}
               <div className="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 space-y-2.5">
@@ -1456,15 +1600,15 @@ export default function EventBookingModal({
                   </div>
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">
-                      Child's Age (Years)
+                      Player / Child&apos;s Age (Years){event.minAge ? ` · Min ${event.minAge}` : ''}
                     </label>
                     <input
                       type="number"
-                      min={1}
-                      max={17}
+                      min={event.minAge || 1}
+                      max={99}
                       value={childAge}
                       onChange={(e) => setChildAge(Number(e.target.value))}
-                      className="w-full p-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-orange-500 focus:outline-none"
+                      className="w-full p-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                     />
                   </div>
                 </div>
@@ -1492,6 +1636,24 @@ export default function EventBookingModal({
                   <span>{selectedTier.name} × {quantity}</span>
                   <span className="font-semibold text-slate-800">₹{ticketsSubtotal.toLocaleString('en-IN')}</span>
                 </div>
+
+                {isCourtBooking && (
+                  <div className="flex justify-between text-slate-600">
+                    <span>Number of Players</span>
+                    <span className="font-semibold text-slate-800 tabular-nums">
+                      {playerCount} {playerCount === 1 ? 'Player' : 'Players'}
+                    </span>
+                  </div>
+                )}
+
+                {accompanyingParentCount > 0 && accompanyingParentTotal > 0 && (
+                  <div className="flex justify-between text-slate-800 bg-emerald-50/70 px-2.5 py-1.5 rounded-lg border border-emerald-200/70">
+                    <span className="font-semibold">
+                      {event.accompanyingParentLabel || 'Accompanying Parent'} (₹{accompanyingParentUnitFee} × {accompanyingParentCount})
+                    </span>
+                    <span className="font-bold tabular-nums">+₹{accompanyingParentTotal.toLocaleString('en-IN')}</span>
+                  </div>
+                )}
 
                 {transportOptedOut && transportDiscountAmount > 0 && (
                   <div className="flex justify-between text-emerald-700 bg-emerald-50/80 px-2 py-1 rounded-lg border border-emerald-200/70">

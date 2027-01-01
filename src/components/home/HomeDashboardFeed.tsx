@@ -8,6 +8,7 @@ import type { ChildProfile, CommunityEvent } from '../../types.ts';
 import { BANGALORE_PARKS } from '../../data/bangaloreParks.ts';
 import { INITIAL_STORE_PRODUCTS } from '../../data/storeProducts.ts';
 import { predictParentMatchML, getParentMlState } from '../../utils/parentMlEngine.ts';
+import { deduplicatePlaymates } from '../../utils/deduplicatePlaymates.ts';
 
 export interface HomeDashboardFeedProps {
   userProfile: ChildProfile;
@@ -47,7 +48,10 @@ export const HomeDashboardFeed: React.FC<HomeDashboardFeedProps> = ({
 
   // Filter top playmates ranked by Parent-Only ML compatibility (if opted in)
   const recommendedPlaymates = React.useMemo(() => {
-    const others = playmates.filter(p => p.id !== userProfile.id);
+    const others = deduplicatePlaymates(
+      playmates.filter(p => p.id !== userProfile.id),
+      { excludeInvalidChildren: true }
+    );
     const mlOpted = getParentMlState(userProfile?.id).mlPersonalizationOptIn;
     if (!mlOpted) return others.slice(0, 6);
     return [...others]

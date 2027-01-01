@@ -31,6 +31,8 @@ export interface CalendarSlotBookingItem {
   quantity: number;
   totalPaid: number;
   status: 'confirmed' | 'checked_in' | 'pending' | 'completed' | 'cancelled';
+  notes?: string;
+  childName?: string;
 }
 
 interface HostCalendarSlotBoardProps {
@@ -144,6 +146,7 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
     initialSelectedEventId || hostEvents[0]?.id || ''
   );
   const [blockScope, setBlockScope] = useState<'date' | 'recurring'>('date');
+  const [selectedMobileCourt, setSelectedMobileCourt] = useState<number>(1);
   const [newSlotInput, setNewSlotInput] = useState<string>('');
   const [inspectedBooking, setInspectedBooking] = useState<CalendarSlotBookingItem | null>(null);
 
@@ -194,6 +197,18 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
     if (!activeEvent) return [];
     return bookings.filter((b) => b.eventId === activeEvent.id && b.status !== 'cancelled');
   }, [bookings, activeEvent]);
+
+  const selectedDateBookings = useMemo(() => {
+    return eventBookings.filter(
+      (b) => !b.eventDate || b.eventDate === selectedDate || b.eventDate.includes(selectedDate)
+    );
+  }, [eventBookings, selectedDate]);
+
+  useEffect(() => {
+    if (selectedMobileCourt > courtsCount) {
+      setSelectedMobileCourt(1);
+    }
+  }, [courtsCount, selectedMobileCourt]);
 
   // Match bookings for a given date + slot + court column
   const findCellBooking = (dateIso: string, slotLabel: string, courtIndex: number): CalendarSlotBookingItem | undefined => {
@@ -336,6 +351,47 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
     }
   };
 
+  const handleToggleEntireRow = async (slotLabel: string, shouldClose: boolean) => {
+    if (!activeEvent || savingSlots) return;
+    const nextRecurring = new Set(recurringBlocked);
+    const nextDateMap: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(dateBlockedMap)) {
+      nextDateMap[k] = [...v];
+    }
+
+    const keysForRow =
+      isCourt && courtsCount > 1
+        ? courtColumns.map((col) => `${col.index}::${slotLabel}`)
+        : [slotLabel];
+
+    if (blockScope === 'recurring') {
+      if (shouldClose) {
+        keysForRow.forEach((k) => nextRecurring.add(k));
+      } else {
+        nextRecurring.delete(slotLabel);
+        keysForRow.forEach((k) => nextRecurring.delete(k));
+      }
+    } else {
+      const daySet = new Set(nextDateMap[selectedDate] || []);
+      if (shouldClose) {
+        keysForRow.forEach((k) => daySet.add(k));
+      } else {
+        daySet.delete(slotLabel);
+        keysForRow.forEach((k) => daySet.delete(k));
+        nextRecurring.delete(slotLabel);
+        keysForRow.forEach((k) => nextRecurring.delete(k));
+      }
+      if (daySet.size === 0) delete nextDateMap[selectedDate];
+      else nextDateMap[selectedDate] = Array.from(daySet);
+    }
+
+    await onUpdateEventSlots(
+      activeEvent,
+      { recurringSlots: slots, blockedSlots: Array.from(nextRecurring), blockedDateSlots: nextDateMap },
+      `${shouldClose ? 'Closed' : 'Opened'} ${slotLabel} across all courts${blockScope === 'recurring' ? ' (all dates)' : ` on ${selectedDate}`}.`
+    );
+  };
+
   const handleAddSlot = async () => {
     if (!activeEvent || savingSlots) return;
     const trimmed = newSlotInput.trim();
@@ -396,12 +452,12 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
       <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/70 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-emerald-600" />
-              <span>Court &amp; Booking Calendar</span>
+            <h2 className="text-base sm:text-lg font-black text-slate-900 flex items-center gap-2">
+              <Calendar className="w-5 h-5 text-emerald-600 shrink-0" />
+              <span>Manage Bookings &amp; Slots</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Click any green slot to block it for maintenance or walk-ins; click a blocked slot to reopen it for online booking.
+            <p className="text-xs text-slate-600 mt-0.5">
+              Tap any slot switch to open or close availability instantly. Booked slots appear in blue with player details.
             </p>
           </div>
 
@@ -469,15 +525,15 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
               )}
             </div>
 
-            <div className="flex items-center gap-4 text-xs tabular-nums">
-              <span className="text-emerald-700 font-semibold">
-                {summary.available} Available
+            <div className="flex items-center gap-3 sm:gap-4 text-xs tabular-nums">
+              <span className="text-emerald-700 font-bold">
+                {summary.available} Open
               </span>
-              <span className="text-indigo-700 font-semibold">
+              <span className="text-indigo-700 font-bold">
                 {summary.booked} Booked
               </span>
-              <span className="text-rose-700 font-semibold">
-                {summary.blocked} Blocked
+              <span className="text-rose-700 font-bold">
+                {summary.blocked} Closed
               </span>
             </div>
           </div>
@@ -546,7 +602,7 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
               className="px-2.5 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <Unlock className="w-3 h-3" />
-              <span>Open Day</span>
+              <span>Open All Day</span>
             </button>
             <button
               type="button"
@@ -555,7 +611,7 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
               className="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
             >
               <Ban className="w-3 h-3" />
-              <span>Block Day</span>
+              <span>Close All Day</span>
             </button>
           </div>
         </div>
@@ -609,104 +665,240 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
         </div>
       </div>
 
-      {/* Playo-Style Court × Time Slot Matrix */}
-      <div className="overflow-x-auto">
+      {/* MOBILE-FIRST ONE-TAP OPEN / CLOSE LIST */}
+      <div className="md:hidden p-4 space-y-3 bg-white">
+        {isCourt && courtsCount > 1 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+            {courtColumns.map((col) => (
+              <button
+                key={col.index}
+                type="button"
+                onClick={() => setSelectedMobileCourt(col.index)}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedMobileCourt === col.index
+                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+                    : 'bg-slate-50 text-slate-700 border-slate-200'
+                }`}
+              >
+                {col.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="space-y-2">
+          {slots.map((slot) => {
+            const courtIdx = isCourt && courtsCount > 1 ? selectedMobileCourt : 1;
+            const booking = findCellBooking(selectedDate, slot, courtIdx);
+            const blockInfo = isCellBlocked(selectedDate, slot, courtIdx);
+
+            if (booking) {
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => setInspectedBooking(booking)}
+                  className="w-full p-3.5 rounded-2xl border border-indigo-200 bg-indigo-50/90 text-left flex items-center justify-between gap-3 cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 tabular-nums">{slot}</div>
+                    <div className="text-xs font-bold text-indigo-900 truncate mt-0.5">
+                      {booking.buyerName} · ₹{booking.totalPaid.toLocaleString('en-IN')}
+                    </div>
+                    {booking.notes && (
+                      <div className="text-[11px] text-indigo-700 truncate">{booking.notes}</div>
+                    )}
+                  </div>
+                  <span className="px-2.5 py-1.5 rounded-xl bg-indigo-600 text-white text-[11px] font-bold shrink-0">
+                    {booking.status === 'checked_in' ? 'Checked In' : 'Booked'}
+                  </span>
+                </button>
+              );
+            }
+
+            const isOpen = !blockInfo.blocked;
+            return (
+              <div
+                key={slot}
+                className={`w-full p-3.5 rounded-2xl border flex items-center justify-between gap-3 transition ${
+                  isOpen
+                    ? 'border-emerald-200 bg-emerald-50/50'
+                    : 'border-rose-200 bg-rose-50/60'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-black text-slate-900 tabular-nums flex items-center gap-1.5">
+                    <Clock className={`w-3.5 h-3.5 shrink-0 ${isOpen ? 'text-emerald-600' : 'text-rose-500'}`} />
+                    <span>{slot}</span>
+                  </div>
+                  <span className={`text-[11px] font-semibold mt-0.5 block ${isOpen ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    {isOpen
+                      ? 'Open for online booking'
+                      : blockInfo.recurring
+                      ? 'Closed (All Dates)'
+                      : 'Closed for this date'}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isOpen}
+                  disabled={savingSlots}
+                  onClick={() => handleToggleCell(slot, courtIdx)}
+                  className={`relative inline-flex h-9 w-[86px] items-center rounded-full px-1 transition cursor-pointer shrink-0 disabled:opacity-50 ${
+                    isOpen ? 'bg-emerald-600' : 'bg-rose-600'
+                  }`}
+                >
+                  <span
+                    className={`w-7 h-7 rounded-full bg-white shadow-sm transition-transform flex items-center justify-center ${
+                      isOpen ? 'translate-x-[50px]' : 'translate-x-0'
+                    }`}
+                  >
+                    {isOpen ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5 text-rose-700" />
+                    )}
+                  </span>
+                  <span
+                    className={`absolute text-[10px] font-black text-white uppercase ${
+                      isOpen ? 'left-2.5' : 'right-2.5'
+                    }`}
+                  >
+                    {isOpen ? 'Open' : 'Off'}
+                  </span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* DESKTOP COURT × TIME SLOT MATRIX */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-              <th className="py-2.5 px-4 text-left font-semibold w-48 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
+              <th className="py-2.5 px-4 text-left font-semibold w-52 sticky left-0 bg-slate-50 z-10 border-r border-slate-200">
                 Time Slot ({selectedDate})
               </th>
               {courtColumns.map((col) => (
-                <th key={col.index} className="py-2.5 px-3 text-left font-semibold min-w-[165px]">
+                <th key={col.index} className="py-2.5 px-3 text-left font-semibold min-w-[160px]">
                   {col.label}
                 </th>
               ))}
+              {isCourt && courtsCount > 1 && (
+                <th className="py-2.5 px-3 text-center font-semibold min-w-[120px] border-l border-slate-200">
+                  All Courts
+                </th>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {slots.map((slot) => (
-              <tr key={slot} className="hover:bg-slate-50/50">
-                <td className="py-2.5 px-4 font-mono tabular-nums font-semibold text-slate-800 whitespace-nowrap sticky left-0 bg-white z-10 border-r border-slate-200">
-                  <div className="flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span>{slot}</span>
-                  </div>
-                </td>
-                {courtColumns.map((col) => {
-                  const booking = findCellBooking(selectedDate, slot, col.index);
-                  const blockInfo = isCellBlocked(selectedDate, slot, col.index);
+            {slots.map((slot) => {
+              const allRowBlocked = courtColumns.every(
+                (col) => isCellBlocked(selectedDate, slot, col.index).blocked
+              );
+              return (
+                <tr key={slot} className="hover:bg-slate-50/50">
+                  <td className="py-2.5 px-4 font-mono tabular-nums font-semibold text-slate-800 whitespace-nowrap sticky left-0 bg-white z-10 border-r border-slate-200">
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{slot}</span>
+                    </div>
+                  </td>
+                  {courtColumns.map((col) => {
+                    const booking = findCellBooking(selectedDate, slot, col.index);
+                    const blockInfo = isCellBlocked(selectedDate, slot, col.index);
 
-                  if (booking) {
-                    return (
-                      <td key={col.index} className="p-2">
-                        <button
-                          type="button"
-                          onClick={() => setInspectedBooking(booking)}
-                          className={`w-full text-left px-3 py-2 rounded-lg border transition cursor-pointer ${
-                            inspectedBooking?.id === booking.id
-                              ? 'bg-indigo-600 text-white border-indigo-700'
-                              : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-950 border-indigo-200'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 font-bold text-[11px]">
-                            <span className="truncate">{booking.buyerName}</span>
-                            <span className="font-mono tabular-nums shrink-0">
-                              ₹{booking.totalPaid.toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                          <div
-                            className={`text-[10px] truncate mt-0.5 ${
-                              inspectedBooking?.id === booking.id ? 'text-indigo-100' : 'text-indigo-700'
+                    if (booking) {
+                      return (
+                        <td key={col.index} className="p-2">
+                          <button
+                            type="button"
+                            onClick={() => setInspectedBooking(booking)}
+                            className={`w-full text-left px-3 py-2 rounded-lg border transition cursor-pointer ${
+                              inspectedBooking?.id === booking.id
+                                ? 'bg-indigo-600 text-white border-indigo-700'
+                                : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-950 border-indigo-200'
                             }`}
                           >
-                            {booking.status === 'checked_in' ? 'Checked In' : 'Booked'} · {booking.bookingRef}
-                          </div>
-                        </button>
-                      </td>
-                    );
-                  }
+                            <div className="flex items-center justify-between gap-1 font-bold text-[11px]">
+                              <span className="truncate">{booking.buyerName}</span>
+                              <span className="font-mono tabular-nums shrink-0">
+                                ₹{booking.totalPaid.toLocaleString('en-IN')}
+                              </span>
+                            </div>
+                            <div
+                              className={`text-[10px] truncate mt-0.5 ${
+                                inspectedBooking?.id === booking.id ? 'text-indigo-100' : 'text-indigo-700'
+                              }`}
+                            >
+                              {booking.status === 'checked_in' ? 'Checked In' : 'Booked'} · {booking.bookingRef}
+                            </div>
+                          </button>
+                        </td>
+                      );
+                    }
 
-                  if (blockInfo.blocked) {
+                    if (blockInfo.blocked) {
+                      return (
+                        <td key={col.index} className="p-2">
+                          <button
+                            type="button"
+                            disabled={savingSlots}
+                            onClick={() => handleToggleCell(slot, col.index)}
+                            className="w-full px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 transition flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                            title="Click to open this slot"
+                          >
+                            <span className="inline-flex items-center gap-1.5 font-bold">
+                              <Lock className="w-3.5 h-3.5 shrink-0" />
+                              <span>{blockInfo.recurring ? 'Closed (All)' : 'Closed'}</span>
+                            </span>
+                            <span className="text-[10px] font-bold underline">Open</span>
+                          </button>
+                        </td>
+                      );
+                    }
+
                     return (
                       <td key={col.index} className="p-2">
                         <button
                           type="button"
                           disabled={savingSlots}
                           onClick={() => handleToggleCell(slot, col.index)}
-                          className="w-full px-3 py-2 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-800 transition flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
-                          title="Click to make this slot available again"
+                          className="w-full px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 transition flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
+                          title="Click to close this slot"
                         >
-                          <span className="inline-flex items-center gap-1.5 font-semibold">
-                            <Lock className="w-3.5 h-3.5 shrink-0" />
-                            <span>{blockInfo.recurring ? 'Blocked (All Days)' : 'Blocked'}</span>
+                          <span className="inline-flex items-center gap-1.5 font-bold">
+                            <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>Open</span>
                           </span>
-                          <span className="text-[10px] font-bold underline">Open</span>
+                          <span className="text-[10px] font-semibold text-emerald-700">Close</span>
                         </button>
                       </td>
                     );
-                  }
-
-                  return (
-                    <td key={col.index} className="p-2">
+                  })}
+                  {isCourt && courtsCount > 1 && (
+                    <td className="p-2 text-center border-l border-slate-100">
                       <button
                         type="button"
                         disabled={savingSlots}
-                        onClick={() => handleToggleCell(slot, col.index)}
-                        className="w-full px-3 py-2 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 transition flex items-center justify-between gap-2 cursor-pointer disabled:opacity-50"
-                        title="Click to block this slot"
+                        onClick={() => handleToggleEntireRow(slot, !allRowBlocked)}
+                        className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold border transition cursor-pointer disabled:opacity-50 whitespace-nowrap ${
+                          allRowBlocked
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100'
+                            : 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100'
+                        }`}
                       >
-                        <span className="inline-flex items-center gap-1.5 font-semibold">
-                          <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          <span>Available</span>
-                        </span>
-                        <span className="text-[10px] font-semibold text-emerald-700">Block</span>
+                        {allRowBlocked ? 'Open All' : 'Close All'}
                       </button>
                     </td>
-                  );
-                })}
-              </tr>
-            ))}
+                  )}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -734,6 +926,11 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
               <span>·</span>
               <span className="capitalize font-semibold">{inspectedBooking.status.replace('_', ' ')}</span>
             </div>
+            {inspectedBooking.notes && (
+              <div className="text-[11px] font-semibold text-indigo-900">
+                {inspectedBooking.notes}
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -760,6 +957,56 @@ export const HostCalendarSlotBoard: React.FC<HostCalendarSlotBoardProps> = ({
           </div>
         </div>
       )}
+
+      {/* Bookings for Selected Date (Instant Manage View) */}
+      <div className="p-4 border-t border-slate-200 bg-white space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-xs font-black uppercase tracking-wider text-slate-700">
+            Bookings on {selectedDate} ({selectedDateBookings.length})
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            {selectedDate === todayIso ? 'Today' : formatDayMeta(selectedDate).weekday}
+          </span>
+        </div>
+
+        {selectedDateBookings.length === 0 ? (
+          <p className="text-xs text-slate-500 py-2">
+            No bookings for this date yet. Open slots above are ready for parents &amp; players to book.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {selectedDateBookings.map((b) => (
+              <div
+                key={b.id}
+                className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3 text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="font-bold text-slate-900 truncate">{b.buyerName}</div>
+                  <div className="text-[11px] text-slate-600 truncate">
+                    {b.eventTime || 'Standard Slot'} · ₹{b.totalPaid.toLocaleString('en-IN')}
+                  </div>
+                  {b.notes && (
+                    <div className="text-[11px] font-semibold text-emerald-700 truncate">{b.notes}</div>
+                  )}
+                </div>
+                {onMarkBookingCheckedIn && b.status !== 'checked_in' ? (
+                  <button
+                    type="button"
+                    onClick={() => onMarkBookingCheckedIn(b.id)}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                  >
+                    Check In
+                  </button>
+                ) : (
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold shrink-0">
+                    {b.status === 'checked_in' ? 'Checked In' : 'Booked'}
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* Footer: Add Custom Time Slot */}
       <div className="p-4 border-t border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-3">

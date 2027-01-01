@@ -110,15 +110,16 @@ async function buildCss() {
     tailwindCli,
     '-i', path.join(rootDir, 'src', 'index.css'),
     '-o', tmpCss,
-    '--minify',
   ], {
     cwd: rootDir,
     env: { ...process.env, NODE_ENV: 'production' },
   });
-  const cssContent = fs.readFileSync(tmpCss);
-  const hash = crypto.createHash('sha256').update(cssContent).digest('hex').slice(0, 8);
+  const rawCss = fs.readFileSync(tmpCss, 'utf8');
+  const minified = esbuild.transformSync(rawCss, { loader: 'css', minify: true }).code;
+  const cssBuffer = Buffer.from(minified, 'utf8');
+  const hash = crypto.createHash('sha256').update(cssBuffer).digest('hex').slice(0, 8);
   const outName = `index-${hash}.css`;
-  fs.writeFileSync(path.join(assetsDir, outName), cssContent);
+  fs.writeFileSync(path.join(assetsDir, outName), cssBuffer);
   fs.unlinkSync(tmpCss);
   return `assets/${outName}`;
 }

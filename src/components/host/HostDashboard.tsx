@@ -230,7 +230,7 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
     effectiveHostProfile?.parentName?.trim() ||
     'Host Partner Dashboard';
 
-  const [activeTab, setActiveTab] = useState<HostTab>('overview');
+  const [activeTab, setActiveTab] = useState<HostTab>('calendar');
   const [calendarFocusEventId, setCalendarFocusEventId] = useState<string | null>(null);
   const [wizardState, setWizardState] = useState<{
     open: boolean;
@@ -402,8 +402,15 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
       const evtPhone10 = (e.organizerPhone || e.organizerContact?.phone || '').replace(/[^\d]/g, '').slice(-10);
       if (hostPhone10.length === 10 && evtPhone10 === hostPhone10) return true;
       const evtHostName = (e.hostName || '').toLowerCase().trim();
-      if (evtHostName && companyName && (evtHostName === companyName || evtHostName.includes(companyName))) return true;
-      if (evtHostName && hostName && evtHostName === hostName) return true;
+      if (evtHostName && companyName && (evtHostName === companyName || evtHostName.includes(companyName) || companyName.includes(evtHostName))) return true;
+      if (evtHostName && hostName && (evtHostName === hostName || (hostName.length >= 6 && evtHostName.includes(hostName)))) return true;
+      // Match Topspin Tennis Narayana Nagar account regardless of minor naming variations (e.g. "Topspin Academy" vs "Topspin Tennis Academy - Narayana Nagar")
+      if (
+        evtHostName.includes('topspin') &&
+        (companyName.includes('topspin') || hostName.includes('topspin'))
+      ) {
+        return true;
+      }
       return false;
     });
   }, [events, effectiveHostProfile]);
@@ -966,77 +973,17 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
       </header>
 
       {/* Main Container */}
-      <main className="w-full px-3 sm:px-6 py-5 space-y-5">
-        {/* Metric Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Listings &amp; Courts</span>
-              <Layers className="w-4 h-4 text-teal-600" />
-            </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">{hostEvents.length}</div>
-            <span className="text-[10px] text-teal-700 font-bold block">
-              {courtListingsCount} Courts • {classListingsCount} Classes
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Total Bookings</span>
-              <ClipboardList className="w-4 h-4 text-blue-600" />
-            </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">{analytics.activeCount}</div>
-            <span className="text-[10px] text-slate-500 font-medium block">
-              {analytics.totalAttendees} seats/slots • {analytics.cancelledCount} cancelled
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Gross Revenue</span>
-              <IndianRupee className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">
-              ₹{analytics.grossRevenue.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[10px] text-emerald-700 font-bold block">{analytics.bookingSourceLabel}</span>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Est. Net Payout</span>
-              <TrendingUp className="w-4 h-4 text-amber-600" />
-            </div>
-            <div className="text-2xl font-black text-emerald-700 font-mono">
-              ₹{analytics.payout.netBeforeStatutory.toLocaleString('en-IN')}
-            </div>
-            <span className="text-[10px] text-slate-500 font-medium block">
-              After {EFFECTIVE_FEE_PCT.toFixed(1)}% (10% + GST)
-            </span>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1 col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span>Check-In Rate</span>
-              <QrCode className="w-4 h-4 text-purple-600" />
-            </div>
-            <div className="text-2xl font-black text-slate-900 font-mono">{analytics.checkInRate}%</div>
-            <span className="text-[10px] text-purple-700 font-bold block">
-              {analytics.checkedInOrCompleted} of {analytics.activeCount} checked in/done
-            </span>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
+      <main className="w-full px-3 sm:px-6 py-4 space-y-4">
+        {/* Navigation Tabs — Manage Bookings & Slots FIRST */}
         <div className="flex items-center gap-1 p-1 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-x-auto">
           {([
-            { id: 'overview', label: 'Overview', icon: TrendingUp },
-            { id: 'calendar', label: 'Calendar & Slots', icon: Calendar },
+            { id: 'calendar', label: 'Manage Bookings & Slots', icon: Calendar },
+            { id: 'bookings', label: `All Bookings (${allBookings.length})`, icon: ClipboardList },
             { id: 'listings', label: `My Listings (${hostEvents.length})`, icon: Layers },
-            { id: 'bookings', label: `Bookings (${allBookings.length})`, icon: ClipboardList },
+            { id: 'checkin', label: 'QR Check-In', icon: QrCode },
+            { id: 'overview', label: 'Overview', icon: TrendingUp },
             { id: 'history', label: `History (${historyBookings.length})`, icon: History },
             { id: 'reports', label: 'Reports & Exports', icon: BarChart3 },
-            { id: 'checkin', label: 'QR Check-In', icon: QrCode },
             { id: 'payouts', label: 'Payouts & Tax', icon: IndianRupee }
           ] as Array<{ id: HostTab; label: string; icon: React.ComponentType<{ className?: string }> }>).map((tab) => {
             const Icon = tab.icon;
@@ -1092,9 +1039,69 @@ export const HostDashboard: React.FC<HostDashboardProps> = ({
           />
         )}
 
-        {/* TAB 1: OVERVIEW */}
+        {/* OVERVIEW TAB (with KPI summary cards) */}
         {activeTab === 'overview' && (
           <div className="space-y-5">
+            {/* Metric Cards */}
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Listings &amp; Courts</span>
+                  <Layers className="w-4 h-4 text-teal-600" />
+                </div>
+                <div className="text-2xl font-black text-slate-900 font-mono">{hostEvents.length}</div>
+                <span className="text-[10px] text-teal-700 font-bold block">
+                  {courtListingsCount} Courts • {classListingsCount} Classes
+                </span>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Total Bookings</span>
+                  <ClipboardList className="w-4 h-4 text-blue-600" />
+                </div>
+                <div className="text-2xl font-black text-slate-900 font-mono">{analytics.activeCount}</div>
+                <span className="text-[10px] text-slate-500 font-medium block">
+                  {analytics.totalAttendees} seats/slots • {analytics.cancelledCount} cancelled
+                </span>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Gross Revenue</span>
+                  <IndianRupee className="w-4 h-4 text-emerald-600" />
+                </div>
+                <div className="text-2xl font-black text-slate-900 font-mono">
+                  ₹{analytics.grossRevenue.toLocaleString('en-IN')}
+                </div>
+                <span className="text-[10px] text-emerald-700 font-bold block">{analytics.bookingSourceLabel}</span>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Est. Net Payout</span>
+                  <TrendingUp className="w-4 h-4 text-amber-600" />
+                </div>
+                <div className="text-2xl font-black text-emerald-700 font-mono">
+                  ₹{analytics.payout.netBeforeStatutory.toLocaleString('en-IN')}
+                </div>
+                <span className="text-[10px] text-slate-500 font-medium block">
+                  After {EFFECTIVE_FEE_PCT.toFixed(1)}% (10% + GST)
+                </span>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs space-y-1 col-span-2 lg:col-span-1">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                  <span>Check-In Rate</span>
+                  <QrCode className="w-4 h-4 text-purple-600" />
+                </div>
+                <div className="text-2xl font-black text-slate-900 font-mono">{analytics.checkInRate}%</div>
+                <span className="text-[10px] text-purple-700 font-bold block">
+                  {analytics.checkedInOrCompleted} of {analytics.activeCount} checked in/done
+                </span>
+              </div>
+            </div>
+
             {/* Dual Launch Banner */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="bg-gradient-to-r from-teal-700 via-emerald-700 to-cyan-700 text-white rounded-2xl p-5 shadow-md flex flex-wrap items-center justify-between gap-4">

@@ -4,7 +4,7 @@ import { INITIAL_PLAYMATES, MOCK_EVENTS, INITIAL_DAYCARE_PLAYHOMES, INITIAL_CARE
 import confetti from 'canvas-confetti';
 import { auth, db, triggerGoogleSignIn, handleFirestoreError, OperationType, getGoogleAccessToken } from './utils/firebase.ts';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, setDoc, onSnapshot, collection, query, limit } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, onSnapshot, collection, query, limit } from 'firebase/firestore';
 import { DICTIONARY, LANGUAGES, LanguageCode, getDictionary } from './utils/dictionary.ts';
 import { createDailyRollingBackup } from './services/googleDriveBackup.ts';
 
@@ -1936,7 +1936,102 @@ export default function App() {
     }
   ]);
 
-  const [eventsList, setEventsList] = useState<CommunityEvent[]>(MOCK_EVENTS);
+  const mergeEventsWithBase = (baseEvents: CommunityEvent[], overrides: CommunityEvent[]): CommunityEvent[] => {
+    const byId = new Map<string, CommunityEvent>();
+    baseEvents.forEach((evt) => byId.set(evt.id, evt));
+    overrides.forEach((ov) => {
+      if (!ov || !ov.id) return;
+      const existing = byId.get(ov.id);
+      if (existing) {
+        const isTopspinBase = existing.id.includes('topspin');
+        const ovHasLeakedContact =
+          Boolean(ov.externalPortalUrl) ||
+          Boolean(ov.bookingHelpPhone) ||
+          /98443|https?:\/\/|www\.|@/i.test(String(ov.description || ''));
+        const needsCatalogRefresh =
+          (isTopspinBase && ovHasLeakedContact) ||
+          (Boolean(existing.externalPortalUrl) && ov.externalPortalUrl !== existing.externalPortalUrl);
+        if (needsCatalogRefresh) {
+          byId.set(ov.id, {
+            ...existing,
+            recurringSlots: ov.recurringSlots?.length ? ov.recurringSlots : existing.recurringSlots,
+            blockedSlots: Array.isArray(ov.blockedSlots) ? ov.blockedSlots : existing.blockedSlots,
+            blockedDateSlots:
+              ov.blockedDateSlots && Object.keys(ov.blockedDateSlots).length > 0
+                ? ov.blockedDateSlots
+                : existing.blockedDateSlots,
+          });
+        } else {
+          // Keep base rich media/safety fields if an older saved doc omitted them
+          byId.set(ov.id, {
+            ...existing,
+            ...ov,
+            photoUrl: ov.photoUrl || existing.photoUrl,
+            videoUrl: ov.videoUrl || existing.videoUrl,
+            galleryImages: ov.galleryImages?.length ? ov.galleryImages : existing.galleryImages,
+            safetyFeatures: ov.safetyFeatures?.length ? ov.safetyFeatures : existing.safetyFeatures,
+          });
+        }
+      } else {
+        byId.set(ov.id, ov);
+      }
+    });
+    return Array.from(byId.values());
+  };
+
+  const [eventsList, setEventsList] = useState<CommunityEvent[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('vernunt_community_events');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return mergeEventsWithBase(MOCK_EVENTS, parsed);
+          }
+        }
+      } catch {
+        // ignore storage read errors
+      }
+    }
+    return MOCK_EVENTS;
+  });
+
+  useEffect(() => {
+    let active = true;
+    const loadPersistedEvents = async () => {
+      try {
+        const snap = await getDocs(query(collection(db, 'events'), limit(100)));
+        if (!active || snap.empty) return;
+        const remoteEvents: CommunityEvent[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data() as CommunityEvent;
+          if (data && data.id) {
+            remoteEvents.push(data);
+          } else {
+            remoteEvents.push({ ...data, id: docSnap.id });
+          }
+        });
+        if (remoteEvents.length > 0) {
+          setEventsList((prev) => {
+            const merged = mergeEventsWithBase(prev, remoteEvents);
+            try {
+              localStorage.setItem('vernunt_community_events', JSON.stringify(merged));
+            } catch {
+              // ignore storage errors
+            }
+            return merged;
+          });
+        }
+      } catch (err) {
+        console.debug('[Events] Initial Firestore sync skipped:', err);
+      }
+    };
+    loadPersistedEvents();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeEventsList = useMemo(() => filterActiveEvents(eventsList), [eventsList]);
   const [storeInitialAction, setStoreInitialAction] = useState<string | undefined>(undefined);
   const [swapRentInitialProductKey, setSwapRentInitialProductKey] = useState<string | null>(() => {

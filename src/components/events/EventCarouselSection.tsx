@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { CommunityEvent } from '../../types.ts';
 import { 
   ChevronLeft, ChevronRight, Ticket, Navigation, 
-  Sparkles, Flame, Users, Clock, Calendar, ArrowRight, QrCode, Share2 
+  Sparkles, Flame, Users, Clock, Calendar, ArrowRight, QrCode, Share2, Play
 } from 'lucide-react';
 import { getEventStatus } from '../EventsTab.tsx';
 import { getGatheringSubCategory, GATHERING_SUBCATEGORIES, isSportsCourtEvent } from '../../utils/gatheringCategories.ts';
@@ -145,7 +145,7 @@ export default function EventCarouselSection({
               className="w-[170px] sm:w-[210px] md:w-[230px] shrink-0 snap-start flex flex-col group cursor-pointer transition-all duration-200"
             >
               {/* Vertical Poster Container (Aspect Ratio ~2:3 as seen in BookMyShow) */}
-              <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-slate-100 shadow-sm group-hover:shadow-xl transition-all duration-300 border border-slate-200/80">
+              <div className="relative aspect-[2/3] w-full rounded-2xl overflow-hidden bg-gradient-to-br from-emerald-900 via-teal-800 to-slate-900 shadow-sm group-hover:shadow-xl transition-all duration-300 border border-slate-200/80">
                 <img
                   src={evt.photoUrl}
                   alt={evt.title}
@@ -153,6 +153,12 @@ export default function EventCarouselSection({
                   referrerPolicy="no-referrer"
                   loading="lazy"
                 />
+                {evt.videoUrl && (
+                  <div className="absolute bottom-11 left-2.5 z-10 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-950/75 text-white text-[10px] font-semibold backdrop-blur-xs">
+                    <Play className="w-2.5 h-2.5 fill-current" />
+                    <span>Video</span>
+                  </div>
+                )}
 
                 {/* Gradient overlay on bottom of poster */}
                 <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent to-black/20 pointer-events-none" />

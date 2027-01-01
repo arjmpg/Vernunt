@@ -25,6 +25,50 @@ function scoreProfileRichness(p: ChildProfile): number {
   return score;
 }
 
+const NON_PARENT_ROLES = new Set([
+  'daycare center',
+  'event organizer',
+  'portfolio professional',
+  'influencer',
+  'vendor',
+  'admin',
+  'eventbuyers',
+  'eventbuyer',
+]);
+
+const BUSINESS_NAME_REGEX =
+  /\b(topspin|tennis|academy|coaching|coach|classes|courts?|turf|studio|preschool|daycare|playhome|school|arena|sports\s+club|llp|pvt\.?\s*ltd|limited|solutions|services)\b/i;
+
+function isNonParentPartnerAccount(p: ChildProfile): boolean {
+  const roleNorm = normalizeText(p.userRole);
+  if (roleNorm && NON_PARENT_ROLES.has(roleNorm)) return true;
+  if (roleNorm && (roleNorm.includes('organizer') || roleNorm.includes('host') || roleNorm.includes('vendor') || roleNorm.includes('academy') || roleNorm.includes('admin') || roleNorm.includes('daycare'))) {
+    return true;
+  }
+
+  const anyP = p as Record<string, any>;
+  if (p.isApprovedEventHost === true) return true;
+  if (p.hostApprovalStatus || anyP.vendorApprovalStatus || anyP.isHost || anyP.isVendor) return true;
+
+  const cleanChild = normalizeText(p.childName);
+  const cleanCompany = normalizeText(p.companyName || anyP.organizationName || anyP.hostOrganizationName);
+  const cleanParent = normalizeText(p.parentName);
+
+  // If childName matches the business/company name, it's a business listing, not a kid playdate profile
+  if (cleanCompany && cleanChild && cleanChild === cleanCompany) return true;
+  if (cleanChild && BUSINESS_NAME_REGEX.test(cleanChild)) return true;
+  if (cleanParent && BUSINESS_NAME_REGEX.test(cleanParent) && (!cleanChild || cleanChild === cleanParent || BUSINESS_NAME_REGEX.test(cleanChild))) {
+    return true;
+  }
+
+  const bioLower = normalizeText(p.bio);
+  if (bioLower.includes('coaching') && (bioLower.includes('court') || bioLower.includes('academy') || bioLower.includes('class'))) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Deduplicates playmate profiles across id, email, 10-digit phone number,
  * and normalized (parentName + childName + childAge) identity so no profile
@@ -32,9 +76,10 @@ function scoreProfileRichness(p: ChildProfile): number {
  */
 export function deduplicatePlaymates(
   profiles: ChildProfile[],
-  options?: { excludeInvalidChildren?: boolean }
+  options?: { excludeInvalidChildren?: boolean; excludePartners?: boolean }
 ): ChildProfile[] {
   const excludeInvalidChildren = options?.excludeInvalidChildren ?? false;
+  const excludePartners = options?.excludePartners ?? excludeInvalidChildren;
 
   const uniqueList: ChildProfile[] = [];
   const keyToIndex = new Map<string, number>();
@@ -44,6 +89,9 @@ export function deduplicatePlaymates(
 
     // Skip synthetic ping/test records
     if (raw.id.startsWith('test_ping_')) continue;
+
+    // Exclude hosts, academies, courts, vendors, and non-parent business accounts from playmate discovery
+    if (excludePartners && isNonParentPartnerAccount(raw)) continue;
 
     const cleanChild = normalizeText(raw.childName);
     const isInvalidChild = !cleanChild || cleanChild === 'n/a' || cleanChild === 'none';
